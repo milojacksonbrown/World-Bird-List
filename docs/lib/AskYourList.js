@@ -77,7 +77,8 @@ const ASK_TABLES_ = {
       // Traits, from AVONET and BIRDBASE (tools/build-traits.js); empty where neither dataset has a value
       mass: ['number', 'Weight (g)', 'average body weight in grams: "size", "biggest", "heaviest", "smallest"'],
       massSource: ['text', 'Weight from', 'which dataset the weight is from: AVONET or BIRDBASE'],
-      wing: ['number', 'Wing (mm)', 'average wing length in mm (not wingspan)'],
+      wingspan: ['number', 'Wingspan (cm)', 'wingspan, wing tip to wing tip, in cm (measured for some species, estimated from wing length for most)'],
+      wing: ['number', 'Folded wing (mm)', 'folded wing length (bend of the wing to the tip) in mm: not wingspan'],
       tail: ['number', 'Tail (mm)', 'average tail length in mm'],
       beak: ['number', 'Beak (mm)', 'average beak (bill) length in mm'],
       rangeSize: ['number', 'Range (km²)', 'area where it breeds or lives all year, in square km (for seabirds, mainly their breeding colonies)'],
@@ -260,7 +261,7 @@ function buildQueryPrompt_(question, today) {
     '  "in each state" or "province" is level "state". A place is matched by its name, e.g. "Victoria".',
     '  "What have I seen in Suffolk" is species with places has "Suffolk" (and seen = true).',
     '- Size, weight, wings, beaks, range, habitat, diet, altitude, eggs and nests are on the species table.',
-    '  "Biggest" or "smallest" means weight (mass); "longest wings" means wing. Wingspan isn\'t available: status "cannot".',
+    '  "Biggest" or "smallest" means weight (mass); "wingspan", "longest wings" or "biggest wings" means wingspan.',
     '  "Rarest" or "most localised" means the smallest rangeSize. Insect-eaters are diet "Invertebrate".',
     '- Questions about a smaller place (a park, a reserve, a town), about counts of individual birds,',
     '  about other people, or about anything not in these tables: status "cannot".',

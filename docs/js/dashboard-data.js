@@ -533,8 +533,9 @@ function queryFromLyrebird_(reply) {
 
 // ---------- Traits: size, range, habitat, diet… (docs/data/traits.json, from tools/build-traits.js) ----------
 const TRAIT_FIELDS_ = ['mass', 'massSource', 'wing', 'tail', 'beak', 'rangeSize', 'lifestyle', 'migration',
-  'habitat', 'diet', 'elevationMin', 'elevationMax', 'islandOnly', 'restrictedRange', 'flightless', 'clutchMax', 'nest', 'nestSite'];
-const TRAIT_YESNO_ = ['islandOnly', 'restrictedRange', 'flightless'];
+  'habitat', 'diet', 'elevationMin', 'elevationMax', 'islandOnly', 'restrictedRange', 'flightless', 'clutchMax', 'nest', 'nestSite',
+  'wingspan', 'wingspanMin', 'wingspanMax', 'wingspanEstimated'];
+const TRAIT_YESNO_ = ['islandOnly', 'restrictedRange', 'flightless', 'wingspanEstimated'];
 
 /**
  * Unpacks traits.json: words were stored as numbers (positions in "values"),
@@ -611,6 +612,13 @@ function factFile_(sp, row, extra) {
   const elevation = has(r.elevationMin) && has(r.elevationMax)
     ? (r.elevationMin === r.elevationMax ? n(r.elevationMax, 0) + ' m' : n(r.elevationMin, 0) + '–' + n(r.elevationMax, 0) + ' m')
     : has(r.elevationMax) ? 'up to ' + n(r.elevationMax, 0) + ' m' : null;
+  // Wingspan (cm in the data): metres from 1 m up; a measured range as "74–76 cm"; an estimate as "about 34 cm"
+  const span = cm => (cm >= 100 ? n(cm / 100, 2) + ' m' : n(cm, 0) + ' cm');
+  const spanText = !has(r.wingspan) ? null
+    : r.wingspanEstimated ? 'about ' + span(r.wingspan) + ' (estimated from wing length)'
+      : has(r.wingspanMin) && has(r.wingspanMax) && Math.round(r.wingspanMin) !== Math.round(r.wingspanMax)
+        ? (r.wingspanMax >= 100 ? n(r.wingspanMin / 100, 2) + '–' + span(r.wingspanMax) : n(r.wingspanMin, 0) + '–' + span(r.wingspanMax))
+        : span(r.wingspan);
   const range = has(r.rangeSize) ? (r.rangeSize >= 1e6 ? n(r.rangeSize / 1e6, 1) + ' million km²' : n(r.rangeSize, 0) + ' km²') : null;
   const iucn = String(sp.iucn || '').split(' ')[0];
   const tags = [
@@ -633,7 +641,8 @@ function factFile_(sp, row, extra) {
     worldwide: (sp.regions || []).includes('Worldwide'),
     size: clean([
       fact('Weight', weight, r.massSource || ''),
-      fact('Wing length', has(r.wing) ? n(r.wing) + ' mm' : null, 'AVONET'),
+      // Wingspan, tip to tip; where there's none (gamebirds, penguins…), the folded wing AVONET measures
+      spanText ? fact('Wingspan', spanText, 'Fox et al. 2026') : fact('Folded wing', has(r.wing) ? n(r.wing) + ' mm' : null, 'AVONET'),
       fact('Tail', has(r.tail) ? n(r.tail) + ' mm' : null, 'AVONET'),
       fact('Beak', has(r.beak) ? n(r.beak) + ' mm' : null, 'AVONET'),
     ]),
@@ -1021,15 +1030,21 @@ function soundInfo_(r) {
 
 /**
  * A "Quiz me on…" request, answered as an Ask your list query, made into the quiz's list of birds:
- * it must be about species, it's limited to ones you've seen (added if the AI left it out), and it
- * takes every match (the 200-row cap is for answer tables; this list stays in the browser).
+ * it must be about species, and it's limited to ones you've seen (added if the AI left it out).
+ * How many: a group ("owls", "birds I saw in Thailand") takes every match (the 200-row cap is
+ * for answer tables; this list stays in the browser). A ranking ("my heaviest birds", "my
+ * rarest") keeps its top: the number asked for, or QUIZ_TOP_ when that's under a round's worth.
+ * (Taking every match there quizzed a random mix of all your lifers, mostly small birds.)
  * Returns {problem} if it can't be used.
  * @param {Object} q  a checked query (checkQuery_ / queryFromLyrebird_)
  */
+const QUIZ_TOP_ = 20;
 function quizScopeQuery_(q) {
   if (!q || q.table !== 'species') return { problem: 'That isn\'t a group of birds. Try something like "birds I saw in Thailand" or "owls".' };
   const filters = q.filters.filter(f => f.field !== 'seen').concat([{ field: 'seen', op: 'eq', value: true }]);
-  return { problem: '', query: Object.assign({}, q, { filters, limit: Infinity, columns: [] }) };
+  const ranked = !!q.sortField && !/^(firstSeen|common|scientific|family|order)$/.test(q.sortField);   // ordered by a measure, not just listed in some order
+  const limit = !ranked ? Infinity : q.limit >= 10 ? q.limit : QUIZ_TOP_;
+  return { problem: '', query: Object.assign({}, q, { filters, limit, columns: [] }) };
 }
 
 // ---------- Explore: birds reported near you lately that aren't on your list ----------

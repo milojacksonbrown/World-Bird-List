@@ -17,6 +17,11 @@
 //   - wing, tail, beak, lifestyle, migration, range size: AVONET only.
 //   - habitat, diet, elevation, island, restricted range, flightless, clutch,
 //     nest: BIRDBASE only.
+//   - wingspan: the Avian wingspan database (Fox, Brunton & Shephard 2026, CC BY 4.0):
+//     measured (from BirdWingData, HANZAB and Birds of the World) for about 1,400 species,
+//     and predicted from AVONET's wing length for the rest, marked "estimated". Checked
+//     against Wikidata's cited wingspans: measured values typically within 1.4%, predicted
+//     within 6.3% (92% within 20%). It uses AVONET's BirdLife names, so it's matched the same way.
 //
 // Matching names: AviList 2026 differs from AVONET's 2021 names, so species are
 // matched directly where the name is the same, and otherwise through BIRDBASE,
@@ -35,6 +40,7 @@ const { readSheet } = require('./read-xlsx');
 const root = path.join(__dirname, '..');
 const AVONET_FILE = path.join(root, 'private/traits/AVONET Supplementary dataset 1.xlsx');
 const BIRDBASE_FILE = path.join(root, 'private/traits/BIRDBASE v2025.1.xlsx');
+const WINGSPAN_FILE = path.join(root, 'private/traits/Avian wingspan database (Fox et al 2026).xlsx');
 
 // ---------- small helpers ----------
 const key = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -61,10 +67,11 @@ function table(file, sheet, headerRow = 0) {
 
 // ---------- the fields written for each species, in order ----------
 const FIELDS = ['mass', 'massSource', 'wing', 'tail', 'beak', 'rangeSize', 'lifestyle', 'migration',
-  'habitat', 'diet', 'elevationMin', 'elevationMax', 'islandOnly', 'restrictedRange', 'flightless', 'clutchMax', 'nest', 'nestSite'];
+  'habitat', 'diet', 'elevationMin', 'elevationMax', 'islandOnly', 'restrictedRange', 'flightless', 'clutchMax', 'nest', 'nestSite',
+  'wingspan', 'wingspanMin', 'wingspanMax', 'wingspanEstimated'];
 
 function build() {
-  for (const f of [AVONET_FILE, BIRDBASE_FILE]) {
+  for (const f of [AVONET_FILE, BIRDBASE_FILE, WINGSPAN_FILE]) {
     if (!fs.existsSync(f)) { console.error('Missing ' + path.relative(root, f) + ' (see the top of this file).'); process.exit(1); }
   }
   const avilist = JSON.parse(fs.readFileSync(path.join(root, 'docs/data/avilist.json'), 'utf8'));
@@ -83,6 +90,12 @@ function build() {
   const index = (rows, col) => { const m = new Map(); rows.forEach(r => { const k = key(r[col]); if (k && !m.has(k)) m.set(k, r); }); return m; };
   const av1By = index(av1, 'Species1'), av2By = index(av2, 'Species2');
   const bbByAvilist = index(bb, BB_NAMES.avilist);
+  console.log('Reading the wingspan database…');
+  const ws = table(WINGSPAN_FILE, 'wingspan data');
+  const wsBy = index(ws, 'Species1');
+  // AVONET's own list of which BirdLife species each eBird-named species is, for species matched
+  // through AVONET's eBird sheet (the wingspan database uses BirdLife names)
+  const crosswalk = index(table(AVONET_FILE, 'BirdLife-eBird crosswalk'), 'Species2');
   const bbByAny = new Map();
   bb.forEach(r => Object.values(BB_NAMES).forEach(c => { const k = key(r[c]); if (k && !bbByAny.has(k)) bbByAny.set(k, r); }));
 
@@ -153,6 +166,20 @@ function build() {
         else rangeDropped++;
       }
     }
+    // Wingspan, in cm: by AVONET's BirdLife name, else the other names this species goes by
+    const viaEbird = a && !a.Species1 && a.Species2 && crosswalk.get(key(a.Species2));
+    const wsRow = [a && a.Species1, viaEbird && viaEbird.Species1, s.sci, b && b[BB_NAMES.birdlife], b && b[BB_NAMES.latin], renamed[s.sci]]
+      .map(n => n && wsBy.get(key(n))).find(Boolean);
+    if (wsRow) {
+      const measured = wsRow.model_used === 'empirical';
+      const mid = measured ? number(wsRow.wingspan_reported_mid_all) : number(wsRow.wingspan_predicted_order) || number(wsRow.wingspan_predicted_global);
+      if (mid) {
+        v.wingspan = mid;
+        v.wingspanMin = measured ? number(wsRow.wingspan_reported_min_all) : number(wsRow.wingspan_predicted_min_order) || number(wsRow.wingspan_predicted_min_global);
+        v.wingspanMax = measured ? number(wsRow.wingspan_reported_max_all) : number(wsRow.wingspan_predicted_max_order) || number(wsRow.wingspan_predicted_max_global);
+        v.wingspanEstimated = !measured;
+      }
+    }
     const avMass = a && number(a.Mass);
     const bbMass = b && number(b['Average Mass']);
     if (avMass) { v.mass = avMass; v.massSource = 'AVONET'; massAv++; }
@@ -184,6 +211,7 @@ function build() {
     sources: [
       'Tobias, J.A. et al. (2022) AVONET: morphological, ecological and geographical data for all birds. Ecology Letters 25: 581–597. https://doi.org/10.1111/ele.13898 (CC BY 4.0)',
       'Şekercioğlu, Ç.H. et al. (2025) BIRDBASE: A Global Database of Avian Biogeography, Conservation, Ecology and Life History Traits. Scientific Data. https://doi.org/10.1038/s41597-025-05615-3 (data: https://doi.org/10.6084/m9.figshare.27051040, CC BY 4.0)',
+      'Fox, M.R., Brunton, E.A. & Shephard, J.M. (2026) Avian wingspan database: empirical and predicted wingspan for 10,618 flighted bird species. figshare. https://doi.org/10.6084/m9.figshare.32089083 (CC BY 4.0). Measured values from BirdWingData (Shiomi et al. 2025), HANZAB (BirdLife Australia) and Birds of the World (Cornell Lab); the rest predicted from AVONET wing length',
     ],
     fields: FIELDS,
     values,
@@ -221,7 +249,8 @@ function build() {
     '',
     '| Field | Source | Living species with a value |', '|---|---|---|',
     ...FIELDS.filter(f => f !== 'massSource').map(f => {
-      const src = f === 'mass' ? 'AVONET, else BIRDBASE' : ['wing', 'tail', 'beak', 'rangeSize', 'lifestyle', 'migration'].includes(f) ? 'AVONET' : 'BIRDBASE';
+      const src = f === 'mass' ? 'AVONET, else BIRDBASE' : ['wing', 'tail', 'beak', 'rangeSize', 'lifestyle', 'migration'].includes(f) ? 'AVONET'
+        : /^wingspan/.test(f) ? 'Wingspan database (Fox et al. 2026)' : 'BIRDBASE';
       return '| ' + f + ' | ' + src + ' | ' + livingFilled(f).toLocaleString('en-GB') + ' (' + pct(livingFilled(f), living.length) + ') |';
     }),
     '',

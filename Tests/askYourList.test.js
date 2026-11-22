@@ -352,7 +352,9 @@ test('the site\'s trait fields match the data file and the Ask your list table',
   const file = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'data', 'traits.json'), 'utf8'));
   assert.deepEqual(file.fields, plain(run('TRAIT_FIELDS_')));
   const askFields = Object.keys(plain(run('ASK_TABLES_')).species.fields);
-  file.fields.forEach(f => assert.ok(askFields.includes(f), f + ' is missing from the species table'));
+  // The wingspan's range and "estimated" flag are for the fact file; questions use the wingspan itself
+  file.fields.filter(f => !/^wingspan(Min|Max|Estimated)$/.test(f))
+    .forEach(f => assert.ok(askFields.includes(f), f + ' is missing from the species table'));
   assert.ok(Object.keys(file.species).length > 10000);
 });
 
@@ -391,4 +393,18 @@ test('"Quiz me on…": the query is made about species you\'ve seen, as many as 
   assert.deepEqual(col(plain(run('runQuery_(Q, ASKDATA)')), 'common').sort(), ['European Turtle Dove', 'Grey Heron', 'Osprey']);
   ctx.Q = check({ table: 'years' }).query;
   assert.match(plain(run('quizScopeQuery_(Q)')).problem, /isn't a group of birds/);
+});
+
+test('"Quiz me on my heaviest birds": a ranking keeps its top, not every lifer in that order', () => {
+  // As the AI answers it: seen, heaviest first, top 25
+  ctx.Q = check({ table: 'species', filters: [{ field: 'seen', op: 'eq', value: 'true' }], sortField: 'mass', sortDir: 'desc', limit: 25 }).query;
+  assert.equal(run('quizScopeQuery_(Q).query.limit'), 25);
+  ctx.Q = check({ table: 'species', filters: [], sortField: 'mass', sortDir: 'desc', limit: 1 }).query;      // "my heaviest bird"
+  assert.equal(run('quizScopeQuery_(Q).query.limit'), 20);                                                 // a round's worth and more
+  ctx.Q = check({ table: 'species', filters: [{ field: 'family', op: 'contains', value: 'Owls' }], sortField: 'firstSeen', sortDir: 'desc', limit: 25 }).query;
+  assert.equal(run('quizScopeQuery_(Q).query.limit'), Infinity);                                           // "owls", newest first: still every owl
+  // On the test data: the heaviest come first, so the quiz is about them
+  ctx.Q = run('quizScopeQuery_(' + JSON.stringify(check({ table: 'species', filters: [], sortField: 'mass', sortDir: 'desc', limit: 2 }).query) + ')').query;
+  const rows = col(plain(run('runQuery_(Q, ASKDATA)')), 'common');
+  assert.equal(rows[0], 'Grey Heron');                                                                     // the heaviest (about 1.5 kg)
 });

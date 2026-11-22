@@ -1,6 +1,6 @@
 # Trait coverage: AVONET and BIRDBASE matched to AviList
 
-Made by `node tools/build-traits.js` on 2026-11-18. Counts are for the 11,025 living AviList species (147 extinct species are left out of the percentages).
+Made by `node tools/build-traits.js` on 2026-11-22. Counts are for the 11,025 living AviList species (147 extinct species are left out of the percentages).
 
 ## How species were matched
 
@@ -43,6 +43,10 @@ Values are as published. Some look surprising, e.g. BIRDBASE gives European Robi
 | clutchMax | BIRDBASE | 8,360 (75.8%) |
 | nest | BIRDBASE | 7,789 (70.6%) |
 | nestSite | BIRDBASE | 7,975 (72.3%) |
+| wingspan | Wingspan database (Fox et al. 2026) | 10,330 (93.7%) |
+| wingspanMin | Wingspan database (Fox et al. 2026) | 10,330 (93.7%) |
+| wingspanMax | Wingspan database (Fox et al. 2026) | 10,330 (93.7%) |
+| wingspanEstimated | Wingspan database (Fox et al. 2026) | 10,330 (93.7%) |
 
 Mass: 10,731 from AVONET, 200 from BIRDBASE where AVONET had none.
 

@@ -401,7 +401,7 @@
 
   /** For a recent split with no measurements of its own: why, in place of a gap. */
   function splitSizeNote(f, parent) {
-    if (!parent || f.size.some(x => x.label === 'Wing length')) return '';
+    if (!parent || f.size.some(x => x.label === 'Wingspan' || x.label === 'Folded wing')) return '';
     const p = checklist.species[checklist.bySci.get(parent.toLowerCase())];
     return '<p class="ai-note">' + (f.size.length ? 'No measurements' : 'No size facts') + ' of its own yet: it was recently split from ' +
       (p ? esc(p.common) : '<i>' + esc(parent) + '</i>') + ', and the published datasets still measure them together.</p>';
@@ -1783,13 +1783,12 @@
 
   // A hint that the stickers can be clicked: "click me" and a dotted arrow pointing at the
   // leftmost sticker by the title (where eyes usually land first). The label goes on whichever
-  // side of the bird is clear of text, other stickers and the dotted route. Shown on each visit
-  // until a sticker is clicked (it used to be hidden for good after the first click, which made
-  // it look as if it had stopped working).
-  const HINT_KEY = 'lifelist.stickerClicked';
-  const hintDone = () => { try { return sessionStorage.getItem(HINT_KEY) === '1'; } catch (e) { return false; } };
+  // side of the bird is clear of text, other stickers and the dotted route. Shown every time the
+  // page loads, until a sticker is clicked on that page. (Remembering the click for good, and then
+  // for the browser tab, both made it look as if it had stopped working.)
+  let hintDone = false;
   function stickerHint(placed, routePts, clear, width) {
-    if (!placed.length || hintDone()) return '';
+    if (!placed.length || hintDone) return '';
     const p = placed.reduce((a, b) => (b.x < a.x ? b : a));
     const cx = p.x + p.s / 2, cy = p.y + p.s / 2, W = 74, H = 24;      // the bird's centre; the label's size
     const awayFromRoute = (x, y) => routePts.every(([rx, ry]) => Math.hypot(rx - x, ry - y) > 14);
@@ -1821,7 +1820,7 @@
   }
   $('#lifer-scatter').addEventListener('click', e => {
     if (!e.target.closest('.scatter-sticker')) return;
-    try { sessionStorage.setItem(HINT_KEY, '1'); } catch (err) { /* storage blocked: it just shows again next time */ }
+    hintDone = true;                                                 // until the page is loaded again
     document.querySelectorAll('#lifer-scatter .sticker-hint, #lifer-scatter .sticker-hint-arrow').forEach(h => h.remove());
   });
   // Stickers of: your lifers or all birds (remembered in this browser), and Shuffle

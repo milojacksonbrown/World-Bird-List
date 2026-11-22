@@ -37,16 +37,27 @@ test('Bird Album pages: named from the English name, with stored exceptions', ()
   assert.equal(call('birdAlbumUrl_', { sci: 'Corvus lost', common: 'Lost Crow' }, STICKERS), '');
 });
 
+test('wingspan: measured as a range, an estimate said so, centimetres under a metre, and the folded wing where there is none', () => {
+  const span = row => call('factFile_', EAGLE, row, { stickers: STICKERS }).size.find(x => /Wingspan|Folded wing/.test(x.label));
+  assert.deepEqual(span({ wingspan: 75, wingspanMin: 74, wingspanMax: 75.7, wingspanEstimated: false }), { label: 'Wingspan', value: '74–76 cm', source: 'Fox et al. 2026' });
+  assert.equal(span({ wingspan: 26.5, wingspanMin: 26.5, wingspanMax: 26.5, wingspanEstimated: false }).value, '27 cm');
+  assert.equal(span({ wingspan: 34.2, wingspanMin: 30, wingspanMax: 38, wingspanEstimated: true }).value, 'about 34 cm (estimated from wing length)');
+  assert.equal(span({ wingspan: 235, wingspanMin: 230, wingspanMax: 240, wingspanEstimated: false }).value, '2.3–2.4 m');
+  assert.deepEqual(span({ wing: 172.5 }), { label: 'Folded wing', value: '172.5 mm', source: 'AVONET' });   // a pheasant, say: no wingspan data
+  assert.equal(span({}), undefined);
+});
+
 test('a fact file: names, status, size and life facts with their sources, and my records', () => {
   const row = { seen: true, firstSeen: '2026-04-13', firstPlace: 'The Forts Walk', checklists: 3, countries: ['Australia'], places: ['Queensland'],
-    mass: 3368.4, massSource: 'AVONET', wing: 617.7, tail: 380, beak: 60.2, habitat: 'Forest', diet: 'Vertebrate', lifestyle: 'Aerial',
+    mass: 3368.4, massSource: 'AVONET', wing: 617.7, wingspan: 207, wingspanMin: 182, wingspanMax: 232, wingspanEstimated: false,
+    tail: 380, beak: 60.2, habitat: 'Forest', diet: 'Vertebrate', lifestyle: 'Aerial',
     migration: 'Sedentary', elevationMin: 0, elevationMax: 2500, rangeSize: 9046000, clutchMax: 3, nest: ['Platform'],
     islandOnly: false, restrictedRange: false, flightless: false };
   const f = call('factFile_', EAGLE, row, { lifer: { checklist: 'S123' }, range: 'australia and New Guinea.', stickers: STICKERS });
   assert.equal(f.iucnName, 'Least Concern');
   assert.equal(f.threatened, false);
   assert.deepEqual(f.size.map(x => [x.label, x.value, x.source]), [
-    ['Weight', '3.4 kg', 'AVONET'], ['Wing length', '617.7 mm', 'AVONET'], ['Tail', '380 mm', 'AVONET'], ['Beak', '60.2 mm', 'AVONET']]);
+    ['Weight', '3.4 kg', 'AVONET'], ['Wingspan', '1.82–2.32 m', 'Fox et al. 2026'], ['Tail', '380 mm', 'AVONET'], ['Beak', '60.2 mm', 'AVONET']]);
   assert.deepEqual(f.life.map(x => x.value), ['Forest', 'Vertebrate', 'Aerial', 'Sedentary', '0–2,500 m', '9 million km²', 'up to 3 eggs', 'Platform']);
   assert.deepEqual(f.records, { firstSeen: '2026-04-13', firstPlace: 'The Forts Walk', checklist: 'S123', checklists: 3, countries: ['Australia'], places: ['Queensland'] });
   assert.deepEqual(f.links.map(l => l.label), ['eBird', 'Bird Album']);
