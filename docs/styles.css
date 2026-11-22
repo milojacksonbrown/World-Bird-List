@@ -110,6 +110,9 @@ h1 {
   box-shadow: 0 0 0 4px var(--card), 0 0 0 5px var(--rule);   /* double rule, like a printed plate */
 }
 .plate h2 { margin: 2px 0 4px; font-family: var(--serif); font-weight: 600; font-size: 1.7rem; color: var(--green); }
+/* A plate title with a Reset link at the right */
+.plate-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.plate-reset { flex: none; }
 .caption { margin: 0 0 16px; color: var(--ink-soft); font-style: italic; font-family: var(--serif); }
 
 /* ---------- headline numbers ---------- */

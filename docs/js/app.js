@@ -540,7 +540,11 @@
   });
   $('#factfile-close').addEventListener('click', () => $('#factfile').close());
   $('#factfile').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });   // a click outside the card
-  $('#factfile').addEventListener('close', () => { if (factOpener && document.contains(factOpener)) factOpener.focus(); });
+  $('#factfile').addEventListener('close', () => {
+    // Closing the card (button, Esc or a click outside) silences any recording still playing in it
+    $('#factfile').querySelectorAll('audio').forEach(a => a.pause());
+    if (factOpener && document.contains(factOpener)) factOpener.focus();
+  });
 
   // ---------- Section buttons: highlight the section being read ----------
   // A section counts as "being read" once its top passes a line a third of the way down the window.
@@ -558,6 +562,7 @@
   // ---------- Test yourself: name your lifers from their stickers ----------
   const QUIZ_LENGTH = 10;
   let quiz = null;                     // { mode, level, birds, i, score, missed, answered, options }
+  let quizRun = 0;                     // goes up on each Start and Reset, so a reply from an older one is ignored
   const quizBestKey = (mode, level, by) => 'lifelist.quizBest.' + (by === 'sound' ? 'sound.' : '') + mode + (mode === 'choice' ? '.' + level : '');
   const readBest = k => { try { return Number(localStorage.getItem(k)) || 0; } catch (e) { return 0; } };
   const quizSetting = name => (document.querySelector('input[name="' + name + '"]:checked') || {}).value;
@@ -576,12 +581,24 @@
   }
   document.querySelectorAll('#quiz-setup input').forEach(r => r.addEventListener('change', quizSettingsChanged));
 
+  // Reset: back to how the plate looks when the page loads (settings, "Quiz me on" and any round in progress)
+  $('#quiz-reset').addEventListener('click', () => {
+    quizRun++;
+    $('#quiz-game').querySelectorAll('audio').forEach(a => a.pause());
+    $('#quiz-game').innerHTML = '';
+    document.querySelectorAll('#quiz-setup input[type=radio]').forEach(r => { r.checked = r.defaultChecked; });
+    $('#quiz-about').value = '';
+    $('#quiz-start').disabled = false;
+    quizReset();
+  });
+
   $('#quiz-start').addEventListener('click', async () => {
     if (!current) return;
+    const run = ++quizRun;
     const by = quizSetting('quiz-by');
     const pool = quizPool_(current.d.lifers, checklist, stickers);
     // "Quiz me on…": the request goes through Lyrebird as an Ask your list question, and the
-    // checked query picks which of your lifers to ask about (the wrong answers still come from all of them)
+    // checked query picks which of your lifers to ask about (and the wrong answers come from the same group)
     const about = $('#quiz-about').value.trim();
     let scope = null, scopeText = '';
     if (about) {
@@ -598,12 +615,14 @@
         scope = new Set(res.rows.map(r => r[sciCol]));
         scopeText = describeQuery_(s.query).split(', ')[0];     // just which birds (not the sort order or limit)
       } catch (e) {
+        if (run !== quizRun) return;     // reset while Lyrebird was working
         $('#quiz-best').textContent = 'Sorry: ' + e.message;
         return;
       } finally { btn.disabled = false; }
     }
-    // By ear: only birds with a recording are asked about (any of your lifers can still be a wrong answer)
+    // By ear: only birds with a recording are asked about (any bird in the group can still be a wrong answer)
     const sounds = by === 'sound' ? await loadSounds() : {};
+    if (run !== quizRun) return;       // reset while Lyrebird was working
     const askable = pool.filter(sp => (!scope || scope.has(sp.sci)) && (by !== 'sound' || (sounds[sp.sci] || []).length));
     if (askable.length < 4) {
       $('#quiz-best').textContent = scope
@@ -612,7 +631,9 @@
       return;
     }
     const birds = shuffled_(askable, Math.random).slice(0, QUIZ_LENGTH);
-    quiz = { mode: quizSetting('quiz-mode'), level: quizSetting('quiz-level'), by, pool, birds,
+    // The four choices come from the same group as the question: "owls" gets four owls
+    const choices = scope ? pool.filter(sp => scope.has(sp.sci)) : pool;
+    quiz = { mode: quizSetting('quiz-mode'), level: quizSetting('quiz-level'), by, pool: choices, birds,
       // one recording per bird, chosen at random from its song and call
       recordings: by === 'sound' ? birds.map(sp => { const rs = sounds[sp.sci]; return rs[Math.floor(Math.random() * rs.length)]; }) : null,
       i: 0, score: 0, missed: [], scopeText, scopeSize: askable.length };
@@ -865,15 +886,24 @@
     return hit ? hit[1] : code;
   };
 
+  let exploreRun = 0;                  // goes up on each search and Reset, so a reply from an older one is ignored
+  $('#explore-reset').addEventListener('click', () => {
+    exploreRun++;
+    $('#explore-result').innerHTML = '';
+    $('#explore-form button[type=submit]').disabled = false;
+    setupExplore();                      // the country of your latest lifer, and the world map
+  });
   $('#explore-form').addEventListener('submit', async e => {
     e.preventDefault();
     if (!current || !exploreRegions) return;
+    const run = ++exploreRun;
     const region = $('#explore-county').value || $('#explore-state').value || $('#explore-country').value;
     const out = $('#explore-result'), btn = e.target.querySelector('button');
     btn.disabled = true;
     out.innerHTML = '<p class="working">Asking eBird what\'s been seen in ' + esc(regionName(region)) + ' lately…</p>';
     try {
       const reply = await askLyrebird({ action: 'recent', region });
+      if (run !== exploreRun) return;     // reset, or another place picked, while eBird was answering
       if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
       const seen = new Set(current.d.lifers.map(l => l.i));
       const r = exploreList_(reply, checklist, seen);
@@ -889,6 +919,7 @@
           }).join('') + '</ul></section>').join('')
           : '<p class="ai-note">You\'ve seen every species reported here lately. Impressive!</p>');
     } catch (err) {
+      if (run !== exploreRun) return;
       out.innerHTML = '<p class="ai-note">Sorry, the sightings couldn\'t be fetched just now (' + esc(err.message) + ').</p>';
     } finally {
       btn.disabled = false;
