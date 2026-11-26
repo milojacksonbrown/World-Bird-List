@@ -55,7 +55,7 @@ function setup({ geminiReply = [200, { choice: 1, reason: 'Hooded Crow is part o
 test('opening the web address shows it is running, without revealing the key', () => {
   const { run } = setup();
   const text = run('doGet')().text;
-  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-11-19 (shared with the Worker)', actions: ['nameFix', 'query', 'recent'], usedToday: 0, dailyCap: 200 });
+  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-11-26 (shared with the Worker)', actions: ['nameFix', 'query', 'recent'], usedToday: 0, dailyCap: 200 });
   assert.ok(!text.includes(KEY));
 });
 
@@ -337,20 +337,69 @@ test('a Groq model with no GROQ_API_KEY is skipped, and Lyrebird runs on a Groq 
 // ---------- recent: the birds reported in a place lately, for Explore ----------
 const EBIRD_KEY = 'TEST-EBIRD-KEY';
 const OBS = [
-  { speciesCode: 'eurrob1', obsDt: '2026-11-17 08:10', locName: 'Minsmere RSPB', locationPrivate: false },
+  { speciesCode: 'eurrob1', obsDt: '2026-11-17 08:10', locName: 'Minsmere RSPB', locId: 'L123456', lat: 52.2471834, lng: 1.6203912, locationPrivate: false },
   { speciesCode: 'eurrob1', obsDt: '2026-11-16 09:00', locName: 'Somewhere else', locationPrivate: false },   // the same bird again
-  { speciesCode: 'bewswa1', obsDt: '2026-11-15 15:30', locName: '12 Acacia Avenue (my garden)', locationPrivate: true },
+  { speciesCode: 'bewswa1', obsDt: '2026-11-15 15:30', locName: '12 Acacia Avenue (my garden)', locId: 'L999999', lat: 52.1, lng: 1.4, locationPrivate: true },
 ];
 
 test('recent: the species reported in a region lately, one each, private places left out', () => {
   const { post, calls } = setup({ props: { EBIRD_API_KEY: EBIRD_KEY }, ebirdReply: [200, OBS] });
   const r = post(JSON.stringify({ action: 'recent', region: 'GB-ENG-SUF' }));
   assert.deepEqual(r, { ok: true, region: 'GB-ENG-SUF', days: 30, species: [
-    { code: 'eurrob1', date: '2026-11-17', loc: 'Minsmere RSPB' }, { code: 'bewswa1', date: '2026-11-15', loc: '' }] });
+    { code: 'eurrob1', date: '2026-11-17', loc: 'Minsmere RSPB', lat: 52.2472, lng: 1.6204, hotspot: 'L123456' },   // a hotspot: its pin, to about 10 m
+    { code: 'bewswa1', date: '2026-11-15', loc: '' }] });                                                     // a private place: no name, pin or id
   assert.equal(calls.length, 1);
   assert.match(calls[0].url, /^https:\/\/api\.ebird\.org\/v2\/data\/obs\/GB-ENG-SUF\/recent\?back=30&cat=species$/);
   assert.equal(calls[0].opts.headers['X-eBirdApiToken'], EBIRD_KEY);          // the key goes in a header
   assert.ok(!JSON.stringify(r).includes('Acacia'));
+  assert.ok(!JSON.stringify(r).includes('L999999'));
+});
+
+test('recent: a hotspot with a missing or impossible position gets no pin, and an odd id isn\'t passed on', () => {
+  const { run } = setup();
+  const r = run('recentReply_("GB", ' + JSON.stringify([
+    { speciesCode: 'a1', obsDt: '2026-11-17', locName: 'A', locId: 'L1', lat: 'x', lng: 1 },
+    { speciesCode: 'b1', obsDt: '2026-11-17', locName: 'B', locId: 'L2', lat: 95, lng: 1 },
+    { speciesCode: 'c1', obsDt: '2026-11-17', locName: 'C', locId: '<script>', lat: 10, lng: 20 }]) + ')');
+  assert.deepEqual(JSON.parse(JSON.stringify(r.species)), [
+    { code: 'a1', date: '2026-11-17', loc: 'A' }, { code: 'b1', date: '2026-11-17', loc: 'B' },
+    { code: 'c1', date: '2026-11-17', loc: 'C', lat: 10, lng: 20 }]);
+});
+
+test('recent with a species: its places in the region, one each, newest first; private places only counted', () => {
+  const SP = [
+    { speciesCode: 'bewswa1', obsDt: '2026-11-15 10:00', locName: 'Minsmere RSPB', locId: 'L11', lat: 52.2472, lng: 1.6204 },
+    { speciesCode: 'bewswa1', obsDt: '2026-11-17 09:00', locName: 'Minsmere RSPB', locId: 'L11', lat: 52.2472, lng: 1.6204 },   // the same place, later
+    { speciesCode: 'bewswa1', obsDt: '2026-11-16 08:00', locName: 'Lakenheath Fen', locId: 'L22', lat: 52.44, lng: 0.52 },
+    { speciesCode: 'bewswa1', obsDt: '2026-11-18 08:00', locName: '12 Acacia Avenue', locId: 'L99', lat: 52.1, lng: 1.4, locationPrivate: true },
+    { speciesCode: 'bewswa1', obsDt: '2026-11-14 08:00', locName: 'Back garden', locId: 'L98', lat: 52.0, lng: 1.3, locationPrivate: true },
+  ];
+  const { post, calls } = setup({ props: { EBIRD_API_KEY: EBIRD_KEY }, ebirdReply: [200, SP] });
+  const r = post(JSON.stringify({ action: 'recent', region: 'GB-ENG-SFK', species: 'bewswa1' }));
+  assert.deepEqual(r, { ok: true, region: 'GB-ENG-SFK', species: 'bewswa1', days: 30, privateCount: 2, places: [
+    { loc: 'Minsmere RSPB', date: '2026-11-17', lat: 52.2472, lng: 1.6204, hotspot: 'L11' },
+    { loc: 'Lakenheath Fen', date: '2026-11-16', lat: 52.44, lng: 0.52, hotspot: 'L22' }] });
+  assert.match(calls[0].url, /^https:\/\/api\.ebird\.org\/v2\/data\/obs\/GB-ENG-SFK\/recent\/bewswa1\?back=30$/);
+  assert.ok(!/Acacia|garden|L99|L98/.test(JSON.stringify(r)));
+  post(JSON.stringify({ action: 'recent', region: 'GB-ENG-SFK', species: 'bewswa1' }));
+  assert.equal(calls.length, 1);                                         // remembered for the hour
+  for (const species of ['BEWSWA1', 'a b', '../x', 5]) {
+    assert.equal(post(JSON.stringify({ action: 'recent', region: 'GB', species })).error, 'bad-request', String(species));
+  }
+});
+
+test('recent near a point: eBird\'s nearby sightings, for an area it files nothing under', () => {
+  const { post, calls } = setup({ props: { EBIRD_API_KEY: EBIRD_KEY }, ebirdReply: [200, OBS] });
+  const r = post(JSON.stringify({ action: 'recent', near: { lat: 55.95123, lng: -2.7549, km: 24.6 } }));
+  assert.equal(r.ok, true);
+  assert.equal(r.region, 'near');
+  assert.equal(r.species.length, 2);
+  assert.match(calls[0].url, /^https:\/\/api\.ebird\.org\/v2\/data\/obs\/geo\/recent\?back=30&cat=species&lat=55\.951&lng=-2\.755&dist=25$/);
+  post(JSON.stringify({ action: 'recent', near: { lat: 55.95123, lng: -2.7549, km: 24.6 }, species: 'eurrob1' }));
+  assert.match(calls[1].url, /^https:\/\/api\.ebird\.org\/v2\/data\/obs\/geo\/recent\/eurrob1\?back=30&lat=55\.951&lng=-2\.755&dist=25$/);
+  for (const near of [{ lat: 95, lng: 0, km: 5 }, { lat: 0, lng: 0, km: 80 }, { lat: '1', lng: 0, km: 5 }, 'here', [1, 2]]) {
+    assert.equal(post(JSON.stringify({ action: 'recent', near })).error, 'bad-request', JSON.stringify(near));
+  }
 });
 
 test('recent: a place asked about again within the hour comes from memory, not eBird', () => {

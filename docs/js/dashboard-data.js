@@ -937,6 +937,111 @@ function quizOptions_(answer, pool, level, rnd, shapeOf) {
   return shuffled_([answer].concat(picked), rnd);
 }
 
+/**
+ * Explore's map pins: the new birds grouped by where each was last reported, one pin per place
+ * (an eBird hotspot, or the same spot), busiest first. Birds from private places have no position,
+ * so they get no pin. Each pin: { key, lat, lng, loc, hotspot, birds: [{ i, sci, common, date }] }.
+ */
+function explorePins_(families) {
+  const pins = new Map();
+  (families || []).forEach(f => f.birds.forEach(b => {
+    if (b.lat === undefined || b.lng === undefined) return;
+    const key = b.hotspot || b.lat + ',' + b.lng;
+    const pin = pins.get(key) || { key, lat: b.lat, lng: b.lng, loc: b.loc, hotspot: b.hotspot || '', birds: [] };
+    pin.birds.push({ i: b.i, sci: b.sci, common: b.common, date: b.date });
+    pins.set(key, pin);
+  }));
+  return [...pins.values()].sort((a, b) => b.birds.length - a.birds.length || a.loc.localeCompare(b.loc));
+}
+
+/**
+ * Explore's areas, for checking a sighting is really inside the place asked about. eBird sometimes
+ * files a sighting under a neighbouring area (its "Edinburgh" includes Linlithgow and Torness), so
+ * each pin's position is checked against the outline the map draws.
+ * An area: a GeoJSON MultiPolygon's coordinates ([polygon[ring[[lng, lat], …], hole…], …]),
+ * with its bounding box worked out once so most checks are quick.
+ */
+function areaOf_(polys) {
+  const a = { polys: polys || [], minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  a.polys.forEach(p => (p[0] || []).forEach(([x, y]) => {
+    if (x < a.minX) a.minX = x; if (x > a.maxX) a.maxX = x;
+    if (y < a.minY) a.minY = y; if (y > a.maxY) a.maxY = y;
+  }));
+  return a;
+}
+
+/** Is the point inside the ring? (A ray to the right crosses its edges an odd number of times.) */
+function inRing_(ring, x, y) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Is the point inside the area (inside an outline, and not in one of its holes)? */
+function inArea_(a, lat, lng) {
+  if (!a || lng < a.minX || lng > a.maxX || lat < a.minY || lat > a.maxY) return false;
+  return a.polys.some(p => inRing_(p[0], lng, lat) && !p.slice(1).some(h => inRing_(h, lng, lat)));
+}
+
+/** Roughly how far the point is from the area's edge, in km (Infinity if clearly further than max). */
+function kmFromArea_(a, lat, lng, max) {
+  const kx = 111.32 * Math.cos(lat * Math.PI / 180), ky = 110.57;        // km per degree here
+  const pad = max / ky + 0.01, padX = max / Math.max(kx, 1) + 0.01;
+  if (!a || !a.polys.length) return Infinity;
+  if (lng < a.minX - padX || lng > a.maxX + padX || lat < a.minY - pad || lat > a.maxY + pad) return Infinity;
+  let best = Infinity;
+  a.polys.forEach(p => p.forEach(ring => {
+    for (let i = 1; i < ring.length; i++) {
+      const ax = (ring[i - 1][0] - lng) * kx, ay = (ring[i - 1][1] - lat) * ky;
+      const bx = (ring[i][0] - lng) * kx, by = (ring[i][1] - lat) * ky;
+      const dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy;
+      const t = len ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len)) : 0;
+      best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+    }
+  }));
+  return best;
+}
+
+/**
+ * Does a sighting belong to the area? eBird's outlines and the map's never match exactly, so:
+ *  - inside the outline, or within marginKm of its edge (a reserve on the border): yes;
+ *  - inside a neighbouring area (one eBird lists separately): no;
+ *  - otherwise it's off the coast (a pelagic trip, an island, or where the simplified coastline
+ *    leaves a hotspot in the sea): yes if this area is the nearest land, and within seaKm.
+ */
+function placeInArea_(lat, lng, area, neighbours, marginKm, seaKm) {
+  if (inArea_(area, lat, lng)) return true;
+  const d = kmFromArea_(area, lat, lng, Infinity);
+  if (d <= marginKm) return true;
+  const others = (neighbours || []).filter(n => n !== area);
+  if (others.some(n => inArea_(n, lat, lng))) return false;
+  return d <= (seaKm === undefined ? Infinity : seaKm) && !others.some(n => kmFromArea_(n, lat, lng, d) < d);
+}
+
+/**
+ * Explore's search box: the places (and pins) whose name matches what's typed, best first.
+ * A name that starts with it beats one with a word starting with it, which beats one merely
+ * containing it; then hotspots on the map, then countries, states and counties, then shorter names. Capitals,
+ * accents and punctuation don't matter. Between equals, places marked home (in a country where
+ * you've seen birds) come first. Each item: { name, kind: 'pin' | 'country' | 'state' | 'county', home?, … }.
+ */
+function placeSearch_(items, typed, max) {
+  const tidy = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const q = tidy(typed), KINDS = ['pin', 'country', 'state', 'county'];
+  if (q.length < 2) return [];
+  const scored = [];
+  (items || []).forEach(it => {
+    const n = tidy(it.name);
+    const rank = n.startsWith(q) ? 0 : (' ' + n).includes(' ' + q) ? 1 : n.includes(q) ? 2 : -1;
+    if (rank >= 0) scored.push({ it, rank, kind: KINDS.indexOf(it.kind), len: n.length });
+  });
+  scored.sort((a, b) => a.rank - b.rank || a.kind - b.kind || (b.it.home ? 1 : 0) - (a.it.home ? 1 : 0) || a.len - b.len || String(a.it.name).localeCompare(String(b.it.name)));
+  return scored.slice(0, max || 8).map(x => x.it);
+}
+
 /** A name made comparable: no capitals, accents, hyphens or apostrophes, and "grey" as "gray". */
 function quizName_(s) {
   return normCommon_(s).replace(/\bgrey/g, 'gray');
@@ -1070,7 +1175,12 @@ function exploreList_(reply, checklist, seen) {
     if (seen.has(sp.i)) return;
     newCount++;
     const f = families.get(sp.family) || { family: sp.familyEn || sp.family, familyLatin: sp.family, first: sp.i, birds: [] };
-    f.birds.push({ i: sp.i, sci: sp.sci, common: sp.common, date: String(o.date || ''), loc: String(o.loc || '') });
+    const bird = { i: sp.i, sci: sp.sci, common: sp.common, date: String(o.date || ''), loc: String(o.loc || '') };
+    if (isFinite(o.lat) && isFinite(o.lng) && o.lat !== null && o.lng !== null) {          // a public place: it gets a pin
+      bird.lat = Number(o.lat); bird.lng = Number(o.lng);
+      if (/^L\d+$/.test(String(o.hotspot || ''))) bird.hotspot = String(o.hotspot);
+    }
+    f.birds.push(bird);
     families.set(sp.family, f);
   });
   const list = [...families.values()].sort((a, b) => a.first - b.first);   // checklist (taxonomic) order

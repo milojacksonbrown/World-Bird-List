@@ -245,6 +245,63 @@ test('Explore: recent sightings become the species you haven\'t seen, by family'
   assert.equal(plain(run('exploreList_(null, CLX, SEEN)')).total, 0);
 });
 
+test('Explore: new birds become map pins, one per place, busiest first; private places get none', () => {
+  ctx.AVILIST = data('avilist.json');
+  run('var CLX = loadChecklist_(AVILIST)');
+  const code = sci => run('CLX.species[CLX.bySci.get("' + sci.toLowerCase() + '")].code');
+  ctx.REPLY = { ok: true, species: [
+    { code: code('Pyrrhula pyrrhula'), date: '2026-11-16', loc: 'Dunwich Heath', lat: 52.25, lng: 1.62, hotspot: 'L22' },
+    { code: code('Panurus biarmicus'), date: '2026-11-15', loc: 'Minsmere RSPB', lat: 52.2472, lng: 1.6204, hotspot: 'L11' },
+    { code: code('Botaurus stellaris'), date: '2026-11-14', loc: 'Minsmere RSPB', lat: 52.2472, lng: 1.6204, hotspot: 'L11' },
+    { code: code('Cygnus columbianus'), date: '2026-11-13', loc: '' }] };              // a private place
+  const pins = plain(run('explorePins_(exploreList_(REPLY, CLX, new Set()).families)'));
+  assert.deepEqual(pins.map(p => [p.loc, p.hotspot, p.birds.map(b => b.common).sort()]), [
+    ['Minsmere RSPB', 'L11', ['Bearded Reedling', 'Eurasian Bittern']],
+    ['Dunwich Heath', 'L22', ['Eurasian Bullfinch']]]);
+  assert.deepEqual([pins[0].lat, pins[0].lng], [52.2472, 1.6204]);
+  assert.deepEqual(plain(run('explorePins_(null)')), []);
+});
+
+test('Explore search: names starting with the text first, then words, then anywhere; pins before places', () => {
+  ctx.ITEMS = [
+    { name: 'Suffolk', kind: 'county' }, { name: 'West Sussex', kind: 'county' }, { name: 'Sussex', kind: 'county' },
+    { name: 'Minsmere RSPB', kind: 'pin' }, { name: 'Minas Gerais', kind: 'state' }, { name: 'Côte d\'Ivoire', kind: 'country' },
+    { name: 'East Suffolk Marshes', kind: 'pin' }];
+  const names = q => plain(run('placeSearch_(ITEMS, ' + JSON.stringify(q) + ', 8)')).map(x => x.name);
+  assert.deepEqual(names('suss'), ['Sussex', 'West Sussex']);                 // starts with, then a later word
+  assert.deepEqual(names('SUFF'), ['Suffolk', 'East Suffolk Marshes']);
+  assert.deepEqual(names('min'), ['Minsmere RSPB', 'Minas Gerais']);          // the pin on the map first
+  assert.deepEqual(names('cote d'), ['Côte d\'Ivoire']);                      // accents and apostrophes don't matter
+  ctx.MORE = [{ name: 'Nord', kind: 'state' }, { name: 'Norfolk', kind: 'county' }, { name: 'Norway', kind: 'country' },
+    { name: 'Florida', kind: 'state', where: 'Puerto Rico' }, { name: 'Florida', kind: 'state', where: 'United States', home: true }];
+  assert.deepEqual(plain(run('placeSearch_(MORE, "florida", 8)')).map(x => x.where), ['United States', 'Puerto Rico']);   // where you've birded first
+  assert.deepEqual(plain(run('placeSearch_(MORE, "nor", 8)')).map(x => x.name), ['Norway', 'Nord', 'Norfolk']);   // countries, then states, then counties
+  assert.deepEqual(names('s'), []);                                            // too short to search
+  assert.equal(plain(run('placeSearch_(ITEMS, "s", 2)')).length, 0);
+  assert.equal(plain(run('placeSearch_(ITEMS, "ss", 2)')).length, 2);         // at most max
+});
+
+test('Explore areas: inside or near the edge counts; inside a neighbour does not; offshore goes to the nearest land', () => {
+  // Two squares side by side (1 degree each, near 56°N): "Here" on the left, a neighbour on the right; sea elsewhere
+  run('var HERE = areaOf_([[[[0, 56], [1, 56], [1, 57], [0, 57], [0, 56]], [[0.4, 56.4], [0.6, 56.4], [0.6, 56.6], [0.4, 56.6], [0.4, 56.4]]]]);' +
+      'var NEXT = areaOf_([[[[1, 56], [2, 56], [2, 57], [1, 57], [1, 56]]]]);');
+  const ok = (lat, lng, sea) => run('placeInArea_(' + lat + ', ' + lng + ', HERE, [HERE, NEXT], 2' + (sea ? ', ' + sea : '') + ')');
+  assert.equal(ok(56.2, 0.2), true);           // inside
+  assert.equal(ok(56.5, 0.5), true);           // in the hole with nothing there (a lake): Here is the nearest land
+  run('var ENCLAVE = areaOf_([[[[0.4, 56.4], [0.6, 56.4], [0.6, 56.6], [0.4, 56.6], [0.4, 56.4]]]]);');
+  assert.equal(run('placeInArea_(56.5, 0.5, HERE, [HERE, NEXT, ENCLAVE], 2)'), false);   // the hole is another area (an enclave)
+  assert.equal(ok(56.5, 1.02), true);          // just over the border (about 1.2 km): outlines are approximate
+  assert.equal(ok(56.5, 1.1), false);          // well inside the neighbour (about 6 km)
+  assert.equal(ok(56.5, -0.2), true);          // 12 km out to sea, and Here is the nearest land
+  assert.equal(ok(56.5, -0.2, 10), false);     // ... but not if offshore sightings must be within 10 km
+  assert.equal(ok(55.9, 0.2), true);           // off the south coast, nearest to Here
+  assert.equal(ok(55.9, 1.8), false);          // off the south coast, nearer the neighbour's shore
+  assert.equal(run('inArea_(HERE, 56.2, 0.2)'), true);
+  assert.equal(run('inArea_(null, 56.2, 0.2)'), false);
+  assert.ok(Math.abs(run('kmFromArea_(HERE, 56.5, -0.1, 50)') - 6.2) < 0.3);   // 0.1° of longitude at 56.5°N is about 6.2 km
+  assert.equal(run('kmFromArea_(HERE, 56.5, -3, 50)'), Infinity);              // clearly further than asked about
+});
+
 test('other-names.json: other names GBIF uses, for AviList species it doesn\'t know by name', () => {
   const avilist = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'data', 'avilist.json'), 'utf8'));
   const other = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'data', 'other-names.json'), 'utf8'));

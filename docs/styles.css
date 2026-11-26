@@ -139,7 +139,10 @@ h1 {
 .leaflet-container { font-family: var(--sans); }
 .leaflet-tooltip {
   background: var(--card); color: var(--ink); border: 1px solid var(--rule);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); font-size: 0.9rem; max-width: 260px; white-space: normal;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); font-size: 0.9rem;
+  /* As wide as its text, up to 260px; longer text wraps inside the box, never past its edge
+     (a long hotspot name like "Water of Leith--Rocheid Path and Walkway" breaks at the dashes if it must) */
+  width: max-content; max-width: 260px; white-space: normal; overflow-wrap: anywhere;
 }
 .leaflet-bar a { background: var(--card); color: var(--ink); border-color: var(--rule); }
 .leaflet-bar a.leaflet-disabled { background: var(--paper-deep); color: var(--ink-soft); }
@@ -148,7 +151,6 @@ h1 {
 .map-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 0.85rem; color: var(--ink-soft); }
 .map-legend .key { display: inline-flex; align-items: center; gap: 6px; }
 .map-legend .swatch { width: 14px; height: 14px; border: 1px solid var(--rule); display: inline-block; }
-.leaflet-tooltip { white-space: nowrap; }
 /* Map shapes: no box around a clicked shape (the browser's focus ring, drawn round its bounding box);
    instead the shape under the pointer has its own outline drawn in ink. Keyboard users have the
    country buttons under the map, which keep the site's focus style. */
@@ -606,3 +608,45 @@ html { scroll-behavior: smooth; }
 .explore-map { isolation: isolate; height: 340px; border: 1px solid var(--rule); background: var(--sea); }
 .explore-map .leaflet-interactive:hover { fill: var(--green-soft); fill-opacity: 0.35; }
 @media (max-width: 640px) { .explore-map { height: 260px; } }
+/* While eBird answers, a badge over the map's corner */
+.explore-where { position: relative; }
+.explore-loading { position: absolute; right: 10px; bottom: 10px; z-index: 1000; margin: 0; padding: 4px 10px;
+  background: var(--green); color: #fff; font-size: 0.82rem; border-radius: 12px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); }
+/* A bird's name in a pin's popup: a link to it in the list, which then glows briefly */
+.pin-popup .pin-bird { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; text-decoration: underline; text-underline-offset: 2px; }
+.pin-popup .pin-bird:hover { color: var(--rust); }
+@keyframes explore-flash { from { background: var(--season-june, #e0a37c); } to { background: transparent; } }
+.explore-family li.flash, .explore-away li.flash { animation: explore-flash 1.8s ease-out; }
+.explore-away { margin-top: 16px; }
+.explore-away summary { cursor: pointer; color: var(--ink-soft); font-size: 0.92rem; }
+.explore-away ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16em, 1fr)); gap: 4px 18px; }
+.explore-away > ul > li { display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; }
+.explore-away .icon.sticker img { width: 32px; height: 32px; }
+.map-hint { margin: 4px 0 0; font-size: 0.8rem; color: var(--ink-soft); }
+/* Search for a place */
+.explore-search { position: relative; margin-bottom: 10px; max-width: 32em; }
+.explore-search label { display: block; font-size: 0.88rem; color: var(--ink-soft); margin-bottom: 4px; }
+.explore-search input { width: 100%; box-sizing: border-box; font: 0.95rem var(--sans); padding: 8px 10px; border: 1px solid var(--rule); background: #fff; color: var(--ink); }
+.explore-suggest { position: absolute; z-index: 1000; left: 0; right: 0; margin: 2px 0 0; padding: 4px 0; list-style: none;
+  background: #fff; border: 1px solid var(--rule); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12); max-height: 18em; overflow-y: auto; }
+.explore-suggest li { padding: 6px 10px; cursor: pointer; font-size: 0.92rem; }
+.explore-suggest li span { color: var(--ink-soft); font-size: 0.82rem; }
+.explore-suggest li[aria-selected="true"], .explore-suggest li:hover { background: var(--paper); }
+.explore-suggest .xs-none { cursor: default; color: var(--ink-soft); font-style: italic; }
+/* Sighting pins and their popups */
+.explore-pin { font-size: 0.8rem; padding: 0 2px; white-space: nowrap; }
+.explore-family li { align-items: flex-start; }
+.explore-actions { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 2px; }
+.explore-actions .text-button { font-size: 0.8rem; padding: 0; }
+.explore-more { font-size: 0.8rem; padding: 0; }
+.explore-places { margin: 4px 0 6px; padding: 6px 10px; border-left: 3px solid var(--green-soft); background: var(--paper); font-size: 0.85rem; }
+.explore-places p { margin: 0 0 4px; }
+.explore-places ol { margin: 0 0 4px; padding-left: 1.6em; max-height: 13em; overflow-y: auto; }
+.explore-places li { display: list-item; padding: 1px 0; }
+.pin-popup { font: 0.88rem var(--sans); color: var(--ink); }
+.pin-popup strong { font-family: var(--serif); font-size: 1rem; color: var(--green); }
+.pin-popup p { margin: 4px 0; }
+.pin-popup ul { margin: 0 0 6px; padding-left: 1.1em; }
+.pin-popup .pin-this { font-weight: 700; color: var(--rust); }
+.pin-popup .pin-more { list-style: none; color: var(--ink-soft); font-style: italic; }
+.pin-popup .pin-links a { color: var(--green-soft); font-weight: 600; }

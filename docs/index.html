@@ -187,8 +187,8 @@
           <label><input type="radio" name="quiz-level" value="hard"> Hard: the wrong answers are lookalikes from the same family</label>
         </fieldset>
         <div class="quiz-about">
-          <label for="quiz-about">Quiz me on <span class="quiz-optional">(optional: leave blank for all your lifers)</span></label>
-          <input id="quiz-about" type="text" maxlength="200" autocomplete="off" placeholder="e.g. birds I saw in Thailand, my 2025 lifers, owls, threatened birds">
+          <label for="quiz-about">Quiz me on <span class="quiz-optional">(leave blank for all your lifers)</span></label>
+          <input id="quiz-about" type="text" maxlength="200" autocomplete="off" placeholder="e.g. owls, my 2025 lifers, or birds I saw in Thailand">
         </div>
         <button id="quiz-start" type="button" class="button primary">Start a round</button>
         <p id="quiz-best" class="ai-note"></p>
@@ -197,18 +197,28 @@
       <p class="ai-note quiz-small">The pictures are AI illustrations (from huashu-bird-sticker), so a few may not match the bird exactly.
         Typed answers can use any of the bird's names; capitals don't matter, and small spelling slips are forgiven.
         Recordings come from <a href="https://xeno-canto.org">xeno-canto</a>, each credited to its recordist.
-        "Quiz me on" works like Ask your list: only your request is sent, through Lyrebird to an AI model, which turns it into a checked search of your lifers.</p>
+        "Quiz me on" works like Ask your list: only the words you type leave your browser. Lyrebird passes them to an AI model,
+        which turns them into a search of your lifers that's checked before it's used.</p>
     </section>
 
     <section id="explore-plate" class="plate" aria-labelledby="explore-title">
       <div class="plate-head"><h2 id="explore-title">Explore</h2>
         <button id="explore-reset" type="button" class="text-button plate-reset">Reset</button></div>
-      <p class="caption">What could you add to your list right now? Pick a place to see the birds reported there in the last
-        30 days that you haven't seen yet. Click a country on the map, then a state or province (and, in some countries, a county),
-        or use the menus below.</p>
+      <p class="caption">What could you add to your list right now? Choose a place to see the birds reported there in the
+        last 30 days that you haven't seen yet, with pins showing where each was last spotted. Search for it, click your way
+        in on the map, or use the menus.</p>
       <div class="explore-where">
+        <div class="explore-search">
+          <label for="explore-search">Search for a place</label>
+          <input id="explore-search" type="search" autocomplete="off" spellcheck="false" maxlength="80"
+            placeholder="A country, state or county, e.g. Kenya or Suffolk"
+            role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="explore-suggest">
+          <ul id="explore-suggest" class="explore-suggest" role="listbox" aria-label="Matching places" hidden></ul>
+        </div>
+        <p id="explore-loading" class="explore-loading" hidden>Asking eBird…</p>
         <nav id="explore-trail" class="explore-trail" aria-label="Where you're exploring"></nav>
         <div id="explore-map" class="explore-map" role="img" aria-label="World map for choosing a place to explore. The place picker below does the same."></div>
+        <p class="map-hint">Zoom with + and − or by pinching. To zoom with a mouse wheel, click the map first, or hold ⌘ or Ctrl as you scroll.</p>
       </div>
       <form id="explore-form" class="explore-form">
         <label>Country <select id="explore-country"></select></label>
@@ -217,8 +227,9 @@
         <button type="submit" class="button primary">Show new birds</button>
       </form>
       <div id="explore-result" class="explore-result" aria-live="polite"></div>
-      <p class="ai-note">Recent sightings come from <a href="https://ebird.org">eBird</a> (Cornell Lab of Ornithology), fetched through
-        Lyrebird and kept for an hour. Where eBird marks a place as private, its name is left out.</p>
+      <p class="ai-note">Sightings come from <a href="https://ebird.org">eBird</a> (Cornell Lab of Ornithology) through Lyrebird,
+        and are never more than an hour old. Pins mark public eBird hotspots; private places, often someone's home, are never
+        named or pinned.</p>
     </section>
 
     <section id="unmatched-plate" class="plate" aria-labelledby="unmatched-title">

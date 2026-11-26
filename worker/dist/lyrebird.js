@@ -1388,7 +1388,7 @@ function runQuery_(q, data) {
 const LYREBIRD = {
   // Shown when the web address is opened, so you can tell which code is live.
   // Change it whenever you publish a new version.
-  VERSION: '2026-11-19 (shared with the Worker)',
+  VERSION: '2026-11-26 (shared with the Worker)',
   DAILY_CAP: 200,          // Gemini calls per day, for everyone together
   MAX_TEXT: 120,           // longest name accepted, in characters
   MAX_SHORTLIST: 20,       // most candidates accepted
@@ -1420,6 +1420,13 @@ function doGet() {
  *   { "action": "recent", "region": "GB-ENG-SUF" }
  * Reply: { "ok": true, "region": "GB-ENG-SUF", "days": 30, "species": [{ "code": "eurrob1", "date": "2026-11-17", "loc": "Minsmere RSPB" }, …] }
  *   ("loc" is empty where eBird marks the place private, e.g. someone's garden)
+ * or one species' places in that region (Explore's "See other places"):
+ *   { "action": "recent", "region": "GB-ENG-SUF", "species": "bewswa1" }
+ * Reply: { "ok": true, "region": "GB-ENG-SUF", "species": "bewswa1", "days": 30,
+ *          "places": [{ "loc": "Minsmere RSPB", "date": "2026-11-17", "lat": 52.2472, "lng": 1.6204, "hotspot": "L123" }, …],
+ *          "privateCount": 2 }
+ * or, instead of a region, around a point (for an area eBird files no sightings under; up to 50 km):
+ *   { "action": "recent", "near": { "lat": 55.95, "lng": -2.75, "km": 25 } }   (and "species" too, if wanted)
  *
  * Any may fail with: { "ok": false, "error": "bad-request" | "limit" | "not-configured" | "ai-unavailable" | "ebird-unavailable", "message": "…" }
  */
@@ -1432,7 +1439,7 @@ function doPost(e) {
   }
   const req = checkRequest_(body);
   if (req.problem) return json_({ ok: false, error: 'bad-request', message: req.problem });
-  if (req.action === 'recent') return json_(recentSightings_(req.region));
+  if (req.action === 'recent') return json_(recentSightings_(req.region, req.species, req.near));
 
   // A question asked already today (the example questions, say): the same checked search,
   // straight from memory, without asking the AI again or using up the daily allowance
@@ -1473,9 +1480,18 @@ function checkRequest_(b) {
   if (!LYREBIRD.ACTIONS.includes(b.action)) return { problem: 'Unknown action.' };
 
   if (b.action === 'recent') {
-    // An eBird region code: a country (GB), a state (GB-ENG) or a county (GB-ENG-SUF)
-    if (typeof b.region !== 'string' || !/^[A-Z]{2}(-[A-Z0-9]{1,4}){0,2}$/.test(b.region)) return { problem: 'The region must be an eBird region code, e.g. GB or GB-ENG-SUF.' };
-    return { problem: '', action: 'recent', region: b.region };
+    // Either around a point (lat, lng, and up to 50 km: eBird's limit) ...
+    let near = null;
+    if (b.near != null) {
+      const n = b.near, num = (v, lo, hi) => typeof v === 'number' && isFinite(v) && v >= lo && v <= hi;
+      if (!n || typeof n !== 'object' || !num(n.lat, -90, 90) || !num(n.lng, -180, 180) || !num(n.km, 1, 50)) return { problem: 'near must be { lat, lng, km } with km from 1 to 50.' };
+      near = { lat: Math.round(n.lat * 1e3) / 1e3, lng: Math.round(n.lng * 1e3) / 1e3, km: Math.round(n.km) };
+    }
+    // ... or an eBird region code: a country (GB), a state (GB-ENG) or a county (GB-ENG-SUF)
+    else if (typeof b.region !== 'string' || !/^[A-Z]{2}(-[A-Z0-9]{1,4}){0,2}$/.test(b.region)) return { problem: 'The region must be an eBird region code, e.g. GB or GB-ENG-SUF.' };
+    // Optional: one species (its eBird code, e.g. bewswa1), for the places it was reported
+    if (b.species != null && (typeof b.species !== 'string' || !/^[a-z0-9]{3,12}$/.test(b.species))) return { problem: 'The species must be an eBird species code, e.g. eurrob1.' };
+    return { problem: '', action: 'recent', region: near ? 'near' : b.region, near, species: b.species || '' };
   }
 
   if (b.action === 'query') {
@@ -1510,20 +1526,21 @@ function checkRequest_(b) {
  * Only what the website needs is passed on: species code, last date, and the place name
  * unless eBird marks it private.
  */
-function recentSightings_(region) {
-  const cache = CacheService.getScriptCache();
-  const cached = cache.get('recent:' + region);
+function recentSightings_(region, species, near) {
+  const cache = CacheService.getScriptCache(), memo = recentMemoKey_(region, species, near);
+  const cached = cache.get(memo);
   if (cached) return JSON.parse(cached);
   const key = PropertiesService.getScriptProperties().getProperty('EBIRD_API_KEY') || '';
   if (!key) return { ok: false, error: 'not-configured', message: 'Explore is not set up yet (no eBird key).' };
   if (!takeFromDailyAllowance_('RECENT_', LYREBIRD.RECENT_CAP)) {
     return { ok: false, error: 'limit', message: 'Explore has reached its limit for today. Please try again tomorrow.' };
   }
-  const url = recentUrl_(region);
+  const url = recentUrl_(region, species, near);
   const res = UrlFetchApp.fetch(url, { headers: { 'X-eBirdApiToken': key }, muteHttpExceptions: true });
   if (res.getResponseCode() !== 200) return { ok: false, error: 'ebird-unavailable', message: 'eBird answered ' + res.getResponseCode() + '.' };
-  const out = recentReply_(region, JSON.parse(res.getContentText()));
-  try { cache.put('recent:' + region, JSON.stringify(out), LYREBIRD.RECENT_CACHE_S); } catch (e) { /* too big to remember: fine */ }
+  const sightings = JSON.parse(res.getContentText());
+  const out = species ? placesReply_(region, species, sightings) : recentReply_(region, sightings);
+  try { cache.put(memo, JSON.stringify(out), LYREBIRD.RECENT_CACHE_S); } catch (e) { /* too big to remember: fine */ }
   return out;
 }
 
@@ -1550,21 +1567,73 @@ function nameFixReply_(ai, req) {
   return { ok: true, status: ans.status, choice, reason: ans.reason, model: ai.model, backup: ai.backup };
 }
 
-/** eBird's address for a region's recent sightings (the key goes in a header, never here). */
-function recentUrl_(region) {
-  return 'https://api.ebird.org/v2/data/obs/' + encodeURIComponent(region) + '/recent?back=' + LYREBIRD.RECENT_DAYS + '&cat=species';
+/**
+ * eBird's address for a region's recent sightings, or one species' (the key goes in a header,
+ * never here). With near, the sightings within near.km of a point instead of in a region.
+ */
+function recentUrl_(region, species, near) {
+  const base = near ? 'https://api.ebird.org/v2/data/obs/geo/recent' : 'https://api.ebird.org/v2/data/obs/' + encodeURIComponent(region) + '/recent';
+  const where = near ? '&lat=' + near.lat + '&lng=' + near.lng + '&dist=' + near.km : '';
+  return species ? base + '/' + encodeURIComponent(species) + '?back=' + LYREBIRD.RECENT_DAYS + where
+    : base + '?back=' + LYREBIRD.RECENT_DAYS + '&cat=species' + where;
+}
+
+/** Where a region's answer (or one species' places in it) is remembered for the hour. */
+function recentMemoKey_(region, species, near) {
+  return 'recent2:' + (near ? 'near:' + near.lat + ',' + near.lng + ',' + near.km : region) + (species ? ':' + species : '');
+}
+
+/** A public place's map position and hotspot id, or null for a private place or a bad position. */
+function publicPlace_(o) {
+  const coord = (x, max) => { const n = Number(x); return x !== null && x !== '' && isFinite(n) && Math.abs(n) <= max ? Math.round(n * 1e4) / 1e4 : null; };
+  if (!o || o.locationPrivate) return null;
+  const lat = coord(o.lat, 90), lng = coord(o.lng, 180);
+  if (lat === null || lng === null) return null;
+  const out = { lat, lng };
+  if (/^L\d{1,12}$/.test(String(o.locId || ''))) out.hotspot = String(o.locId);
+  return out;
+}
+
+/**
+ * "See other places": one species' sightings in a region, as one entry per public place (its
+ * latest date there), newest first. Private places are only counted: no name, position or id.
+ */
+function placesReply_(region, species, sightings) {
+  const byPlace = new Map();
+  let privateCount = 0;
+  const privateSeen = new Set();
+  (sightings || []).forEach(o => {
+    if (!o) return;
+    if (o.locationPrivate) {
+      const id = String(o.locId || o.locName || '');
+      if (!privateSeen.has(id)) { privateSeen.add(id); privateCount++; }
+      return;
+    }
+    const pos = publicPlace_(o);
+    if (!pos) return;
+    const id = pos.hotspot || pos.lat + ',' + pos.lng, date = String(o.obsDt || '').slice(0, 10);
+    const had = byPlace.get(id);
+    if (had && had.date >= date) return;
+    byPlace.set(id, Object.assign({ loc: String(o.locName || '').slice(0, 120), date }, pos));
+  });
+  const places = [...byPlace.values()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).slice(0, 100);
+  return { ok: true, region, species, days: LYREBIRD.RECENT_DAYS, places, privateCount };
 }
 
 /**
  * Explore's reply from eBird's list of sightings: one entry per species (code, last date, and the
  * place, unless eBird marks it private), so only what the website needs is passed on.
+ * A public place (an eBird hotspot) also gets its map position, to 4 decimal places (about 10 m),
+ * and its hotspot id, for a pin and a link. A private place (often someone's home) gets neither:
+ * its name, position and id never leave Lyrebird.
  */
 function recentReply_(region, sightings) {
   const seen = new Set(), species = [];
   (sightings || []).forEach(o => {
     if (!o || !o.speciesCode || seen.has(o.speciesCode)) return;
     seen.add(o.speciesCode);
-    species.push({ code: String(o.speciesCode), date: String(o.obsDt || '').slice(0, 10), loc: o.locationPrivate ? '' : String(o.locName || '').slice(0, 120) });
+    const out = { code: String(o.speciesCode), date: String(o.obsDt || '').slice(0, 10), loc: o.locationPrivate ? '' : String(o.locName || '').slice(0, 120) };
+    species.push(Object.assign(out, publicPlace_(o)));
   });
   return { ok: true, region, days: LYREBIRD.RECENT_DAYS, species };
 }
@@ -1660,7 +1729,7 @@ function json_(obj) {
 
 const WORKER = {
   // Shown when the address is opened, so you can tell which code is live
-  VERSION: '2026-11-19 (Cloudflare Worker)',
+  VERSION: '2026-11-26 (Cloudflare Worker)',
   // Web pages allowed to use it (a browser always says which page is asking). A request from no
   // page at all, such as a test from the command line, is allowed: the daily caps protect the quota.
   ORIGINS: ['https://milojacksonbrown.github.io', 'http://localhost:8765', 'http://127.0.0.1:8765'],
@@ -1703,7 +1772,7 @@ export default {
 async function answer_(body, env) {
   const req = checkRequest_(body);
   if (req.problem) return { ok: false, error: 'bad-request', message: req.problem };
-  if (req.action === 'recent') return recentW_(req.region, env);
+  if (req.action === 'recent') return recentW_(req.region, req.species, req.near, env);
 
   // A question asked already today: the same checked search, from memory, nothing counted
   const memoKey = req.action === 'query' ? queryCacheKey_(req.question, new Date()) : '';
@@ -1748,17 +1817,19 @@ async function askAiW_(prompt, schema, env) {
 }
 
 /** Explore: as recentSightings_ in Lyrebird.gs. */
-async function recentW_(region, env) {
-  const hit = await memoGet_(env, 'recent:' + region);
+async function recentW_(region, species, near, env) {
+  const memo = recentMemoKey_(region, species, near);
+  const hit = await memoGet_(env, memo);
   if (hit) return JSON.parse(hit);
   if (!env.EBIRD_API_KEY) return { ok: false, error: 'not-configured', message: 'Explore is not set up yet (no eBird key).' };
   if (!(await takeW_(env, 'RECENT_', LYREBIRD.RECENT_CAP))) {
     return { ok: false, error: 'limit', message: 'Explore has reached its limit for today. Please try again tomorrow.' };
   }
-  const res = await fetch(recentUrl_(region), { headers: { 'X-eBirdApiToken': env.EBIRD_API_KEY } });
+  const res = await fetch(recentUrl_(region, species, near), { headers: { 'X-eBirdApiToken': env.EBIRD_API_KEY } });
   if (res.status !== 200) return { ok: false, error: 'ebird-unavailable', message: 'eBird answered ' + res.status + '.' };
-  const out = recentReply_(region, await res.json());
-  await memoPut_(env, 'recent:' + region, JSON.stringify(out), LYREBIRD.RECENT_CACHE_S);
+  const sightings = await res.json();
+  const out = species ? placesReply_(region, species, sightings) : recentReply_(region, sightings);
+  await memoPut_(env, memo, JSON.stringify(out), LYREBIRD.RECENT_CACHE_S);
   return out;
 }
 

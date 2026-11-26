@@ -169,13 +169,13 @@ test('a new day tidies away old counts and forgotten answers, never anything els
 
 test('Explore: one entry per species, private places left out, the key in a header, remembered for an hour', async () => {
   const sightings = [
-    { speciesCode: 'eurrob1', obsDt: '2026-11-17 08:00', locName: 'Minsmere RSPB' },
+    { speciesCode: 'eurrob1', obsDt: '2026-11-17 08:00', locName: 'Minsmere RSPB', locId: 'L123456', lat: 52.2471834, lng: 1.6203912 },
     { speciesCode: 'eurrob1', obsDt: '2026-11-16 08:00', locName: 'Elsewhere' },
-    { speciesCode: 'blutit', obsDt: '2026-11-15', locName: '12 Acacia Avenue', locationPrivate: true },
+    { speciesCode: 'blutit', obsDt: '2026-11-15', locName: '12 Acacia Avenue', locId: 'L999999', lat: 52.1, lng: 1.4, locationPrivate: true },
   ];
   const { post, calls } = await setup({ ebird: [200, sightings] });
   const r = await post({ action: 'recent', region: 'GB-ENG-SUF' });
-  assert.deepEqual(r.species, [{ code: 'eurrob1', date: '2026-11-17', loc: 'Minsmere RSPB' }, { code: 'blutit', date: '2026-11-15', loc: '' }]);
+  assert.deepEqual(r.species, [{ code: 'eurrob1', date: '2026-11-17', loc: 'Minsmere RSPB', lat: 52.2472, lng: 1.6204, hotspot: 'L123456' }, { code: 'blutit', date: '2026-11-15', loc: '' }]);
   assert.equal(calls[0].opts.headers['X-eBirdApiToken'], 'TEST-EBIRD-not-real');
   assert.ok(!calls[0].url.includes('TEST-'));
   await post({ action: 'recent', region: 'GB-ENG-SUF' });
