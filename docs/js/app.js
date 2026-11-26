@@ -760,10 +760,10 @@
     g.beginPath();
     polys.forEach(poly => poly.forEach(ring => ring.forEach(([lng, lat], i) => { const [px, py] = P(lat, lng); if (i) g.lineTo(px, py); else g.moveTo(px, py); })));
     g.globalAlpha = strong ? 0.34 : 0.28;                  // a little stronger in print colours
-    g.fillStyle = '#6f6a60';
+    g.fillStyle = g.landColour || '#6f6a60';
     g.fill('evenodd');
     g.globalAlpha = strong ? 0.5 : 0.35;
-    g.strokeStyle = '#6f6a60';
+    g.strokeStyle = g.landColour || '#6f6a60';
     g.lineWidth = 1.5;
     g.lineJoin = 'round';
     g.stroke();
@@ -777,7 +777,7 @@
     });
     const pin = new Path2D(PIN_PATH);
     g.globalAlpha = strong ? 0.72 : 0.6;
-    g.fillStyle = css('--rust');
+    g.fillStyle = g.pinColour || css('--rust');
     g.strokeStyle = '#fff';
     groups.forEach(c => {
       const pw = Math.min(26, 16 + 4 * Math.sqrt(c.n - 1)), k2 = pw / 24;
@@ -797,6 +797,32 @@
   // picture stays inside what phones' browsers allow (about 16.7 million pixels)
   const PAPER = { A4: { mm: [210, 297], px: 2480 }, A3: { mm: [297, 420], px: 2894 }, A2: { mm: [420, 594], px: 3386 } };
   const paperPixels = p => { const w = PAPER[p].px; return [w, Math.round(w * Math.SQRT2)]; };
+  // Poster styles: the same layout, in four looks (colours, fonts, border). Field guide is the site's own.
+  // colours override the page's CSS colours by name; land is the map's grey; disc is the paper behind each sticker.
+  const POSTER_STYLES = {
+    field: { name: 'Field guide', border: 'double' },
+    modern: { name: 'Modern', border: 'single', upperTitle: true, titleWeight: 700, titleFont: 'sans', serif: "'Source Sans 3', system-ui, sans-serif", land: '#8f8f8b', disc: 'rgba(240, 240, 237, 0.75)',
+      colours: { '--paper': '#ffffff', '--card': '#ffffff', '--ink': '#1d1d1b', '--ink-soft': '#5c5c58', '--rule': '#1d1d1b', '--green': '#1d1d1b', '--green-soft': '#1d1d1b', '--rust': '#c0392b', '--trail': '#c0392b' } },
+    vintage: { name: 'Vintage plate', border: 'ornate', serif: "'Cormorant Garamond', Georgia, serif", font: 'Cormorant Garamond', land: '#8a6a42', disc: 'rgba(241, 230, 204, 0.6)',
+      colours: { '--paper': '#e6d8b8', '--card': '#f1e6cc', '--ink': '#3b2a1a', '--ink-soft': '#6b5236', '--rule': '#8a6a42', '--green': '#4a2f17', '--green-soft': '#6b4a2a', '--rust': '#8b3a1e', '--trail': '#8b3a1e' } },
+    forest: { name: 'Forest', border: 'double', dark: true, land: '#a9c2b2', disc: 'rgba(244, 238, 225, 0.94)',
+      colours: { '--paper': '#0c2219', '--card': '#123026', '--ink': '#f1ead8', '--ink-soft': '#c9bfa6', '--rule': '#5b7a68', '--green': '#e9d9a6', '--green-soft': '#a9c2b2', '--rust': '#e0a37c', '--trail': '#e0a37c' } },
+  };
+  /** A style's own font, fetched from Google Fonts the first time it's used (the site's two fonts are always there). */
+  const styleFonts = new Map();
+  function loadStyleFont(style) {
+    if (!style.font) return Promise.resolve();
+    if (!styleFonts.has(style.font)) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = 'https://fonts.googleapis.com/css2?family=' + style.font.replace(/ /g, '+') + ':ital,wght@0,500;0,600;0,700;1,500&display=swap';
+      document.head.appendChild(link);
+      styleFonts.set(style.font, new Promise(ok => { link.onload = ok; link.onerror = ok; })
+        .then(() => Promise.all(['600 60px', 'italic 500 27px', '500 24px'].map(f => document.fonts.load(f + " '" + style.font + "'").catch(() => {})))));
+    }
+    return styleFonts.get(style.font);
+  }
+
   // The options each format starts with (all of them can be changed in the preview)
   const CARD_DEFAULTS = {
     phone: { families: false, names: true, highlights: false, print: false, map: 'behind' },
@@ -813,11 +839,33 @@
     return out;
   }
 
+  /** The card's border: the site's double rule, a single fine line, or a double rule with corner ornaments. */
+  function drawFrame(g, W, H, M, kind, col) {
+    const box = d => [M - d, M - d, W - 2 * (M - d), H - 2 * (M - d)];
+    g.save();
+    g.strokeStyle = col('--rule');
+    if (kind === 'single') {
+      g.lineWidth = 1.5; g.strokeRect(...box(28));
+    } else {
+      g.lineWidth = 2; g.strokeRect(...box(24)); g.strokeRect(...box(32));
+      if (kind === 'ornate') {
+        // A fine third line inside, and a small diamond in each corner between the rules
+        g.lineWidth = 0.8; g.strokeRect(...box(18));
+        g.fillStyle = col('--rule');
+        [[M - 28, M - 28], [W - M + 28, M - 28], [M - 28, H - M + 28], [W - M + 28, H - M + 28]].forEach(([x, y]) => {
+          g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x + 9, y); g.lineTo(x, y + 9); g.lineTo(x - 9, y); g.closePath(); g.fill();
+          g.beginPath(); g.arc(x, y, 3.2, 0, 2 * Math.PI); g.fillStyle = col('--card'); g.fill(); g.fillStyle = col('--rule');
+        });
+      }
+    }
+    g.restore();
+  }
+
   /** One bird on the card: its sticker in a paper disc (balanced and fitted, as on the page), gold-ringed if a lifer. */
   function drawSticker(g, im, lifer, cxm, cym, size, col) {
     g.save();
     g.beginPath(); g.arc(cxm, cym, size / 2, 0, 2 * Math.PI);
-    g.fillStyle = 'rgba(244, 238, 225, 0.5)'; g.fill();          // the paper colour, a little see-through: an outline behind shows
+    g.fillStyle = g.discColour || 'rgba(244, 238, 225, 0.5)'; g.fill();   // the paper colour, a little see-through: an outline behind shows
     g.clip();
     if (im) {
       // As on the page: a 64px square box in a 72px circle, the picture whole and in proportion inside it, then balanced
@@ -846,8 +894,9 @@
       const P = (lat, lng) => [ox + (lng - a.minX) * k * sc, oy + (a.maxY - lat) * sc];
       g.beginPath();
       polys.forEach(poly => poly.forEach(ring => ring.forEach(([lng, lat], i) => { const [px, py] = P(lat, lng); if (i) g.lineTo(px, py); else g.moveTo(px, py); })));
-      g.fillStyle = 'rgba(111, 106, 96, 0.22)'; g.fill('evenodd');
-      g.strokeStyle = 'rgba(111, 106, 96, 0.7)'; g.lineWidth = 1.2; g.lineJoin = 'round'; g.stroke();
+      g.globalAlpha = 0.24; g.fillStyle = g.landColour || '#6f6a60'; g.fill('evenodd');
+      g.globalAlpha = 0.75; g.strokeStyle = g.landColour || '#6f6a60'; g.lineWidth = 1.2; g.lineJoin = 'round'; g.stroke();
+      g.globalAlpha = 1;
       // The route, stop to stop, then the pins (numbered while there are few enough to read)
       g.beginPath();
       pts.forEach((s, i) => { const [px, py] = P(s.lat, s.lng); if (i) g.lineTo(px, py); else g.moveTo(px, py); });
@@ -886,15 +935,21 @@
     c.width = Math.round(W * scale); c.height = Math.round(H * scale);
     const g = c.getContext('2d');
     g.scale(scale, scale);
-    // Print colours: a touch stronger, so pale rules and small grey text don't fade away on paper
+    // The style (posters only; the phone card is always the site's own look) and its font, if it has one
+    const style = poster ? POSTER_STYLES[opts.style] || POSTER_STYLES.field : POSTER_STYLES.field;
+    await loadStyleFont(style);
+    // Print colours: a touch stronger, so pale rules and small grey text don't fade away on paper (not on a dark style)
     const PRINT = { '--ink-soft': '#4a443a', '--rule': '#a8987a' };
-    const col = name => (opts.print && PRINT[name]) || css(name);
-    const serif = css('--serif'), sans = css('--sans');
-    // A plate: the page's paper, a card with a double rule round it
+    const col = name => (style.colours && style.colours[name]) || (opts.print && !style.dark && PRINT[name]) || css(name);
+    const serif = style.serif || css('--serif'), sans = css('--sans');
+    const titleFont = style.titleFont === 'sans' ? sans : serif;
+    g.landColour = style.land || '#6f6a60';                    // read by the map drawings
+    g.pinColour = col('--rust');
+    g.discColour = style.disc || 'rgba(244, 238, 225, 0.5)';  // read by drawSticker
+    // A plate: the paper, a card, and the style's border
     g.fillStyle = col('--paper'); g.fillRect(0, 0, W, H);
     g.fillStyle = col('--card'); g.fillRect(M - 24, M - 24, W - 2 * (M - 24), H - 2 * (M - 24));
-    g.strokeStyle = col('--rule'); g.lineWidth = 2; g.strokeRect(M - 24, M - 24, W - 2 * (M - 24), H - 2 * (M - 24));
-    g.strokeRect(M - 32, M - 32, W - 2 * (M - 32), H - 2 * (M - 32));
+    drawFrame(g, W, H, M, style.border, col);
     const t = r.totals, single = r.from === r.to, title = opts.title;
     let y = M + 24;
     // Just the dates ("19th March – 22nd April 2026"), smaller if long, cut short with "…" if it still won't fit
@@ -903,8 +958,8 @@
     let px = 26;
     do { g.font = px + 'px ' + sans; } while (g.measureText(whenText).width > fitW && --px > 19);
     g.fillText(g.measureText(whenText).width > fitW ? wrapText(g, whenText, fitW, 1)[0] : whenText, M + 8, y);
-    g.fillStyle = col('--green'); g.font = '600 ' + (poster ? 60 : 50) + 'px ' + serif;
-    wrapText(g, title, W - 2 * M - 16, 2).forEach(line => { y += poster ? 72 : 62; g.fillText(line, M + 8, y); });
+    g.fillStyle = col('--green'); g.font = (style.titleWeight || 600) + ' ' + (poster ? 60 : 50) + 'px ' + titleFont;
+    wrapText(g, style.upperTitle ? title.toUpperCase() : title, W - 2 * M - 16, 2).forEach(line => { y += poster ? 72 : 62; g.fillText(line, M + 8, y); });
     // The numbers, in boxes like "The count"
     y += 34;
     const stats = [[num(t.species), 'Species'], [num(t.lifers), t.lifers === 1 ? 'Lifer' : 'Lifers'], [num(t.stops), t.stops === 1 ? 'Stop' : 'Stops'],
@@ -1078,7 +1133,7 @@
       let name = '';
       try { name = localStorage.getItem('lifelist.birdedBy') || ''; } catch (e) { /* not remembered */ }
       shareEdit = Object.assign({ r, title: $('#day-report .day-title').textContent, onlyLifers: wallMode === 'lifers' && r.totals.lifers > 0, hidden: new Set(),
-        order: 'family', custom: null, story, format: 'phone', paper: 'A3', showStory: !!story, birdedOn: false, name, birdedBy: '' }, CARD_DEFAULTS.phone);
+        order: 'family', custom: null, story, format: 'phone', paper: 'A3', style: 'field', showStory: !!story, birdedOn: false, name, birdedBy: '' }, CARD_DEFAULTS.phone);
       const blob = await canvasBlob(await drawCard(shareEdit, 'preview'));
       showSharePreview(blob, 'day-out-' + r.from + (r.to !== r.from ? '-to-' + r.to : '') + '.png', shareEdit.title,
         r.totals.days > 1 || r.from !== r.to ? 'Your trip card' : 'Your day card');
@@ -1110,8 +1165,9 @@
     const e = shareEdit, sw = $('#share-preview .share-format');
     sw.dataset.mode = e.format;
     sw.querySelectorAll('button').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.format === e.format)); b.tabIndex = b.dataset.format === e.format ? 0 : -1; });
-    $('#share-paper-box').hidden = e.format !== 'poster';
+    $('#share-paper-box').hidden = $('#share-style-box').hidden = e.format !== 'poster';
     $('#share-paper').value = e.paper;
+    $('#share-style').value = e.style;
     const [pw, ph] = paperPixels(e.paper);
     $('#share-format-note').textContent = e.format === 'poster'
       ? 'For printing: ' + num(pw) + ' × ' + num(ph) + ' px, drawn with the full-size stickers when you download.'
@@ -1209,6 +1265,7 @@
     redrawShare();
   }));
   $('#share-map').addEventListener('change', e => { if (!shareEdit) return; shareEdit.map = e.target.value; redrawShare(); });
+  $('#share-style').addEventListener('change', e => { if (!shareEdit) return; shareEdit.style = e.target.value; redrawShare(); });
   $('#share-birdedby').addEventListener('input', e => {
     if (!shareEdit) return;
     shareEdit.name = e.target.value.trim();
