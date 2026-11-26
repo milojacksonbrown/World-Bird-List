@@ -55,7 +55,7 @@ function setup({ geminiReply = [200, { choice: 1, reason: 'Hooded Crow is part o
 test('opening the web address shows it is running, without revealing the key', () => {
   const { run } = setup();
   const text = run('doGet')().text;
-  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-11-26b (shared with the Worker)', actions: ['nameFix', 'query', 'recent', 'story'], usedToday: 0, dailyCap: 200 });
+  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-11-26c (shared with the Worker)', actions: ['nameFix', 'query', 'recent', 'story'], usedToday: 0, dailyCap: 200 });
   assert.ok(!text.includes(KEY));
 });
 
@@ -462,6 +462,10 @@ test('story: a write-up with a number or a name that is not in the data is not u
   // Names from the facts, sentence openers, a possessive and a non-breaking hyphen are all fine
   const fine = setup({ geminiReply: [200, { story: 'Together with Crusoe Reservoir’s 46 species, you found a Red\u2011capped Robin in Melbourne.' }] }).post(JSON.stringify({ action: 'story', outing: OUTING }));
   assert.equal(fine.status, 'story', fine.reason);
+  // Thousands written with a space ("6 800", or a narrow no-break space) are one number, not 6 and 800
+  const spaced = setup({ geminiReply: [200, { story: 'You travelled about 6 800 km, or 6 800 km.' }] })
+    .post(JSON.stringify({ action: 'story', outing: { ...OUTING, kmBetween: 6797 } }));
+  assert.equal(spaced.status, 'story', spaced.reason);
   const empty = setup({ geminiReply: [200, { story: '  ' }] }).post(JSON.stringify({ action: 'story', outing: OUTING }));
   assert.equal(empty.status, 'invalid');
 });

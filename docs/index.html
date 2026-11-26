@@ -277,7 +277,28 @@
   <dialog id="share-preview" class="factfile share-preview" aria-labelledby="share-title">
     <button id="share-close" class="ff-close" type="button" aria-label="Close the preview">×</button>
     <h3 id="share-title" class="share-title">Your trip card</h3>
-    <img id="share-img" class="share-img" alt="">
+    <div class="share-body">
+      <img id="share-img" class="share-img" alt="">
+      <div class="share-edit">
+        <label class="share-field" for="share-title-input">Title</label>
+        <input id="share-title-input" type="text" maxlength="80" autocomplete="off">
+        <label class="share-field" for="share-order">Order</label>
+        <select id="share-order">
+          <option value="family">By family</option>
+          <option value="lifers">Lifers first</option>
+          <option value="az">A–Z</option>
+          <option value="custom">Your own order</option>
+        </select>
+        <label class="share-field" for="share-story">Write-up <span class="share-count">(optional)</span></label>
+        <textarea id="share-story" rows="3" maxlength="400" placeholder="A few words about the trip, or let the AI write some"></textarea>
+        <p class="share-help"><button id="share-story-ai" type="button" class="button small">Write it up with AI</button>
+          <span id="share-story-note" class="share-story-note" aria-live="polite"></span></p>
+        <p class="share-field">Birds on the card <span class="share-count">(<span id="share-count"></span>)</span></p>
+        <p class="share-help">Click a bird to leave it off the card; click it again to put it back. Drag a bird to move it.
+          <button id="share-all" type="button" class="text-button" hidden>Put them all back</button></p>
+        <div id="share-birds-list" class="share-birds-list"></div>
+      </div>
+    </div>
     <div class="share-actions">
       <button id="share-send" type="button" class="button primary" hidden>Share…</button>
       <button id="share-download" type="button" class="button">Download</button>
@@ -298,6 +319,7 @@
   <!-- Libraries, at fixed versions: charts and the map -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
   <!-- Shared code: the same functions the Google Sheets version uses (copied by tools/build-site.js) -->
   <script src="lib/LifeList.js"></script>
   <script src="lib/NameFixesAssistant.js"></script>

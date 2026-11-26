@@ -47,7 +47,7 @@
 const LYREBIRD = {
   // Shown when the web address is opened, so you can tell which code is live.
   // Change it whenever you publish a new version.
-  VERSION: '2026-11-26b (shared with the Worker)',
+  VERSION: '2026-11-26c (shared with the Worker)',
   DAILY_CAP: 200,          // Gemini calls per day, for everyone together
   MAX_TEXT: 120,           // longest name accepted, in characters
   MAX_SHORTLIST: 20,       // most candidates accepted
@@ -284,6 +284,7 @@ function buildStoryPrompt_(o) {
     '- Write 2 or 3 sentences, at most 70 words, addressed to the birder as "you".\n' +
     '- Warm and plain, in British English. No emoji, hashtags or exclamation marks.\n' +
     '- Mention a lifer or two by name if there are any.\n' +
+    '- Write numbers in digits exactly as given (6800 or 6,800, never "6.8 thousand" or "nearly 7,000").\n' +
     'Reply as JSON: {"story": "..."}';
 }
 
@@ -312,7 +313,8 @@ function storyReply_(ai, o) {
   story = story.replace(/\s+/g, ' ').trim().slice(0, 700);
   const out = { ok: true, model: ai.model, backup: ai.backup };
   if (!story) return Object.assign(out, { status: 'invalid', reason: 'The AI didn\'t write anything usable. Try again.' });
-  const numbers = t => (t.replace(/(\d),(?=\d{3}\b)/g, '$1').match(/\d+(?:\.\d+)?/g) || []);
+  // "6,800" and "6 800" (any kind of space between the thousands) are one number, 6800
+  const numbers = t => (t.replace(/(\d)[,\s\u00a0\u2009\u202f](?=\d{3}\b)/g, '$1').match(/\d+(?:\.\d+)?/g) || []);
   const allowed = new Set(numbers(storyFacts_(o)));
   const strange = numbers(story).filter(n => !allowed.has(n));
   if (strange.length) {

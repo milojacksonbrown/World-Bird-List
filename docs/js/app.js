@@ -124,6 +124,24 @@
     }
     return '<span class="icon" title="' + esc(SHAPES[shape].label) + '">' + birdIconSvg_(shape, size) + '</span>';
   }
+  // ---------- Map pins: a teardrop with its tip on the spot ----------
+  /**
+   * A Leaflet icon shaped like a map pin: `width` across, in `fill`, edged in `ring` (white, or gold for a lifer),
+   * with an optional number in its head. The tip of the pin is the exact place.
+   */
+  const PIN_PATH = 'M12 0.5C5.6 0.5 0.5 5.6 0.5 12c0 8.6 11.5 19.5 11.5 19.5S23.5 20.6 23.5 12C23.5 5.6 18.4 0.5 12 0.5z';   // tip at (12, 31.5)
+  function pinIcon(width, fill, ring, label, ringWidth) {
+    const w = Math.round(width), h = Math.round(width * 4 / 3);
+    const text = label === undefined || label === '' ? '' : '<text x="12" y="13.2" text-anchor="middle" dominant-baseline="middle" ' +
+      'font-family="' + esc(css('--sans')) + '" font-weight="700" font-size="' + (String(label).length > 2 ? 7.5 : 9.5) + '" fill="#fff">' + esc(String(label)) + '</text>';
+    return L.divIcon({
+      className: 'map-pin', iconSize: [w, h], iconAnchor: [w / 2, h], popupAnchor: [0, -h + 4], tooltipAnchor: [0, -h + 4],
+      html: '<svg viewBox="-1 -1 26 34" width="' + w + '" height="' + h + '" aria-hidden="true">' +
+        '<path d="' + PIN_PATH + '" fill="' + fill +
+        '" stroke="' + ring + '" stroke-width="' + (ringWidth || 1.6) + '"/>' + text + '</svg>',
+    });
+  }
+
   // ---------- Stickers fitted into their circles ----------
   // The stickers are square pictures with the bird filling about 95% of the square, so a circle cuts its
   // corners off: spread wings and long tails were pressed against the edge or clipped. And the picture is
@@ -174,7 +192,7 @@
   };
   // Load events don't bubble: listen on the way down, for stickers in circles
   document.addEventListener('load', e => {
-    if (e.target.tagName === 'IMG' && e.target.closest && e.target.closest('.day-family .icon.sticker')) balanceImg(e.target);
+    if (e.target.tagName === 'IMG' && e.target.closest && e.target.closest('.day-family .icon.sticker, .share-bird .icon.sticker')) balanceImg(e.target);
   }, true);
 
   // A sticker that fails to load is swapped for the silhouette (error events don't bubble, so this listens on the way down)
@@ -252,6 +270,15 @@
   const isoDate = s => new Date(s + 'T12:00:00');
   const longDay = s => isoDate(s).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const shortDay = s => isoDate(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  /** "19th March – 22nd April 2026", "17th–23rd July 2026" or "9th May 2026": the share card's date line. */
+  function ordinalRange(from, to) {
+    const nth = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+    const a = isoDate(from), b = isoDate(to), month = d => d.toLocaleDateString('en-GB', { month: 'long' });
+    if (from === to) return nth(a.getDate()) + ' ' + month(a) + ' ' + a.getFullYear();
+    if (a.getFullYear() !== b.getFullYear()) return nth(a.getDate()) + ' ' + month(a) + ' ' + a.getFullYear() + ' – ' + nth(b.getDate()) + ' ' + month(b) + ' ' + b.getFullYear();
+    if (a.getMonth() !== b.getMonth()) return nth(a.getDate()) + ' ' + month(a) + ' – ' + nth(b.getDate()) + ' ' + month(b) + ' ' + b.getFullYear();
+    return nth(a.getDate()) + '–' + nth(b.getDate()) + ' ' + month(b) + ' ' + b.getFullYear();
+  }
   /** "17–23 July 2026", "28 June – 3 July 2026", or one long date for a single day. */
   function rangeText(from, to) {
     if (from === to) return longDay(from);
@@ -271,8 +298,9 @@
   /** A short name for labels: up to the first comma ("Epsom, Victoria, AU" -> "Epsom"). */
   const shortLoc = s => tidyLoc(s).split(',')[0].trim();
 
-  /** Under "Distance logged": how much of it was driven (lists too fast to be walking), and the hops between stops. */
-  const distanceNote = t => [t.kmByCar >= 0.5 ? kmText(t.kmByCar) + ' of it by car' : '', t.kmBetween >= 1 ? '+ ' + kmText(t.kmBetween) + ' between stops' : '']
+  /** Under "Distance travelled": its two parts (between stops, as the crow flies; on the checklists themselves, and how much of that was driven). */
+  const distanceNote = t => [t.kmBetween >= 0.5 ? kmText(t.kmBetween) + ' between stops' : '',
+    t.kmLogged ? kmText(t.kmLogged) + ' on checklists' + (t.kmByCar >= 0.5 ? ' (' + kmText(t.kmByCar) + ' by car)' : '') : '']
     .filter(Boolean).join(' · ');
 
   function setupDayOut(d) {
@@ -351,8 +379,8 @@
     const area = single ? null : tripArea_(r.stops);
     const where = !single ? 'A trip in ' + (area ? area.county || stateName(area.state) : countries.map(cc => countryInSentence_(cc, countryName(cc))).join(' and '))
       : placeOf(first) === placeOf(last) ? 'A day out in ' + placeOf(first) : placeOf(first) + ' to ' + placeOf(last);
-    // Under it: the states or provinces (up to three) and the country, for a trip as for a day
-    const regions = [...new Set(r.stops.map(s => s.state).filter(s => s.length > 2))].slice(0, 3).map(stateName);
+    // Under it: the states or provinces (up to four) and the country, for a trip as for a day
+    const regions = [...new Set(r.stops.map(s => s.state).filter(s => s.length > 2))].slice(0, 4).map(stateName);
     const whereLine = regions.join(', ') + (regions.length ? ', ' : '') + countries.map(countryName).join(', ');
     const story = dayStory && dayStory.key === r.from + '|' + r.to ? dayStory.html : '';
     const stat = (n, label, of) => '<div class="stat"><span class="n">' + n + '</span><span class="label">' + esc(label) + '</span>' + (of ? '<span class="of">' + esc(of) + '</span>' : '') + '</div>';
@@ -391,8 +419,7 @@
         stat(num(t.species), 'Species') +
         stat(num(t.lifers), t.lifers === 1 ? 'Lifer' : 'Lifers', t.lifers ? 'ringed in gold below' : '') +
         stat(num(t.stops), t.stops === 1 ? 'Stop' : 'Stops', [t.lists > t.stops ? 'from ' + num(t.lists) + ' checklists' : '', t.days > 1 ? 'over ' + t.days + ' days' : ''].filter(Boolean).join(' ')) +
-        (t.kmLogged !== null ? stat(kmText(t.kmLogged), 'Distance logged', distanceNote(t))
-          : stat(kmText(t.kmBetween), 'Between stops', 'as the crow flies')) + '</div>' +
+        stat(kmText(t.kmTravelled), 'Distance travelled', distanceNote(t)) + '</div>' +
       '<div class="day-actions"><button type="button" class="button small" data-day-act="story">Write it up</button>' +
         '<button type="button" class="button small" data-day-act="image">Share trip</button></div>' +
       '<div class="day-story-box">' + story + '</div>' +
@@ -482,14 +509,23 @@
     try { localStorage.setItem('lifelist.dayBase', name); } catch (e) { /* not remembered */ }
     document.querySelectorAll('[data-base]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.base === name)));
     if (!dayMap || !dayTiles) return;
-    const base = DAY_BASES[name];
-    dayMap.attributionControl.removeAttribution(dayTiles.options.attribution);
-    dayTiles.options.attribution = base.credit;
-    dayMap.attributionControl.addAttribution(base.credit);
-    dayTiles.setUrl(base.url);
+    // A new layer rather than setUrl: Leaflet's redraw after setUrl asks for tiles at the map's exact zoom
+    // (8.25, with our quarter-step zooms), which the server doesn't have, so the map came back blank
+    const map = dayMap;
+    dayTiles.remove();
+    dayTiles = addDayTiles(map, () => {});
   }
 
-  /** The route: each stop numbered, sized by its species, joined in order, over a street map or satellite pictures. */
+  /** The street map or satellite tiles under the route (onFail: what to draw if they won't load). */
+  function addDayTiles(map, onFail) {
+    const base = DAY_BASES[dayBase] || DAY_BASES.map;
+    let failures = 0;
+    return L.tileLayer(base.url, { attribution: base.credit, maxZoom: 18 })
+      .on('tileerror', () => { if (++failures >= 4) onFail(); })
+      .addTo(map).bringToBack();
+  }
+
+    /** The route: each stop numbered, sized by its species, joined in order, over a street map or satellite pictures. */
   let dayMapRun = 0;                         // goes up with each drawing, so a slower, older one stops itself
   async function drawDayMap(r) {
     const run = ++dayMapRun;
@@ -522,20 +558,15 @@
           { interactive: false, style: () => ({ color: css('--rule'), weight: 0.8, fill: false }) }).addTo(map);
       });
     };
-    const base = DAY_BASES[dayBase] || DAY_BASES.map;
-    let failures = 0;
-    dayTiles = L.tileLayer(base.url, { attribution: base.credit, maxZoom: 18 })
-      .on('tileerror', () => { if (++failures >= 4) outlines(); })
-      .addTo(map);
+    dayTiles = addDayTiles(map, outlines);
     const most = Math.max(1, ...r.stops.map(s => s.species.length));
     if (placed.length > 1) L.polyline(placed.map(x => [x.s.lat, x.s.lng]), { color: css('--trail'), weight: 2, opacity: 0.8, dashArray: '5 6', interactive: false }).addTo(map);
     dayMarkers = [];
     placed.forEach(({ s, n }) => {
-      const size = Math.round(22 + 14 * Math.sqrt(s.species.length / most));
+      const size = 22 + 12 * Math.sqrt(s.species.length / most);           // a bigger pin for more species
       const m = L.marker([s.lat, s.lng], { pane: 'daystops', keyboard: true, title: (n + 1) + '. ' + tidyLoc(s.loc),
-        icon: L.divIcon({ className: 'day-stop' + (s.lifers.length ? ' lifer' : ''), iconSize: [size, size],
-          html: '<span style="width:' + size + 'px;height:' + size + 'px;line-height:' + (size - 4) + 'px">' + (n + 1) + '</span>' }) });
-      m.bindTooltip(esc((n + 1) + '. ' + tidyLoc(s.loc)) + ' · ' + num(s.species.length) + ' species', { direction: 'top', offset: [0, -size / 2] });
+        icon: pinIcon(size, css('--rust'), s.lifers.length ? '#c9a227' : '#fff', n + 1, s.lifers.length ? 2.6 : 1.6) });
+      m.bindTooltip(esc((n + 1) + '. ' + tidyLoc(s.loc)) + ' · ' + num(s.species.length) + ' species', { direction: 'top' });
       m.bindPopup(() => stopPopup(r, s, n), { maxWidth: 280 });
       // While a stop's popup is open, its birds stand out in the sticker wall
       m.on('popupopen', () => markWall(n));
@@ -568,18 +599,24 @@
     };
   }
 
+  /** Asks Lyrebird for a write-up of a trip; remembers it for the page (dayStory) and returns it. Throws if it can't. */
+  async function aiStory(r) {
+    const reply = await askLyrebird({ action: 'story', outing: dayOutline(r) });
+    if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
+    if (reply.status !== 'story') throw new Error(reply.reason || 'the write-up couldn\'t be used');
+    dayStory = { key: r.from + '|' + r.to, text: reply.story, html: '<blockquote class="day-story">' + esc(reply.story) + '</blockquote>' +
+      '<p class="ai-note">Written by an AI model' + (reply.backup ? ' (the backup one)' : '') + ' from a short summary of this ' + (r.totals.days > 1 ? 'trip' : 'day') +
+      ' (dates, places, totals and lifers; never your checklists), and checked to use only its numbers and names. Worth a read before you share it.</p>' };
+    return reply.story;
+  }
+
   async function writeDayStory(btn) {
-    const r = dayData, key = r.from + '|' + r.to, box = $('#day-report .day-story-box');
+    const r = dayData, box = $('#day-report .day-story-box');
     btn.disabled = true;
     box.innerHTML = '<p class="working">Writing it up…</p>';
     try {
-      const reply = await askLyrebird({ action: 'story', outing: dayOutline(r) });
+      await aiStory(r);
       if (dayData !== r) return;                      // another day was picked meanwhile
-      if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
-      if (reply.status !== 'story') throw new Error(reply.reason || 'the write-up couldn\'t be used');
-      dayStory = { key, text: reply.story, html: '<blockquote class="day-story">' + esc(reply.story) + '</blockquote>' +
-        '<p class="ai-note">Written by an AI model' + (reply.backup ? ' (the backup one)' : '') + ' from a short summary of this ' + (r.totals.days > 1 ? 'trip' : 'day') +
-        ' (dates, places, totals and lifers; never your checklists), and checked to use only its numbers. Worth a read before you share it.</p>' };
       box.innerHTML = dayStory.html;
     } catch (e) {
       if (dayData === r) box.innerHTML = '<p class="ai-note">Sorry, it couldn\'t be written just now (' + esc(e.message) + ').</p>';
@@ -635,17 +672,98 @@
   $('#share-close').addEventListener('click', () => $('#share-preview').close());
   $('#share-preview').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });   // a click outside the card
   $('#share-preview').addEventListener('close', () => {
+    clearTimeout(shareTimer); shareDrawing++; shareEdit = null;
     if (shareCard) { URL.revokeObjectURL(shareCard.url); shareCard = null; }
     $('#share-img').removeAttribute('src');
     const btn = $('#day-report [data-day-act="image"]');
     if (btn) btn.focus();
   });
 
-  async function saveDayImage(btn) {
-    const r = dayData;
-    if (!r || !r.stops.length) return;
-    btn.disabled = true;
-    try {
+  /**
+   * The outline behind a card's collage: the smallest area that holds the whole trip (its county, else its
+   * state or province, else its country or countries), drawn pale so the birds stay clear, with the stops.
+   */
+  async function cardArea(r) {
+    const countries = [...new Set(r.stops.map(s => s.state.slice(0, 2)).filter(Boolean))];
+    const states = [...new Set(r.stops.map(s => s.state))];
+    let polys = [];
+    const regionPolys = async code => {
+      const file = await regionFile(code.slice(0, 2)), hit = file && fileRegionFor(file, code);
+      return hit ? hit[1].polys || [] : [];
+    };
+    const area = tripArea_(r.stops);
+    if (area && area.county) {                         // the county, by its eBird code (matched by name)
+      const c = ((exploreRegions && exploreRegions.counties[area.state]) || []).find(x => tidyName(x[1]) === tidyName(area.county));
+      if (c) polys = await regionPolys(c[0]);
+    }
+    if (!polys.length && states.length === 1 && states[0].length > 2) polys = await regionPolys(states[0]);
+    if (!polys.length) {
+      const world = await loadWorld().catch(() => null);
+      ((world && world.features) || []).forEach(f => { if (countries.includes(countryCode_(f.properties))) polys.push(...polysOf(f.geometry)); });
+    }
+    // Only the parts near the stops, so a country's far-off islands or territories don't shrink the rest
+    const pts = r.stops.filter(s => s.lat !== null && s.lng !== null);
+    if (pts.length && polys.length > 1) {
+      const la = pts.map(s => s.lat), lo = pts.map(s => s.lng);
+      const padY = Math.max(2, (Math.max(...la) - Math.min(...la)) * 0.6), padX = Math.max(2, (Math.max(...lo) - Math.min(...lo)) * 0.6);
+      const box = [Math.min(...lo) - padX, Math.min(...la) - padY, Math.max(...lo) + padX, Math.max(...la) + padY];
+      const near = polys.filter(p => { const a = areaOf_([p]); return a.maxX >= box[0] && a.minX <= box[2] && a.maxY >= box[1] && a.minY <= box[3]; });
+      if (near.length) polys = near;
+    }
+    return { polys, pts };
+  }
+  async function drawCardArea(g, r, x, y, w, h) {
+    const { polys, pts } = await cardArea(r).catch(() => ({ polys: [], pts: [] }));
+    if (!polys.length) return;
+    const a = areaOf_(polys);
+    const k = Math.cos(((a.minY + a.maxY) / 2) * Math.PI / 180);            // so the shape isn't stretched east to west
+    const scale = Math.min((w * 0.92) / ((a.maxX - a.minX) * k || 1), (h * 0.92) / ((a.maxY - a.minY) || 1));
+    const ox = x + (w - (a.maxX - a.minX) * k * scale) / 2, oy = y + (h - (a.maxY - a.minY) * scale) / 2;
+    const P = (lat, lng) => [ox + (lng - a.minX) * k * scale, oy + (a.maxY - lat) * scale];
+    g.save();
+    // The area: a warm grey (from the page's ink), with a faint edge so the coast reads as a shape
+    g.beginPath();
+    polys.forEach(poly => poly.forEach(ring => ring.forEach(([lng, lat], i) => { const [px, py] = P(lat, lng); if (i) g.lineTo(px, py); else g.moveTo(px, py); })));
+    g.globalAlpha = 0.28;
+    g.fillStyle = '#6f6a60';
+    g.fill('evenodd');
+    g.globalAlpha = 0.35;
+    g.strokeStyle = '#6f6a60';
+    g.lineWidth = 1.5;
+    g.lineJoin = 'round';
+    g.stroke();
+    // The stops as map pins (the same teardrop as on the maps), tip on the spot. Stops closer together than a
+    // pin's width share one pin (a little bigger for more), so a busy town is one clear pin, not a pile
+    const SPACE = 16, groups = [];
+    pts.forEach(s => {
+      const [px, py] = P(s.lat, s.lng);
+      const near = groups.find(c => Math.hypot(c.x - px, c.y - py) < SPACE);
+      if (near) { near.n++; near.x += (px - near.x) / near.n; near.y += (py - near.y) / near.n; } else groups.push({ x: px, y: py, n: 1 });
+    });
+    const pin = new Path2D(PIN_PATH);
+    g.globalAlpha = 0.6;
+    g.fillStyle = css('--rust');
+    g.strokeStyle = '#fff';
+    groups.forEach(c => {
+      const pw = Math.min(26, 16 + 4 * Math.sqrt(c.n - 1)), k2 = pw / 24;
+      g.save();
+      g.translate(c.x - 12 * k2, c.y - 31.5 * k2);
+      g.scale(k2, k2);
+      g.lineWidth = 1.6 / k2;                              // the same white edge at any size
+      g.fill(pin);
+      g.stroke(pin);
+      g.restore();
+    });
+    g.restore();
+  }
+
+  /**
+   * Draws the card for a trip, as a PNG: opts = { r: its report, title, onlyLifers, hidden: the birds left off }.
+   * The numbers are always the trip's real totals; the title and the birds shown are the visitor's to change.
+   */
+  async function drawCard(opts) {
+    const r = opts.r;
+    {
       await (document.fonts && document.fonts.ready);
       const W = 1080, H = 1350, M = 56, c = document.createElement('canvas');
       c.width = W; c.height = H;
@@ -656,32 +774,40 @@
       g.fillStyle = col('--card'); g.fillRect(M - 24, M - 24, W - 2 * (M - 24), H - 2 * (M - 24));
       g.strokeStyle = col('--rule'); g.lineWidth = 2; g.strokeRect(M - 24, M - 24, W - 2 * (M - 24), H - 2 * (M - 24));
       g.strokeRect(M - 32, M - 32, W - 2 * (M - 32), H - 2 * (M - 32));
-      const t = r.totals, single = r.from === r.to, title = $('#day-report .day-title').textContent;
+      const t = r.totals, single = r.from === r.to, title = opts.title;
       let y = M + 24;
-      g.fillStyle = col('--ink-soft'); g.font = '26px ' + sans;
-      g.fillText($('#day-report .day-when').textContent, M + 8, y);
+      // Just the dates ("19th March – 22nd April 2026"), smaller if long, cut short with "…" if it still won't fit
+      g.fillStyle = col('--ink-soft');
+      const whenText = ordinalRange(r.from, r.to), fitW = W - 2 * M - 16;
+      let px = 26;
+      do { g.font = px + 'px ' + sans; } while (g.measureText(whenText).width > fitW && --px > 19);
+      g.fillText(g.measureText(whenText).width > fitW ? wrapText(g, whenText, fitW, 1)[0] : whenText, M + 8, y);
       g.fillStyle = col('--green'); g.font = '600 50px ' + serif;
       wrapText(g, title, W - 2 * M - 16, 2).forEach(line => { y += 62; g.fillText(line, M + 8, y); });
       // The numbers, in boxes like "The count"
       y += 34;
       const stats = [[num(t.species), 'Species'], [num(t.lifers), t.lifers === 1 ? 'Lifer' : 'Lifers'], [num(t.stops), t.stops === 1 ? 'Stop' : 'Stops'],
-        t.kmLogged !== null ? [kmText(t.kmLogged), 'Distance logged'] : [kmText(t.kmBetween), 'Between stops']];
+        [kmText(t.kmTravelled), 'Distance travelled']];
       const bw = (W - 2 * M - 16) / 4;
       stats.forEach(([n, label], k) => {
         const x = M + 8 + k * bw;
         g.strokeStyle = col('--rule'); g.lineWidth = 1.5; g.strokeRect(x, y, bw - 12, 124);
         g.fillStyle = col('--green'); g.font = '600 52px ' + sans; g.fillText(n, x + 18, y + 64);
-        g.fillStyle = col('--ink'); g.font = '28px ' + serif; g.fillText(label, x + 18, y + 104);
+        let lp = 28;                                         // the label, smaller if it's too wide for its box ("Distance travelled")
+        do { g.font = lp + 'px ' + serif; } while (g.measureText(label).width > bw - 12 - 30 && --lp > 16);
+        g.fillStyle = col('--ink'); g.fillText(label, x + 18, y + 104);
       });
       y += 156;
       // A collage of every bird seen, in checklist order, lifers ringed in gold: as big as the space allows
-      const hasStory = dayStory && dayStory.key === r.from + '|' + r.to;
+      const story = String(opts.story || '').trim();     // the write-up in the preview's box (the AI's, or the visitor's own words)
       g.font = 'italic 27px ' + serif;
-      const storyLines = hasStory ? wrapText(g, dayStory.text, W - 2 * M - 16, 5) : [];
-      // What the sticker wall is showing: every bird, or just the lifers
-      const onlyLifers = wallMode === 'lifers' && t.lifers > 0;
-      const birds = r.species.filter(x => !onlyLifers || x.lifer).sort((a, b) => a.i - b.i), n = birds.length;
+      const storyLines = story ? wrapText(g, story, W - 2 * M - 16, 5) : [];
+      // What the sticker wall is showing (every bird, or just the lifers), less any the visitor took off
+      const onlyLifers = opts.onlyLifers;
+      const birds = orderedBirds(opts).filter(x => !opts.hidden.has(x.i)), n = birds.length;
       const areaW = W - 2 * M - 16, areaH = H - M - 40 - y - (storyLines.length ? storyLines.length * 38 + 30 : 0);
+      // Behind it: the trip's area as a pale grey silhouette, with a faint pin at each stop
+      await drawCardArea(g, r, M + 8, y, areaW, areaH);
       // The largest stickers that fit, with names under them if they're big enough to read
       let size = 8, cols = 1, named = false;
       for (let s = 170; s >= 8; s -= 2) {
@@ -701,7 +827,7 @@
         const sx = left + (k % cols) * (size + gapX), sy = y + Math.floor(k / cols) * rowH, cxm = sx + size / 2, cym = sy + size / 2;
         g.save();
         g.beginPath(); g.arc(cxm, cym, size / 2, 0, 2 * Math.PI);
-        g.fillStyle = col('--paper'); g.fill();
+        g.fillStyle = 'rgba(244, 238, 225, 0.5)'; g.fill();          // the paper colour, a little see-through: the outline shows behind
         g.clip();
         const im = imgs[k];
         if (im) {
@@ -723,7 +849,7 @@
       y += Math.ceil(n / cols) * rowH + 8;
       if (t.lifers) {
         g.fillStyle = col('--ink-soft'); g.font = 'italic 22px ' + serif;
-        const note = onlyLifers ? (t.lifers === 1 ? 'The lifer' : 'All ' + num(t.lifers) + ' lifers') + (single ? ' of the day' : ' of the trip')
+        const note = onlyLifers ? (opts.hidden.size ? 'Lifers' : t.lifers === 1 ? 'The lifer' : 'All ' + num(t.lifers) + ' lifers') + (single ? ' of the day' : ' of the trip')
           : t.lifers === 1 ? 'The lifer has a gold ring' : 'Lifers have a gold ring';
         g.fillText(note, W - M - 8 - g.measureText(note).width, Math.min(y + 14, H - M - 40));
       }
@@ -733,17 +859,169 @@
         g.fillStyle = col('--ink'); g.font = 'italic 27px ' + serif;
         storyLines.forEach(line => { y += 38; g.fillText(line, M + 8, y); });
       }
-      g.fillStyle = col('--ink-soft'); g.font = '22px ' + sans;
-      g.fillText('Life List · from my eBird checklists', M + 8, H - M - 4);
-      const blob = await new Promise(ok => c.toBlob(ok, 'image/png'));
-      const name = 'day-out-' + r.from + (r.to !== r.from ? '-to-' + r.to : '') + '.png';
-      showSharePreview(blob, name, title, r.totals.days > 1 || r.from !== r.to ? 'Your trip card' : 'Your day card');
+      return await new Promise(ok => c.toBlob(ok, 'image/png'));
+    }
+  }
+
+  // ---------- Share trip: the card in a preview, with its title and birds to change before saving it ----------
+  let shareEdit = null;                      // { r, title, onlyLifers, hidden: Set of species numbers left off }
+  async function saveDayImage(btn) {
+    const r = dayData;
+    if (!r || !r.stops.length) return;
+    btn.disabled = true;
+    try {
+      shareEdit = { r, title: $('#day-report .day-title').textContent, onlyLifers: wallMode === 'lifers' && r.totals.lifers > 0, hidden: new Set(),
+        order: 'family', custom: null, story: dayStory && dayStory.key === r.from + '|' + r.to ? dayStory.text : '' };
+      const blob = await drawCard(shareEdit);
+      showSharePreview(blob, 'day-out-' + r.from + (r.to !== r.from ? '-to-' + r.to : '') + '.png', shareEdit.title,
+        r.totals.days > 1 || r.from !== r.to ? 'Your trip card' : 'Your day card');
+      fillShareEditor();
     } catch (e) {
       $('#day-report .day-story-box').insertAdjacentHTML('beforeend', '<p class="ai-note">Sorry, the picture couldn\'t be made (' + esc(e.message) + ').</p>');
     } finally {
       btn.disabled = false;
     }
   }
+
+  /**
+   * The birds the card can show, in the order chosen: by family (checklist order), lifers first, A–Z, or the
+   * visitor's own (dragged in the picker). The ones left off are still in the list, so they can go back in place.
+   */
+  function orderedBirds(e) {
+    const all = e.r.species.filter(x => !e.onlyLifers || x.lifer), name = x => checklist.species[x.i].common;
+    if (e.order === 'custom' && e.custom) {
+      const at = new Map(e.custom.map((i, k) => [i, k]));
+      return all.slice().sort((a, b) => (at.has(a.i) ? at.get(a.i) : 1e9) - (at.has(b.i) ? at.get(b.i) : 1e9) || a.i - b.i);
+    }
+    if (e.order === 'az') return all.slice().sort((a, b) => name(a).localeCompare(name(b)));
+    if (e.order === 'lifers') return all.slice().sort((a, b) => (b.lifer - a.lifer) || a.i - b.i);
+    return all.slice().sort((a, b) => a.i - b.i);
+  }
+
+  /** The editor beside the preview: the title, and every bird on the card as a sticker to leave off or put back. */
+  function fillShareEditor() {
+    const e = shareEdit;
+    $('#share-title-input').value = e.title;
+    $('#share-story').value = e.story;
+    $('#share-story-note').textContent = '';
+    const birds = orderedBirds(e);
+    $('#share-order').value = e.order;
+    // "Lifers first" only means something when the card has lifers and other birds
+    $('#share-order option[value="lifers"]').hidden = e.onlyLifers || !e.r.species.some(x => x.lifer) || e.r.species.every(x => x.lifer);
+    makeSortable();
+    $('#share-birds-list').innerHTML = birds.map(x => {
+      const sp = checklist.species[x.i];
+      return '<button type="button" class="share-bird' + (x.lifer ? ' lifer' : '') + '" data-i="' + x.i + '" aria-pressed="true" title="' + esc(sp.common) + '">' +
+        birdIcon(sp.sci, sp.family, sp.order, 40) + '<span>' + esc(sp.common) + '</span></button>';
+    }).join('');
+    showShareCount();
+  }
+  function showShareCount() {
+    const all = $('#share-birds-list').children.length, shown = all - shareEdit.hidden.size;
+    $('#share-count').textContent = shown === all ? 'all ' + num(all) : num(shown) + ' of ' + num(all);
+    $('#share-all').hidden = !shareEdit.hidden.size;
+  }
+  // Redraw the card a moment after a change (typing a title, or clicking several birds in a row)
+  let shareTimer = 0, shareDrawing = 0;
+  function redrawShare() {
+    clearTimeout(shareTimer);
+    shareTimer = setTimeout(async () => {
+      if (!shareEdit) return;
+      const run = ++shareDrawing;
+      $('#share-img').classList.add('updating');
+      try {
+        const blob = await drawCard(shareEdit);
+        if (run !== shareDrawing || !shareEdit) return;          // a newer change is already being drawn
+        const keep = shareCard ? shareCard.name : 'day-out.png';
+        if (shareCard) URL.revokeObjectURL(shareCard.url);
+        shareCard = { blob, name: keep, title: shareEdit.title, url: URL.createObjectURL(blob) };
+        $('#share-img').src = shareCard.url;
+        $('#share-img').alt = 'The card: ' + shareEdit.title;
+      } finally {
+        if (run === shareDrawing) $('#share-img').classList.remove('updating');
+      }
+    }, 350);
+  }
+  $('#share-title-input').addEventListener('input', e => {
+    if (!shareEdit) return;
+    shareEdit.title = e.target.value.trim() || $('#day-report .day-title').textContent;   // empty: back to the usual title
+    redrawShare();
+  });
+  $('#share-birds-list').addEventListener('click', e => {
+    const b = e.target.closest('.share-bird');
+    if (!b || !shareEdit) return;
+    if (b.dataset.dragged) { delete b.dataset.dragged; return; }   // the end of a drag, not a click
+    const i = Number(b.dataset.i), off = !shareEdit.hidden.has(i);
+    if (off) shareEdit.hidden.add(i); else shareEdit.hidden.delete(i);
+    b.setAttribute('aria-pressed', String(!off));
+    showShareCount();
+    redrawShare();
+  });
+  // The write-up: the visitor's own words, or the AI's (then theirs to change)
+  $('#share-story').addEventListener('input', e => {
+    if (!shareEdit) return;
+    shareEdit.story = e.target.value;
+    redrawShare();
+  });
+  $('#share-story-ai').addEventListener('click', async () => {
+    if (!shareEdit) return;
+    const edit = shareEdit, btn = $('#share-story-ai'), note = $('#share-story-note');
+    btn.disabled = true;
+    note.textContent = 'Writing it up…';
+    try {
+      const text = await aiStory(edit.r);
+      if (shareEdit !== edit) return;                  // the preview was closed meanwhile
+      edit.story = text;
+      $('#share-story').value = text;
+      const pageBox = $('#day-report .day-story-box');                   // the page shows it too
+      if (pageBox && dayData === edit.r) pageBox.innerHTML = dayStory.html;
+      note.textContent = 'Written by an AI model from this trip\'s totals, places and lifers, and checked against them. Change it as you like.';
+      redrawShare();
+    } catch (err) {
+      if (shareEdit === edit) note.textContent = 'Sorry, it couldn\'t be written just now (' + err.message + ').';
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('#share-order').addEventListener('change', e => {
+    if (!shareEdit) return;
+    // Custom starts from the order on screen, so switching to it changes nothing until a bird is dragged
+    if (e.target.value === 'custom' && !shareEdit.custom) shareEdit.custom = orderedBirds(shareEdit).map(x => x.i);
+    shareEdit.order = e.target.value;
+    fillShareEditor();
+    redrawShare();
+  });
+
+  // Your own order: drag a bird to a new place in the picker, in any order (the menu then says "Your own order").
+  // SortableJS does the dragging: a copy follows the pointer and the others slide aside, with a mouse, a
+  // trackpad or a finger (on a touchscreen after a short hold, so the list can still be scrolled).
+  let shareSort = null;
+  function makeSortable() {
+    if (shareSort || !window.Sortable) return;
+    shareSort = Sortable.create($('#share-birds-list'), {
+      animation: 160, forceFallback: true, fallbackTolerance: 4, delay: 180, delayOnTouchOnly: true,
+      ghostClass: 'share-ghost', chosenClass: 'share-chosen', dragClass: 'share-drag',
+      onEnd: ev => {
+        if (!shareEdit || ev.oldIndex === ev.newIndex) return;
+        shareEdit.custom = [...$('#share-birds-list').children].map(b => Number(b.dataset.i));
+        shareEdit.order = 'custom';
+        $('#share-order').value = 'custom';
+        // A drag isn't a click: don't let it leave the bird off
+        ev.item.dataset.dragged = '1';
+        setTimeout(() => { delete ev.item.dataset.dragged; }, 0);
+        redrawShare();
+      },
+    });
+  }
+
+  $('#share-all').addEventListener('click', () => {
+    if (!shareEdit) return;
+    shareEdit.hidden.clear();
+    document.querySelectorAll('#share-birds-list .share-bird').forEach(b => b.setAttribute('aria-pressed', 'true'));
+    showShareCount();
+    redrawShare();
+  });
 
   // ---------- Bird sounds: recordings from xeno-canto, streamed from there when played ----------
   let soundsLoading = null, soundsData = null;           // soundsData: set once loaded
@@ -1569,10 +1847,8 @@
     if (!xMap || !pins.length) return;
     const most = pins[0].birds.length;
     xPins = L.featureGroup(pins.map(pin => {
-      const m = L.circleMarker([pin.lat, pin.lng], {
-        pane: 'xpins', radius: 5 + 7 * Math.sqrt(pin.birds.length / most),
-        color: '#fff', weight: 1.5, fillColor: css('--rust') || '#a4502a', fillOpacity: 0.85,
-      });
+      const m = L.marker([pin.lat, pin.lng], { pane: 'xpins', keyboard: true, title: pin.loc || 'A reported sighting',
+        icon: pinIcon(18 + 10 * Math.sqrt(pin.birds.length / most), css('--rust') || '#9a4a26', '#fff') });
       m.bindTooltip(esc(pin.loc || 'A reported sighting') + ': ' + num(pin.birds.length) + ' new', { direction: 'top' });
       m.bindPopup(() => pinPopup(pin, m.highlight || ''), { maxWidth: 260 });
       m.on('popupclose', () => { m.highlight = ''; });
@@ -1616,9 +1892,8 @@
   function markPlaces(places, common, colour, radius) {
     clearBirdPins();
     if (!xMap || !places.length) return;
-    xBirdMarkers = places.map(p => L.circleMarker([p.lat, p.lng], {
-      pane: 'xpins', radius, color: '#fff', weight: 1.5, fillColor: colour, fillOpacity: 0.9,
-    }).bindTooltip(esc(p.loc || 'A reported sighting'), { direction: 'top' })
+    xBirdMarkers = places.map(p => L.marker([p.lat, p.lng], { pane: 'xpins', keyboard: true, title: p.loc || 'A reported sighting',
+      icon: pinIcon(radius * 3, colour, '#fff') }).bindTooltip(esc(p.loc || 'A reported sighting'), { direction: 'top' })
       .bindPopup('<div class="pin-popup"><strong>' + esc(p.loc || 'A reported sighting') + '</strong><p>' + esc(common) + ' reported here ' + esc(exploreDate(p.date)) + '.</p>' + linksHtml(p) + '</div>', { maxWidth: 260 }));
     xBirdPins = L.featureGroup(xBirdMarkers).addTo(xMap);
     const b = xBirdPins.getBounds();

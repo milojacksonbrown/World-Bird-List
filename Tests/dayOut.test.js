@@ -176,3 +176,20 @@ test('trip titles: one area if every stop is in it, else the country; "the" wher
   assert.equal(run('countryInSentence_("TH", "Thailand")'), 'Thailand');
   assert.equal(run('countryInSentence_("CZ", "Czechia")'), 'Czechia');
 });
+
+test('distance travelled: the straight lines between stops plus the distance logged on checklists, always both', () => {
+  // A long trip with no logged distance, and the same trip with one 14 km walk added: the walk mustn't hide the journey
+  const far = (extra) => [HEAD,
+    row('F1', 'Turdus merula', '2026-03-19', '08:00 AM', 'Melbourne', '-37.81', '144.96', { 11: 'eBird - Incidental', 12: '', 13: '' }),
+    row('F2', 'Erithacus rubecula', '2026-04-22', '08:00 AM', 'Darwin', '-12.46', '130.84', { 11: 'eBird - Incidental', 12: '', 13: '' })].concat(extra || []);
+  ctx.FAR = far();
+  const a = plain(run('dayReport_(FAR, INDEX, "2026-03-01", "2026-05-30", LIFERS)')).totals;
+  assert.ok(a.kmBetween > 3100 && a.kmBetween < 3200);          // Melbourne to Darwin, as the crow flies
+  assert.equal(a.kmLogged, null);
+  assert.equal(a.kmTravelled, a.kmBetween);
+  ctx.FAR2 = far([row('F3', 'Botaurus stellaris', '2026-04-25', '08:00 AM', 'Melbourne', '-37.81', '144.96', { 12: '240', 13: '14' })]);
+  const b = plain(run('dayReport_(FAR2, INDEX, "2026-03-01", "2026-05-30", LIFERS)')).totals;
+  assert.ok(b.kmBetween > 6200);                                 // there and back
+  assert.equal(b.kmLogged, 14);
+  assert.equal(Math.round(b.kmTravelled), Math.round(b.kmBetween + 14));
+});

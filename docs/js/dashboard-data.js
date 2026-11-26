@@ -538,10 +538,11 @@ function outings_(rows, index) {
  *           totals: {species, lifers, stops, lists, days, kmLogged:?number, kmByCar:number, kmOnFoot:?number, kmBetween:number, fieldMinutes:number, untimed:number},
  *   kmLogged: eBird's distance travelled, all lists together; kmByCar: the part from lists faster than
  *   anyone walks while birding (BY_CAR_KMH_), kmOnFoot: the rest. null where nothing was logged.
+ *   kmTravelled: kmBetween (straight lines between stops) plus kmLogged: the whole journey, at least.
  *           highlights: {best:?number, firstLifer:?{i, stop}, onlyOnce:number, bestDay:?{date, species}, start:?number, end:?number}}}
  */
 function dayReport_(rows, index, from, to, liferChecklist) {
-  const empty = { from, to, stops: [], species: [], totals: { species: 0, lifers: 0, stops: 0, lists: 0, days: 0, kmLogged: null, kmByCar: 0, kmOnFoot: null, kmBetween: 0, fieldMinutes: 0, untimed: 0 },
+  const empty = { from, to, stops: [], species: [], totals: { species: 0, lifers: 0, stops: 0, lists: 0, days: 0, kmLogged: null, kmByCar: 0, kmOnFoot: null, kmBetween: 0, kmTravelled: 0, fieldMinutes: 0, untimed: 0 },
     highlights: { best: null, firstLifer: null, onlyOnce: 0, bestDay: null, start: null, end: null } };
   if (!rows || rows.length < 2) return empty;
   const col = outingColumns_(rows[0]);
@@ -624,6 +625,9 @@ function dayReport_(rows, index, from, to, liferChecklist) {
     totals: {
       species: species.length, lifers: species.filter(x => x.lifer).length, stops: stops.length, lists: lists.length, days: days.length,
       kmLogged, kmByCar, kmOnFoot: kmLogged === null ? null : kmLogged - kmByCar, kmBetween: between,
+      // All of it: getting from one checklist to the next (as the crow flies), and moving during them (eBird's
+      // distance travelled). Added, never one or the other, so a single logged walk can't hide a 5,000 km trip
+      kmTravelled: between + (kmLogged || 0),
       fieldMinutes: lists.reduce((t, s) => t + (s.minutes || 0), 0), untimed: stops.length - timed.length,
     },
     highlights: {
