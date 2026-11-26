@@ -161,3 +161,18 @@ test('Merlin-style sightings: single-bird lists one after another at one place a
     row('N2', 'Erithacus rubecula', '2026-08-02', '07:20 AM', 'Hill', '52.2400', '1.6200')];
   assert.equal(plain(run('dayReport_(NIGHT, INDEX, "2026-08-02", "2026-08-02", LIFERS)')).stops.length, 2);
 });
+
+test('trip titles: one area if every stop is in it, else the country; "the" where English needs it', () => {
+  const area = stops => plain(run('tripArea_(' + JSON.stringify(stops) + ')'));
+  const at = (state, county) => ({ state, county });
+  assert.deepEqual(area([at('GB-ENG', 'Suffolk'), at('GB-ENG', 'Suffolk')]), { state: 'GB-ENG', county: 'Suffolk' });   // "A trip in Suffolk"
+  assert.equal(area([at('GB-ENG', 'West Sussex'), at('GB-ENG', 'West Sussex'), at('GB-ENG', 'London')]), null);           // a day in London too: the country
+  assert.deepEqual(area([at('TH-50', ''), at('TH-50', '')]), { state: 'TH-50', county: '' });                           // no counties: the province
+  assert.equal(area([at('TH-50', ''), at('TH-76', '')]), null);
+  assert.equal(area([at('GB', '')]), null);                                                                              // only a country: nothing smaller to name
+  assert.equal(area([]), null);
+  assert.equal(run('countryInSentence_("GB", "United Kingdom")'), 'the United Kingdom');
+  assert.equal(run('countryInSentence_("FK", "Falkland Is.")'), 'the Falkland Is.');
+  assert.equal(run('countryInSentence_("TH", "Thailand")'), 'Thailand');
+  assert.equal(run('countryInSentence_("CZ", "Czechia")'), 'Czechia');
+});

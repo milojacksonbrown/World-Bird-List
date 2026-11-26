@@ -452,6 +452,29 @@ function kmBetween_(a, b) {
   return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+// Countries whose English names take "the" in a sentence ("a trip in the United Kingdom"), by code, since
+// the map's short names vary ("Falkland Is.", "Dominican Rep."). Labels and menus keep the plain name.
+const COUNTRIES_WITH_THE_ = new Set(['GB', 'US', 'NL', 'PH', 'BS', 'GM', 'AE', 'MV', 'SC', 'DO', 'CF', 'KM', 'CD', 'IM', 'VA',
+  'FK', 'FO', 'KY', 'SB', 'MH', 'TC', 'VG', 'VI', 'MP', 'CK', 'IO', 'UM', 'BQ']);
+
+/** A country's name as it reads in a sentence: "the United Kingdom", but "Thailand". */
+function countryInSentence_(cc, name) {
+  return COUNTRIES_WITH_THE_.has(cc) ? 'the ' + name : name;
+}
+
+/**
+ * The one area a trip's stops all share, for its title ("A trip in Suffolk"): their county, or their
+ * state or province where eBird has no counties (Thailand). null if they're in more than one, and then
+ * the title names the country instead.
+ * @return {?{state:string, county:string}}
+ */
+function tripArea_(stops) {
+  const key = s => (s.state || '') + '|' + (s.county || '');
+  if (!stops || !stops.length || stops.some(s => !s.state || s.state.length < 3)) return null;
+  if (new Set(stops.map(key)).size !== 1) return null;
+  return { state: stops[0].state, county: stops[0].county || '' };
+}
+
 /**
  * Every day with a checklist, and the trips they make, for choosing a day out.
  * A trip: two or more days in a row (a day off in between is allowed) in the same country,

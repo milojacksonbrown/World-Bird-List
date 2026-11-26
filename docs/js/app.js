@@ -344,13 +344,16 @@
     const days = current.d.outings.days;
     const at = days.findIndex(x => x.date === r.from);
     const older = single && at >= 0 ? days[at + 1] : null, newer = single && at > 0 ? days[at - 1] : null;
-    // The title is the place: "A to B", "A day out in A" if it all happened in one place, or "A trip in Thailand"
+    // The title is the place: "A to B", or "A day out in A" if it all happened in one place. A trip is named
+    // after its one county (or province) if every list was in it ("A trip in Suffolk"), else its country
     const countries = [...new Set(r.stops.map(s => s.state.slice(0, 2)).filter(Boolean))];
     const first = r.stops[0], last = r.stops[r.stops.length - 1];
-    const where = !single ? 'A trip in ' + countries.map(countryName).join(' and ')
+    const area = single ? null : tripArea_(r.stops);
+    const where = !single ? 'A trip in ' + (area ? area.county || stateName(area.state) : countries.map(cc => countryInSentence_(cc, countryName(cc))).join(' and '))
       : placeOf(first) === placeOf(last) ? 'A day out in ' + placeOf(first) : placeOf(first) + ' to ' + placeOf(last);
+    // Under it: the states or provinces (up to three) and the country, for a trip as for a day
     const regions = [...new Set(r.stops.map(s => s.state).filter(s => s.length > 2))].slice(0, 3).map(stateName);
-    const whereLine = (single ? regions.join(', ') + (regions.length ? ', ' : '') : '') + countries.map(countryName).join(', ');
+    const whereLine = regions.join(', ') + (regions.length ? ', ' : '') + countries.map(countryName).join(', ');
     const story = dayStory && dayStory.key === r.from + '|' + r.to ? dayStory.html : '';
     const stat = (n, label, of) => '<div class="stat"><span class="n">' + n + '</span><span class="label">' + esc(label) + '</span>' + (of ? '<span class="of">' + esc(of) + '</span>' : '') + '</div>';
     const birdName = i => checklist.species[i].common;
@@ -551,7 +554,10 @@
   /** The summary the write-up is made from: only these go to Lyrebird (and on to an AI model). */
   function dayOutline(r) {
     const single = r.from === r.to, birds = r.species.map(x => checklist.species[x.i]);
-    const places = [...new Set(r.stops.map(s => (single ? placeOf(s) : s.state.length > 2 ? stateName(s.state) : countryName(s.state.slice(0, 2)))))].filter(Boolean).slice(0, 8);
+    // The places, as specific as the title: a day's stops; a trip's one area if it had one, else its states; then the country
+    const area = single ? null : tripArea_(r.stops), countries = [...new Set(r.stops.map(s => s.state.slice(0, 2)).filter(Boolean))];
+    const places = [...new Set((single ? r.stops.map(placeOf) : area ? [area.county || stateName(area.state)]
+      : r.stops.map(s => (s.state.length > 2 ? stateName(s.state) : ''))).concat(single ? [] : countries.map(countryName)))].filter(Boolean).slice(0, 8);
     return {
       when: rangeText(r.from, r.to).slice(0, 60), places: places.map(p => p.slice(0, 80)),
       species: r.totals.species, stops: r.totals.stops, days: r.totals.days, liferCount: r.totals.lifers,
@@ -1604,7 +1610,7 @@
             '<button type="button" class="text-button explore-pin" data-bpin="' + n + '" aria-label="Show ' + esc(p.loc || 'this place') + ' on the map">📍 Map</button></li>').join('') + '</ol>'
         : '<p>No public places to show.</p>') +
       (priv ? '<p class="explore-when">' + (places.length ? 'Plus ' : '') + num(priv) + ' private place' + (priv === 1 ? '' : 's') + ', which eBird doesn\'t share.</p>' : '') +
-      (away && !(exploreSource || {}).near ? '<p class="explore-when">' + num(away) + ' more place' + (away === 1 ? '' : 's') + ' just outside ' + esc(regionName(exploreRegion)) + ' not shown.</p>' : '');
+      (away && !(exploreSource || {}).near ? '<p class="explore-when">' + num(away) + ' more place' + (away === 1 ? '' : 's') + ' just outside ' + esc(inSentence(exploreRegion)) + ' not shown.</p>' : '');
   }
   /** Pins for a species' places (green for "See other places", rust for a bird searched for), the map fitted to them. */
   function markPlaces(places, common, colour, radius) {
@@ -1622,7 +1628,7 @@
   // ---------- A bird searched for: where it's been reported in the area, in the last 30 days ----------
   let exploreBird = null;                    // the species being shown (a checklist species), or null
   async function exploreBirdSearch(region, shapeP, sp) {
-    const run = ++exploreRun, out = $('#explore-result'), name = regionName(region);
+    const run = ++exploreRun, out = $('#explore-result'), name = inSentence(region);
     exploreRegion = region; exploreArea = null; exploreSource = { region }; exploreBird = sp;
     out.innerHTML = '<p class="working">Finding where ' + esc(sp.common) + ' has been reported in ' + esc(name) + ' lately…</p>';
     clearPins();
@@ -1649,7 +1655,7 @@
         (places.length || priv ? placesListHtml(reply)
           : '<p>No reports of ' + esc(sp.common) + ' in ' + esc(name) + ' in the last ' + reply.days + ' days.' +
             (wider.length ? ' Try a bigger area: ' + wider.map(c => '<button type="button" class="text-button" data-bird-in="' + esc(c) + '">' +
-              esc(c.length === 2 ? countryName(c) : regionName(c)) + '</button>').join(' or ') + '.' : '') + '</p>');
+              esc(inSentence(c)) + '</button>').join(' or ') + '.' : '') + '</p>');
       markPlaces(places, sp.common, css('--rust') || '#9a4a26', 7);
     } catch (err) {
       if (run !== exploreRun) return;
@@ -1822,6 +1828,8 @@
   $('#explore-county').addEventListener('change', pickerChanged);
   $('#explore-form').addEventListener('submit', e => { e.preventDefault(); exploreGo(pickerCode()); });
 
+  /** A place's name as it reads mid-sentence: "the United Kingdom", "Suffolk". */
+  const inSentence = code => (code.length === 2 ? countryInSentence_(code, regionName(code)) : regionName(code));
   const regionName = code => {
     const R = exploreRegions, all = R.countries.concat(R.states[code.slice(0, 2)] || [], ...Object.values(R.counties));
     const hit = all.find(r => r[0] === code);
@@ -1885,7 +1893,7 @@
 
   /** Asks eBird (through Lyrebird) for a place's birds, keeps the ones inside it, and lists and pins the new ones. */
   async function exploreSearch(region, shapeP) {
-    const run = ++exploreRun, out = $('#explore-result'), name = regionName(region);
+    const run = ++exploreRun, out = $('#explore-result'), name = inSentence(region);
     exploreBird = null;
     exploreRegion = region;
     exploreArea = null;
