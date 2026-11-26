@@ -47,7 +47,7 @@
 const LYREBIRD = {
   // Shown when the web address is opened, so you can tell which code is live.
   // Change it whenever you publish a new version.
-  VERSION: '2026-11-26c (shared with the Worker)',
+  VERSION: '2026-11-26d (shared with the Worker)',
   DAILY_CAP: 200,          // Gemini calls per day, for everyone together
   MAX_TEXT: 120,           // longest name accepted, in characters
   MAX_SHORTLIST: 20,       // most candidates accepted
@@ -104,7 +104,7 @@ function doPost(e) {
   }
   const req = checkRequest_(body);
   if (req.problem) return json_({ ok: false, error: 'bad-request', message: req.problem });
-  if (req.action === 'recent') return json_(recentSightings_(req.region, req.species, req.near));
+  if (req.action === 'recent') return json_(recentSightings_(req.region, req.species, req.near, req.notable));
 
   // A question asked already today (the example questions, say): the same checked search,
   // straight from memory, without asking the AI again or using up the daily allowance
@@ -162,7 +162,10 @@ function checkRequest_(b) {
     else if (typeof b.region !== 'string' || !/^[A-Z]{2}(-[A-Z0-9]{1,4}){0,2}$/.test(b.region)) return { problem: 'The region must be an eBird region code, e.g. GB or GB-ENG-SUF.' };
     // Optional: one species (its eBird code, e.g. bewswa1), for the places it was reported
     if (b.species != null && (typeof b.species !== 'string' || !/^[a-z0-9]{3,12}$/.test(b.species))) return { problem: 'The species must be an eBird species code, e.g. eurrob1.' };
-    return { problem: '', action: 'recent', region: near ? 'near' : b.region, near, species: b.species || '' };
+    // Optional: only the rarities (what eBird's reviewers flag as notable there), not for one species
+    if (b.notable != null && typeof b.notable !== 'boolean') return { problem: 'notable must be true or false.' };
+    if (b.notable && b.species) return { problem: 'Ask for rarities or for one species, not both.' };
+    return { problem: '', action: 'recent', region: near ? 'near' : b.region, near, species: b.species || '', notable: !!b.notable };
   }
 
   if (b.action === 'story') {
@@ -218,8 +221,8 @@ function checkRequest_(b) {
  * Only what the website needs is passed on: species code, last date, and the place name
  * unless eBird marks it private.
  */
-function recentSightings_(region, species, near) {
-  const cache = CacheService.getScriptCache(), memo = recentMemoKey_(region, species, near);
+function recentSightings_(region, species, near, notable) {
+  const cache = CacheService.getScriptCache(), memo = recentMemoKey_(region, species, near, notable);
   const cached = cache.get(memo);
   if (cached) return JSON.parse(cached);
   const key = PropertiesService.getScriptProperties().getProperty('EBIRD_API_KEY') || '';
@@ -227,11 +230,11 @@ function recentSightings_(region, species, near) {
   if (!takeFromDailyAllowance_('RECENT_', LYREBIRD.RECENT_CAP)) {
     return { ok: false, error: 'limit', message: 'Explore has reached its limit for today. Please try again tomorrow.' };
   }
-  const url = recentUrl_(region, species, near);
+  const url = recentUrl_(region, species, near, notable);
   const res = UrlFetchApp.fetch(url, { headers: { 'X-eBirdApiToken': key }, muteHttpExceptions: true });
   if (res.getResponseCode() !== 200) return { ok: false, error: 'ebird-unavailable', message: 'eBird answered ' + res.getResponseCode() + '.' };
   const sightings = JSON.parse(res.getContentText());
-  const out = species ? placesReply_(region, species, sightings) : recentReply_(region, sightings);
+  const out = species ? placesReply_(region, species, sightings) : recentReply_(region, sightings, notable);
   try { cache.put(memo, JSON.stringify(out), LYREBIRD.RECENT_CACHE_S); } catch (e) { /* too big to remember: fine */ }
   return out;
 }
@@ -332,17 +335,19 @@ function storyReply_(ai, o) {
 /**
  * eBird's address for a region's recent sightings, or one species' (the key goes in a header,
  * never here). With near, the sightings within near.km of a point instead of in a region.
+ * With notable, only the rarities: eBird's "notable" list, birds unusual for that place or season.
  */
-function recentUrl_(region, species, near) {
+function recentUrl_(region, species, near, notable) {
   const base = near ? 'https://api.ebird.org/v2/data/obs/geo/recent' : 'https://api.ebird.org/v2/data/obs/' + encodeURIComponent(region) + '/recent';
   const where = near ? '&lat=' + near.lat + '&lng=' + near.lng + '&dist=' + near.km : '';
+  if (notable) return base + '/notable?back=' + LYREBIRD.RECENT_DAYS + where;
   return species ? base + '/' + encodeURIComponent(species) + '?back=' + LYREBIRD.RECENT_DAYS + where
     : base + '?back=' + LYREBIRD.RECENT_DAYS + '&cat=species' + where;
 }
 
 /** Where a region's answer (or one species' places in it) is remembered for the hour. */
-function recentMemoKey_(region, species, near) {
-  return 'recent2:' + (near ? 'near:' + near.lat + ',' + near.lng + ',' + near.km : region) + (species ? ':' + species : '');
+function recentMemoKey_(region, species, near, notable) {
+  return 'recent2:' + (near ? 'near:' + near.lat + ',' + near.lng + ',' + near.km : region) + (species ? ':' + species : '') + (notable ? ':notable' : '');
 }
 
 /** A public place's map position and hotspot id, or null for a private place or a bad position. */
@@ -389,15 +394,19 @@ function placesReply_(region, species, sightings) {
  * and its hotspot id, for a pin and a link. A private place (often someone's home) gets neither:
  * its name, position and id never leave Lyrebird.
  */
-function recentReply_(region, sightings) {
-  const seen = new Set(), species = [];
+function recentReply_(region, sightings, notable) {
+  const at = new Map(), species = [];      // each species' place in the list
   (sightings || []).forEach(o => {
-    if (!o || !o.speciesCode || seen.has(o.speciesCode)) return;
-    seen.add(o.speciesCode);
+    if (!o || !o.speciesCode) return;
     const out = { code: String(o.speciesCode), date: String(o.obsDt || '').slice(0, 10), loc: o.locationPrivate ? '' : String(o.locName || '').slice(0, 120) };
-    species.push(Object.assign(out, publicPlace_(o)));
+    Object.assign(out, publicPlace_(o));
+    // One entry per species, its latest sighting (the rarities list has every report, not just the latest)
+    if (!at.has(out.code)) { at.set(out.code, species.length); species.push(out); }
+    else if (out.date > species[at.get(out.code)].date) species[at.get(out.code)] = out;
   });
-  return { ok: true, region, days: LYREBIRD.RECENT_DAYS, species };
+  const out = { ok: true, region, days: LYREBIRD.RECENT_DAYS, species };
+  if (notable) out.notable = true;
+  return out;
 }
 
 /** Today's date as the key for the daily count, e.g. "2026-11-11" (UTC). */

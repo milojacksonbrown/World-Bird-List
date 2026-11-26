@@ -243,6 +243,12 @@ test('Explore: recent sightings become the species you haven\'t seen, by family'
     [['Panuridae', ['Bearded Reedling']], ['Fringillidae', ['Eurasian Bullfinch']]]);   // checklist order
   assert.deepEqual(r.families[1].birds[0], { i: idx('Pyrrhula pyrrhula'), sci: 'Pyrrhula pyrrhula', common: 'Eurasian Bullfinch', date: '2026-11-16', loc: '' });
   assert.equal(plain(run('exploreList_(null, CLX, SEEN)')).total, 0);
+  // Rarities: the birds you've seen are listed too, marked, but still don't count as new
+  const all = plain(run('exploreList_(REPLY, CLX, SEEN, { all: true })'));
+  assert.equal(all.newCount, 2);
+  const robin = all.families.flatMap(f => f.birds).find(b => b.sci === 'Erithacus rubecula');
+  assert.equal(robin.seen, true);
+  assert.equal(all.families.flatMap(f => f.birds).filter(b => b.seen).length, 1);
 });
 
 test('Explore: new birds become map pins, one per place, busiest first; private places get none', () => {

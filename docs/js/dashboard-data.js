@@ -475,17 +475,24 @@ function tripArea_(stops) {
   return { state: stops[0].state, county: stops[0].county || '' };
 }
 
+/** The year, if a range is exactly one calendar year (1 January to 31 December), else null. */
+function wholeYear_(from, to) {
+  const m = /^(\d{4})-01-01$/.exec(String(from || ''));
+  return m && to === m[1] + '-12-31' ? Number(m[1]) : null;
+}
+
 /**
  * Every day with a checklist, and the trips they make, for choosing a day out.
  * A trip: two or more days in a row (a day off in between is allowed) in the same country,
  * with at least three checklists.
  * @return {{days: Array<{date:string, lists:number, species:number, country:string, states:string[], counties:string[]}>,
- *           trips: Array<{from:string, to:string, days:number, lists:number, species:number, country:string}>}}  newest first
+ *           trips: Array<{from:string, to:string, days:number, lists:number, species:number, country:string}>,
+ *           years: Array<{year:number, from:string, to:string, days:number, lists:number, species:number}>}}  newest first
  */
 function outings_(rows, index) {
-  if (!rows || rows.length < 2) return { days: [], trips: [] };
+  if (!rows || rows.length < 2) return { days: [], trips: [], years: [] };
   const col = outingColumns_(rows[0]);
-  if (col.date < 0 || col.sci < 0) return { days: [], trips: [] };
+  if (col.date < 0 || col.sci < 0) return { days: [], trips: [], years: [] };
   const byDay = new Map();
   for (let r = 1; r < rows.length; r++) {
     const row = rows[r], d = parseEbirdDate_(row[col.date]);
@@ -524,7 +531,19 @@ function outings_(rows, index) {
   });
   close();
   const days = sorted.map(d => ({ date: d.date, lists: d.subs.size, species: d.sp.size, country: d.countries[0] || '', states: d.states, counties: d.counties })).reverse();
-  return { days, trips: trips.reverse() };
+  // Each calendar year with a checklist: for "A year in birds"
+  const byYear = new Map();
+  sorted.forEach(d => {
+    const y = Number(d.date.slice(0, 4));
+    const e = byYear.get(y) || { year: y, from: y + '-01-01', to: y + '-12-31', days: 0, subs: new Set(), sp: new Set() };
+    e.days++;
+    d.subs.forEach(x => e.subs.add(x));
+    d.sp.forEach(x => e.sp.add(x));
+    byYear.set(y, e);
+  });
+  const years = [...byYear.values()].map(e => ({ year: e.year, from: e.from, to: e.to, days: e.days, lists: e.subs.size, species: e.sp.size }))
+    .sort((a, b) => b.year - a.year);
+  return { days, trips: trips.reverse(), years };
 }
 
 /**
@@ -1427,9 +1446,12 @@ function quizScopeQuery_(q) {
  * @param {Object} reply  {ok, species: [{code, date, loc}]} from Lyrebird's "recent" action
  * @param {Object} checklist  loadChecklist_ result
  * @param {Set<number>} seen  checklist indexes of your lifers
+ * @param {{all?:boolean}} [opts]  all: list the birds you've seen too, marked seen: true (for rarities,
+ *   where a rare visitor is worth knowing about even if it's already on your list)
  * @return {{total:number, newCount:number, unmatched:number, families:Array<{family, familyLatin, birds:Array}>}}
  */
-function exploreList_(reply, checklist, seen) {
+function exploreList_(reply, checklist, seen, opts) {
+  const all = !!(opts && opts.all);
   const byCode = new Map();
   checklist.species.forEach(sp => { if (sp.code) byCode.set(sp.code, sp); });
   const families = new Map();
@@ -1438,10 +1460,12 @@ function exploreList_(reply, checklist, seen) {
     const sp = byCode.get(o && o.code);
     if (!sp) { unmatched++; return; }
     total++;
-    if (seen.has(sp.i)) return;
-    newCount++;
+    const had = seen.has(sp.i);
+    if (had && !all) return;
+    if (!had) newCount++;
     const f = families.get(sp.family) || { family: sp.familyEn || sp.family, familyLatin: sp.family, first: sp.i, birds: [] };
     const bird = { i: sp.i, sci: sp.sci, common: sp.common, date: String(o.date || ''), loc: String(o.loc || '') };
+    if (had) bird.seen = true;
     if (isFinite(o.lat) && isFinite(o.lng) && o.lat !== null && o.lng !== null) {          // a public place: it gets a pin
       bird.lat = Number(o.lat); bird.lng = Number(o.lng);
       if (/^L\d+$/.test(String(o.hotspot || ''))) bird.hotspot = String(o.hotspot);

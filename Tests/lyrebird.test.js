@@ -55,7 +55,7 @@ function setup({ geminiReply = [200, { choice: 1, reason: 'Hooded Crow is part o
 test('opening the web address shows it is running, without revealing the key', () => {
   const { run } = setup();
   const text = run('doGet')().text;
-  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-11-26c (shared with the Worker)', actions: ['nameFix', 'query', 'recent', 'story'], usedToday: 0, dailyCap: 200 });
+  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-11-26d (shared with the Worker)', actions: ['nameFix', 'query', 'recent', 'story'], usedToday: 0, dailyCap: 200 });
   assert.ok(!text.includes(KEY));
 });
 
@@ -400,6 +400,28 @@ test('recent near a point: eBird\'s nearby sightings, for an area it files nothi
   for (const near of [{ lat: 95, lng: 0, km: 5 }, { lat: 0, lng: 0, km: 80 }, { lat: '1', lng: 0, km: 5 }, 'here', [1, 2]]) {
     assert.equal(post(JSON.stringify({ action: 'recent', near })).error, 'bad-request', JSON.stringify(near));
   }
+});
+
+test('recent with notable: only the rarities, from eBird\'s notable list, for a region or near a point', () => {
+  const { post, calls, run } = setup({ props: { EBIRD_API_KEY: EBIRD_KEY }, ebirdReply: [200, OBS] });
+  const r = post(JSON.stringify({ action: 'recent', region: 'GB-ENG-SUF', notable: true }));
+  assert.equal(r.ok, true);
+  assert.equal(r.notable, true);
+  assert.equal(r.species.length, 2);
+  assert.match(calls[0].url, /^https:\/\/api\.ebird\.org\/v2\/data\/obs\/GB-ENG-SUF\/recent\/notable\?back=30$/);
+  post(JSON.stringify({ action: 'recent', near: { lat: 52.1, lng: 1.6, km: 20 }, notable: true }));
+  assert.match(calls[1].url, /^https:\/\/api\.ebird\.org\/v2\/data\/obs\/geo\/recent\/notable\?back=30&lat=52\.1&lng=1\.6&dist=20$/);
+  // remembered apart from the ordinary list: asking for everything afterwards still asks eBird
+  post(JSON.stringify({ action: 'recent', region: 'GB-ENG-SUF' }));
+  assert.equal(calls.length, 3);
+  assert.equal(post(JSON.stringify({ action: 'recent', region: 'GB', notable: 'yes' })).error, 'bad-request');
+  // every report of a rarity comes back: the latest one is kept, whatever order eBird sends them in
+  const latest = run('recentReply_("GB", ' + JSON.stringify([
+    { speciesCode: 'rossgo', obsDt: '2026-11-20 09:00', locName: 'Older place' },
+    { speciesCode: 'rossgo', obsDt: '2026-11-25 10:00', locName: 'Newer place' }]) + ', true)');
+  assert.equal(latest.species.length, 1);
+  assert.equal(latest.species[0].loc, 'Newer place');
+  assert.equal(post(JSON.stringify({ action: 'recent', region: 'GB', notable: true, species: 'eurrob1' })).error, 'bad-request');
 });
 
 test('recent: a place asked about again within the hour comes from memory, not eBird', () => {

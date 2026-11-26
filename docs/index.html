@@ -221,9 +221,9 @@
     <section id="explore-plate" class="plate" aria-labelledby="explore-title">
       <div class="plate-head"><h2 id="explore-title">Explore</h2>
         <button id="explore-reset" type="button" class="text-button plate-reset">Reset</button></div>
-      <p class="caption">What could you add to your list right now? Choose a place to see the birds reported there in the
-        last 30 days that you haven't seen yet, with pins showing where each was last spotted. Search for it, click your way
-        in on the map, or use the menus. Or search for a bird to see where it's been reported there.</p>
+      <p class="caption">What could you add to your list right now? Pick a place (search, click the map or use the menus) or
+        look around where you are, for the birds reported there in the last 30 days that you haven't seen yet. Switch to
+        Rarities for the unusual birds eBird has flagged, seen or not, or search for a bird to see where it's been reported.</p>
       <div class="explore-where">
         <div class="explore-search">
           <label for="explore-search">Search for a place or a bird</label>
@@ -231,6 +231,13 @@
             placeholder="A place or a bird, e.g. Suffolk or Hen Harrier"
             role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="explore-suggest">
           <ul id="explore-suggest" class="explore-suggest" role="listbox" aria-label="Matching places" hidden></ul>
+        </div>
+        <div class="explore-tools">
+          <div class="mode-switch explore-mode" role="radiogroup" aria-label="Which birds to show" data-mode="new">
+            <button type="button" role="radio" data-xmode="new" aria-checked="true" tabindex="0">New for you</button>
+            <button type="button" role="radio" data-xmode="rare" aria-checked="false" tabindex="-1">Rarities</button>
+          </div>
+          <button id="explore-near" type="button" class="button">📍 Around me</button>
         </div>
         <p id="explore-loading" class="explore-loading" hidden>Asking eBird…</p>
         <nav id="explore-trail" class="explore-trail" aria-label="Where you're exploring"></nav>
@@ -246,7 +253,8 @@
       <div id="explore-result" class="explore-result" aria-live="polite"></div>
       <p class="ai-note">Sightings come from <a href="https://ebird.org">eBird</a> (Cornell Lab of Ornithology) through Lyrebird,
         and are never more than an hour old. Pins mark public eBird hotspots; private places, often someone's home, are never
-        named or pinned.</p>
+        named or pinned. "Around me" asks your browser where you are (only when you click it), rounds it to about a kilometre,
+        and sends just that to Lyrebird and eBird; it's never saved, apart from Lyrebird remembering the answer for an hour.</p>
     </section>
 
     <section id="unmatched-plate" class="plate" aria-labelledby="unmatched-title">

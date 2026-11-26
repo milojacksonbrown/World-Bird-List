@@ -20,7 +20,7 @@
 
 const WORKER = {
   // Shown when the address is opened, so you can tell which code is live
-  VERSION: '2026-11-26c (Cloudflare Worker)',
+  VERSION: '2026-11-26d (Cloudflare Worker)',
   // Web pages allowed to use it (a browser always says which page is asking). A request from no
   // page at all, such as a test from the command line, is allowed: the daily caps protect the quota.
   ORIGINS: ['https://milojacksonbrown.github.io', 'http://localhost:8765', 'http://127.0.0.1:8765'],
@@ -63,7 +63,7 @@ export default {
 async function answer_(body, env) {
   const req = checkRequest_(body);
   if (req.problem) return { ok: false, error: 'bad-request', message: req.problem };
-  if (req.action === 'recent') return recentW_(req.region, req.species, req.near, env);
+  if (req.action === 'recent') return recentW_(req.region, req.species, req.near, req.notable, env);
 
   // A question asked already today: the same checked search, from memory, nothing counted
   const memoText = req.action === 'query' ? req.question : req.action === 'story' ? storyMemoText_(req.outing) : '';
@@ -114,18 +114,18 @@ async function askAiW_(prompt, schema, env) {
 }
 
 /** Explore: as recentSightings_ in Lyrebird.gs. */
-async function recentW_(region, species, near, env) {
-  const memo = recentMemoKey_(region, species, near);
+async function recentW_(region, species, near, notable, env) {
+  const memo = recentMemoKey_(region, species, near, notable);
   const hit = await memoGet_(env, memo);
   if (hit) return JSON.parse(hit);
   if (!env.EBIRD_API_KEY) return { ok: false, error: 'not-configured', message: 'Explore is not set up yet (no eBird key).' };
   if (!(await takeW_(env, 'RECENT_', LYREBIRD.RECENT_CAP))) {
     return { ok: false, error: 'limit', message: 'Explore has reached its limit for today. Please try again tomorrow.' };
   }
-  const res = await fetch(recentUrl_(region, species, near), { headers: { 'X-eBirdApiToken': env.EBIRD_API_KEY } });
+  const res = await fetch(recentUrl_(region, species, near, notable), { headers: { 'X-eBirdApiToken': env.EBIRD_API_KEY } });
   if (res.status !== 200) return { ok: false, error: 'ebird-unavailable', message: 'eBird answered ' + res.status + '.' };
   const sightings = await res.json();
-  const out = species ? placesReply_(region, species, sightings) : recentReply_(region, sightings);
+  const out = species ? placesReply_(region, species, sightings) : recentReply_(region, sightings, notable);
   await memoPut_(env, memo, JSON.stringify(out), LYREBIRD.RECENT_CACHE_S);
   return out;
 }

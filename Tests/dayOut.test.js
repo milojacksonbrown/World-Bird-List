@@ -111,7 +111,12 @@ test('outings: days newest first, and trips of days in a row in one country', ()
     ['2026-05-13', 1, 1, 'FR'], ['2026-05-12', 1, 1, 'GB'], ['2026-05-10', 1, 1, 'GB'], ['2026-05-09', 3, 4, 'GB']]);
   assert.deepEqual(o.days[3].counties, ['Suffolk']);
   assert.deepEqual(o.trips, [{ from: '2026-05-09', to: '2026-05-12', days: 4, lists: 5, species: 4, country: 'GB' }]);   // France is a separate (single) day
-  assert.deepEqual(plain(run('outings_([], INDEX)')), { days: [], trips: [] });
+  assert.deepEqual(plain(run('outings_([], INDEX)')), { days: [], trips: [], years: [] });
+  // Years: each calendar year with a checklist, for "A year in birds"
+  assert.deepEqual(o.years, [{ year: 2026, from: '2026-01-01', to: '2026-12-31', days: 4, lists: 6, species: 4 }]);
+  assert.equal(run('wholeYear_("2026-01-01", "2026-12-31")'), 2026);
+  assert.equal(run('wholeYear_("2026-01-01", "2026-12-30")'), null);
+  assert.equal(run('wholeYear_("2026-03-19", "2026-04-22")'), null);
 });
 
 test('the distance between two points, as the crow flies', () => {

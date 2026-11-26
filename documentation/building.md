@@ -1,0 +1,73 @@
+# How it was built, and how to run it
+
+Back to the [short README](../README.md).
+
+## How I built this
+
+I built this with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant, as a learning project. My role was the product and the decisions:
+- what the tool should do, and for whom;
+- the design documents ([`DESIGN.md`](../DESIGN.md), [`DASHBOARD-DESIGN.md`](../DASHBOARD-DESIGN.md)), agreed before any code was written;
+- the look (a field guide), and what counts as a correct answer;
+- testing everything in the real spreadsheet and browser, and pushing back when results were wrong.
+
+Claude Code wrote most of the code and explained each change in plain English before making it. The commit messages explain each change too.
+
+Some things I learned along the way:
+- **Design the AI's job to be checkable.** "Choose from this list" and "fill in this form" can be verified by code. "Tell me the answer" can't.
+- **Don't trust a model's confidence in itself.** Measure agreement between independent methods instead.
+- **Test against the live model, not just mocks.** The optional-keys problem only showed up with real Gemini replies.
+- **Test against the whole reference list, not just your own data.** Running all 11,201 eBird names found a bug that my own 2,200 records had hidden in plain sight.
+- **Measure before choosing a model.** The same 16 questions on three models gave a clear answer (16, 14 and 10 of 16), instead of a guess. Switching company took one small code change, because all AI calls go through one function and every answer is checked the same way.
+- **Don't depend on one provider.** Free tiers run out, get busy and withdraw models. Two companies in a fallback chain keep the feature working.
+- **Plan for the free tier failing.** Rate limits, withdrawn models and busy servers are normal, so the product should still work without the AI.
+- **Be polite to free APIs, and make long jobs resumable.** eBird answered "too many requests" (HTTP 429) when the totals tool asked too fast. It now sends one request at a time, pauses and slows down when refused, and caches every answer, so a stopped run carries on where it left off.
+- **Make a chart answer the reader's question.** Bars scaled to my best region made Victoria look complete when I'd seen 30% of its birds. Showing species seen out of the total recorded fixed it.
+- **Keep secrets out of code**: API keys live in Script Properties, behind a middleman with a spending cap.
+
+## Project layout
+
+| Path | What it is |
+|---|---|
+| `LifeList.gs` | The Google Sheets version: builds the tabs, reads eBird data, matches names, runs daily |
+| `NameFixesAssistant.gs` | Name matching, shortlist, confidence rules and the AI call to Groq or Google (shared by the sheet, Lyrebird and the website) |
+| `AskYourList.gs` | The question tool: allowed tables, prompt, query checker, runner and description (shared) |
+| `Lyrebird/Lyrebird.gs` | The AI middleman web app (Apps Script; now the backup) |
+| `worker/` | The same Lyrebird on Cloudflare Workers (the site's first choice): `main.js`, settings, and how to deploy |
+| `tools/deploy-lyrebird.js` | Deploys the Apps Script copy of Lyrebird with clasp, keeping its web address |
+| `tools/build-worker.js` | Bundles the shared Apps Script code with `worker/main.js` into `worker/dist/lyrebird.js` |
+| `tools/build-traits.js` | Joins AVONET and BIRDBASE to AviList (weight, range, habitat, diet, nests…) and writes the coverage report |
+| `tools/build-explore-regions.js` | Every country, state and county with its eBird code, for Explore's place picker |
+| `tools/build-other-names.js` | The names GBIF uses for AviList species it doesn't know by name (renamings, spellings) and the species recent splits are still filed under, for range maps and traits |
+| `tools/fetch-sounds.js` | Fetches two recordings' details (song and call) per species from xeno-canto, resumably; `--rebuild` rewrites the file from the saved answers |
+| `tools/build-names.js` | Builds one file of bird names per language (45) for the language picker |
+| `tools/build-factfiles.js` | Builds the sticker thumbnails, the sticker index and AviList's range text for the fact files |
+| `docs/js/nest-icons.js` | A line drawing for each of BIRDBASE's nest types (none for "No nest" or "Other bird's nest") |
+| `docs/js/habitat-icons.js` | A line drawing for each of BIRDBASE's 14 main habitats, shown beside habitats in answers |
+| `docs/js/bird-icons.js` | The body-shape silhouettes: which shape each family gets, and the numbers each shape is drawn from |
+| `docs/` | The website, served by GitHub Pages. `docs/lib/` holds generated copies of the shared `.gs` files |
+| `tools/` | Scripts run on my computer: convert AviList, copy shared code to the site, build country names and state/province outlines, fetch regional species totals from eBird, run the accuracy and coverage checks |
+| `Tests/` | Automated tests and accuracy results |
+| `documentation/` | These pages: the details behind the short README |
+
+### Running it locally
+
+```bash
+node --test
+```
+
+```bash
+python3 -m http.server 8765 --directory docs
+```
+
+Then open http://localhost:8765. After changing a shared `.gs` file, run `node tools/build-site.js` to update the website's copies.
+
+### Deploying Lyrebird
+
+Lyrebird runs in two places, and a change to the shared rules needs both redeployed:
+
+1. **The Cloudflare Worker** (the site's first choice): `node tools/build-worker.js`, then `npx wrangler@4 deploy` from `worker/`. See [`worker/README.md`](../worker/README.md).
+2. **The Apps Script backup:** `node tools/deploy-lyrebird.js`. It uses [clasp](https://github.com/google/clasp), Google's command-line tool for Apps Script, instead of pasting files into the editor. It pulls the online project first (into `private/apps-script/`, which git ignores), replaces the contents of the files the project already has with this repository's versions (it never adds files), pushes, moves the existing deployment on to the new code so the web address stays the same, and then asks the live Lyrebird its version to check. Add `--dry-run` to see what would change. Before the first run: turn on the Apps Script API at [script.google.com/home/usersettings](https://script.google.com/home/usersettings), run `npx @google/clasp@3.4.1 login` yourself, and give the Script ID once: `node tools/deploy-lyrebird.js <scriptId>`.
+
+### Setting up the Google Sheets version
+
+Follow the instructions at the top of [`LifeList.gs`](../LifeList.gs), or the [setup guide](../Documents/Bird-List-Setup-Guide.pdf). For the AI suggestions, add `NameFixesAssistant.gs` as a second script file and put a [Gemini API key](https://aistudio.google.com/apikey) in **Project Settings ▸ Script Properties** as `GEMINI_API_KEY`.

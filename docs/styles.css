@@ -95,7 +95,7 @@ h1 {
 .sticker-controls[hidden] { display: none; }
 .mode-switch { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; padding: 3px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); }
 .mode-switch::before { content: ''; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 999px; background: var(--green); transition: transform 0.25s ease; }
-.mode-switch[data-mode="all"]::before { transform: translateX(100%); }
+.mode-switch[data-mode="all"]::before, .mode-switch[data-mode="rare"]::before { transform: translateX(100%); }
 .mode-switch button { position: relative; z-index: 1; padding: 4px 14px; border: 0; border-radius: 999px; background: none; font: inherit; color: var(--ink); white-space: nowrap; cursor: pointer; transition: color 0.25s ease; }
 .mode-switch button[aria-checked="true"] { color: var(--card); font-weight: 600; }
 .mode-switch button:focus-visible { outline: 2px solid var(--green-soft); outline-offset: 2px; }
@@ -758,3 +758,8 @@ html { scroll-behavior: smooth; }
   .day-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .day-map { height: 320px; }
 }
+
+/* Explore: New for you or Rarities, and Around me */
+.explore-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 10px 0 4px; }
+.explore-tools .button { padding: 6px 14px; }
+.explore-new { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: #f4e6b0; color: var(--ink); font-size: 0.75rem; font-weight: 600; vertical-align: 2px; }
