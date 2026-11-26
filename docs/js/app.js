@@ -825,8 +825,9 @@
 
   // The options each format starts with (all of them can be changed in the preview)
   const CARD_DEFAULTS = {
-    phone: { families: false, names: true, highlights: false, print: false, map: 'behind' },
-    poster: { families: true, names: true, highlights: true, print: true, map: 'inset' },
+    // names: true (every bird), false (none), or 'auto' (where they fit: the phone card as it always was)
+    phone: { families: false, names: 'auto', circles: true, highlights: false, print: false, map: 'behind' },
+    poster: { families: true, names: true, circles: true, highlights: true, print: true, map: 'inset' },
   };
 
   /** A trip's highlights in words, as on the page: [label, text] pairs. */
@@ -861,8 +862,18 @@
     g.restore();
   }
 
-  /** One bird on the card: its sticker in a paper disc (balanced and fitted, as on the page), gold-ringed if a lifer. */
-  function drawSticker(g, im, lifer, cxm, cym, size, col) {
+  /**
+   * One bird on the card: its sticker in a paper disc (balanced and fitted, as on the page), gold-ringed if a lifer.
+   * circles false: no disc and no ring, just the bird on the paper (its sticker has a see-through background),
+   * a little bigger since it no longer has to fit inside a circle.
+   */
+  function drawSticker(g, im, lifer, cxm, cym, size, col, circles) {
+    if (circles === false) {
+      if (!im) return;
+      const b = balanceOf(im), box = size * 0.96, f = containIn(im, box);
+      g.drawImage(im, cxm - box / 2 + b.x / b.scale * box + f.x, cym - box / 2 + b.y / b.scale * box + f.y, f.w, f.h);
+      return;
+    }
     g.save();
     g.beginPath(); g.arc(cxm, cym, size / 2, 0, 2 * Math.PI);
     g.fillStyle = g.discColour || 'rgba(244, 238, 225, 0.5)'; g.fill();   // the paper colour, a little see-through: an outline behind shows
@@ -1003,7 +1014,12 @@
       return first.then(im => im || loadImage(silhouette(sp)));
     }));
     const minNamed = poster ? 56 : 96;                       // big enough for a name to be read
-    const nameFont = s => (poster ? Math.max(12, Math.min(17, s * 0.16)) : 16);
+    // Names: every bird (the stickers shrink to make room), none, or (the phone card's default) where they fit
+    const showNames = s => opts.names === true || (opts.names === 'auto' && s >= minNamed);
+    const nameFont = s => (poster ? Math.max(12, Math.min(17, s * 0.16)) : s >= 96 ? 16 : Math.max(11, s * 0.17));
+    // The phone card's names at full size are as they always were (16px, 46 below); smaller ones scale with the sticker
+    const nameSpec = s => (!poster && s >= 96 ? { f: 16, row: 46, off: 20, lh: 19 }
+      : { f: nameFont(s), row: nameFont(s) * 2.4 + 8, off: nameFont(s) + 4, lh: nameFont(s) * 1.2 });
     let usedH;
     if (opts.families) {
       // A field-guide plate: each family under its own heading, its birds in a row (or rows) beneath
@@ -1022,7 +1038,7 @@
       g.font = headFont;
       fams.forEach(f => { f.label = f.name.toUpperCase(); f.labelW = g.measureText(f.label).width; });
       const layout = s => {
-        const wn = opts.names && s >= minNamed, gap = Math.max(4, s * 0.12), cell = s + gap, rowH = s + (wn ? nameFont(s) * 2.4 + 8 : gap);
+        const wn = showNames(s), gap = Math.max(4, s * 0.12), cell = s + gap, rowH = s + (wn ? nameFont(s) * 2.4 + 8 : gap);
         const blockGap = Math.max(14, cell * 0.45), lineGap = Math.max(6, s * 0.1);
         const placed = [];
         let x = 0, lineY = 0, lineH = 0;
@@ -1055,7 +1071,7 @@
         g.strokeStyle = col('--rule'); g.lineWidth = 1; g.beginPath(); g.moveTo(bx, top + 20.5); g.lineTo(bx + w, top + 20.5); g.stroke();
         f.items.forEach((k, j) => {
           const bird = birds[k], sx = bx + (j % perRow) * L.cell, sy = top + headH + Math.floor(j / perRow) * L.rowH;
-          drawSticker(g, imgs[k], bird.lifer, sx + size / 2, sy + size / 2, size, col);
+          drawSticker(g, imgs[k], bird.lifer, sx + size / 2, sy + size / 2, size, col, opts.circles);
           if (named) {
             const nf = nameFont(size);
             g.fillStyle = col('--ink'); g.font = nf + 'px ' + sans; g.textAlign = 'center';
@@ -1070,26 +1086,26 @@
       // A collage: as big as the space allows, centred, with names when they're big enough to read
       let size = 8, cols = 1, named = false;
       for (let s = poster ? 190 : 170; s >= 8; s -= 2) {
-        const wn = opts.names && s >= minNamed, gapX = Math.max(4, s * 0.12), rowH = s + (wn ? (poster ? nameFont(s) * 2.4 + 8 : 46) : Math.max(4, s * 0.12));
+        const wn = showNames(s), gapX = Math.max(4, s * 0.12), rowH = s + (wn ? nameSpec(s).row : Math.max(4, s * 0.12));
         const cc = Math.max(1, Math.floor((birdsW + gapX) / (s + gapX))), rows = Math.ceil(n / cc);
         if (rows * rowH <= areaH) { size = s; cols = cc; named = wn; break; }
       }
-      const gapX = Math.max(4, size * 0.12), rowH = size + (named ? (poster ? nameFont(size) * 2.4 + 8 : 46) : Math.max(4, size * 0.12));
+      const gapX = Math.max(4, size * 0.12), rowH = size + (named ? nameSpec(size).row : Math.max(4, size * 0.12));
       const used = Math.min(cols, n) * (size + gapX) - gapX, left = areaX + (birdsW - used) / 2;   // centred across its space
       birds.forEach((x, k) => {
         const sx = left + (k % cols) * (size + gapX), sy = y + Math.floor(k / cols) * rowH;
-        drawSticker(g, imgs[k], x.lifer, sx + size / 2, sy + size / 2, size, col);
+        drawSticker(g, imgs[k], x.lifer, sx + size / 2, sy + size / 2, size, col, opts.circles);
         if (named) {
-          const nf = poster ? nameFont(size) : 16;
-          g.fillStyle = col('--ink'); g.font = nf + 'px ' + sans; g.textAlign = 'center';
-          wrapText(g, checklist.species[x.i].common, size + gapX - 6, 2).forEach((line, l) => g.fillText(line, sx + size / 2, sy + size + (poster ? nf + 4 : 20) + l * (poster ? nf * 1.2 : 19)));
+          const ns = nameSpec(size);
+          g.fillStyle = col('--ink'); g.font = ns.f + 'px ' + sans; g.textAlign = 'center';
+          wrapText(g, checklist.species[x.i].common, size + gapX - 6, 2).forEach((line, l) => g.fillText(line, sx + size / 2, sy + size + ns.off + l * ns.lh));
           g.textAlign = 'start';
         }
       });
       usedH = Math.ceil(n / cols) * rowH;
     }
     y += usedH + 8;
-    if (t.lifers) {
+    if (t.lifers && opts.circles !== false) {               // the note explains the gold rings, so it goes with the circles
       g.fillStyle = col('--ink-soft'); g.font = 'italic 22px ' + serif;
       const note = onlyLifers ? (opts.hidden.size ? 'Lifers' : t.lifers === 1 ? 'The lifer' : 'All ' + num(t.lifers) + ' lifers') + (single ? ' of the day' : ' of the trip')
         : t.lifers === 1 ? 'The lifer has a gold ring' : 'Lifers have a gold ring';
@@ -1172,7 +1188,11 @@
     $('#share-format-note').textContent = e.format === 'poster'
       ? 'For printing: ' + num(pw) + ' × ' + num(ph) + ' px, drawn with the full-size stickers when you download.'
       : 'For phones and social media: 1,080 × 1,350 px.';
-    document.querySelectorAll('#share-preview [data-opt]').forEach(b => { b.checked = !!e[b.dataset.opt]; });
+    document.querySelectorAll('#share-preview [data-opt]').forEach(b => {
+      b.checked = e[b.dataset.opt] === true;
+      b.indeterminate = e[b.dataset.opt] === 'auto';      // names "where they fit": half-ticked
+      b.title = b.indeterminate ? 'Where they fit (click for every bird)' : '';
+    });
     $('#share-map').value = e.map;
     $('#share-birdedby').value = e.name;
     $('#share-birdedby').disabled = !e.birdedOn;
