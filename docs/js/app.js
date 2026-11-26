@@ -627,7 +627,8 @@
   }
 
   // ---------- The trip as a picture, to share or save: drawn on a canvas, in the site's own style ----------
-  const loadImage = src => new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; });
+  // cors: for a picture from the stickers' CDN (it allows it), so the canvas can still be saved
+  const loadImage = (src, cors) => new Promise(ok => { const im = new Image(); if (cors) im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; });
 
   /** Text wrapped to a width, at most `lines` lines (the last one ending "…" if it had to be cut). */
   function wrapText(c, text, width, lines) {
@@ -657,18 +658,52 @@
     if (!dlg.open) dlg.showModal();
     $('#share-download').focus();
   }
-  $('#share-download').addEventListener('click', () => {
-    if (!shareCard) return;
+  /** The picture to save or share: the preview itself for the phone card; a poster drawn again at print size. */
+  async function finalCanvas() {
+    if (!shareEdit) return null;
+    if (shareEdit.format !== 'poster') return drawCard(shareEdit, 'preview');
+    $('#share-busy').textContent = 'Drawing your poster at print size…';
+    try { return await drawCard(shareEdit, 'full'); } finally { $('#share-busy').textContent = ''; }
+  }
+  const cardFileName = ext => (shareCard ? shareCard.name : 'day-out.png').replace(/\.png$/, '') + (shareEdit && shareEdit.format === 'poster' ? '-poster-' + shareEdit.paper : '') + '.' + ext;
+  function saveBlob(blob, name) {
     const a = document.createElement('a');
-    a.href = shareCard.url;
-    a.download = shareCard.name;
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
-  });
-  $('#share-send').addEventListener('click', async () => {
-    if (!shareCard) return;
-    try { await navigator.share({ files: [new File([shareCard.blob], shareCard.name, { type: 'image/png' })], title: shareCard.title }); }
-    catch (e) { /* closed the share sheet, or it couldn't share: the preview stays open */ }
-  });
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  async function withButton(btn, job) {
+    btn.disabled = true;
+    try { await job(); } catch (e) { $('#share-busy').textContent = 'Sorry, it couldn\'t be made (' + e.message + ').'; } finally { btn.disabled = false; }
+  }
+  $('#share-download').addEventListener('click', e => withButton(e.currentTarget, async () => {
+    const c = await finalCanvas();
+    if (c) saveBlob(await canvasBlob(c), cardFileName('png'));
+  }));
+  // PDF: the picture on a page of exactly its size (A-paper for a poster). jsPDF is fetched the first time it's needed
+  let pdfLoading = null;
+  const loadPdf = () => (pdfLoading = pdfLoading || new Promise((ok, fail) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+    sc.onload = () => (window.jspdf ? ok(window.jspdf.jsPDF) : fail(new Error('the PDF maker didn\'t load')));
+    sc.onerror = () => { pdfLoading = null; fail(new Error('the PDF maker couldn\'t be fetched')); };
+    document.head.appendChild(sc);
+  }));
+  $('#share-pdf').addEventListener('click', e => withButton(e.currentTarget, async () => {
+    const [JsPDF, c] = await Promise.all([loadPdf(), finalCanvas()]);
+    if (!c) return;
+    const poster = shareEdit.format === 'poster', size = poster ? PAPER[shareEdit.paper].mm : [c.width * 0.75, c.height * 0.75];
+    const pdf = new JsPDF({ orientation: 'portrait', unit: poster ? 'mm' : 'pt', format: size });
+    pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, size[0], size[1]);
+    saveBlob(pdf.output('blob'), cardFileName('pdf'));
+  }));
+  $('#share-send').addEventListener('click', e => withButton(e.currentTarget, async () => {
+    const c = await finalCanvas();
+    if (!c) return;
+    try { await navigator.share({ files: [new File([await canvasBlob(c)], cardFileName('png'), { type: 'image/png' })], title: shareEdit.title }); }
+    catch (err) { /* closed the share sheet, or it couldn't share: the preview stays open */ }
+  }));
   $('#share-close').addEventListener('click', () => $('#share-preview').close());
   $('#share-preview').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });   // a click outside the card
   $('#share-preview').addEventListener('close', () => {
@@ -712,7 +747,7 @@
     }
     return { polys, pts };
   }
-  async function drawCardArea(g, r, x, y, w, h) {
+  async function drawCardArea(g, r, x, y, w, h, strong) {
     const { polys, pts } = await cardArea(r).catch(() => ({ polys: [], pts: [] }));
     if (!polys.length) return;
     const a = areaOf_(polys);
@@ -724,10 +759,10 @@
     // The area: a warm grey (from the page's ink), with a faint edge so the coast reads as a shape
     g.beginPath();
     polys.forEach(poly => poly.forEach(ring => ring.forEach(([lng, lat], i) => { const [px, py] = P(lat, lng); if (i) g.lineTo(px, py); else g.moveTo(px, py); })));
-    g.globalAlpha = 0.28;
+    g.globalAlpha = strong ? 0.34 : 0.28;                  // a little stronger in print colours
     g.fillStyle = '#6f6a60';
     g.fill('evenodd');
-    g.globalAlpha = 0.35;
+    g.globalAlpha = strong ? 0.5 : 0.35;
     g.strokeStyle = '#6f6a60';
     g.lineWidth = 1.5;
     g.lineJoin = 'round';
@@ -741,7 +776,7 @@
       if (near) { near.n++; near.x += (px - near.x) / near.n; near.y += (py - near.y) / near.n; } else groups.push({ x: px, y: py, n: 1 });
     });
     const pin = new Path2D(PIN_PATH);
-    g.globalAlpha = 0.6;
+    g.globalAlpha = strong ? 0.72 : 0.6;
     g.fillStyle = css('--rust');
     g.strokeStyle = '#fff';
     groups.forEach(c => {
@@ -757,111 +792,280 @@
     g.restore();
   }
 
-  /**
-   * Draws the card for a trip, as a PNG: opts = { r: its report, title, onlyLifers, hidden: the birds left off }.
-   * The numbers are always the trip's real totals; the title and the birds shown are the visitor's to change.
-   */
-  async function drawCard(opts) {
-    const r = opts.r;
-    {
-      await (document.fonts && document.fonts.ready);
-      const W = 1080, H = 1350, M = 56, c = document.createElement('canvas');
-      c.width = W; c.height = H;
-      const g = c.getContext('2d'), col = name => css(name);
-      const serif = css('--serif'), sans = css('--sans');
-      // A plate: the page's paper, a card with a double rule round it
-      g.fillStyle = col('--paper'); g.fillRect(0, 0, W, H);
-      g.fillStyle = col('--card'); g.fillRect(M - 24, M - 24, W - 2 * (M - 24), H - 2 * (M - 24));
-      g.strokeStyle = col('--rule'); g.lineWidth = 2; g.strokeRect(M - 24, M - 24, W - 2 * (M - 24), H - 2 * (M - 24));
-      g.strokeRect(M - 32, M - 32, W - 2 * (M - 32), H - 2 * (M - 32));
-      const t = r.totals, single = r.from === r.to, title = opts.title;
-      let y = M + 24;
-      // Just the dates ("19th March – 22nd April 2026"), smaller if long, cut short with "…" if it still won't fit
-      g.fillStyle = col('--ink-soft');
-      const whenText = ordinalRange(r.from, r.to), fitW = W - 2 * M - 16;
-      let px = 26;
-      do { g.font = px + 'px ' + sans; } while (g.measureText(whenText).width > fitW && --px > 19);
-      g.fillText(g.measureText(whenText).width > fitW ? wrapText(g, whenText, fitW, 1)[0] : whenText, M + 8, y);
-      g.fillStyle = col('--green'); g.font = '600 50px ' + serif;
-      wrapText(g, title, W - 2 * M - 16, 2).forEach(line => { y += 62; g.fillText(line, M + 8, y); });
-      // The numbers, in boxes like "The count"
-      y += 34;
-      const stats = [[num(t.species), 'Species'], [num(t.lifers), t.lifers === 1 ? 'Lifer' : 'Lifers'], [num(t.stops), t.stops === 1 ? 'Stop' : 'Stops'],
-        [kmText(t.kmTravelled), 'Distance travelled']];
-      const bw = (W - 2 * M - 16) / 4;
-      stats.forEach(([n, label], k) => {
-        const x = M + 8 + k * bw;
-        g.strokeStyle = col('--rule'); g.lineWidth = 1.5; g.strokeRect(x, y, bw - 12, 124);
-        g.fillStyle = col('--green'); g.font = '600 52px ' + sans; g.fillText(n, x + 18, y + 64);
-        let lp = 28;                                         // the label, smaller if it's too wide for its box ("Distance travelled")
-        do { g.font = lp + 'px ' + serif; } while (g.measureText(label).width > bw - 12 - 30 && --lp > 16);
-        g.fillStyle = col('--ink'); g.fillText(label, x + 18, y + 104);
+  // ---------- The card: a phone version (1080 × 1350) or a poster (A-paper shaped), drawn on a canvas ----------
+  // Paper sizes for the poster, and the width each is drawn at: 300 dpi for A4, a little less for A3 and A2 so the
+  // picture stays inside what phones' browsers allow (about 16.7 million pixels)
+  const PAPER = { A4: { mm: [210, 297], px: 2480 }, A3: { mm: [297, 420], px: 2894 }, A2: { mm: [420, 594], px: 3386 } };
+  const paperPixels = p => { const w = PAPER[p].px; return [w, Math.round(w * Math.SQRT2)]; };
+  // The options each format starts with (all of them can be changed in the preview)
+  const CARD_DEFAULTS = {
+    phone: { families: false, names: true, highlights: false, print: false, map: 'behind' },
+    poster: { families: true, names: true, highlights: true, print: true, map: 'inset' },
+  };
+
+  /** A trip's highlights in words, as on the page: [label, text] pairs. */
+  function highlightItems(r) {
+    const h = r.highlights, t = r.totals, out = [];
+    if (h.best !== null) out.push(['Best stop', shortLoc(r.stops[h.best].loc) + ' · ' + num(r.stops[h.best].species.length) + ' species']);
+    if (h.firstLifer) out.push([t.lifers > 1 ? 'First lifer' : 'Lifer', checklist.species[h.firstLifer.i].common]);
+    if (h.bestDay) out.push(['Best day', shortDay(h.bestDay.date) + ' · ' + num(h.bestDay.species) + ' species']);
+    else if (h.start !== null) out.push(['In the field', hhmm(h.start) + ' to ' + hhmm(h.end)]);
+    return out;
+  }
+
+  /** One bird on the card: its sticker in a paper disc (balanced and fitted, as on the page), gold-ringed if a lifer. */
+  function drawSticker(g, im, lifer, cxm, cym, size, col) {
+    g.save();
+    g.beginPath(); g.arc(cxm, cym, size / 2, 0, 2 * Math.PI);
+    g.fillStyle = 'rgba(244, 238, 225, 0.5)'; g.fill();          // the paper colour, a little see-through: an outline behind shows
+    g.clip();
+    if (im) {
+      // As on the page: a 64px square box in a 72px circle, the picture whole and in proportion inside it, then balanced
+      const b = balanceOf(im), box = size * 64 / 72, inner = box * b.scale, f = containIn(im, inner);
+      g.drawImage(im, cxm - inner / 2 + b.x * box + f.x, cym - inner / 2 + b.y * box + f.y, f.w, f.h);
+    }
+    g.restore();
+    g.beginPath(); g.arc(cxm, cym, size / 2 - Math.max(1, size * 0.02), 0, 2 * Math.PI);
+    g.lineWidth = lifer ? Math.max(3, size * 0.06) : Math.max(1, size * 0.012);
+    g.strokeStyle = lifer ? '#c9a227' : col('--rule'); g.stroke();
+  }
+
+  /** The inset map (poster's corner, or the phone's if chosen): the area, the route in order, numbered pins. */
+  async function drawInsetMap(g, r, x, y, w, h, col, sans) {
+    g.save();
+    g.fillStyle = col('--card'); g.fillRect(x, y, w, h);
+    g.strokeStyle = col('--rule'); g.lineWidth = 1.5; g.strokeRect(x, y, w, h);
+    g.fillStyle = col('--ink-soft'); g.font = '600 15px ' + sans;
+    g.fillText('THE ROUTE', x + 14, y + 26);
+    const { polys, pts } = await cardArea(r).catch(() => ({ polys: [], pts: [] }));
+    if (polys.length) {
+      const a = areaOf_(polys), pad = 22, top = 40;
+      const k = Math.cos(((a.minY + a.maxY) / 2) * Math.PI / 180);
+      const sc = Math.min((w - 2 * pad) / ((a.maxX - a.minX) * k || 1), (h - top - pad) / ((a.maxY - a.minY) || 1));
+      const ox = x + (w - (a.maxX - a.minX) * k * sc) / 2, oy = y + top + (h - top - pad - (a.maxY - a.minY) * sc) / 2;
+      const P = (lat, lng) => [ox + (lng - a.minX) * k * sc, oy + (a.maxY - lat) * sc];
+      g.beginPath();
+      polys.forEach(poly => poly.forEach(ring => ring.forEach(([lng, lat], i) => { const [px, py] = P(lat, lng); if (i) g.lineTo(px, py); else g.moveTo(px, py); })));
+      g.fillStyle = 'rgba(111, 106, 96, 0.22)'; g.fill('evenodd');
+      g.strokeStyle = 'rgba(111, 106, 96, 0.7)'; g.lineWidth = 1.2; g.lineJoin = 'round'; g.stroke();
+      // The route, stop to stop, then the pins (numbered while there are few enough to read)
+      g.beginPath();
+      pts.forEach((s, i) => { const [px, py] = P(s.lat, s.lng); if (i) g.lineTo(px, py); else g.moveTo(px, py); });
+      g.setLineDash([5, 5]); g.strokeStyle = col('--trail'); g.lineWidth = 1.8; g.stroke(); g.setLineDash([]);
+      const groups = [];
+      pts.forEach(s => {
+        const [px, py] = P(s.lat, s.lng), n = r.stops.indexOf(s) + 1;
+        const near = groups.find(c => Math.hypot(c.x - px, c.y - py) < 14);
+        if (near) near.n++; else groups.push({ x: px, y: py, n: 1, first: n });
       });
-      y += 156;
-      // A collage of every bird seen, in checklist order, lifers ringed in gold: as big as the space allows
-      const story = String(opts.story || '').trim();     // the write-up in the preview's box (the AI's, or the visitor's own words)
-      g.font = 'italic 27px ' + serif;
-      const storyLines = story ? wrapText(g, story, W - 2 * M - 16, 5) : [];
-      // What the sticker wall is showing (every bird, or just the lifers), less any the visitor took off
-      const onlyLifers = opts.onlyLifers;
-      const birds = orderedBirds(opts).filter(x => !opts.hidden.has(x.i)), n = birds.length;
-      const areaW = W - 2 * M - 16, areaH = H - M - 40 - y - (storyLines.length ? storyLines.length * 38 + 30 : 0);
-      // Behind it: the trip's area as a pale grey silhouette, with a faint pin at each stop
-      await drawCardArea(g, r, M + 8, y, areaW, areaH);
-      // The largest stickers that fit, with names under them if they're big enough to read
-      let size = 8, cols = 1, named = false;
-      for (let s = 170; s >= 8; s -= 2) {
-        const withNames = s >= 96, gapX = Math.max(4, s * 0.12), rowH = s + (withNames ? 46 : Math.max(4, s * 0.12));
-        const c = Math.max(1, Math.floor((areaW + gapX) / (s + gapX))), rows = Math.ceil(n / c);
-        if (rows * rowH <= areaH) { size = s; cols = c; named = withNames; break; }
-      }
-      const gapX = Math.max(4, size * 0.12), rowH = size + (named ? 46 : Math.max(4, size * 0.12));
-      const used = Math.min(cols, n) * (size + gapX) - gapX, left = M + 8 + (areaW - used) / 2;   // centred across the card
-      // Each bird's sticker, or (if it has none) its family's silhouette, as on the page
-      const silhouette = sp => 'data:image/svg+xml,' + encodeURIComponent(birdIconSvg_(birdShape_(sp.family, sp.order), 96).replace(/currentColor/g, col('--green-soft')));
-      const imgs = await Promise.all(birds.map(x => {
-        const sp = checklist.species[x.i], st = stickerFor_(sp, stickers);
-        return (st ? loadImage(st.thumb) : Promise.resolve(null)).then(im => im || loadImage(silhouette(sp)));
-      }));
-      birds.forEach((x, k) => {
-        const sx = left + (k % cols) * (size + gapX), sy = y + Math.floor(k / cols) * rowH, cxm = sx + size / 2, cym = sy + size / 2;
-        g.save();
-        g.beginPath(); g.arc(cxm, cym, size / 2, 0, 2 * Math.PI);
-        g.fillStyle = 'rgba(244, 238, 225, 0.5)'; g.fill();          // the paper colour, a little see-through: the outline shows behind
-        g.clip();
-        const im = imgs[k];
-        if (im) {
-          // The same balance as on the page: nudged towards the middle by the bird's weight
-          // As on the page: a 64px square box in a 72px circle, the picture whole and in proportion inside it, then balanced
-          const b = balanceOf(im), box = size * 64 / 72, inner = box * b.scale, f = containIn(im, inner);
-          g.drawImage(im, cxm - inner / 2 + b.x * box + f.x, cym - inner / 2 + b.y * box + f.y, f.w, f.h);
-        }
+      const pin = new Path2D(PIN_PATH), numbered = groups.length <= 30;
+      groups.forEach(c => {
+        const pw = numbered ? 22 : 15, k2 = pw / 24;
+        g.save(); g.translate(c.x - 12 * k2, c.y - 31.5 * k2); g.scale(k2, k2);
+        g.fillStyle = col('--rust'); g.fill(pin); g.lineWidth = 1.6 / k2; g.strokeStyle = '#fff'; g.stroke(pin);
+        if (numbered) { g.fillStyle = '#fff'; g.font = '700 ' + (String(c.first).length > 2 ? 7.5 : 9.5) + 'px ' + sans; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(c.first), 12, 13); }
         g.restore();
-        g.beginPath(); g.arc(cxm, cym, size / 2 - Math.max(1, size * 0.02), 0, 2 * Math.PI);
-        g.lineWidth = x.lifer ? Math.max(3, size * 0.06) : Math.max(1, size * 0.012);
-        g.strokeStyle = x.lifer ? '#c9a227' : col('--rule'); g.stroke();
+      });
+    }
+    g.restore();
+  }
+
+  /**
+   * Draws the card for a trip on a canvas. opts: { r, title, story, onlyLifers, hidden, order, custom,
+   * format: 'phone' | 'poster', paper, families, names, highlights, showStory, print, map: 'behind' | 'inset' | 'none', birdedBy }.
+   * quality 'full' draws a poster at print size with the full-size stickers; otherwise a quick preview.
+   * The numbers are always the trip's real totals; everything else is the visitor's to change.
+   */
+  async function drawCard(opts, quality) {
+    const r = opts.r, poster = opts.format === 'poster', full = quality === 'full';
+    await (document.fonts && document.fonts.ready);
+    // Drawn in card units: the phone card is 1080 × 1350; the poster is A-paper shaped (1 : √2), 1240 units wide
+    const W = poster ? 1240 : 1080, H = poster ? Math.round(1240 * Math.SQRT2) : 1350, M = poster ? 76 : 56;
+    const scale = poster ? (full ? PAPER[opts.paper].px / W : 0.62) : 1;
+    const c = document.createElement('canvas');
+    c.width = Math.round(W * scale); c.height = Math.round(H * scale);
+    const g = c.getContext('2d');
+    g.scale(scale, scale);
+    // Print colours: a touch stronger, so pale rules and small grey text don't fade away on paper
+    const PRINT = { '--ink-soft': '#4a443a', '--rule': '#a8987a' };
+    const col = name => (opts.print && PRINT[name]) || css(name);
+    const serif = css('--serif'), sans = css('--sans');
+    // A plate: the page's paper, a card with a double rule round it
+    g.fillStyle = col('--paper'); g.fillRect(0, 0, W, H);
+    g.fillStyle = col('--card'); g.fillRect(M - 24, M - 24, W - 2 * (M - 24), H - 2 * (M - 24));
+    g.strokeStyle = col('--rule'); g.lineWidth = 2; g.strokeRect(M - 24, M - 24, W - 2 * (M - 24), H - 2 * (M - 24));
+    g.strokeRect(M - 32, M - 32, W - 2 * (M - 32), H - 2 * (M - 32));
+    const t = r.totals, single = r.from === r.to, title = opts.title;
+    let y = M + 24;
+    // Just the dates ("19th March – 22nd April 2026"), smaller if long, cut short with "…" if it still won't fit
+    g.fillStyle = col('--ink-soft');
+    const whenText = ordinalRange(r.from, r.to), fitW = W - 2 * M - 16;
+    let px = 26;
+    do { g.font = px + 'px ' + sans; } while (g.measureText(whenText).width > fitW && --px > 19);
+    g.fillText(g.measureText(whenText).width > fitW ? wrapText(g, whenText, fitW, 1)[0] : whenText, M + 8, y);
+    g.fillStyle = col('--green'); g.font = '600 ' + (poster ? 60 : 50) + 'px ' + serif;
+    wrapText(g, title, W - 2 * M - 16, 2).forEach(line => { y += poster ? 72 : 62; g.fillText(line, M + 8, y); });
+    // The numbers, in boxes like "The count"
+    y += 34;
+    const stats = [[num(t.species), 'Species'], [num(t.lifers), t.lifers === 1 ? 'Lifer' : 'Lifers'], [num(t.stops), t.stops === 1 ? 'Stop' : 'Stops'],
+      [kmText(t.kmTravelled), 'Distance travelled']];
+    const bw = (W - 2 * M - 16) / 4;
+    stats.forEach(([n, label], k) => {
+      const x = M + 8 + k * bw;
+      g.strokeStyle = col('--rule'); g.lineWidth = 1.5; g.strokeRect(x, y, bw - 12, 124);
+      g.fillStyle = col('--green'); g.font = '600 52px ' + sans; g.fillText(n, x + 18, y + 64);
+      let lp = 28;                                         // the label, smaller if it's too wide for its box ("Distance travelled")
+      do { g.font = lp + 'px ' + serif; } while (g.measureText(label).width > bw - 12 - 30 && --lp > 16);
+      g.fillStyle = col('--ink'); g.fillText(label, x + 18, y + 104);
+    });
+    y += 156;
+    // What goes along the bottom: the write-up, the highlights, "Birded by"
+    const story = opts.showStory ? String(opts.story || '').trim() : '';
+    g.font = 'italic 27px ' + serif;
+    const storyLines = story ? wrapText(g, story, W - 2 * M - 16, 5) : [];
+    const hl = opts.highlights ? highlightItems(r) : [], hlH = hl.length ? 104 : 0;
+    const by = String(opts.birdedBy || '').trim(), byH = by ? 40 : 0;
+    // What the sticker wall is showing (every bird, or just the lifers), less any the visitor took off
+    const onlyLifers = opts.onlyLifers;
+    const birds = orderedBirds(opts).filter(x => !opts.hidden.has(x.i)), n = birds.length;
+    const areaX = M + 8, areaW = W - 2 * M - 16;
+    const areaH = H - M - 40 - y - (storyLines.length ? storyLines.length * 38 + 30 : 0) - hlH - byH;
+    // The map: behind the birds (pale), or as an inset in a column of its own
+    let birdsW = areaW, insetBottom = 0;                       // birds beside the inset map are narrower; below it, full width
+    if (opts.map === 'inset') {
+      const iw = poster ? 340 : 280, ih = Math.min(Math.round(iw * 1.2), areaH);
+      birdsW = areaW - iw - 24;
+      insetBottom = ih + 16;
+      await drawInsetMap(g, r, areaX + birdsW + 24, y, iw, ih, col, sans);
+    } else if (opts.map === 'behind') {
+      await drawCardArea(g, r, areaX, y, birdsW, areaH, opts.print);
+    }
+    // Each bird's sticker (the full-size picture for a print-size poster), or its family's silhouette if it has none
+    const silhouette = sp => 'data:image/svg+xml,' + encodeURIComponent(birdIconSvg_(birdShape_(sp.family, sp.order), 96).replace(/currentColor/g, col('--green-soft')));
+    const imgs = await Promise.all(birds.map(x => {
+      const sp = checklist.species[x.i], st = stickerFor_(sp, stickers);
+      const first = !st ? Promise.resolve(null) : poster && full ? loadImage(st.full, true).then(im => im || loadImage(st.thumb)) : loadImage(st.thumb);
+      return first.then(im => im || loadImage(silhouette(sp)));
+    }));
+    const minNamed = poster ? 56 : 96;                       // big enough for a name to be read
+    const nameFont = s => (poster ? Math.max(12, Math.min(17, s * 0.16)) : 16);
+    let usedH;
+    if (opts.families) {
+      // A field-guide plate: each family under its own heading, its birds in a row (or rows) beneath
+      const fams = [];
+      birds.forEach((x, k) => {
+        const sp = checklist.species[x.i];
+        let f = fams.find(q => q.family === sp.family);
+        if (!f) { f = { family: sp.family, name: sp.familyEn || sp.family, first: x.i, items: [] }; fams.push(f); }
+        f.first = Math.min(f.first, x.i);
+        f.items.push(k);
+      });
+      fams.sort((a, b) => a.first - b.first);
+      // The families flow like words in a line: each a block (its heading over its birds), small ones side by
+      // side, a big one taking whole rows, so 35 families don't need 35 lines of headings
+      const headH = 24, headFont = '600 13px ' + sans;
+      g.font = headFont;
+      fams.forEach(f => { f.label = f.name.toUpperCase(); f.labelW = g.measureText(f.label).width; });
+      const layout = s => {
+        const wn = opts.names && s >= minNamed, gap = Math.max(4, s * 0.12), cell = s + gap, rowH = s + (wn ? nameFont(s) * 2.4 + 8 : gap);
+        const blockGap = Math.max(14, cell * 0.45), lineGap = Math.max(6, s * 0.1);
+        const placed = [];
+        let x = 0, lineY = 0, lineH = 0;
+        const widthAt = yy => (yy < insetBottom ? birdsW : areaW);       // the line's width: beside the inset map, or below it
+        fams.forEach(f => {
+          let lineW = widthAt(lineY), perRow = Math.max(1, Math.floor((lineW + gap) / cell));
+          const k = f.items.length;
+          let rows = Math.ceil(k / perRow);
+          let w = Math.min(lineW, Math.max(Math.min(k, perRow) * cell - gap, Math.min(f.labelW, lineW)));
+          if (x > 0 && x + w > lineW) {
+            lineY += lineH + lineGap; x = 0; lineH = 0;
+            lineW = widthAt(lineY); perRow = Math.max(1, Math.floor((lineW + gap) / cell)); rows = Math.ceil(k / perRow);
+            w = Math.min(lineW, Math.max(Math.min(k, perRow) * cell - gap, Math.min(f.labelW, lineW)));
+          }
+          const h = headH + rows * rowH;
+          placed.push({ f, x, y: lineY, w, perRow });
+          x += w + blockGap;
+          lineH = Math.max(lineH, h);
+          if (rows > 1) { lineY += lineH + lineGap; x = 0; lineH = 0; }          // a big family: the next starts a new line
+        });
+        return { wn, gap, cell, rowH, placed, height: lineY + lineH };
+      };
+      let L = null;
+      for (let s = poster ? 150 : 130; s >= 8; s -= 2) { L = layout(s); L.size = s; if (L.height <= areaH) break; }
+      const size = L.size, named = L.wn;
+      L.placed.forEach(({ f, x, y: by, w, perRow }) => {
+        const bx = areaX + x, top = y + by;
+        g.fillStyle = col('--ink-soft'); g.font = headFont;
+        g.fillText(wrapText(g, f.label, w, 1)[0], bx, top + 15);
+        g.strokeStyle = col('--rule'); g.lineWidth = 1; g.beginPath(); g.moveTo(bx, top + 20.5); g.lineTo(bx + w, top + 20.5); g.stroke();
+        f.items.forEach((k, j) => {
+          const bird = birds[k], sx = bx + (j % perRow) * L.cell, sy = top + headH + Math.floor(j / perRow) * L.rowH;
+          drawSticker(g, imgs[k], bird.lifer, sx + size / 2, sy + size / 2, size, col);
+          if (named) {
+            const nf = nameFont(size);
+            g.fillStyle = col('--ink'); g.font = nf + 'px ' + sans; g.textAlign = 'center';
+            wrapText(g, checklist.species[bird.i].common, L.cell - 4, 2).forEach((line, l) => g.fillText(line, sx + size / 2, sy + size + nf + 4 + l * nf * 1.2));
+            g.textAlign = 'start';
+          }
+        });
+      });
+      const yy = y + L.height;
+      usedH = yy - y;
+    } else {
+      // A collage: as big as the space allows, centred, with names when they're big enough to read
+      let size = 8, cols = 1, named = false;
+      for (let s = poster ? 190 : 170; s >= 8; s -= 2) {
+        const wn = opts.names && s >= minNamed, gapX = Math.max(4, s * 0.12), rowH = s + (wn ? (poster ? nameFont(s) * 2.4 + 8 : 46) : Math.max(4, s * 0.12));
+        const cc = Math.max(1, Math.floor((birdsW + gapX) / (s + gapX))), rows = Math.ceil(n / cc);
+        if (rows * rowH <= areaH) { size = s; cols = cc; named = wn; break; }
+      }
+      const gapX = Math.max(4, size * 0.12), rowH = size + (named ? (poster ? nameFont(size) * 2.4 + 8 : 46) : Math.max(4, size * 0.12));
+      const used = Math.min(cols, n) * (size + gapX) - gapX, left = areaX + (birdsW - used) / 2;   // centred across its space
+      birds.forEach((x, k) => {
+        const sx = left + (k % cols) * (size + gapX), sy = y + Math.floor(k / cols) * rowH;
+        drawSticker(g, imgs[k], x.lifer, sx + size / 2, sy + size / 2, size, col);
         if (named) {
-          g.fillStyle = col('--ink'); g.font = '16px ' + sans; g.textAlign = 'center';
-          wrapText(g, checklist.species[x.i].common, size + gapX - 6, 2).forEach((line, l) => g.fillText(line, cxm, sy + size + 20 + l * 19));
+          const nf = poster ? nameFont(size) : 16;
+          g.fillStyle = col('--ink'); g.font = nf + 'px ' + sans; g.textAlign = 'center';
+          wrapText(g, checklist.species[x.i].common, size + gapX - 6, 2).forEach((line, l) => g.fillText(line, sx + size / 2, sy + size + (poster ? nf + 4 : 20) + l * (poster ? nf * 1.2 : 19)));
           g.textAlign = 'start';
         }
       });
-      y += Math.ceil(n / cols) * rowH + 8;
-      if (t.lifers) {
-        g.fillStyle = col('--ink-soft'); g.font = 'italic 22px ' + serif;
-        const note = onlyLifers ? (opts.hidden.size ? 'Lifers' : t.lifers === 1 ? 'The lifer' : 'All ' + num(t.lifers) + ' lifers') + (single ? ' of the day' : ' of the trip')
-          : t.lifers === 1 ? 'The lifer has a gold ring' : 'Lifers have a gold ring';
-        g.fillText(note, W - M - 8 - g.measureText(note).width, Math.min(y + 14, H - M - 40));
-      }
-      // The write-up, if there is one
-      if (storyLines.length) {
-        y += 18;
-        g.fillStyle = col('--ink'); g.font = 'italic 27px ' + serif;
-        storyLines.forEach(line => { y += 38; g.fillText(line, M + 8, y); });
-      }
-      return await new Promise(ok => c.toBlob(ok, 'image/png'));
+      usedH = Math.ceil(n / cols) * rowH;
     }
+    y += usedH + 8;
+    if (t.lifers) {
+      g.fillStyle = col('--ink-soft'); g.font = 'italic 22px ' + serif;
+      const note = onlyLifers ? (opts.hidden.size ? 'Lifers' : t.lifers === 1 ? 'The lifer' : 'All ' + num(t.lifers) + ' lifers') + (single ? ' of the day' : ' of the trip')
+        : t.lifers === 1 ? 'The lifer has a gold ring' : 'Lifers have a gold ring';
+      g.fillText(note, W - M - 8 - g.measureText(note).width, Math.min(y + 14, H - M - 40 - hlH - byH));
+    }
+    // The write-up, if there is one
+    if (storyLines.length) {
+      y += 18;
+      g.fillStyle = col('--ink'); g.font = 'italic 27px ' + serif;
+      storyLines.forEach(line => { y += 38; g.fillText(line, M + 8, y); });
+    }
+    // The highlights: a band along the bottom
+    if (hl.length) {
+      const hy = H - M - 24 - byH - hlH + 12, cw = areaW / hl.length;
+      g.strokeStyle = col('--rule'); g.lineWidth = 1.5; g.beginPath(); g.moveTo(areaX, hy); g.lineTo(areaX + areaW, hy); g.stroke();
+      hl.forEach(([label, text], k) => {
+        const hx = areaX + k * cw;
+        g.fillStyle = col('--ink-soft'); g.font = '600 15px ' + sans; g.fillText(label.toUpperCase(), hx, hy + 30);
+        g.fillStyle = col('--ink'); g.font = '24px ' + serif;
+        wrapText(g, text, cw - 20, 2).forEach((line, l) => g.fillText(line, hx, hy + 62 + l * 28));
+      });
+    }
+    // "Birded by …", at the foot
+    if (by) {
+      g.fillStyle = col('--ink-soft'); g.font = 'italic 22px ' + serif;
+      const line = 'Birded by ' + by;
+      g.fillText(line, W - M - 8 - g.measureText(line).width, H - M - 4);
+    }
+    return c;
   }
+  const canvasBlob = (c, type, q) => new Promise(ok => c.toBlob(ok, type || 'image/png', q));
 
   // ---------- Share trip: the card in a preview, with its title and birds to change before saving it ----------
   let shareEdit = null;                      // { r, title, onlyLifers, hidden: Set of species numbers left off }
@@ -870,9 +1074,12 @@
     if (!r || !r.stops.length) return;
     btn.disabled = true;
     try {
-      shareEdit = { r, title: $('#day-report .day-title').textContent, onlyLifers: wallMode === 'lifers' && r.totals.lifers > 0, hidden: new Set(),
-        order: 'family', custom: null, story: dayStory && dayStory.key === r.from + '|' + r.to ? dayStory.text : '' };
-      const blob = await drawCard(shareEdit);
+      const story = dayStory && dayStory.key === r.from + '|' + r.to ? dayStory.text : '';
+      let name = '';
+      try { name = localStorage.getItem('lifelist.birdedBy') || ''; } catch (e) { /* not remembered */ }
+      shareEdit = Object.assign({ r, title: $('#day-report .day-title').textContent, onlyLifers: wallMode === 'lifers' && r.totals.lifers > 0, hidden: new Set(),
+        order: 'family', custom: null, story, format: 'phone', paper: 'A3', showStory: !!story, birdedOn: false, name, birdedBy: '' }, CARD_DEFAULTS.phone);
+      const blob = await canvasBlob(await drawCard(shareEdit, 'preview'));
       showSharePreview(blob, 'day-out-' + r.from + (r.to !== r.from ? '-to-' + r.to : '') + '.png', shareEdit.title,
         r.totals.days > 1 || r.from !== r.to ? 'Your trip card' : 'Your day card');
       fillShareEditor();
@@ -898,9 +1105,29 @@
     return all.slice().sort((a, b) => a.i - b.i);
   }
 
+  /** The format switch, paper size and option boxes, as shareEdit has them. */
+  function showCardOptions() {
+    const e = shareEdit, sw = $('#share-preview .share-format');
+    sw.dataset.mode = e.format;
+    sw.querySelectorAll('button').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.format === e.format)); b.tabIndex = b.dataset.format === e.format ? 0 : -1; });
+    $('#share-paper-box').hidden = e.format !== 'poster';
+    $('#share-paper').value = e.paper;
+    const [pw, ph] = paperPixels(e.paper);
+    $('#share-format-note').textContent = e.format === 'poster'
+      ? 'For printing: ' + num(pw) + ' × ' + num(ph) + ' px, drawn with the full-size stickers when you download.'
+      : 'For phones and social media: 1,080 × 1,350 px.';
+    document.querySelectorAll('#share-preview [data-opt]').forEach(b => { b.checked = !!e[b.dataset.opt]; });
+    $('#share-map').value = e.map;
+    $('#share-birdedby').value = e.name;
+    $('#share-birdedby').disabled = !e.birdedOn;
+    $('#share-pdf').textContent = 'Download PDF';
+  }
+  const syncBirdedBy = () => { shareEdit.birdedBy = shareEdit.birdedOn ? shareEdit.name : ''; };
+
   /** The editor beside the preview: the title, and every bird on the card as a sticker to leave off or put back. */
   function fillShareEditor() {
     const e = shareEdit;
+    showCardOptions();
     $('#share-title-input').value = e.title;
     $('#share-story').value = e.story;
     $('#share-story-note').textContent = '';
@@ -930,7 +1157,7 @@
       const run = ++shareDrawing;
       $('#share-img').classList.add('updating');
       try {
-        const blob = await drawCard(shareEdit);
+        const blob = await canvasBlob(await drawCard(shareEdit, 'preview'));
         if (run !== shareDrawing || !shareEdit) return;          // a newer change is already being drawn
         const keep = shareCard ? shareCard.name : 'day-out.png';
         if (shareCard) URL.revokeObjectURL(shareCard.url);
@@ -957,6 +1184,39 @@
     showShareCount();
     redrawShare();
   });
+  // Format: Phone or Poster, each with its own sensible defaults (which can then be changed)
+  function setCardFormat(format) {
+    if (!shareEdit || shareEdit.format === format) return;
+    Object.assign(shareEdit, { format }, CARD_DEFAULTS[format]);
+    syncBirdedBy();
+    showCardOptions();
+    redrawShare();
+  }
+  $('#share-preview .share-format').addEventListener('click', e => { const b = e.target.closest('[data-format]'); if (b) setCardFormat(b.dataset.format); });
+  $('#share-preview .share-format').addEventListener('keydown', e => {
+    if (!shareEdit || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    setCardFormat(shareEdit.format === 'phone' ? 'poster' : 'phone');
+    $('#share-preview .share-format [data-format="' + shareEdit.format + '"]').focus();
+  });
+  $('#share-paper').addEventListener('change', e => { if (!shareEdit) return; shareEdit.paper = e.target.value; showCardOptions(); });   // the preview looks the same; the download is bigger
+  document.querySelectorAll('#share-preview [data-opt]').forEach(box => box.addEventListener('change', () => {
+    if (!shareEdit) return;
+    shareEdit[box.dataset.opt] = box.checked;
+    $('#share-birdedby').disabled = !shareEdit.birdedOn;
+    if (box.dataset.opt === 'birdedOn' && box.checked && !shareEdit.name) $('#share-birdedby').focus();
+    syncBirdedBy();
+    redrawShare();
+  }));
+  $('#share-map').addEventListener('change', e => { if (!shareEdit) return; shareEdit.map = e.target.value; redrawShare(); });
+  $('#share-birdedby').addEventListener('input', e => {
+    if (!shareEdit) return;
+    shareEdit.name = e.target.value.trim();
+    try { localStorage.setItem('lifelist.birdedBy', shareEdit.name); } catch (err) { /* not remembered */ }   // kept in this browser only
+    syncBirdedBy();
+    redrawShare();
+  });
+
   // The write-up: the visitor's own words, or the AI's (then theirs to change)
   $('#share-story').addEventListener('input', e => {
     if (!shareEdit) return;

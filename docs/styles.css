@@ -369,6 +369,19 @@ h1 {
 .share-edit textarea { font: italic 0.95rem/1.45 var(--serif); padding: 8px 10px; border: 1px solid var(--rule); background: #fff; color: var(--ink); resize: vertical; }
 .share-help .button.small { margin-right: 6px; }
 .share-story-note { font-size: 0.82rem; color: var(--ink-soft); }
+.share-format-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.share-format { font-size: 0.9rem; }
+.share-format[data-mode="poster"]::before { transform: translateX(100%); }
+.share-paper select { font: 0.9rem var(--sans); padding: 6px 8px; }
+.share-options { border: 1px solid var(--rule); padding: 6px 10px; background: var(--paper); }
+.share-options summary { cursor: pointer; font: 600 0.92rem var(--sans); }
+.share-option-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; margin: 8px 0 6px; font-size: 0.9rem; }
+.share-option-grid label { display: flex; align-items: center; gap: 6px; }
+.share-option-row { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.9rem; margin-bottom: 4px; }
+.share-option-row label { display: flex; align-items: center; gap: 6px; }
+.share-option-row input { font: 0.9rem var(--sans); padding: 5px 8px; border: 1px solid var(--rule); width: 11em; }
+.share-option-row input:disabled { opacity: 0.5; }
+.share-actions .share-story-note { margin-right: auto; align-self: center; }
 .share-edit select { font: 0.95rem var(--sans); padding: 7px 8px; border: 1px solid var(--rule); background: #fff; color: var(--ink); }
 .share-bird { cursor: grab; }
 .share-ghost { opacity: 0.25; }                                   /* the gap where the bird will land */

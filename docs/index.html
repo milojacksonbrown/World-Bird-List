@@ -280,6 +280,31 @@
     <div class="share-body">
       <img id="share-img" class="share-img" alt="">
       <div class="share-edit">
+        <p class="share-field" id="share-format-label">Format</p>
+        <div class="share-format-row">
+          <div class="mode-switch share-format" role="radiogroup" aria-labelledby="share-format-label" data-mode="phone">
+            <button type="button" role="radio" aria-checked="true" data-format="phone">Phone</button>
+            <button type="button" role="radio" aria-checked="false" data-format="poster" tabindex="-1">Poster</button>
+          </div>
+          <label id="share-paper-box" class="share-paper" hidden><span class="visually-hidden">Paper size</span>
+            <select id="share-paper"><option value="A4">A4 (210 × 297 mm)</option><option value="A3" selected>A3 (297 × 420 mm)</option><option value="A2">A2 (420 × 594 mm)</option></select></label>
+        </div>
+        <p id="share-format-note" class="share-help"></p>
+        <details class="share-options">
+          <summary>Options</summary>
+          <div class="share-option-grid">
+            <label><input type="checkbox" data-opt="families"> Group by family</label>
+            <label><input type="checkbox" data-opt="names"> Bird names</label>
+            <label><input type="checkbox" data-opt="highlights"> Highlights</label>
+            <label><input type="checkbox" data-opt="showStory"> Write-up</label>
+            <label><input type="checkbox" data-opt="print"> Print colours</label>
+            <label><input type="checkbox" data-opt="birdedOn"> Birded by</label>
+          </div>
+          <div class="share-option-row">
+            <label>Map <select id="share-map"><option value="behind">Behind the birds</option><option value="inset">As an inset</option><option value="none">None</option></select></label>
+            <label class="share-birdedby">Name <input id="share-birdedby" type="text" maxlength="40" autocomplete="name" placeholder="Your name"></label>
+          </div>
+        </details>
         <label class="share-field" for="share-title-input">Title</label>
         <input id="share-title-input" type="text" maxlength="80" autocomplete="off">
         <label class="share-field" for="share-order">Order</label>
@@ -301,7 +326,9 @@
     </div>
     <div class="share-actions">
       <button id="share-send" type="button" class="button primary" hidden>Share…</button>
-      <button id="share-download" type="button" class="button">Download</button>
+      <span id="share-busy" class="share-story-note" aria-live="polite"></span>
+      <button id="share-pdf" type="button" class="button">Download PDF</button>
+      <button id="share-download" type="button" class="button">Download PNG</button>
     </div>
   </dialog>
 
