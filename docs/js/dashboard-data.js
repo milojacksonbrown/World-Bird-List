@@ -405,6 +405,8 @@ function buildDashboard_(rows, checklist, fixes) {
     unmatched: [...ebird.unmatched.values()].sort((a, b) => b.n - a.n),
     countries: [...places.countries.values()].map(c => ({ code: c.code, species: c.species.size }))
       .sort((a, b) => b.species - a.species),
+    // For "A day out": every day with a checklist, and the trips they make
+    outings: outings_(rows, index),
     // For "Ask your list": checklist counts per species, and firsts per country
     stats,
     // For "Ask your list": the countries each species was recorded in (species number -> codes)
@@ -413,6 +415,221 @@ function buildDashboard_(rows, checklist, fixes) {
       return m;
     }, {}),
   };
+}
+
+// ---------------------------------------------------------------------------
+//  A day out: one day's checklists (or a trip's) put back together
+// ---------------------------------------------------------------------------
+// eBird keeps each stop's birds on its own checklist, so a big day is split
+// across many lists. These gather them: the stops in order, what each one
+// added, and a few totals, for a picture of the day rather than a table.
+
+// Faster than this (in km/h) and a travelling count was driven, not walked: birding on foot is slow
+// (1.3 km/h is typical: stopping, looking, listening), and even a brisk walk is about 5
+const BY_CAR_KMH_ = 6;
+// Lists this close together (in km), one after another and no more than VISIT_GAP_MIN_ minutes apart,
+// are one visit to one place (a night list and a morning list at the same spot stay two visits)
+const VISIT_KM_ = 0.2, VISIT_GAP_MIN_ = 60;
+
+/** The columns a day out reads (any that are missing are just left blank). */
+function outingColumns_(header) {
+  const H = header.map(h => String(h).trim().toLowerCase());
+  const c = name => H.indexOf(name);
+  return { sub: c('submission id'), sci: c('scientific name'), common: c('common name'), date: c('date'), time: c('time'),
+    loc: c('location'), lat: c('latitude'), lng: c('longitude'), state: c('state/province'), county: c('county'),
+    protocol: c('protocol'), duration: c('duration (min)'), km: c('distance traveled (km)') };
+}
+
+/** "2026-05-09" for a date (in local time, as eBird's dates are). */
+function isoDay_(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+/** The distance between two points, in km, along the Earth's surface (the haversine formula). */
+function kmBetween_(a, b) {
+  const rad = x => x * Math.PI / 180, dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/**
+ * Every day with a checklist, and the trips they make, for choosing a day out.
+ * A trip: two or more days in a row (a day off in between is allowed) in the same country,
+ * with at least three checklists.
+ * @return {{days: Array<{date:string, lists:number, species:number, country:string, states:string[], counties:string[]}>,
+ *           trips: Array<{from:string, to:string, days:number, lists:number, species:number, country:string}>}}  newest first
+ */
+function outings_(rows, index) {
+  if (!rows || rows.length < 2) return { days: [], trips: [] };
+  const col = outingColumns_(rows[0]);
+  if (col.date < 0 || col.sci < 0) return { days: [], trips: [] };
+  const byDay = new Map();
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r], d = parseEbirdDate_(row[col.date]);
+    if (!d) continue;
+    const key = isoDay_(d);
+    const day = byDay.get(key) || { date: key, subs: new Set(), sp: new Set(), countries: [], states: [], counties: [] };
+    byDay.set(key, day);
+    if (col.sub >= 0) day.subs.add(String(row[col.sub] || '').trim());
+    const state = col.state >= 0 ? String(row[col.state] || '').trim() : '';
+    const county = col.county >= 0 ? String(row[col.county] || '').trim() : '';
+    if (state && !day.states.includes(state)) day.states.push(state);
+    if (state && !day.countries.includes(state.slice(0, 2))) day.countries.push(state.slice(0, 2));
+    if (county && !day.counties.includes(county)) day.counties.push(county);
+    const res = resolveEbirdName_(String(row[col.sci] || '').trim(), col.common >= 0 ? String(row[col.common] || '').trim() : '', index);
+    if (!res.skip && res.target !== undefined && res.target !== null) day.sp.add(res.target);
+  }
+  const sorted = [...byDay.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+  // Trips: consecutive days (at most one day apart) in the same country
+  const trips = [];
+  let run = null;
+  const dayGap = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
+  const close = () => {
+    if (run && run.days.length >= 2 && run.subs.size >= 3) {
+      trips.push({ from: run.days[0].date, to: run.days[run.days.length - 1].date, days: dayGap(run.days[0].date, run.days[run.days.length - 1].date) + 1,
+        lists: run.subs.size, species: run.sp.size, country: run.country });
+    }
+    run = null;
+  };
+  sorted.forEach(day => {
+    const country = day.countries[0] || '';
+    if (run && (country !== run.country || dayGap(run.days[run.days.length - 1].date, day.date) > 2)) close();
+    if (!run) run = { days: [], subs: new Set(), sp: new Set(), country };
+    run.days.push(day);
+    day.subs.forEach(x => run.subs.add(x));
+    day.sp.forEach(x => run.sp.add(x));
+  });
+  close();
+  const days = sorted.map(d => ({ date: d.date, lists: d.subs.size, species: d.sp.size, country: d.countries[0] || '', states: d.states, counties: d.counties })).reverse();
+  return { days, trips: trips.reverse() };
+}
+
+/**
+ * A day out (from = to) or a trip (a range of days): every checklist in it as a stop, in order,
+ * with what each one added. Lists with no start time go last in their day.
+ * @param {Map<number,string>} liferChecklist  species number -> the checklist of its first sighting (your lifers)
+ * A stop is a visit: one list, or several in a row at the same place (Merlin saves each bird as its own list).
+ * @return {{from, to, stops: Array<{sub, subs:string[], lists:number, date, time:?number, endTime:?number, loc, lat:?number, lng:?number,
+ *            state, county, protocol ('' if a mix), minutes:?number, km:?number, byCar:boolean, species:number[], added:number[], lifers:number[]}>,
+ *           species: Array<{i, stops:number[], lifer:boolean}>,   in the order first seen
+ *           totals: {species, lifers, stops, lists, days, kmLogged:?number, kmByCar:number, kmOnFoot:?number, kmBetween:number, fieldMinutes:number, untimed:number},
+ *   kmLogged: eBird's distance travelled, all lists together; kmByCar: the part from lists faster than
+ *   anyone walks while birding (BY_CAR_KMH_), kmOnFoot: the rest. null where nothing was logged.
+ *           highlights: {best:?number, firstLifer:?{i, stop}, onlyOnce:number, bestDay:?{date, species}, start:?number, end:?number}}}
+ */
+function dayReport_(rows, index, from, to, liferChecklist) {
+  const empty = { from, to, stops: [], species: [], totals: { species: 0, lifers: 0, stops: 0, lists: 0, days: 0, kmLogged: null, kmByCar: 0, kmOnFoot: null, kmBetween: 0, fieldMinutes: 0, untimed: 0 },
+    highlights: { best: null, firstLifer: null, onlyOnce: 0, bestDay: null, start: null, end: null } };
+  if (!rows || rows.length < 2) return empty;
+  const col = outingColumns_(rows[0]);
+  if (col.date < 0 || col.sci < 0) return empty;
+  const cell = (row, c) => (c >= 0 ? String(row[c] == null ? '' : row[c]).trim() : '');
+  const numOrNull = v => (v === '' || !isFinite(Number(v)) ? null : Number(v));
+  const byStop = new Map();
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r], d = parseEbirdDate_(row[col.date]);
+    if (!d) continue;
+    const day = isoDay_(d);
+    if (day < from || day > to) continue;
+    const sub = cell(row, col.sub) || 'row-' + r;
+    let stop = byStop.get(sub);
+    if (!stop) {
+      const t = col.time >= 0 ? parseEbirdTime_(row[col.time]) : 1440;
+      const lat = numOrNull(cell(row, col.lat)), lng = numOrNull(cell(row, col.lng));
+      stop = { sub, date: day, time: t < 1440 ? t : null, loc: cell(row, col.loc), lat, lng, state: cell(row, col.state), county: cell(row, col.county),
+        protocol: cell(row, col.protocol).replace(/^eBird( -)?\s*/i, ''), minutes: numOrNull(cell(row, col.duration)), km: numOrNull(cell(row, col.km)),
+        species: [], order: byStop.size };
+      byStop.set(sub, stop);
+    }
+    const res = resolveEbirdName_(cell(row, col.sci), cell(row, col.common), index);
+    if (!res.skip && res.target !== undefined && res.target !== null && !stop.species.includes(res.target)) stop.species.push(res.target);
+  }
+  const lists = [...byStop.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) ||
+    (a.time === null ? 1440 : a.time) - (b.time === null ? 1440 : b.time) || a.order - b.order);
+  // Distance, list by list (before they're grouped): eBird's distance travelled on each travelling count.
+  // A list faster than anyone walks while birding was driven (a car, a boat, a safari bus)
+  lists.forEach(s => { s.byCar = s.km !== null && !!s.minutes && s.km / (s.minutes / 60) > BY_CAR_KMH_; });
+  const logged = lists.filter(s => s.km !== null);
+  const kmLogged = logged.length ? logged.reduce((t, s) => t + s.km, 0) : null;
+  const kmByCar = logged.filter(s => s.byCar).reduce((t, s) => t + s.km, 0);
+  // Visits: lists one after another at the same place (within VISIT_KM_ and VISIT_GAP_MIN_) are one stop. Merlin saves each
+  // bird as its own little checklist, so a morning in the garden can be fifteen lists in one spot.
+  const stops = [];
+  lists.forEach(l => {
+    delete l.order;
+    const v = stops[stops.length - 1];
+    const samePlace = v && v.date === l.date && (v.time === null) === (l.time === null) &&
+      v.lat !== null && v.lng !== null && l.lat !== null && l.lng !== null && kmBetween_(v, l) <= VISIT_KM_ &&
+      (l.time === null || l.time - v.endTime <= VISIT_GAP_MIN_);
+    if (!samePlace) {
+      stops.push(Object.assign({}, l, { subs: [l.sub], lists: 1, species: l.species.slice(),
+        endTime: l.time !== null ? l.time + (l.minutes || 0) : null }));
+      return;
+    }
+    v.subs.push(l.sub);
+    v.lists++;
+    l.species.forEach(i => { if (!v.species.includes(i)) v.species.push(i); });
+    if (l.time !== null) v.endTime = Math.max(v.endTime, l.time + (l.minutes || 0));
+    if (l.minutes !== null) v.minutes = (v.minutes || 0) + l.minutes;
+    if (l.km !== null) v.km = (v.km || 0) + l.km;
+    v.byCar = v.byCar || l.byCar;
+    if (v.protocol !== l.protocol) v.protocol = '';            // a mix: the popup says how many lists instead
+  });
+  const subs = new Set(lists.map(s => s.sub));
+  const isLifer = i => !!liferChecklist && subs.has(liferChecklist.get(i));
+  const where = new Map();                                   // species -> the stops it was at
+  stops.forEach((s, n) => {
+    s.added = s.species.filter(i => !where.has(i));
+    s.lifers = s.added.filter(isLifer);
+    s.species.forEach(i => { if (!where.has(i)) where.set(i, []); where.get(i).push(n); });
+  });
+  const species = [...where].map(([i, at]) => ({ i, stops: at, lifer: isLifer(i) }));
+  // The straight lines between stops (visits), as the crow flies
+  let between = 0;
+  for (let n = 1; n < stops.length; n++) {
+    const a = stops[n - 1], b = stops[n];
+    if (a.lat !== null && a.lng !== null && b.lat !== null && b.lng !== null) between += kmBetween_(a, b);
+  }
+  const timed = stops.filter(s => s.time !== null);
+  const days = [...new Set(stops.map(s => s.date))];
+  const perDay = days.map(date => ({ date, species: new Set(stops.filter(s => s.date === date).flatMap(s => s.species)).size }));
+  let best = null;
+  stops.forEach((s, n) => { if (best === null || s.species.length > stops[best].species.length) best = n; });
+  const firstLiferStop = stops.findIndex(s => s.lifers.length);
+  return {
+    from, to, stops, species,
+    totals: {
+      species: species.length, lifers: species.filter(x => x.lifer).length, stops: stops.length, lists: lists.length, days: days.length,
+      kmLogged, kmByCar, kmOnFoot: kmLogged === null ? null : kmLogged - kmByCar, kmBetween: between,
+      fieldMinutes: lists.reduce((t, s) => t + (s.minutes || 0), 0), untimed: stops.length - timed.length,
+    },
+    highlights: {
+      best,
+      firstLifer: firstLiferStop >= 0 ? { i: stops[firstLiferStop].lifers[0], stop: firstLiferStop } : null,
+      onlyOnce: stops.length > 1 ? species.filter(x => x.stops.length === 1).length : 0,
+      bestDay: days.length > 1 ? perDay.reduce((a, b) => (b.species > a.species ? b : a)) : null,
+      start: days.length === 1 && timed.length ? timed[0].time : null,
+      end: days.length === 1 && timed.length ? Math.max(...timed.map(s => s.endTime)) : null,
+    },
+  };
+}
+
+/**
+ * The species-through-the-day line: after each stop, how many species so far. (Not on the page at the
+ * moment: the chart was taken out to give the route map room. Kept, with its tests, for when it returns.)
+ * x is minutes from the start of the first day (a trip's later days carry on from 1440, 2880…);
+ * a list with no time sits at the end of its day's timed lists.
+ */
+function dayCurve_(report) {
+  const days = [...new Set(report.stops.map(s => s.date))];
+  let total = 0, lastX = 0;
+  return report.stops.map((s, n) => {
+    const base = days.indexOf(s.date) * 1440;
+    const x = s.time !== null ? base + s.time : Math.max(lastX, base + 12 * 60);
+    lastX = s.time !== null ? x + (s.minutes || 0) : x;
+    total += s.added.length;
+    return { x, y: total, stop: n, added: s.added.length, untimed: s.time === null };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1022,15 +1239,16 @@ function placeInArea_(lat, lng, area, neighbours, marginKm, seaKm) {
 }
 
 /**
- * Explore's search box: the places (and pins) whose name matches what's typed, best first.
+ * Explore's search box: the places, hotspots and birds whose name matches what's typed, best first.
  * A name that starts with it beats one with a word starting with it, which beats one merely
- * containing it; then hotspots on the map, then countries, states and counties, then shorter names. Capitals,
- * accents and punctuation don't matter. Between equals, places marked home (in a country where
- * you've seen birds) come first. Each item: { name, kind: 'pin' | 'country' | 'state' | 'county', home?, … }.
+ * containing it; then the ones marked home (places in a country where you've birded, birds on your
+ * list); then hotspots on the map, countries, states, counties and birds, in that order; then shorter
+ * names. Capitals, accents and punctuation don't matter. searchGroups_ uses it for each group.
+ * Each item: { name, kind: 'pin' | 'country' | 'state' | 'county' | 'bird', home?, … }.
  */
 function placeSearch_(items, typed, max) {
   const tidy = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-  const q = tidy(typed), KINDS = ['pin', 'country', 'state', 'county'];
+  const q = tidy(typed), KINDS = ['pin', 'country', 'state', 'county', 'bird'];
   if (q.length < 2) return [];
   const scored = [];
   (items || []).forEach(it => {
@@ -1038,8 +1256,29 @@ function placeSearch_(items, typed, max) {
     const rank = n.startsWith(q) ? 0 : (' ' + n).includes(' ' + q) ? 1 : n.includes(q) ? 2 : -1;
     if (rank >= 0) scored.push({ it, rank, kind: KINDS.indexOf(it.kind), len: n.length });
   });
-  scored.sort((a, b) => a.rank - b.rank || a.kind - b.kind || (b.it.home ? 1 : 0) - (a.it.home ? 1 : 0) || a.len - b.len || String(a.it.name).localeCompare(String(b.it.name)));
+  scored.sort((a, b) => a.rank - b.rank || (b.it.home ? 1 : 0) - (a.it.home ? 1 : 0) || a.kind - b.kind || a.len - b.len || String(a.it.name).localeCompare(String(b.it.name)));
   return scored.slice(0, max || 8).map(x => x.it);
+}
+
+/**
+ * Explore's search results in groups, never mixed: hotspots on the map, places (countries, then states,
+ * then counties), and birds, each ranked by placeSearch_ and cut to perGroup. The groups come in the
+ * order of their best match ("suff" shows places first, "bittern" birds first); hotspots, which are on
+ * the map already, come first when they match as well as anything else.
+ * @return {Array<{group:'pins'|'places'|'birds', label:string, items:Array}>}
+ */
+function searchGroups_(items, typed, perGroup) {
+  const GROUPS = [['pins', 'Hotspots on the map', k => k === 'pin'], ['places', 'Places', k => k === 'country' || k === 'state' || k === 'county'],
+    ['birds', 'Birds', k => k === 'bird']];
+  const tidy = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const q = tidy(typed);
+  const rankOf = it => { const n = tidy(it.name); return n.startsWith(q) ? 0 : (' ' + n).includes(' ' + q) ? 1 : 2; };
+  return GROUPS.map(([group, label, fits], order) => {
+    const found = placeSearch_((items || []).filter(it => fits(it.kind)), typed, perGroup || 5);
+    return { group, label, items: found, best: found.length ? rankOf(found[0]) : 9, order };
+  }).filter(g => g.items.length)
+    .sort((a, b) => a.best - b.best || a.order - b.order)
+    .map(({ group, label, items: found }) => ({ group, label, items: found }));
 }
 
 /** A name made comparable: no capitals, accents, hyphens or apostrophes, and "grey" as "gray". */

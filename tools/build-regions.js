@@ -164,7 +164,13 @@ function build(file) {
   return byCountry;
 }
 
-module.exports = { build };
+/** A geometry simplified exactly as a country's regions are, for a tolerance (also used by build-world.js). */
+function simplifyLikeRegions(geom, tol) {
+  round = tol >= 0.03 ? n => Math.round(n * 100) / 100 : n => Math.round(n * 1000) / 1000;
+  return simplify(geom, tol);
+}
+
+module.exports = { build, simplifyLikeRegions, toleranceFor, extentOf };
 if (require.main === module) {
   if (!process.argv[2]) { console.error('Usage: node tools/build-regions.js <admin-1 .geojson>'); process.exit(1); }
   build(process.argv[2]);

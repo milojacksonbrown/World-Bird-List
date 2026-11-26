@@ -12,7 +12,11 @@
   const status = msg => { $('#status').textContent = msg || ''; };
 
   // Country outlines: Natural Earth (public domain), pinned to a fixed release
-  const COUNTRIES_URL = 'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_110m_admin_0_countries.geojson';
+  // Country outlines for the zoomable maps: built from the same detailed Natural Earth data, simplified the same way,
+  // as the states and counties (tools/build-world.js), so coasts and borders line up at any zoom
+  const WORLD_URL = 'data/world.json';
+  // The small whole-world range maps in fact files use Natural Earth's coarse outlines: lighter to draw, and plenty at that size
+  const COARSE_WORLD_URL = 'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_110m_admin_0_countries.geojson';
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   // Colours come from styles.css, so the charts and map match the page
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -60,8 +64,9 @@
   function show(text, label, keepPlace) {
     if (!keepPlace) { $('#lifer-search').value = ''; lifersShown = LIFERS_FIRST; lastAsk = null; zoomed = null; }   // a new file starts fresh
     try {
-      const d = buildDashboard_(parseCsvText_(text), checklist, getFixes());
-      current = { text, label, d };
+      const rows = parseCsvText_(text);
+      const d = buildDashboard_(rows, checklist, getFixes());
+      current = { text, label, d, rows };       // rows: kept for the trip generator, which reads every checklist again
       render(d, label, keepPlace);
       status('');
     } catch (e) {
@@ -95,6 +100,7 @@
     renderRegions(d);
     renderCharts(d);
     renderMap(d);
+    setupDayOut(d);                            // Trip generator: your latest day with two or more checklists
     redrawTrail();                             // the page is taller now: redraw the decorative route
     warmUp();                                  // fetch what fact files and questions need, in the background
     if (!keepPlace) $('#dashboard').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -118,6 +124,59 @@
     }
     return '<span class="icon" title="' + esc(SHAPES[shape].label) + '">' + birdIconSvg_(shape, size) + '</span>';
   }
+  // ---------- Stickers fitted into their circles ----------
+  // The stickers are square pictures with the bird filling about 95% of the square, so a circle cuts its
+  // corners off: spread wings and long tails were pressed against the edge or clipped. And the picture is
+  // centred by its outline, so a long tail or neck pulls the body to one side (a parrot's sits up to 17% off).
+  // So each sticker is measured once when it loads: it's nudged most of the way back to the middle by its
+  // weight (the centre of its opaque pixels), then shrunk until its furthest point sits inside the circle.
+  // The same numbers place it in the saved picture. (Lists without circles are left as they are.)
+  const BALANCE_PULL = 0.7;                  // how much of the way back to the middle (all the way can crop a long tail)
+  const FIT_RADIUS = 0.5;                    // the furthest point of the bird, as a share of the picture's width (inside the circle, with a margin)
+  const stickerBalance = new Map();          // image address -> { x, y, scale }: x and y as fractions of its width
+  function balanceOf(img) {
+    const key = img.currentSrc || img.src;
+    if (stickerBalance.has(key)) return stickerBalance.get(key);
+    let out = { x: 0, y: 0, scale: 1 };
+    try {
+      const n = 48, c = document.createElement('canvas');
+      c.width = c.height = n;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      // The pictures aren't square (from 1.85 times wider than tall to 0.6): measured as the page shows them,
+      // whole and in proportion in a square box (object-fit: contain), never stretched
+      const f = containIn(img, n);
+      g.drawImage(img, f.x, f.y, f.w, f.h);
+      const d = g.getImageData(0, 0, n, n).data;
+      let sx = 0, sy = 0, sa = 0;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const a = d[(y * n + x) * 4 + 3]; sx += x * a; sy += y * a; sa += a; }
+      if (sa) {
+        // Where the middle will be (as a fraction of the picture), after the nudge
+        const mx = 0.5 + ((sx / sa + 0.5) / n - 0.5) * BALANCE_PULL, my = 0.5 + ((sy / sa + 0.5) / n - 0.5) * BALANCE_PULL;
+        let far = 0;                         // the bird's furthest point from it
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          if (d[(y * n + x) * 4 + 3] > 40) far = Math.max(far, Math.hypot((x + 0.5) / n - mx, (y + 0.5) / n - my));
+        }
+        const scale = far > FIT_RADIUS ? FIT_RADIUS / far : 1;
+        out = { x: (0.5 - mx) * scale, y: (0.5 - my) * scale, scale };
+      }
+    } catch (e) { /* a picture from elsewhere can't be read: left as it is */ }
+    stickerBalance.set(key, out);
+    return out;
+  }
+  /** Where a picture sits, whole and in proportion, in a square of the given size: { x, y, w, h }. */
+  function containIn(img, size) {
+    const iw = img.naturalWidth || img.width || 1, ih = img.naturalHeight || img.height || 1, k = size / Math.max(iw, ih);
+    return { x: (size - iw * k) / 2, y: (size - ih * k) / 2, w: iw * k, h: ih * k };
+  }
+  const balanceImg = img => {
+    const b = balanceOf(img);
+    if (b.x || b.y || b.scale !== 1) img.style.transform = 'translate(' + (b.x * 100).toFixed(1) + '%, ' + (b.y * 100).toFixed(1) + '%) scale(' + b.scale.toFixed(3) + ')';
+  };
+  // Load events don't bubble: listen on the way down, for stickers in circles
+  document.addEventListener('load', e => {
+    if (e.target.tagName === 'IMG' && e.target.closest && e.target.closest('.day-family .icon.sticker')) balanceImg(e.target);
+  }, true);
+
   // A sticker that fails to load is swapped for the silhouette (error events don't bubble, so this listens on the way down)
   document.addEventListener('error', e => {
     const box = e.target.closest && e.target.closest('.icon.sticker');
@@ -179,6 +238,506 @@
     // after collapsing a long list, bring the section back into view
     if (v === 'fewer') $('#lifers-title').scrollIntoView({ block: 'nearest' });
   });
+
+  // ---------- Trip generator: one day's checklists (or a trip's) put back together ----------
+  // A picture of the day rather than a table: the stops on a map in the order you went, the species
+  // adding up through the day, and every bird as its sticker, lifers ringed in gold. Worked out in the
+  // browser from the export (dayReport_ in dashboard-data.js); only the optional write-up leaves it.
+  let dayRange = null;                       // { from, to } being shown
+  let dayData = null;                        // its report (dayReport_)
+  let dayMap = null, dayMarkers = [];
+  let dayStory = null;                       // { key, html }: the write-up for the range shown, if asked for
+  let wallMode = 'all';                      // the sticker wall: every bird, or just the lifers
+
+  const isoDate = s => new Date(s + 'T12:00:00');
+  const longDay = s => isoDate(s).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const shortDay = s => isoDate(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  /** "17–23 July 2026", "28 June – 3 July 2026", or one long date for a single day. */
+  function rangeText(from, to) {
+    if (from === to) return longDay(from);
+    const a = isoDate(from), b = isoDate(to), month = d => d.toLocaleDateString('en-GB', { month: 'long' });
+    if (a.getFullYear() !== b.getFullYear()) return shortDay(from) + ' – ' + shortDay(to);
+    if (a.getMonth() !== b.getMonth()) return a.getDate() + ' ' + month(a) + ' – ' + b.getDate() + ' ' + month(b) + ' ' + b.getFullYear();
+    return a.getDate() + '–' + b.getDate() + ' ' + month(b) + ' ' + b.getFullYear();
+  }
+  const hhmm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(Math.round(m) % 60).padStart(2, '0');
+  const kmText = k => (k < 10 ? (Math.round(k * 10) / 10).toLocaleString('en-GB') : num(Math.round(k))) + ' km';
+  const minsText = m => (m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60 ? (m % 60) + ' min' : '') : m + ' min').trim();
+  const stateName = code => (exploreRegions ? regionName(code) : code);
+  /** A stop's place, for headlines: its county, else its state, else its country. */
+  const placeOf = s => s.county || (s.state.length > 2 ? stateName(s.state) : '') || countryName(s.state.slice(0, 2));
+  /** A location name without eBird's "(-36.83, 144.27)" coordinates at the end. */
+  const tidyLoc = s => String(s || '').replace(/\s*\((-?\d+\.\d+,\s*-?\d+\.\d+|approx\.)\)\s*$/, '');
+  /** A short name for labels: up to the first comma ("Epsom, Victoria, AU" -> "Epsom"). */
+  const shortLoc = s => tidyLoc(s).split(',')[0].trim();
+
+  /** Under "Distance logged": how much of it was driven (lists too fast to be walking), and the hops between stops. */
+  const distanceNote = t => [t.kmByCar >= 0.5 ? kmText(t.kmByCar) + ' of it by car' : '', t.kmBetween >= 1 ? '+ ' + kmText(t.kmBetween) + ' between stops' : '']
+    .filter(Boolean).join(' · ');
+
+  function setupDayOut(d) {
+    const days = (d.outings && d.outings.days) || [];
+    $('#day-plate').hidden = !days.length;
+    $('#section-nav a[href="#day-plate"]').hidden = !days.length;
+    dayStory = null;
+    if (!days.length) return;
+    // Quick picks: your latest day, your biggest days (two lists or more if there are any) and your latest trips
+    const multi = days.filter(x => x.lists >= 2);
+    const biggest = (multi.length ? multi : days).slice().sort((a, b) => b.species - a.species || (a.date < b.date ? 1 : -1)).slice(0, 5);
+    const trips = (d.outings.trips || []).slice(0, 5);
+    const latest = days[0];                                   // the most recent day with a checklist
+    // One dropdown, in three groups (the value is "from|to")
+    const option = (from, to, text, species) => '<option value="' + from + '|' + to + '">' + esc(text) + ' · ' + num(species) + ' species</option>';
+    $('#day-pick').innerHTML = '<option value="">Choose a day or trip</option>' +
+      '<optgroup label="Your latest day">' + option(latest.date, latest.date, shortDay(latest.date), latest.species) + '</optgroup>' +
+      '<optgroup label="Your biggest days">' + biggest.map(x => option(x.date, x.date, shortDay(x.date), x.species)).join('') + '</optgroup>' +
+      (trips.length ? '<optgroup label="Your trips">' + trips.map(t => option(t.from, t.to, countryName(t.country) + ', ' + rangeText(t.from, t.to), t.species)).join('') + '</optgroup>' : '');
+    const oldest = days[days.length - 1].date, newest = days[0].date;
+    ['#day-from', '#day-to'].forEach(s => { $(s).min = oldest; $(s).max = newest; });
+    const start = (multi[0] || days[0]).date;                 // your latest day out
+    showDayOut(start, start);
+  }
+
+  // Reset: nothing chosen and nothing shown (no report, map or write-up), the dropdown and dates cleared
+  $('#day-reset').addEventListener('click', () => {
+    dayMapRun++;                                         // a map still loading stops itself
+    if (dayMap) { dayMap.remove(); dayMap = null; }
+    dayMarkers = []; dayData = null; dayRange = null; dayStory = null; wallMode = 'all';
+    $('#day-pick').value = '';
+    $('#day-from').value = ''; $('#day-to').value = '';
+    $('#day-report').innerHTML = '';
+    redrawTrail();
+  });
+
+  $('#day-pick').addEventListener('change', e => {
+    const [from, to] = e.target.value.split('|');
+    if (from) showDayOut(from, to);
+  });
+  $('#day-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const from = $('#day-from').value, to = $('#day-to').value || from;
+    if (from) showDayOut(from <= to ? from : to, from <= to ? to : from);
+  });
+
+  function showDayOut(from, to) {
+    if (!current) return;
+    dayRange = { from, to };
+    $('#day-from').value = from;
+    $('#day-to').value = from === to ? '' : to;
+    // The dropdown shows the choice if it's one of its own, or "Choose a day or trip" for other dates
+    const pick = $('#day-pick');
+    pick.value = [...pick.options].some(o => o.value === from + '|' + to) ? from + '|' + to : '';
+    const liferAt = new Map(current.d.lifers.map(l => [l.i, l.checklist]));
+    const index = { bySci: checklist.bySci, byCommon: checklist.byCommon, fixes: getFixes() };
+    dayData = dayReport_(current.rows, index, from, to, liferAt);
+    renderDayOut(dayData);
+  }
+
+  function renderDayOut(r) {
+    const box = $('#day-report');
+    if (!r.stops.length) {
+      box.innerHTML = '<p class="ai-note">No checklists on ' + esc(rangeText(r.from, r.to)) + '. Try one of your biggest days above.</p>';
+      redrawTrail();
+      return;
+    }
+    const t = r.totals, h = r.highlights, single = r.from === r.to;
+    const days = current.d.outings.days;
+    const at = days.findIndex(x => x.date === r.from);
+    const older = single && at >= 0 ? days[at + 1] : null, newer = single && at > 0 ? days[at - 1] : null;
+    // The title is the place: "A to B", "A day out in A" if it all happened in one place, or "A trip in Thailand"
+    const countries = [...new Set(r.stops.map(s => s.state.slice(0, 2)).filter(Boolean))];
+    const first = r.stops[0], last = r.stops[r.stops.length - 1];
+    const where = !single ? 'A trip in ' + countries.map(countryName).join(' and ')
+      : placeOf(first) === placeOf(last) ? 'A day out in ' + placeOf(first) : placeOf(first) + ' to ' + placeOf(last);
+    const regions = [...new Set(r.stops.map(s => s.state).filter(s => s.length > 2))].slice(0, 3).map(stateName);
+    const whereLine = (single ? regions.join(', ') + (regions.length ? ', ' : '') : '') + countries.map(countryName).join(', ');
+    const story = dayStory && dayStory.key === r.from + '|' + r.to ? dayStory.html : '';
+    const stat = (n, label, of) => '<div class="stat"><span class="n">' + n + '</span><span class="label">' + esc(label) + '</span>' + (of ? '<span class="of">' + esc(of) + '</span>' : '') + '</div>';
+    const birdName = i => checklist.species[i].common;
+
+    // Highlights: a few things worth knowing, in words
+    const cards = [];
+    if (h.best !== null) cards.push(['green', 'Best stop', shortLoc(r.stops[h.best].loc) + ' · ' + num(r.stops[h.best].species.length) + ' species', h.best]);
+    if (h.firstLifer) {
+      const s = r.stops[h.firstLifer.stop];
+      cards.push(['gold', t.lifers > 1 ? 'First lifer' : 'Lifer', birdName(h.firstLifer.i) + ' · ' + shortLoc(s.loc) + (s.time !== null ? ', ' + hhmm(s.time) : ''), h.firstLifer.stop]);
+    }
+    if (h.bestDay) cards.push(['purple', 'Best day', shortDay(h.bestDay.date) + ' · ' + num(h.bestDay.species) + ' species']);
+    else if (h.start !== null) cards.push(['purple', 'In the field', hhmm(h.start) + ' to ' + hhmm(h.end) + (t.fieldMinutes ? ' · ' + minsText(t.fieldMinutes) + ' of checklists' : '')]);
+
+    // Every bird, as its sticker, by family (in checklist order); lifers ringed in gold
+    const families = new Map();
+    r.species.slice().sort((a, b) => a.i - b.i).forEach(x => {
+      const sp = checklist.species[x.i];
+      if (!families.has(sp.family)) families.set(sp.family, { name: sp.familyEn || sp.family, latin: sp.family, birds: [] });
+      families.get(sp.family).birds.push(x);
+    });
+    const wall = [...families.values()].map(f => '<section class="day-family' + (f.birds.some(x => x.lifer) ? ' has-lifer' : '') + '"><h4>' + esc(f.name) + '</h4><ul>' + f.birds.map(x => {
+      const sp = checklist.species[x.i];
+      return '<li' + (x.lifer ? ' class="lifer"' : '') + ' data-stops="' + x.stops.join(' ') + '">' + birdButton(sp.sci, birdIcon(sp.sci, sp.family, sp.order, 64) +
+        '<span class="day-bird-name">' + esc(sp.common) + localNameHtml(sp.i) + '</span>' + (x.lifer ? '<span class="visually-hidden"> (lifer)</span>' : '')) + '</li>';
+    }).join('') + '</ul></section>').join('');
+
+    box.innerHTML =
+      '<div class="day-head"><div><p class="day-when">' + esc(rangeText(r.from, r.to)) + (whereLine ? ' · ' + esc(whereLine) : '') + '</p>' +
+        '<h3 class="day-title">' + esc(where) + '</h3></div>' +
+        (single ? '<div class="day-nav">' +
+          (older ? '<button type="button" class="button small" data-go="' + older.date + '" aria-label="Previous day out, ' + esc(shortDay(older.date)) + '">‹ ' + esc(shortDay(older.date).replace(/ \d{4}$/, '')) + '</button>' : '') +
+          (newer ? '<button type="button" class="button small" data-go="' + newer.date + '" aria-label="Next day out, ' + esc(shortDay(newer.date)) + '">' + esc(shortDay(newer.date).replace(/ \d{4}$/, '')) + ' ›</button>' : '') + '</div>' : '') + '</div>' +
+      '<div class="stats day-stats">' +
+        stat(num(t.species), 'Species') +
+        stat(num(t.lifers), t.lifers === 1 ? 'Lifer' : 'Lifers', t.lifers ? 'ringed in gold below' : '') +
+        stat(num(t.stops), t.stops === 1 ? 'Stop' : 'Stops', [t.lists > t.stops ? 'from ' + num(t.lists) + ' checklists' : '', t.days > 1 ? 'over ' + t.days + ' days' : ''].filter(Boolean).join(' ')) +
+        (t.kmLogged !== null ? stat(kmText(t.kmLogged), 'Distance logged', distanceNote(t))
+          : stat(kmText(t.kmBetween), 'Between stops', 'as the crow flies')) + '</div>' +
+      '<div class="day-actions"><button type="button" class="button small" data-day-act="story">Write it up</button>' +
+        '<button type="button" class="button small" data-day-act="image">Share trip</button></div>' +
+      '<div class="day-story-box">' + story + '</div>' +
+      '<figure class="day-route"><figcaption>The route <span class="day-base" role="group" aria-label="Under the route">' +
+        ['map', 'satellite'].map(b => '<button type="button" class="text-button" data-base="' + b + '" aria-pressed="' + (dayBase === b) + '">' + (b === 'map' ? 'Map' : 'Satellite') + '</button>').join('') +
+        '</span></figcaption><div id="day-map" class="day-map"></div>' +
+        '<p class="map-hint">Stops are numbered in the order you visited them and joined by straight lines (eBird\'s export has no GPS tracks). ' +
+        'Click a stop for its list' + (t.untimed ? '; ' + num(t.untimed) + ' list' + (t.untimed === 1 ? ' has' : 's have') + ' no start time, so ' + (t.untimed === 1 ? 'it comes' : 'they come') + ' last in ' + (t.days > 1 ? 'their day' : 'the day') : '') + '.</p></figure>' +
+      '<div class="day-highlights">' + cards.map(([tone, label, text, stop]) =>
+        '<div class="day-card ' + tone + '"><span class="label">' + esc(label) + '</span>' +
+        (stop !== undefined ? '<button type="button" class="text-button" data-stop="' + stop + '">' + esc(text) + '</button>' : '<span>' + esc(text) + '</span>') + '</div>').join('') + '</div>' +
+      '<div class="day-sub-row"><h4 class="day-sub">Everything you saw <span>' + (t.lifers ? 'Lifers have a gold ring. ' : '') + 'Click a bird for its fact file.</span></h4>' +
+        // All birds, or just the lifers (the same switch as the stickers' at the top of the page)
+        (t.lifers ? '<div class="mode-switch day-wall-switch" role="radiogroup" aria-label="Show in the sticker wall" data-mode="' + (wallMode === 'lifers' ? 'lifers' : 'all') + '">' +
+          '<button type="button" role="radio" data-mode="lifers" aria-checked="' + (wallMode === 'lifers') + '" tabindex="' + (wallMode === 'lifers' ? 0 : -1) + '">Lifers (' + num(t.lifers) + ')</button>' +
+          '<button type="button" role="radio" data-mode="all" aria-checked="' + (wallMode !== 'lifers') + '" tabindex="' + (wallMode !== 'lifers' ? 0 : -1) + '">All birds (' + num(t.species) + ')</button></div>' : '') +
+      '</div>' +
+      '<div class="day-wall' + (t.lifers && wallMode === 'lifers' ? ' lifers-only' : '') + '" id="day-wall">' + wall + '</div>';
+    drawDayMap(r).catch(e => console.error('Trip generator: the map could not be drawn', e));
+    redrawTrail();
+  }
+
+  $('#day-report').addEventListener('click', e => {
+    const go = e.target.closest('[data-go]');
+    if (go) { showDayOut(go.dataset.go, go.dataset.go); return; }
+    const stop = e.target.closest('[data-stop]');
+    if (stop && dayMarkers[Number(stop.dataset.stop)]) {
+      const m = dayMarkers[Number(stop.dataset.stop)];
+      $('#day-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      dayMap.setView(m.getLatLng(), Math.max(dayMap.getZoom(), 11), { animate: false });   // still, so the popup can move the map to fit
+      m.openPopup();
+      return;
+    }
+    const base = e.target.closest('[data-base]');
+    if (base) { setDayBase(base.dataset.base); return; }
+    const mode = e.target.closest('.day-wall-switch button[data-mode]');
+    if (mode) { setWallMode(mode.dataset.mode); return; }
+    const act = e.target.closest('[data-day-act]');
+    if (act && act.dataset.dayAct === 'story') writeDayStory(act);
+    if (act && act.dataset.dayAct === 'image') saveDayImage(act);
+  });
+
+  /** The sticker wall: every bird, or just the lifers (kept as you move between days). */
+  function setWallMode(mode) {
+    wallMode = mode;
+    const sw = $('#day-report .day-wall-switch'), wall = $('#day-wall');
+    if (!sw || !wall) return;
+    sw.dataset.mode = mode;
+    sw.querySelectorAll('button').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.mode === mode)); b.tabIndex = b.dataset.mode === mode ? 0 : -1; });
+    wall.classList.toggle('lifers-only', mode === 'lifers');
+    redrawTrail();
+  }
+  $('#day-report').addEventListener('keydown', e => {
+    if (!e.target.closest('.day-wall-switch') || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    setWallMode(wallMode === 'all' ? 'lifers' : 'all');
+    $('#day-report .day-wall-switch [data-mode="' + wallMode + '"]').focus();
+  });
+
+  /** One stop's popup: when, how, what it added, and its checklist on eBird. */
+  function stopPopup(r, s, n) {
+    // A visit can be several lists at one place (Merlin saves each bird as its own): their time span and how many
+    const how = [s.lists > 1 ? s.lists + ' checklists' : s.protocol, s.minutes ? minsText(s.minutes) : '', s.km !== null ? kmText(s.km) + (s.byCar ? ' (by car)' : '') : ''].filter(Boolean).join(', ');
+    const MAX = 10, added = s.added.map(i => checklist.species[i].common);
+    const when = s.time === null ? 'No start time' : hhmm(s.time) + (s.lists > 1 && s.endTime > s.time ? '–' + hhmm(s.endTime) : '');
+    const real = s.subs.filter(x => /^S\d+$/.test(x));       // real eBird checklists (the sample's are made up)
+    return '<div class="pin-popup"><strong>' + (n + 1) + '. ' + esc(tidyLoc(s.loc)) + '</strong>' +
+      '<p>' + when + (r.totals.days > 1 ? ' · ' + esc(shortDay(s.date)) : '') + (how ? ' · ' + esc(how) : '') + '</p>' +
+      '<p>' + num(s.species.length) + ' species' + (n ? ', ' + num(s.added.length) + ' new' : '') + (s.lifers.length ? ', ' + num(s.lifers.length) + ' lifer' + (s.lifers.length === 1 ? '' : 's') : '') + '</p>' +
+      (n && added.length ? '<p class="day-pop-new">New here: ' + esc(added.slice(0, MAX).join(', ')) + (added.length > MAX ? ' and ' + num(added.length - MAX) + ' more' : '') + '</p>' : '') +
+      (real.length === 1 ? '<p class="pin-links"><a href="https://ebird.org/checklist/' + encodeURIComponent(real[0]) + '" target="_blank" rel="noopener">The checklist on eBird</a></p>'
+        : real.length ? '<p class="pin-links">The checklists on eBird: ' + real.map((x, k) => '<a href="https://ebird.org/checklist/' + encodeURIComponent(x) + '" target="_blank" rel="noopener">' + (k + 1) + '</a>').join(' · ') + '</p>' : '') + '</div>';
+  }
+
+  // What's under the route: a topographic map or satellite pictures, both from Esri, free to show with their
+  // credits. (CARTO's street map, tried first, now needs a key.) The browser asks Esri for the area on screen.
+  const DAY_BASES = {
+    map: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+      credit: 'Map © <a href="https://www.esri.com/">Esri</a> and its partners, OpenStreetMap contributors and the GIS User Community' },
+    satellite: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      credit: 'Imagery © <a href="https://www.esri.com/">Esri</a>, Maxar, Earthstar Geographics and the GIS User Community' },
+  };
+  let dayBase = 'map', dayTiles = null;
+  try { if (localStorage.getItem('lifelist.dayBase') === 'satellite') dayBase = 'satellite'; } catch (e) { /* storage blocked: the street map */ }
+  function setDayBase(name) {
+    dayBase = name;
+    try { localStorage.setItem('lifelist.dayBase', name); } catch (e) { /* not remembered */ }
+    document.querySelectorAll('[data-base]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.base === name)));
+    if (!dayMap || !dayTiles) return;
+    const base = DAY_BASES[name];
+    dayMap.attributionControl.removeAttribution(dayTiles.options.attribution);
+    dayTiles.options.attribution = base.credit;
+    dayMap.attributionControl.addAttribution(base.credit);
+    dayTiles.setUrl(base.url);
+  }
+
+  /** The route: each stop numbered, sized by its species, joined in order, over a street map or satellite pictures. */
+  let dayMapRun = 0;                         // goes up with each drawing, so a slower, older one stops itself
+  async function drawDayMap(r) {
+    const run = ++dayMapRun;
+    if (dayMap) { dayMap.remove(); dayMap = null; }
+    if (!window.L || !$('#day-map')) return;
+    // Everything the map needs first (the world, and the states of the countries visited), then draw it in one go
+    const countries = [...new Set(r.stops.map(s => s.state.slice(0, 2)).filter(Boolean))];
+    const [world, files] = await Promise.all([loadWorld().catch(() => null), Promise.all(countries.map(cc => regionFile(cc)))]);
+    if (run !== dayMapRun || !$('#day-map')) return;
+    const map = L.map('day-map', { minZoom: 1, maxZoom: 18, zoomSnap: 0.25, scrollWheelZoom: false });
+    map.attributionControl.setPrefix(false);
+    dayMap = map;
+    // Leaflet needs a view before anything is drawn on it: the stops, with a margin
+    const placed = r.stops.map((s, n) => ({ s, n })).filter(x => x.s.lat !== null && x.s.lng !== null);
+    const pts = placed.map(x => [x.s.lat, x.s.lng]);
+    if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [28, 28], maxZoom: 13 });
+    else map.setView([20, 10], 1.25);
+    wheelWhenWanted(map);
+    map.createPane('daystops').style.zIndex = 450;
+    // Underneath: a street map or satellite pictures (your choice, remembered); the outlines if they can't load
+    let outlined = false;
+    const outlines = () => {
+      if (outlined || dayMap !== map) return;
+      outlined = true;
+      if (world) L.geoJSON(world, { interactive: false, style: () => ({ color: css('--rule'), weight: 0.6, fillColor: css('--paper'), fillOpacity: 1 }) }).addTo(map).bringToBack();
+      files.forEach(file => {
+        if (!file) return;
+        const tops = Object.values(file.regions).filter(x => !x.in && x.polys && x.polys.length);
+        L.geoJSON({ type: 'FeatureCollection', features: tops.map(x => ({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: x.polys } })) },
+          { interactive: false, style: () => ({ color: css('--rule'), weight: 0.8, fill: false }) }).addTo(map);
+      });
+    };
+    const base = DAY_BASES[dayBase] || DAY_BASES.map;
+    let failures = 0;
+    dayTiles = L.tileLayer(base.url, { attribution: base.credit, maxZoom: 18 })
+      .on('tileerror', () => { if (++failures >= 4) outlines(); })
+      .addTo(map);
+    const most = Math.max(1, ...r.stops.map(s => s.species.length));
+    if (placed.length > 1) L.polyline(placed.map(x => [x.s.lat, x.s.lng]), { color: css('--trail'), weight: 2, opacity: 0.8, dashArray: '5 6', interactive: false }).addTo(map);
+    dayMarkers = [];
+    placed.forEach(({ s, n }) => {
+      const size = Math.round(22 + 14 * Math.sqrt(s.species.length / most));
+      const m = L.marker([s.lat, s.lng], { pane: 'daystops', keyboard: true, title: (n + 1) + '. ' + tidyLoc(s.loc),
+        icon: L.divIcon({ className: 'day-stop' + (s.lifers.length ? ' lifer' : ''), iconSize: [size, size],
+          html: '<span style="width:' + size + 'px;height:' + size + 'px;line-height:' + (size - 4) + 'px">' + (n + 1) + '</span>' }) });
+      m.bindTooltip(esc((n + 1) + '. ' + tidyLoc(s.loc)) + ' · ' + num(s.species.length) + ' species', { direction: 'top', offset: [0, -size / 2] });
+      m.bindPopup(() => stopPopup(r, s, n), { maxWidth: 280 });
+      // While a stop's popup is open, its birds stand out in the sticker wall
+      m.on('popupopen', () => markWall(n));
+      m.on('popupclose', () => markWall(null));
+      m.addTo(map);
+      dayMarkers[n] = m;
+    });
+  }
+  function markWall(n) {
+    const wall = $('#day-wall');
+    if (!wall) return;
+    wall.classList.toggle('filtered', n !== null);
+    wall.querySelectorAll('li[data-stops]').forEach(li => li.classList.toggle('on', n !== null && li.dataset.stops.split(' ').includes(String(n))));
+  }
+
+  /** The summary the write-up is made from: only these go to Lyrebird (and on to an AI model). */
+  function dayOutline(r) {
+    const single = r.from === r.to, birds = r.species.map(x => checklist.species[x.i]);
+    const places = [...new Set(r.stops.map(s => (single ? placeOf(s) : s.state.length > 2 ? stateName(s.state) : countryName(s.state.slice(0, 2)))))].filter(Boolean).slice(0, 8);
+    return {
+      when: rangeText(r.from, r.to).slice(0, 60), places: places.map(p => p.slice(0, 80)),
+      species: r.totals.species, stops: r.totals.stops, days: r.totals.days, liferCount: r.totals.lifers,
+      lifers: r.species.filter(x => x.lifer).slice(0, 20).map(x => checklist.species[x.i].common),
+      birds: birds.filter(sp => THREATENED_.test(sp.iucn || '')).slice(0, 12).map(sp => sp.common),
+      kmOnFoot: r.totals.kmOnFoot, kmBetween: Math.round(r.totals.kmBetween),
+      best: r.highlights.best !== null ? { place: tidyLoc(r.stops[r.highlights.best].loc).slice(0, 80), species: r.stops[r.highlights.best].species.length } : null,
+    };
+  }
+
+  async function writeDayStory(btn) {
+    const r = dayData, key = r.from + '|' + r.to, box = $('#day-report .day-story-box');
+    btn.disabled = true;
+    box.innerHTML = '<p class="working">Writing it up…</p>';
+    try {
+      const reply = await askLyrebird({ action: 'story', outing: dayOutline(r) });
+      if (dayData !== r) return;                      // another day was picked meanwhile
+      if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
+      if (reply.status !== 'story') throw new Error(reply.reason || 'the write-up couldn\'t be used');
+      dayStory = { key, text: reply.story, html: '<blockquote class="day-story">' + esc(reply.story) + '</blockquote>' +
+        '<p class="ai-note">Written by an AI model' + (reply.backup ? ' (the backup one)' : '') + ' from a short summary of this ' + (r.totals.days > 1 ? 'trip' : 'day') +
+        ' (dates, places, totals and lifers; never your checklists), and checked to use only its numbers. Worth a read before you share it.</p>' };
+      box.innerHTML = dayStory.html;
+    } catch (e) {
+      if (dayData === r) box.innerHTML = '<p class="ai-note">Sorry, it couldn\'t be written just now (' + esc(e.message) + ').</p>';
+    } finally {
+      btn.disabled = false;
+      redrawTrail();
+    }
+  }
+
+  // ---------- The trip as a picture, to share or save: drawn on a canvas, in the site's own style ----------
+  const loadImage = src => new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; });
+
+  /** Text wrapped to a width, at most `lines` lines (the last one ending "…" if it had to be cut). */
+  function wrapText(c, text, width, lines) {
+    const words = String(text).split(/\s+/), out = [];
+    let line = '';
+    words.forEach(w => {
+      const next = line ? line + ' ' + w : w;
+      if (c.measureText(next).width > width && line) { out.push(line); line = w; } else line = next;
+    });
+    if (line) out.push(line);
+    if (out.length > lines) { out.length = lines; out[lines - 1] = out[lines - 1].replace(/\s*\S*$/, '') + '…'; }
+    return out;
+  }
+
+  // ---------- The preview: the card as it will be saved, then Download, or Share on a phone ----------
+  let shareCard = null;                      // { blob, name, title, url } being previewed
+  function showSharePreview(blob, name, title, heading) {
+    if (shareCard) URL.revokeObjectURL(shareCard.url);
+    shareCard = { blob, name, title, url: URL.createObjectURL(blob) };
+    $('#share-title').textContent = heading;
+    $('#share-img').src = shareCard.url;
+    $('#share-img').alt = 'The card: ' + title;
+    // Share… only where the browser can hand a picture to the phone's share sheet (Messages, WhatsApp, Instagram…)
+    const file = window.File ? new File([blob], name, { type: 'image/png' }) : null;
+    $('#share-send').hidden = !(file && navigator.canShare && navigator.canShare({ files: [file] }));
+    const dlg = $('#share-preview');
+    if (!dlg.open) dlg.showModal();
+    $('#share-download').focus();
+  }
+  $('#share-download').addEventListener('click', () => {
+    if (!shareCard) return;
+    const a = document.createElement('a');
+    a.href = shareCard.url;
+    a.download = shareCard.name;
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  $('#share-send').addEventListener('click', async () => {
+    if (!shareCard) return;
+    try { await navigator.share({ files: [new File([shareCard.blob], shareCard.name, { type: 'image/png' })], title: shareCard.title }); }
+    catch (e) { /* closed the share sheet, or it couldn't share: the preview stays open */ }
+  });
+  $('#share-close').addEventListener('click', () => $('#share-preview').close());
+  $('#share-preview').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });   // a click outside the card
+  $('#share-preview').addEventListener('close', () => {
+    if (shareCard) { URL.revokeObjectURL(shareCard.url); shareCard = null; }
+    $('#share-img').removeAttribute('src');
+    const btn = $('#day-report [data-day-act="image"]');
+    if (btn) btn.focus();
+  });
+
+  async function saveDayImage(btn) {
+    const r = dayData;
+    if (!r || !r.stops.length) return;
+    btn.disabled = true;
+    try {
+      await (document.fonts && document.fonts.ready);
+      const W = 1080, H = 1350, M = 56, c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const g = c.getContext('2d'), col = name => css(name);
+      const serif = css('--serif'), sans = css('--sans');
+      // A plate: the page's paper, a card with a double rule round it
+      g.fillStyle = col('--paper'); g.fillRect(0, 0, W, H);
+      g.fillStyle = col('--card'); g.fillRect(M - 24, M - 24, W - 2 * (M - 24), H - 2 * (M - 24));
+      g.strokeStyle = col('--rule'); g.lineWidth = 2; g.strokeRect(M - 24, M - 24, W - 2 * (M - 24), H - 2 * (M - 24));
+      g.strokeRect(M - 32, M - 32, W - 2 * (M - 32), H - 2 * (M - 32));
+      const t = r.totals, single = r.from === r.to, title = $('#day-report .day-title').textContent;
+      let y = M + 24;
+      g.fillStyle = col('--ink-soft'); g.font = '26px ' + sans;
+      g.fillText($('#day-report .day-when').textContent, M + 8, y);
+      g.fillStyle = col('--green'); g.font = '600 50px ' + serif;
+      wrapText(g, title, W - 2 * M - 16, 2).forEach(line => { y += 62; g.fillText(line, M + 8, y); });
+      // The numbers, in boxes like "The count"
+      y += 34;
+      const stats = [[num(t.species), 'Species'], [num(t.lifers), t.lifers === 1 ? 'Lifer' : 'Lifers'], [num(t.stops), t.stops === 1 ? 'Stop' : 'Stops'],
+        t.kmLogged !== null ? [kmText(t.kmLogged), 'Distance logged'] : [kmText(t.kmBetween), 'Between stops']];
+      const bw = (W - 2 * M - 16) / 4;
+      stats.forEach(([n, label], k) => {
+        const x = M + 8 + k * bw;
+        g.strokeStyle = col('--rule'); g.lineWidth = 1.5; g.strokeRect(x, y, bw - 12, 124);
+        g.fillStyle = col('--green'); g.font = '600 52px ' + sans; g.fillText(n, x + 18, y + 64);
+        g.fillStyle = col('--ink'); g.font = '28px ' + serif; g.fillText(label, x + 18, y + 104);
+      });
+      y += 156;
+      // A collage of every bird seen, in checklist order, lifers ringed in gold: as big as the space allows
+      const hasStory = dayStory && dayStory.key === r.from + '|' + r.to;
+      g.font = 'italic 27px ' + serif;
+      const storyLines = hasStory ? wrapText(g, dayStory.text, W - 2 * M - 16, 5) : [];
+      // What the sticker wall is showing: every bird, or just the lifers
+      const onlyLifers = wallMode === 'lifers' && t.lifers > 0;
+      const birds = r.species.filter(x => !onlyLifers || x.lifer).sort((a, b) => a.i - b.i), n = birds.length;
+      const areaW = W - 2 * M - 16, areaH = H - M - 40 - y - (storyLines.length ? storyLines.length * 38 + 30 : 0);
+      // The largest stickers that fit, with names under them if they're big enough to read
+      let size = 8, cols = 1, named = false;
+      for (let s = 170; s >= 8; s -= 2) {
+        const withNames = s >= 96, gapX = Math.max(4, s * 0.12), rowH = s + (withNames ? 46 : Math.max(4, s * 0.12));
+        const c = Math.max(1, Math.floor((areaW + gapX) / (s + gapX))), rows = Math.ceil(n / c);
+        if (rows * rowH <= areaH) { size = s; cols = c; named = withNames; break; }
+      }
+      const gapX = Math.max(4, size * 0.12), rowH = size + (named ? 46 : Math.max(4, size * 0.12));
+      const used = Math.min(cols, n) * (size + gapX) - gapX, left = M + 8 + (areaW - used) / 2;   // centred across the card
+      // Each bird's sticker, or (if it has none) its family's silhouette, as on the page
+      const silhouette = sp => 'data:image/svg+xml,' + encodeURIComponent(birdIconSvg_(birdShape_(sp.family, sp.order), 96).replace(/currentColor/g, col('--green-soft')));
+      const imgs = await Promise.all(birds.map(x => {
+        const sp = checklist.species[x.i], st = stickerFor_(sp, stickers);
+        return (st ? loadImage(st.thumb) : Promise.resolve(null)).then(im => im || loadImage(silhouette(sp)));
+      }));
+      birds.forEach((x, k) => {
+        const sx = left + (k % cols) * (size + gapX), sy = y + Math.floor(k / cols) * rowH, cxm = sx + size / 2, cym = sy + size / 2;
+        g.save();
+        g.beginPath(); g.arc(cxm, cym, size / 2, 0, 2 * Math.PI);
+        g.fillStyle = col('--paper'); g.fill();
+        g.clip();
+        const im = imgs[k];
+        if (im) {
+          // The same balance as on the page: nudged towards the middle by the bird's weight
+          // As on the page: a 64px square box in a 72px circle, the picture whole and in proportion inside it, then balanced
+          const b = balanceOf(im), box = size * 64 / 72, inner = box * b.scale, f = containIn(im, inner);
+          g.drawImage(im, cxm - inner / 2 + b.x * box + f.x, cym - inner / 2 + b.y * box + f.y, f.w, f.h);
+        }
+        g.restore();
+        g.beginPath(); g.arc(cxm, cym, size / 2 - Math.max(1, size * 0.02), 0, 2 * Math.PI);
+        g.lineWidth = x.lifer ? Math.max(3, size * 0.06) : Math.max(1, size * 0.012);
+        g.strokeStyle = x.lifer ? '#c9a227' : col('--rule'); g.stroke();
+        if (named) {
+          g.fillStyle = col('--ink'); g.font = '16px ' + sans; g.textAlign = 'center';
+          wrapText(g, checklist.species[x.i].common, size + gapX - 6, 2).forEach((line, l) => g.fillText(line, cxm, sy + size + 20 + l * 19));
+          g.textAlign = 'start';
+        }
+      });
+      y += Math.ceil(n / cols) * rowH + 8;
+      if (t.lifers) {
+        g.fillStyle = col('--ink-soft'); g.font = 'italic 22px ' + serif;
+        const note = onlyLifers ? (t.lifers === 1 ? 'The lifer' : 'All ' + num(t.lifers) + ' lifers') + (single ? ' of the day' : ' of the trip')
+          : t.lifers === 1 ? 'The lifer has a gold ring' : 'Lifers have a gold ring';
+        g.fillText(note, W - M - 8 - g.measureText(note).width, Math.min(y + 14, H - M - 40));
+      }
+      // The write-up, if there is one
+      if (storyLines.length) {
+        y += 18;
+        g.fillStyle = col('--ink'); g.font = 'italic 27px ' + serif;
+        storyLines.forEach(line => { y += 38; g.fillText(line, M + 8, y); });
+      }
+      g.fillStyle = col('--ink-soft'); g.font = '22px ' + sans;
+      g.fillText('Life List · from my eBird checklists', M + 8, H - M - 4);
+      const blob = await new Promise(ok => c.toBlob(ok, 'image/png'));
+      const name = 'day-out-' + r.from + (r.to !== r.from ? '-to-' + r.to : '') + '.png';
+      showSharePreview(blob, name, title, r.totals.days > 1 || r.from !== r.to ? 'Your trip card' : 'Your day card');
+    } catch (e) {
+      $('#day-report .day-story-box').insertAdjacentHTML('beforeend', '<p class="ai-note">Sorry, the picture couldn\'t be made (' + esc(e.message) + ').</p>');
+    } finally {
+      btn.disabled = false;
+    }
+  }
 
   // ---------- Bird sounds: recordings from xeno-canto, streamed from there when played ----------
   let soundsLoading = null, soundsData = null;           // soundsData: set once loaded
@@ -285,7 +844,7 @@
       if (LYREBIRD_URL && !LYREBIRD_FAST_URL) fetch(LYREBIRD_URL, { mode: 'no-cors' }).catch(() => {});
       askTables().catch(() => {});
       loadOtherNames(); loadRanges(); loadSounds();
-      loadWorld().catch(() => {});
+      loadCoarseWorld().catch(() => {});        // for fact files' range maps
     });
   }
 
@@ -370,13 +929,15 @@
   }
   let worldShapes = null;
   const loadWorld = () => (worldShapes = worldShapes || (countryShapes ? Promise.resolve(countryShapes)
-    : fetch(COUNTRIES_URL).then(r => r.json())));
+    : fetch(WORLD_URL).then(r => r.json())));
+  let coarseWorld = null;
+  const loadCoarseWorld = () => (coarseWorld = coarseWorld || fetch(COARSE_WORLD_URL).then(r => r.json()));
 
   async function drawRangeMap(sp, sightings) {
     const box = $('#ff-map');
     if (!box) return;
     try {
-      const [range, world, other] = await Promise.all([loadRange(sp.sci), loadWorld(), loadOtherNames()]);
+      const [range, world, other] = await Promise.all([loadRange(sp.sci), loadCoarseWorld(), loadOtherNames()]);
       if ($('#ff-map') !== box) return;                      // another bird was opened meanwhile
       // A recent split: GBIF still files its records under the species it was split from
       const parent = !range.cells.length && other.splitFrom[sp.sci];
@@ -954,7 +1515,8 @@
     if (!opts.keepSearch) { $('#explore-search').value = ''; hideSuggestions(); }
     if (opts.scroll) $('#explore-plate').scrollIntoView({ behavior: 'smooth', block: 'start' });
     const shapeP = placeShape(code).catch(() => null);
-    const searching = exploreSearch(code, shapeP);
+    // A bird searched for: its places in this area; otherwise the area's new birds
+    const searching = opts.bird ? exploreBirdSearch(code, shapeP, opts.bird) : exploreSearch(code, shapeP);
     const shape = await shapeP;
     if (go === goRun) await showPlaceOnMap(code, shape);
     return searching;
@@ -997,7 +1559,7 @@
   function drawPins(pins) {
     clearPins();
     xPinList = pins;
-    if (pins.length) $('#explore-search').placeholder = 'Another place, or a hotspot on the map';
+    if (pins.length) $('#explore-search').placeholder = 'Another place, a bird, or a hotspot on the map';
     if (!xMap || !pins.length) return;
     const most = pins[0].birds.length;
     xPins = L.featureGroup(pins.map(pin => {
@@ -1025,6 +1587,79 @@
   // ---------- "See other places": everywhere one bird was reported in the place, in the last 30 days ----------
   // eBird's list of the place's birds gives each one's latest sighting only, so the rest are asked
   // for one bird at a time, when wanted (one request, not one per bird up front).
+  /** One species' places from Lyrebird, kept to the area being explored (eBird sometimes files neighbouring ones
+   * under it). Asked around a point, private places can't be checked against the outline, so they're left out. */
+  function speciesPlaces(reply) {
+    const places = reply.places.filter(insideHere);
+    return { places, priv: (exploreSource || {}).near ? 0 : reply.privateCount || 0, away: reply.places.length - places.length };
+  }
+  const exploreDate = d => { const t = new Date(String(d) + 'T12:00:00'); return isNaN(t) ? String(d || '') : date(t); };
+  /** The list of a species' places, newest first, each with its 📍 (and the private and just-outside ones counted). */
+  function placesListHtml(reply) {
+    const { places, priv, away } = speciesPlaces(reply);
+    return (places.length
+        ? '<p>Reported at ' + num(places.length + priv) + ' place' + (places.length + priv === 1 ? '' : 's') + ' in the last ' + reply.days + ' days' +
+            (places.length > 1 || priv ? ', latest first:' : ':') + '</p><ol>' +
+          places.map((p, n) => '<li>' + esc(p.loc || 'A reported sighting') + ' <span class="explore-when">' + esc(exploreDate(p.date)) + '</span> ' +
+            '<button type="button" class="text-button explore-pin" data-bpin="' + n + '" aria-label="Show ' + esc(p.loc || 'this place') + ' on the map">📍 Map</button></li>').join('') + '</ol>'
+        : '<p>No public places to show.</p>') +
+      (priv ? '<p class="explore-when">' + (places.length ? 'Plus ' : '') + num(priv) + ' private place' + (priv === 1 ? '' : 's') + ', which eBird doesn\'t share.</p>' : '') +
+      (away && !(exploreSource || {}).near ? '<p class="explore-when">' + num(away) + ' more place' + (away === 1 ? '' : 's') + ' just outside ' + esc(regionName(exploreRegion)) + ' not shown.</p>' : '');
+  }
+  /** Pins for a species' places (green for "See other places", rust for a bird searched for), the map fitted to them. */
+  function markPlaces(places, common, colour, radius) {
+    clearBirdPins();
+    if (!xMap || !places.length) return;
+    xBirdMarkers = places.map(p => L.circleMarker([p.lat, p.lng], {
+      pane: 'xpins', radius, color: '#fff', weight: 1.5, fillColor: colour, fillOpacity: 0.9,
+    }).bindTooltip(esc(p.loc || 'A reported sighting'), { direction: 'top' })
+      .bindPopup('<div class="pin-popup"><strong>' + esc(p.loc || 'A reported sighting') + '</strong><p>' + esc(common) + ' reported here ' + esc(exploreDate(p.date)) + '.</p>' + linksHtml(p) + '</div>', { maxWidth: 260 }));
+    xBirdPins = L.featureGroup(xBirdMarkers).addTo(xMap);
+    const b = xBirdPins.getBounds();
+    if (b.isValid() && !xMap.getBounds().contains(b)) xMap.fitBounds(b, { padding: [20, 20], maxZoom: 9 });
+  }
+
+  // ---------- A bird searched for: where it's been reported in the area, in the last 30 days ----------
+  let exploreBird = null;                    // the species being shown (a checklist species), or null
+  async function exploreBirdSearch(region, shapeP, sp) {
+    const run = ++exploreRun, out = $('#explore-result'), name = regionName(region);
+    exploreRegion = region; exploreArea = null; exploreSource = { region }; exploreBird = sp;
+    out.innerHTML = '<p class="working">Finding where ' + esc(sp.common) + ' has been reported in ' + esc(name) + ' lately…</p>';
+    clearPins();
+    $('#explore-loading').hidden = false;
+    try {
+      let [reply, shape] = await Promise.all([askLyrebird({ action: 'recent', region, species: sp.code }), shapeP]);
+      if (run !== exploreRun) return;
+      if (!reply || !reply.ok || !Array.isArray(reply.places)) throw new Error((reply && reply.message) || 'no answer');
+      exploreArea = shape && shape.area ? shape : null;
+      // An area eBird files nothing under: ask around its outline instead (as for its new birds)
+      const near = !reply.places.length && !reply.privateCount && region.length > 2 && circleAround(exploreArea);
+      if (near) {
+        const around = await askLyrebird({ action: 'recent', near, species: sp.code });
+        if (run !== exploreRun) return;
+        if (around && around.ok && Array.isArray(around.places)) { reply = around; exploreSource = { near }; }
+      }
+      const { places, priv } = speciesPlaces(reply);
+      const mine = current.d.lifers.find(l => l.i === sp.i);
+      // Nothing here: offer the bigger areas it's in (the state, then the country)
+      const parts = region.split('-'), wider = parts.slice(0, -1).map((_, k) => parts.slice(0, k + 1).join('-')).reverse();
+      out.innerHTML = '<div class="explore-bird-head">' + birdIcon(sp.sci, sp.family, sp.order, 56) + '<div><h3>' + birdButton(sp.sci, esc(sp.common)) + localNameHtml(sp.i) +
+          ' <span class="sci">' + esc(sp.sci) + '</span></h3><p class="explore-when">' +
+          (mine ? 'On your list since ' + esc(date(mine.date)) : 'Not on your list yet') + ' · in ' + esc(name) + '</p></div></div>' +
+        (places.length || priv ? placesListHtml(reply)
+          : '<p>No reports of ' + esc(sp.common) + ' in ' + esc(name) + ' in the last ' + reply.days + ' days.' +
+            (wider.length ? ' Try a bigger area: ' + wider.map(c => '<button type="button" class="text-button" data-bird-in="' + esc(c) + '">' +
+              esc(c.length === 2 ? countryName(c) : regionName(c)) + '</button>').join(' or ') + '.' : '') + '</p>');
+      markPlaces(places, sp.common, css('--rust') || '#9a4a26', 7);
+    } catch (err) {
+      if (run !== exploreRun) return;
+      out.innerHTML = '<p class="ai-note">Sorry, its sightings couldn\'t be fetched just now (' + esc(err.message) + ').</p>';
+    } finally {
+      if (run === exploreRun) $('#explore-loading').hidden = true;
+      redrawTrail();
+    }
+  }
+
   async function showOtherPlaces(btn) {
     const li = btn.closest('li'), box = li.querySelector('.explore-places');
     const open = !box.hidden;
@@ -1041,27 +1676,9 @@
       const reply = await askLyrebird(Object.assign({ action: 'recent', species: btn.dataset.code }, exploreSource || { region: exploreRegion }));
       if (run !== exploreRun || box.hidden) return;      // a new search, or closed, meanwhile
       if (!reply || !reply.ok || !Array.isArray(reply.places)) throw new Error((reply && reply.message) || 'no answer');
-      const day = d => { const t = new Date(String(d) + 'T12:00:00'); return isNaN(t) ? String(d || '') : date(t); };
-      // Only the places inside the area being explored (eBird sometimes files neighbouring ones under it)
-      // (Asked around a point, private places can't be checked against the outline, so they're left out)
-      const places = reply.places.filter(insideHere), priv = (exploreSource || {}).near ? 0 : reply.privateCount || 0, away = reply.places.length - places.length;
-      box.innerHTML = (places.length
-          ? '<p>Reported at ' + num(places.length + priv) + ' place' + (places.length + priv === 1 ? '' : 's') + ' in the last ' + reply.days + ' days' +
-              (places.length > 1 || priv ? ', latest first:' : ':') + '</p><ol>' +
-            places.map((p, n) => '<li>' + esc(p.loc || 'A reported sighting') + ' <span class="explore-when">' + esc(day(p.date)) + '</span> ' +
-              '<button type="button" class="text-button explore-pin" data-bpin="' + n + '" aria-label="Show ' + esc(p.loc || 'this place') + ' on the map">📍 Map</button></li>').join('') + '</ol>'
-          : '<p>No public places to show.</p>') +
-        (priv ? '<p class="explore-when">' + (places.length ? 'Plus ' : '') + num(priv) + ' private place' + (priv === 1 ? '' : 's') + ', which eBird doesn\'t share.</p>' : '') +
-        (away && !(exploreSource || {}).near ? '<p class="explore-when">' + num(away) + ' more place' + (away === 1 ? '' : 's') + ' just outside ' + esc(regionName(exploreRegion)) + ' not shown.</p>' : '');
-      if (xMap && places.length) {
-        xBirdMarkers = places.map(p => L.circleMarker([p.lat, p.lng], {
-          pane: 'xpins', radius: 6, color: '#fff', weight: 1.5, fillColor: css('--green-soft') || '#4f7a5a', fillOpacity: 0.9,
-        }).bindTooltip(esc(p.loc || 'A reported sighting'), { direction: 'top' })
-          .bindPopup('<div class="pin-popup"><strong>' + esc(p.loc || 'A reported sighting') + '</strong><p>' + esc(common) + ' reported here ' + esc(day(p.date)) + '.</p>' + linksHtml(p) + '</div>', { maxWidth: 260 }));
-        xBirdPins = L.featureGroup(xBirdMarkers).addTo(xMap);
-        const b = xBirdPins.getBounds();
-        if (b.isValid() && !xMap.getBounds().contains(b)) xMap.fitBounds(b, { padding: [20, 20], maxZoom: 9 });
-      }
+      const { places } = speciesPlaces(reply);
+      box.innerHTML = placesListHtml(reply);
+      markPlaces(places, common, css('--green-soft') || '#4f7a5a', 6);
       redrawTrail();
     } catch (err) {
       if (run !== exploreRun || box.hidden) return;
@@ -1072,6 +1689,8 @@
   $('#explore-result').addEventListener('click', e => {
     const more = e.target.closest('.explore-more');
     if (more) { showOtherPlaces(more); return; }
+    const wider = e.target.closest('[data-bird-in]');
+    if (wider && exploreBird) { exploreGo(wider.dataset.birdIn, { bird: exploreBird, keepSearch: true }); return; }
     const bp = e.target.closest('[data-bpin]');
     if (bp) { const m = xBirdMarkers[Number(bp.dataset.bpin)]; if (m) goToMarker(m); return; }
     const b = e.target.closest('[data-pin]');
@@ -1094,18 +1713,36 @@
       placeItems.push({ kind: 'county', code, name, where: (stateName.get(state) || state) + ', ' + countryName(state.slice(0, 2)), home: home.has(state.slice(0, 2)) })));
     return placeItems;
   }
+  // Every species with an eBird code, so a bird can be searched for too: yours first ("bittern" finds the one
+  // you've seen before the other eight), then the rest. Made again for each new list.
+  let birdItems = null, birdItemsFor = null;
+  const allBirds = () => {
+    if (birdItems && birdItemsFor === current) return birdItems;
+    const mine = new Set(current ? current.d.lifers.map(l => l.i) : []);
+    birdItemsFor = current;
+    return (birdItems = checklist.species.filter(sp => sp.code && !sp.extinct)
+      .map(sp => ({ kind: 'bird', name: sp.common, where: sp.sci, i: sp.i, home: mine.has(sp.i) })));
+  };
   let suggestions = [], suggestAt = -1;
   function showSuggestions() {
     const typed = $('#explore-search').value;
     const pins = xPinList.map(p => ({ kind: 'pin', key: p.key, name: p.loc || 'A reported sighting',
       where: 'Hotspot on the map · ' + num(p.birds.length) + ' new bird' + (p.birds.length === 1 ? '' : 's') }));
-    suggestions = placeSearch_(pins.concat(allPlaces()), typed, 8);
+    // In groups (hotspots, places, birds), each under its heading, the best-matching group first
+    const groups = searchGroups_(pins.concat(allPlaces(), allBirds()), typed, 5);
+    suggestions = groups.flatMap(g => g.items);
     suggestAt = suggestions.length ? 0 : -1;
     const list = $('#explore-suggest');
+    let n = 0;
+    const optionHtml = x => {
+      const k = n++;
+      return '<li role="option" id="xs-' + k + '" data-n="' + k + '"' + (k === suggestAt ? ' aria-selected="true"' : '') + '>' +
+        (x.kind === 'pin' ? '📍 ' : x.kind === 'bird' ? birdIcon(x.where, checklist.species[x.i].family, checklist.species[x.i].order, 22) + ' ' : '') +
+        '<strong>' + esc(x.name) + '</strong> <span' + (x.kind === 'bird' ? ' class="sci"' : '') + '>' + esc(x.where) + '</span></li>';
+    };
     list.innerHTML = suggestions.length
-      ? suggestions.map((x, n) => '<li role="option" id="xs-' + n + '" data-n="' + n + '"' + (n === suggestAt ? ' aria-selected="true"' : '') + '>' +
-          (x.kind === 'pin' ? '📍 ' : '') + '<strong>' + esc(x.name) + '</strong> <span>' + esc(x.where) + '</span></li>').join('')
-      : (typed.trim().length >= 2 ? '<li class="xs-none">No ' + (xPinList.length ? 'places or hotspots' : 'places') + ' match that</li>' : '');
+      ? groups.map(g => '<li class="xs-head" role="presentation">' + esc(g.label) + '</li>' + g.items.map(optionHtml).join('')).join('')
+      : (typed.trim().length >= 2 ? '<li class="xs-none">No ' + (xPinList.length ? 'places, birds or hotspots' : 'places or birds') + ' match that</li>' : '');
     list.hidden = !list.innerHTML;
     $('#explore-search').setAttribute('aria-expanded', String(!list.hidden));
     $('#explore-search').setAttribute('aria-activedescendant', suggestAt >= 0 ? 'xs-' + suggestAt : '');
@@ -1125,6 +1762,7 @@
     hideSuggestions();
     $('#explore-search').value = x.name;
     if (x.kind === 'pin') { showPin(x.key, ''); return; }
+    if (x.kind === 'bird') { exploreGo(pickerCode(), { bird: checklist.species[x.i], keepSearch: true }); return; }   // where it's been, in the area chosen
     exploreGo(x.code, { keepSearch: true });
   }
   $('#explore-search').addEventListener('input', showSuggestions);
@@ -1248,6 +1886,7 @@
   /** Asks eBird (through Lyrebird) for a place's birds, keeps the ones inside it, and lists and pins the new ones. */
   async function exploreSearch(region, shapeP) {
     const run = ++exploreRun, out = $('#explore-result'), name = regionName(region);
+    exploreBird = null;
     exploreRegion = region;
     exploreArea = null;
     out.innerHTML = '<p class="working">Asking eBird what\'s been seen in ' + esc(name) + ' lately…</p>';
@@ -1646,9 +2285,8 @@
     }
     if (!countryShapes) {
       try {
-        const res = await fetch(COUNTRIES_URL);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        countryShapes = await res.json();
+        const res = await (worldShapes || fetch(WORLD_URL).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }));
+        countryShapes = res;
       } catch (e) {
         $('.map-note').textContent = 'Country outlines could not load (no internet?). The figures beside the map still work.';
         return;
@@ -2220,8 +2858,8 @@
   let stickerMode = 'lifers';
   try { if (localStorage.getItem(STICKER_MODE_KEY) === 'all') stickerMode = 'all'; } catch (e) { /* not remembered */ }
   function showStickerMode() {
-    $('.mode-switch').dataset.mode = stickerMode;
-    $('.mode-switch').querySelectorAll('button').forEach(b => {
+    $('#sticker-controls .mode-switch').dataset.mode = stickerMode;
+    $('#sticker-controls .mode-switch').querySelectorAll('button').forEach(b => {
       b.setAttribute('aria-checked', String(b.dataset.mode === stickerMode));
       b.tabIndex = b.dataset.mode === stickerMode ? 0 : -1;        // one tab stop; arrow keys switch
     });
@@ -2233,15 +2871,15 @@
     drawScatter();                                               // a different kind of bird: picks again
   }
   showStickerMode();
-  $('.mode-switch').addEventListener('click', e => {
+  $('#sticker-controls .mode-switch').addEventListener('click', e => {
     const b = e.target.closest('button[data-mode]');
     if (b && b.dataset.mode !== stickerMode) setStickerMode(b.dataset.mode);
   });
-  $('.mode-switch').addEventListener('keydown', e => {
+  $('#sticker-controls .mode-switch').addEventListener('keydown', e => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
     e.preventDefault();
     setStickerMode(stickerMode === 'all' ? 'lifers' : 'all');
-    $('.mode-switch [data-mode="' + stickerMode + '"]').focus();
+    $('#sticker-controls .mode-switch [data-mode="' + stickerMode + '"]').focus();
   });
   $('#sticker-shuffle').addEventListener('click', () => { scatterPick = null; drawScatter(); });
 

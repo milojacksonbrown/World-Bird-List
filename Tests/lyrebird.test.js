@@ -55,7 +55,7 @@ function setup({ geminiReply = [200, { choice: 1, reason: 'Hooded Crow is part o
 test('opening the web address shows it is running, without revealing the key', () => {
   const { run } = setup();
   const text = run('doGet')().text;
-  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-11-26 (shared with the Worker)', actions: ['nameFix', 'query', 'recent'], usedToday: 0, dailyCap: 200 });
+  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-11-26b (shared with the Worker)', actions: ['nameFix', 'query', 'recent', 'story'], usedToday: 0, dailyCap: 200 });
   assert.ok(!text.includes(KEY));
 });
 
@@ -430,4 +430,47 @@ test('a new day\'s tidy-up removes only old counters, never the keys', () => {
   assert.equal(store.has('RECENT_2026-01-01'), false);          // yesterday's counter, tidied away
   assert.equal(store.get('RECENT_NOTES'), 'keep me');            // not a counter: left alone
   assert.equal(store.get('USED_2026-01-01'), '9');               // the AI's counters are the AI's business
+});
+
+// ---------- story: a few sentences about a day out, checked before they're used ----------
+const OUTING = { when: 'Saturday 9 May 2026', places: ['Greater Bendigo', 'Melbourne'], species: 91, stops: 18, days: 1,
+  liferCount: 15, lifers: ['Red-capped Robin', 'Australian Boobook'], birds: [], kmOnFoot: 16.13, kmBetween: 353.4,
+  best: { place: 'Crusoe Reservoir', species: 46 } };
+
+test('story: only the summary goes to the AI, with distances rounded, and a write-up that keeps to the facts is passed on', () => {
+  const story = 'You started in Greater Bendigo and finished in Melbourne with 91 species from 18 stops, 15 of them lifers, among them a Red-capped Robin.';
+  const { post, calls } = setup({ geminiReply: [200, { story }] });
+  const r = post(JSON.stringify({ action: 'story', outing: OUTING }));
+  assert.deepEqual(r, { ok: true, model: r.model, backup: false, status: 'story', story });
+  const sent = JSON.stringify(calls[0].opts.payload);
+  assert.ok(sent.includes('Walked on travelling counts: 16 km'));          // 16.13 rounded
+  assert.ok(sent.includes('about 350 km'));                                   // 353.4 to the nearest 10
+  assert.ok(sent.includes('Never add birds'));
+  post(JSON.stringify({ action: 'story', outing: OUTING }));
+  assert.equal(calls.length, 1);                                              // the same day again: from memory
+});
+
+test('story: a write-up with a number or a name that is not in the data is not used', () => {
+  const { post } = setup({ geminiReply: [200, { story: 'You saw 91 species and walked 23 km.' }] });
+  const r = post(JSON.stringify({ action: 'story', outing: OUTING }));
+  assert.equal(r.status, 'invalid');
+  assert.match(r.reason, /\(23\)/);
+  // A misspelt (or invented) name: "Crusade Reservoir" for Crusoe Reservoir
+  const misnamed = setup({ geminiReply: [200, { story: 'Your best stop was Crusade Reservoir, with 46 species.' }] }).post(JSON.stringify({ action: 'story', outing: OUTING }));
+  assert.equal(misnamed.status, 'invalid');
+  assert.match(misnamed.reason, /"Crusade"/);
+  // Names from the facts, sentence openers, a possessive and a non-breaking hyphen are all fine
+  const fine = setup({ geminiReply: [200, { story: 'Together with Crusoe Reservoir’s 46 species, you found a Red\u2011capped Robin in Melbourne.' }] }).post(JSON.stringify({ action: 'story', outing: OUTING }));
+  assert.equal(fine.status, 'story', fine.reason);
+  const empty = setup({ geminiReply: [200, { story: '  ' }] }).post(JSON.stringify({ action: 'story', outing: OUTING }));
+  assert.equal(empty.status, 'invalid');
+});
+
+test('story: a missing or oversized summary is refused before the AI is asked', () => {
+  const { post, calls } = setup();
+  for (const outing of [null, [], { ...OUTING, when: '' }, { ...OUTING, places: [] }, { ...OUTING, species: -1 }, { ...OUTING, species: 2.5 },
+    { ...OUTING, lifers: Array(21).fill('Robin') }, { ...OUTING, places: ['x'.repeat(81)] }, { ...OUTING, kmOnFoot: 'far' }, { ...OUTING, best: { place: 'A' } }]) {
+    assert.equal(post(JSON.stringify({ action: 'story', outing })).error, 'bad-request', JSON.stringify(outing).slice(0, 60));
+  }
+  assert.equal(calls.length, 0);
 });

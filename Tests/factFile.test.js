@@ -276,6 +276,9 @@ test('Explore search: names starting with the text first, then words, then anywh
     { name: 'Florida', kind: 'state', where: 'Puerto Rico' }, { name: 'Florida', kind: 'state', where: 'United States', home: true }];
   assert.deepEqual(plain(run('placeSearch_(MORE, "florida", 8)')).map(x => x.where), ['United States', 'Puerto Rico']);   // where you've birded first
   assert.deepEqual(plain(run('placeSearch_(MORE, "nor", 8)')).map(x => x.name), ['Norway', 'Nord', 'Norfolk']);   // countries, then states, then counties
+  ctx.BIRDS = [{ name: 'Hen Harrier', kind: 'bird' }, { name: 'Henan', kind: 'state' }, { name: 'Northern Harrier', kind: 'bird' }];
+  assert.deepEqual(plain(run('placeSearch_(BIRDS, "hen", 8)')).map(x => x.name), ['Henan', 'Hen Harrier']);           // places before birds, when equally good
+  assert.deepEqual(plain(run('placeSearch_(BIRDS, "harrier", 8)')).map(x => x.name), ['Hen Harrier', 'Northern Harrier']);   // a bird's later word
   assert.deepEqual(names('s'), []);                                            // too short to search
   assert.equal(plain(run('placeSearch_(ITEMS, "s", 2)')).length, 0);
   assert.equal(plain(run('placeSearch_(ITEMS, "ss", 2)')).length, 2);         // at most max
@@ -300,6 +303,22 @@ test('Explore areas: inside or near the edge counts; inside a neighbour does not
   assert.equal(run('inArea_(null, 56.2, 0.2)'), false);
   assert.ok(Math.abs(run('kmFromArea_(HERE, 56.5, -0.1, 50)') - 6.2) < 0.3);   // 0.1° of longitude at 56.5°N is about 6.2 km
   assert.equal(run('kmFromArea_(HERE, 56.5, -3, 50)'), Infinity);              // clearly further than asked about
+});
+
+test('Explore search groups: hotspots, places and birds kept apart, the best-matching group first', () => {
+  ctx.MIXED = [
+    { name: 'Suffolk', kind: 'county' }, { name: 'West Suffolk Marshes', kind: 'pin' }, { name: 'Sufflé Warbler', kind: 'bird' },
+    { name: 'Eurasian Bittern', kind: 'bird', home: true }, { name: 'Bittern Hide', kind: 'pin' }, { name: 'Little Bittern', kind: 'bird' },
+    { name: 'Henan', kind: 'state' }, { name: 'Hen Harrier', kind: 'bird' }, { name: 'Norway', kind: 'country' }];
+  const groups = q => plain(run('searchGroups_(MIXED, ' + JSON.stringify(q) + ', 5)')).map(g => g.label + ': ' + g.items.map(x => x.name).join(', '));
+  assert.deepEqual(groups('suff'), ['Places: Suffolk', 'Birds: Sufflé Warbler', 'Hotspots on the map: West Suffolk Marshes']);   // the starts-with matches first
+  assert.deepEqual(groups('bittern'), ['Hotspots on the map: Bittern Hide', 'Birds: Eurasian Bittern, Little Bittern']);    // yours first within the birds
+  assert.deepEqual(groups('hen'), ['Places: Henan', 'Birds: Hen Harrier']);                                                // equally good: places before birds
+  // Places where you've birded before far-off ones, even bigger ones: "nor" finds Norfolk before North Korea
+  ctx.NOR = [{ name: 'North Korea', kind: 'country' }, { name: 'Norway', kind: 'country' }, { name: 'Norfolk', kind: 'county', home: true }];
+  assert.deepEqual(plain(run('searchGroups_(NOR, "nor", 5)'))[0].items.map(x => x.name), ['Norfolk', 'Norway', 'North Korea']);
+  assert.deepEqual(groups('x'), []);
+  assert.equal(plain(run('searchGroups_(MIXED, "e", 5)')).length, 0);
 });
 
 test('other-names.json: other names GBIF uses, for AviList species it doesn\'t know by name', () => {

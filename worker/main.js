@@ -20,7 +20,7 @@
 
 const WORKER = {
   // Shown when the address is opened, so you can tell which code is live
-  VERSION: '2026-11-26 (Cloudflare Worker)',
+  VERSION: '2026-11-26b (Cloudflare Worker)',
   // Web pages allowed to use it (a browser always says which page is asking). A request from no
   // page at all, such as a test from the command line, is allowed: the daily caps protect the quota.
   ORIGINS: ['https://milojacksonbrown.github.io', 'http://localhost:8765', 'http://127.0.0.1:8765'],
@@ -66,7 +66,8 @@ async function answer_(body, env) {
   if (req.action === 'recent') return recentW_(req.region, req.species, req.near, env);
 
   // A question asked already today: the same checked search, from memory, nothing counted
-  const memoKey = req.action === 'query' ? queryCacheKey_(req.question, new Date()) : '';
+  const memoText = req.action === 'query' ? req.question : req.action === 'story' ? storyMemoText_(req.outing) : '';
+  const memoKey = memoText ? queryCacheKey_(memoText, new Date()) : '';
   if (memoKey) {
     const hit = await memoGet_(env, memoKey);
     if (hit) return Object.assign(JSON.parse(hit), { cached: true });
@@ -79,6 +80,11 @@ async function answer_(body, env) {
     if (req.action === 'query') {
       const out = queryReply_(await askAiW_(buildQueryPrompt_(req.question, new Date()), queryResponseSchema_(), env));
       if (out.status === 'query') await memoPut_(env, memoKey, JSON.stringify(out), LYREBIRD.QUERY_CACHE_S);
+      return out;
+    }
+    if (req.action === 'story') {
+      const out = storyReply_(await askAiW_(buildStoryPrompt_(req.outing), storyResponseSchema_(), env), req.outing);
+      if (out.status === 'story') await memoPut_(env, memoKey, JSON.stringify(out), LYREBIRD.QUERY_CACHE_S);
       return out;
     }
     return nameFixReply_(await askAiW_(buildAiPrompt_(req.ebird, req.shortlist), undefined, env), req);

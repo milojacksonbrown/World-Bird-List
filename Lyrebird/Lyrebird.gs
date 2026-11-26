@@ -47,11 +47,11 @@
 const LYREBIRD = {
   // Shown when the web address is opened, so you can tell which code is live.
   // Change it whenever you publish a new version.
-  VERSION: '2026-11-26 (shared with the Worker)',
+  VERSION: '2026-11-26b (shared with the Worker)',
   DAILY_CAP: 200,          // Gemini calls per day, for everyone together
   MAX_TEXT: 120,           // longest name accepted, in characters
   MAX_SHORTLIST: 20,       // most candidates accepted
-  ACTIONS: ['nameFix', 'query', 'recent'],
+  ACTIONS: ['nameFix', 'query', 'recent', 'story'],
   RECENT_CAP: 500,         // eBird requests per day for Explore, for everyone together
   RECENT_DAYS: 30,         // "recent" = reported in the last 30 days
   RECENT_CACHE_S: 3600,    // each place's answer is remembered for an hour
@@ -87,6 +87,12 @@ function doGet() {
  * or, instead of a region, around a point (for an area eBird files no sightings under; up to 50 km):
  *   { "action": "recent", "near": { "lat": 55.95, "lng": -2.75, "km": 25 } }   (and "species" too, if wanted)
  *
+ * or a few sentences about a day out (or a trip), from its summary (for "A day out"; see storyFacts_):
+ *   { "action": "story", "outing": { "when": "9 May 2026", "places": ["Greater Bendigo", "Melbourne"], "species": 91,
+ *     "stops": 18, "days": 1, "liferCount": 15, "lifers": ["Red-capped Robin", …], "birds": [], "kmOnFoot": 16.1,
+ *     "kmBetween": 353, "best": { "place": "Crusoe Reservoir", "species": 46 } } }
+ * Reply: { "ok": true, "status": "story", "story": "…" }  or  { "ok": true, "status": "invalid", "reason": "…" }
+ *
  * Any may fail with: { "ok": false, "error": "bad-request" | "limit" | "not-configured" | "ai-unavailable" | "ebird-unavailable", "message": "…" }
  */
 function doPost(e) {
@@ -102,7 +108,8 @@ function doPost(e) {
 
   // A question asked already today (the example questions, say): the same checked search,
   // straight from memory, without asking the AI again or using up the daily allowance
-  const remembered = req.action === 'query' ? rememberedQuery_(req.question, new Date()) : null;
+  const memoText = req.action === 'query' ? req.question : req.action === 'story' ? storyMemoText_(req.outing) : '';
+  const remembered = memoText ? rememberedQuery_(memoText, new Date()) : null;
   if (remembered) return json_(remembered);
 
   const props = PropertiesService.getScriptProperties();
@@ -118,6 +125,11 @@ function doPost(e) {
     if (req.action === 'query') {
       const reply = queryReply_(askAi_(buildQueryPrompt_(req.question, new Date()), key, queryResponseSchema_()));
       if (reply.status === 'query') rememberQuery_(req.question, new Date(), reply);
+      return json_(reply);
+    }
+    if (req.action === 'story') {
+      const reply = storyReply_(askAi_(buildStoryPrompt_(req.outing), key, storyResponseSchema_()), req.outing);
+      if (reply.status === 'story') rememberQuery_(memoText, new Date(), reply);
       return json_(reply);
     }
     return json_(nameFixReply_(askAi_(buildAiPrompt_(req.ebird, req.shortlist), key), req));
@@ -151,6 +163,27 @@ function checkRequest_(b) {
     // Optional: one species (its eBird code, e.g. bewswa1), for the places it was reported
     if (b.species != null && (typeof b.species !== 'string' || !/^[a-z0-9]{3,12}$/.test(b.species))) return { problem: 'The species must be an eBird species code, e.g. eurrob1.' };
     return { problem: '', action: 'recent', region: near ? 'near' : b.region, near, species: b.species || '' };
+  }
+
+  if (b.action === 'story') {
+    const o = b.outing;
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return { problem: 'The day out is missing.' };
+    const str = (v, max) => typeof v === 'string' && v.trim() !== '' && v.length <= max;
+    const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+    const names = (v, n) => v == null || (Array.isArray(v) && v.length <= n && v.every(x => str(x, 80)));
+    const km = v => v == null || (typeof v === 'number' && isFinite(v) && v >= 0 && v <= 100000);
+    if (!str(o.when, 60) || !Array.isArray(o.places) || !o.places.length || !names(o.places, 8) || !int(o.species, 5000) ||
+        !int(o.stops, 2000) || !int(o.days, 366) || !int(o.liferCount || 0, 5000) || !names(o.lifers, 20) || !names(o.birds, 12) ||
+        !km(o.kmOnFoot) || !km(o.kmBetween) || (o.best != null && !(typeof o.best === 'object' && str(o.best.place, 80) && int(o.best.species, 5000)))) {
+      return { problem: 'The day out has missing, wrong or too-long details.' };
+    }
+    // Only these go on, tidied, and distances rounded (so the AI is never given false precision)
+    return { problem: '', action: 'story', outing: {
+      when: clean(o.when), places: o.places.map(clean), species: o.species, stops: o.stops, days: o.days,
+      liferCount: o.liferCount || 0, lifers: (o.lifers || []).map(clean), birds: (o.birds || []).map(clean),
+      kmOnFoot: o.kmOnFoot == null ? null : o.kmOnFoot < 10 ? Math.round(o.kmOnFoot * 10) / 10 : Math.round(o.kmOnFoot),
+      kmBetween: o.kmBetween == null ? null : Math.round(o.kmBetween / 10) * 10,
+      best: o.best == null ? null : { place: clean(o.best.place), species: o.best.species } } };
   }
 
   if (b.action === 'query') {
@@ -224,6 +257,74 @@ function nameFixReply_(ai, req) {
   const choice = ans.status !== 'pick' ? 0
     : (ans.choice || req.shortlist.findIndex(c => c.sci === ans.pick.sci) + 1);
   return { ok: true, status: ans.status, choice, reason: ans.reason, model: ai.model, backup: ai.backup };
+}
+
+// ---------- A day out: a few sentences about it, from its summary only ----------
+
+/** The facts the AI is given, one per line (and the only numbers its answer may use). */
+function storyFacts_(o) {
+  const lines = ['When: ' + o.when + (o.days > 1 ? ' (' + o.days + ' days)' : ''),
+    'Where: ' + o.places.join(', '),
+    'Species seen: ' + o.species + ', across ' + o.stops + ' checklist' + (o.stops === 1 ? '' : 's') + ' (stops)'];
+  if (o.liferCount) lines.push('Lifers (species seen for the first time ever): ' + o.liferCount + (o.lifers.length ? ', including ' + o.lifers.join(', ') : ''));
+  else lines.push('Lifers: none');
+  if (o.birds.length) lines.push('Other notable birds: ' + o.birds.join(', '));
+  if (o.best) lines.push('Best stop: ' + o.best.place + ', with ' + o.best.species + ' species');
+  if (o.kmOnFoot != null) lines.push('Walked on travelling counts: ' + o.kmOnFoot + ' km');
+  if (o.kmBetween) lines.push('Travelled between stops: about ' + o.kmBetween + ' km, as the crow flies');
+  return lines.join('\n');
+}
+
+/** The prompt for a day out's write-up. */
+function buildStoryPrompt_(o) {
+  return 'You write the opening lines of a birdwatcher\'s trip report, from the facts below.\n\n' + storyFacts_(o) + '\n\n' +
+    'Rules:\n' +
+    '- Use only these facts. Never add birds, places, weather, times, behaviour or numbers that are not listed.\n' +
+    '- Copy the names of places and birds exactly as they are written here.\n' +
+    '- Write 2 or 3 sentences, at most 70 words, addressed to the birder as "you".\n' +
+    '- Warm and plain, in British English. No emoji, hashtags or exclamation marks.\n' +
+    '- Mention a lifer or two by name if there are any.\n' +
+    'Reply as JSON: {"story": "..."}';
+}
+
+function storyResponseSchema_() {
+  return { type: 'OBJECT', properties: { story: { type: 'STRING' } }, required: ['story'] };
+}
+
+/** What's remembered for the day (so asking again about the same day out doesn't call the AI again). */
+function storyMemoText_(o) {
+  return 'story ' + JSON.stringify(o);
+}
+
+// Words that may start a sentence without being a name from the facts
+const STORY_WORDS_ = ('A An And As At Across After Along Among All Before Between Both But By During Each Every For From Here ' +
+  'Highlights In Including It Its Later Meanwhile Nearly Of On Over Some That The Their Then There This Throughout To ' +
+  'Together Walking While With You Your').split(' ');
+
+/**
+ * The reply to a write-up, checked against the facts it was written from: every number in it must
+ * be one of theirs, and every capitalised word (a name) must appear in them, so a made-up count,
+ * or a misspelt or invented place or bird ("Crusade Reservoir" for Crusoe), never reaches the page.
+ */
+function storyReply_(ai, o) {
+  let story = '';
+  try { story = String(JSON.parse(ai.text).story || ''); } catch (e) { story = ''; }
+  story = story.replace(/\s+/g, ' ').trim().slice(0, 700);
+  const out = { ok: true, model: ai.model, backup: ai.backup };
+  if (!story) return Object.assign(out, { status: 'invalid', reason: 'The AI didn\'t write anything usable. Try again.' });
+  const numbers = t => (t.replace(/(\d),(?=\d{3}\b)/g, '$1').match(/\d+(?:\.\d+)?/g) || []);
+  const allowed = new Set(numbers(storyFacts_(o)));
+  const strange = numbers(story).filter(n => !allowed.has(n));
+  if (strange.length) {
+    return Object.assign(out, { status: 'invalid', reason: 'The write-up gave a number that isn\'t in your data (' + strange[0] + '), so it wasn\'t used. Try again.' });
+  }
+  const words = t => t.replace(/[\u2010\u2011\u2012\u2013]/g, '-').match(/[A-Z][A-Za-z'’-]*/g) || [];
+  const known = new Set(words(storyFacts_(o)).map(w => w.toLowerCase()).concat(STORY_WORDS_.map(w => w.toLowerCase())));
+  const unknown = words(story).filter(w => !known.has(w.toLowerCase()) && !known.has(w.toLowerCase().replace(/['’]s$/, '')));
+  if (unknown.length) {
+    return Object.assign(out, { status: 'invalid', reason: 'The write-up named something that isn\'t in your data ("' + unknown[0] + '"), so it wasn\'t used. Try again.' });
+  }
+  return Object.assign(out, { status: 'story', story });
 }
 
 /**

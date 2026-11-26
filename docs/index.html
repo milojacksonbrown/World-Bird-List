@@ -87,6 +87,7 @@
       <a href="#count-plate">The count</a>
       <a href="#world-plate">Where in the world</a>
       <a href="#years-plate">Through the years</a>
+      <a href="#day-plate">Trip generator</a>
       <a href="#lifers-plate">Latest lifers</a>
       <a href="#ask-plate">Ask your list</a>
       <a href="#quiz-plate">Test yourself</a>
@@ -127,6 +128,22 @@
         <figure class="chart"><figcaption>Species recorded per year</figcaption><div class="chart-box"><canvas id="chart-sp-years" role="img" aria-label="Bar chart of species recorded per year, with a line for checklists per year"></canvas></div></figure>
         <figure class="chart"><figcaption>Species recorded per month</figcaption><div class="chart-box"><canvas id="chart-sp-months" role="img" aria-label="Bar chart of species recorded per month of the year, with a line for checklists per month"></canvas></div></figure>
       </div>
+    </section>
+
+    <section id="day-plate" class="plate" aria-labelledby="day-title">
+      <div class="plate-head"><h2 id="day-title">Trip generator</h2>
+        <button id="day-reset" type="button" class="text-button plate-reset">Reset</button></div>
+      <p class="caption">A day's checklists, or a whole trip's, in one place: the route, every bird, and a card to share.</p>
+      <div class="day-pick">
+        <form id="day-form" class="day-form">
+          <label class="day-choose">Your days and trips <select id="day-pick"></select></label>
+          <span class="day-or">or</span>
+          <label>Day <input type="date" id="day-from" required></label>
+          <label>To <span class="quiet">(for a trip)</span> <input type="date" id="day-to"></label>
+          <button type="submit" class="button primary">Show</button>
+        </form>
+      </div>
+      <div id="day-report" class="day-report" aria-live="polite"></div>
     </section>
 
     <section id="lifers-plate" class="plate" aria-labelledby="lifers-title">
@@ -206,12 +223,12 @@
         <button id="explore-reset" type="button" class="text-button plate-reset">Reset</button></div>
       <p class="caption">What could you add to your list right now? Choose a place to see the birds reported there in the
         last 30 days that you haven't seen yet, with pins showing where each was last spotted. Search for it, click your way
-        in on the map, or use the menus.</p>
+        in on the map, or use the menus. Or search for a bird to see where it's been reported there.</p>
       <div class="explore-where">
         <div class="explore-search">
-          <label for="explore-search">Search for a place</label>
+          <label for="explore-search">Search for a place or a bird</label>
           <input id="explore-search" type="search" autocomplete="off" spellcheck="false" maxlength="80"
-            placeholder="A country, state or county, e.g. Kenya or Suffolk"
+            placeholder="A place or a bird, e.g. Suffolk or Hen Harrier"
             role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="explore-suggest">
           <ul id="explore-suggest" class="explore-suggest" role="listbox" aria-label="Matching places" hidden></ul>
         </div>
@@ -254,6 +271,17 @@
   <dialog id="factfile" class="factfile" aria-labelledby="factfile-title">
     <button id="factfile-close" class="ff-close" type="button" aria-label="Close the fact file">×</button>
     <div id="factfile-body"></div>
+  </dialog>
+
+  <!-- Share trip: the card, to look at before downloading or sharing it (app.js) -->
+  <dialog id="share-preview" class="factfile share-preview" aria-labelledby="share-title">
+    <button id="share-close" class="ff-close" type="button" aria-label="Close the preview">×</button>
+    <h3 id="share-title" class="share-title">Your trip card</h3>
+    <img id="share-img" class="share-img" alt="">
+    <div class="share-actions">
+      <button id="share-send" type="button" class="button primary" hidden>Share…</button>
+      <button id="share-download" type="button" class="button">Download</button>
+    </div>
   </dialog>
 
   <footer class="colophon">
