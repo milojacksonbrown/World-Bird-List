@@ -101,10 +101,74 @@
     renderCharts(d);
     renderMap(d);
     setupDayOut(d);                            // Trip generator: your latest day with two or more checklists
+    renderGlance(d);                           // at a glance: latest lifer, this year, latest trip
     redrawTrail();                             // the page is taller now: redraw the decorative route
     warmUp();                                  // fetch what fact files and questions need, in the background
-    if (!keepPlace) $('#dashboard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Opened from a link to a section (…#explore-plate): go there; otherwise to the top of the results
+    const linked = !keepPlace && /^#[a-z]+-plate$/.test(location.hash) && $(location.hash);
+    if (linked && !linked.hidden) setTimeout(() => goToSection(linked), 300);
+    else if (!keepPlace) $('#dashboard').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+
+  // ---------- Through the years: lifers' charts, or every species' (two at a time keeps the page shorter) ----------
+  function setYearsMode(mode) {
+    const sw = $('.years-switch');
+    sw.dataset.mode = mode;
+    sw.querySelectorAll('button').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.ymode === mode)); b.tabIndex = b.dataset.ymode === mode ? 0 : -1; });
+    $('#years-plate .charts').dataset.show = mode;
+  }
+  $('.years-switch').addEventListener('click', e => { const b = e.target.closest('button[data-ymode]'); if (b) setYearsMode(b.dataset.ymode); });
+  $('.years-switch').addEventListener('keydown', e => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    setYearsMode($('.years-switch').dataset.mode === 'lifers' ? 'all' : 'lifers');
+    $('.years-switch [data-ymode="' + $('.years-switch').dataset.mode + '"]').focus();
+  });
+
+  /**
+   * Scrolls to a section, then checks again once the page has settled (maps, charts and stickers
+   * above it can still be growing) and finishes the move if it's drifted.
+   */
+  function goToSection(sec) {
+    if (!sec || sec.hidden) return;
+    sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => {
+      const want = parseFloat(getComputedStyle(sec).scrollMarginTop) || 0;
+      if (Math.abs(sec.getBoundingClientRect().top - want) > 8) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 1200);
+  }
+
+  // ---------- At a glance: three cards at the top, each a way into its section ----------
+  function renderGlance(d) {
+    const box = $('#glance'), o = d.outings || {}, lifer = d.lifers[0], year = (o.years || [])[0];
+    const trip = (o.trips || [])[0], day = (o.days || []).find(x => x.lists >= 2) || (o.days || [])[0];
+    const yearLifers = year ? d.lifers.filter(l => new Date(l.date).getFullYear() === year.year).length : 0;
+    const card = (cls, label, body, attrs) => '<button type="button" class="glance-card ' + cls + '" ' + attrs + '><span class="glance-label">' + esc(label) + '</span>' + body + '</button>';
+    const cards = [];
+    if (lifer) cards.push(card('lifer', 'Latest lifer', birdIcon(lifer.sci, lifer.familyLatin, lifer.order, 56) +
+      '<span class="glance-main">' + esc(lifer.common) + '</span><span class="glance-sub">' + esc(date(lifer.date)) + (lifer.place ? ' · ' + esc(shortLoc(lifer.place)) : '') + '</span>',
+      'data-sci="' + esc(lifer.sci) + '"'));
+    if (year) cards.push(card('year', year.year === new Date().getFullYear() ? year.year + ' so far' : 'Your ' + year.year, '<span class="glance-big">' + num(year.species) + '</span><span class="glance-main">species</span>' +
+      '<span class="glance-sub">' + num(yearLifers) + ' lifer' + (yearLifers === 1 ? '' : 's') + ' · ' + num(year.days) + ' day' + (year.days === 1 ? '' : 's') + ' out</span>',
+      'data-glance-go="' + year.from + '|' + year.to + '"'));
+    const latest = trip && (!day || trip.to >= day.date) ? trip : null;
+    if (latest) cards.push(card('trip', 'Latest trip', '<span class="glance-main">' + esc(countryName(latest.country)) + '</span><span class="glance-sub">' + esc(rangeText(latest.from, latest.to)) + ' · ' + num(latest.species) + ' species</span>',
+      'data-glance-go="' + latest.from + '|' + latest.to + '"'));
+    else if (day) cards.push(card('trip', 'Latest day out', '<span class="glance-main">' + esc(shortDay(day.date)) + '</span><span class="glance-sub">' + num(day.species) + ' species</span>',
+      'data-glance-go="' + day.date + '|' + day.date + '"'));
+    box.innerHTML = cards.join('');
+    box.hidden = !cards.length;
+  }
+  $('#glance').addEventListener('click', e => {
+    const c = e.target.closest('.glance-card');
+    if (!c) return;
+    if (c.dataset.sci) { openFactFile(c.dataset.sci, c); return; }
+    if (c.dataset.glanceGo) {                       // the year or the trip, in the Trip generator
+      const [from, to] = c.dataset.glanceGo.split('|');
+      showDayOut(from, to);
+      goToSection($('#day-plate'));
+    }
+  });
 
   // ---------- Latest lifers: the newest few, Show all / Show fewer, and a search ----------
   const LIFERS_FIRST = 10, LIFERS_STEPS = [50, 100];   // shown at first; then these, or all
@@ -211,6 +275,13 @@
   };
 
   /** A bird's name as a button that opens its fact file. */
+  /**
+   * Grey shapes where results are about to appear (a list of birds, or lines of text), so the page
+   * doesn't jump when they arrive. Decoration only: the words beside them say what's happening.
+   */
+  const skeleton = (kind, n) => '<div class="skeleton ' + kind + '" aria-hidden="true">' + Array.from({ length: n }, (_, k) => kind === 'rows'
+    ? '<div class="sk-row"><span class="sk-dot"></span><span class="sk-lines"><span class="sk-bar" style="width:' + (55 + (k * 17) % 35) + '%"></span><span class="sk-bar short"></span></span></div>'
+    : '<span class="sk-bar" style="width:' + (k === n - 1 ? 60 : 92 + (k * 3) % 8) + '%"></span>').join('') + '</div>';
   const birdButton = (sci, inner) => '<button type="button" class="bird-link" data-sci="' + esc(sci) + '">' + inner + '</button>';
 
   function liferItem(l) {
@@ -428,12 +499,13 @@
       '<div class="day-actions"><button type="button" class="button small" data-day-act="story">Write it up</button>' +
         '<button type="button" class="button small" data-day-act="image">Share trip</button></div>' +
       '<div class="day-story-box">' + story + '</div>' +
-      '<figure class="day-route"><figcaption>The route <span class="day-base" role="group" aria-label="Under the route">' +
+      // On wide screens the route stays in view beside the birds as they scroll (styles.css)
+      '<div class="day-split"><figure class="day-route"><figcaption>The route <span class="day-base" role="group" aria-label="Under the route">' +
         ['map', 'satellite'].map(b => '<button type="button" class="text-button" data-base="' + b + '" aria-pressed="' + (dayBase === b) + '">' + (b === 'map' ? 'Map' : 'Satellite') + '</button>').join('') +
         '</span></figcaption><div id="day-map" class="day-map"></div>' +
         '<p class="map-hint">Stops are numbered in the order you visited them and joined by straight lines (eBird\'s export has no GPS tracks). ' +
         'Click a stop for its list' + (t.untimed ? '; ' + num(t.untimed) + ' list' + (t.untimed === 1 ? ' has' : 's have') + ' no start time, so ' + (t.untimed === 1 ? 'it comes' : 'they come') + ' last in ' + (t.days > 1 ? 'their day' : 'the day') : '') + '.</p></figure>' +
-      '<div class="day-highlights">' + cards.map(([tone, label, text, stop]) =>
+      '<div class="day-birds"><div class="day-highlights">' + cards.map(([tone, label, text, stop]) =>
         '<div class="day-card ' + tone + '"><span class="label">' + esc(label) + '</span>' +
         (stop !== undefined ? '<button type="button" class="text-button" data-stop="' + stop + '">' + esc(text) + '</button>' : '<span>' + esc(text) + '</span>') + '</div>').join('') + '</div>' +
       '<div class="day-sub-row"><h4 class="day-sub">Everything you saw <span>' + (t.lifers ? 'Lifers have a gold ring. ' : '') + 'Click a bird for its fact file.</span></h4>' +
@@ -442,7 +514,7 @@
           '<button type="button" role="radio" data-mode="lifers" aria-checked="' + (wallMode === 'lifers') + '" tabindex="' + (wallMode === 'lifers' ? 0 : -1) + '">Lifers (' + num(t.lifers) + ')</button>' +
           '<button type="button" role="radio" data-mode="all" aria-checked="' + (wallMode !== 'lifers') + '" tabindex="' + (wallMode !== 'lifers' ? 0 : -1) + '">All birds (' + num(t.species) + ')</button></div>' : '') +
       '</div>' +
-      '<div class="day-wall' + (t.lifers && wallMode === 'lifers' ? ' lifers-only' : '') + '" id="day-wall">' + wall + '</div>';
+      '<div class="day-wall' + (t.lifers && wallMode === 'lifers' ? ' lifers-only' : '') + '" id="day-wall">' + wall + '</div></div></div>';
     drawDayMap(r).catch(e => console.error('Trip generator: the map could not be drawn', e));
     redrawTrail();
   }
@@ -541,6 +613,7 @@
     const [world, files] = await Promise.all([loadWorld().catch(() => null), Promise.all(countries.map(cc => regionFile(cc)))]);
     if (run !== dayMapRun || !$('#day-map')) return;
     const map = L.map('day-map', { minZoom: 1, maxZoom: 18, zoomSnap: 0.25, scrollWheelZoom: false });
+    if (window.ResizeObserver) new ResizeObserver(() => map.invalidateSize()).observe($('#day-map'));
     map.attributionControl.setPrefix(false);
     dayMap = map;
     // Leaflet needs a view before anything is drawn on it: the stops, with a margin
@@ -618,7 +691,7 @@
   async function writeDayStory(btn) {
     const r = dayData, box = $('#day-report .day-story-box');
     btn.disabled = true;
-    box.innerHTML = '<p class="working">Writing it up…</p>';
+    box.innerHTML = '<p class="working">Writing it up…</p>' + skeleton('text', 3);
     try {
       await aiStory(r);
       if (dayData !== r) return;                      // another day was picked meanwhile
@@ -1445,7 +1518,7 @@
     if (!sp || !current) return;
     factOpener = opener || null;
     const dlg = $('#factfile');
-    $('#factfile-body').innerHTML = '<p class="working">Opening the fact file…</p>';
+    $('#factfile-body').innerHTML = '<p class="working">Opening the fact file…</p>' + skeleton('text', 5);
     if (!dlg.open) dlg.showModal();
     // The sizes and facts are needed to draw it; AviList's range text (1.9 MB) and the sounds (4 MB)
     // are slotted in when they arrive, so the fact file never waits for them. (They're usually
@@ -1764,8 +1837,38 @@
     h2.prepend(copy);
   });
 
+  // ---------- Before a file is chosen: a tile per section, with its picture; each opens the sample there ----------
+  document.querySelectorAll('[data-preview]').forEach(b => {
+    const a = $('#section-nav a[href="#' + b.dataset.preview + '"]'), badge = a && a.querySelector('.nav-badge');
+    if (!badge) return;
+    const copy = badge.cloneNode(true);
+    copy.setAttribute('aria-hidden', 'true');
+    b.style.cssText = a.getAttribute('style') || '';
+    b.prepend(copy);
+  });
+  $('#preview').addEventListener('click', e => {
+    const b = e.target.closest('[data-preview]');
+    if (!b) return;
+    if (!$('#dashboard').hidden) { goToSection($('#' + b.dataset.preview)); return; }
+    // Load the sample; once it's drawn, the page goes to the section named in the address (as for a shared link)
+    history.replaceState(null, '', '#' + b.dataset.preview);
+    $('#sample').click();
+  });
+
   // ---------- Section buttons: highlight the section being read ----------
   // A section counts as "being read" once its top passes a line a third of the way down the window.
+  // Phones: the buttons aren't kept at the top (nine tiles would fill the screen), so once they've
+  // scrolled away a slim strip of their pictures slides in instead, scrolling sideways if need be.
+  // A copy for fingers only: screen readers and the keyboard use the full buttons.
+  const miniNav = document.createElement('div');
+  miniNav.className = 'mini-nav';
+  miniNav.setAttribute('aria-hidden', 'true');
+  miniNav.innerHTML = [...document.querySelectorAll('#section-nav a')].map(a =>
+    '<a href="' + a.getAttribute('href') + '" tabindex="-1" title="' + esc(a.textContent.trim()) + '" style="' + esc(a.getAttribute('style') || '') + '">' +
+    a.querySelector('.nav-badge').outerHTML + '</a>').join('');
+  document.body.append(miniNav);
+  const miniLinks = [...miniNav.querySelectorAll('a')];
+
   if (window.IntersectionObserver) {
     const navLinks = [...document.querySelectorAll('#section-nav a')];
     const seen = new Map();
@@ -1773,6 +1876,14 @@
       entries.forEach(e => seen.set(e.target.id, e.isIntersecting));
       const reading = navLinks.map(a => a.getAttribute('href').slice(1)).filter(id => seen.get(id));
       navLinks.forEach(a => a.classList.toggle('here', a.getAttribute('href') === '#' + reading[0]));
+      // The address follows the section you're reading, so a copied link opens there (replaced, not
+      // added: Back still goes to wherever you were before, not through every section you scrolled past)
+      if (reading[0] && !$('#dashboard').hidden && location.hash !== '#' + reading[0]) history.replaceState(null, '', '#' + reading[0]);
+      miniLinks.forEach((a, n) => {
+        a.hidden = navLinks[n].hidden;                     // the same sections as the full buttons
+        a.classList.toggle('here', a.getAttribute('href') === '#' + reading[0]);
+        if (a.classList.contains('here')) miniNav.scrollTo({ left: a.offsetLeft - miniNav.clientWidth / 2 + a.offsetWidth / 2, behavior: 'smooth' });
+      });
     }, { rootMargin: '-30% 0px -60% 0px' });
     navLinks.forEach(a => { const sec = $(a.getAttribute('href')); if (sec) io.observe(sec); });
     // Each button's name as a tooltip, for when the bar is stuck to the top and shows only pictures
@@ -1781,6 +1892,8 @@
     const nav = $('#section-nav');
     new IntersectionObserver(([e]) => nav.classList.toggle('stuck', e.intersectionRatio < 1 && e.boundingClientRect.top < 10),
       { threshold: [1], rootMargin: '-9px 0px 0px 0px' }).observe(nav);
+    // The strip shows once the full buttons are above the top of the window
+    new IntersectionObserver(([e]) => miniNav.classList.toggle('show', !e.isIntersecting && e.boundingClientRect.top < 0)).observe(nav);
   }
 
   // ---------- Test yourself: name your lifers from their stickers ----------
@@ -2011,6 +2124,7 @@
     if (!world) { $('#explore-map').hidden = true; return false; }
     if (xMap) return true;                                 // made while this one waited
     xMap = L.map('explore-map', { worldCopyJump: true, minZoom: 1, maxZoom: 11, zoomSnap: 0.25, attributionControl: false, scrollWheelZoom: false });
+    if (window.ResizeObserver) new ResizeObserver(() => xMap && xMap.invalidateSize()).observe($('#explore-map'));   // wider or narrower as results come and go
     xMap.createPane('xpins').style.zIndex = 450;            // pins above the shapes, however they're redrawn
     wheelWhenWanted(xMap);
     xWorld = L.geoJSON(world, {
@@ -2287,7 +2401,7 @@
   async function exploreBirdSearch(region, shapeP, sp) {
     const run = ++exploreRun, out = $('#explore-result'), name = inSentence(region);
     exploreRegion = region; exploreArea = null; exploreSource = { region }; exploreBird = sp;
-    out.innerHTML = '<p class="working">Finding where ' + esc(sp.common) + ' has been reported in ' + esc(name) + ' lately…</p>';
+    out.innerHTML = '<p class="working">Finding where ' + esc(sp.common) + ' has been reported in ' + esc(name) + ' lately…</p>' + skeleton('rows', 4);
     clearPins();
     $('#explore-loading').hidden = false;
     try {
@@ -2334,7 +2448,7 @@
     btn.setAttribute('aria-expanded', 'true');
     btn.textContent = 'Hide other places';
     box.hidden = false;
-    box.innerHTML = '<p class="working">Finding everywhere it\'s been reported…</p>';
+    box.innerHTML = '<p class="working">Finding everywhere it\'s been reported…</p>' + skeleton('text', 3);
     try {
       const reply = await askLyrebird(Object.assign({ action: 'recent', species: btn.dataset.code }, exploreSource || { region: exploreRegion }));
       if (run !== exploreRun || box.hidden) return;      // a new search, or closed, meanwhile
@@ -2612,7 +2726,7 @@
     exploreBird = null;
     exploreRegion = nearMe ? '' : spot ? other.scope || '' : region;
     exploreArea = null;
-    out.innerHTML = '<p class="working">Asking eBird ' + (rare ? 'about rarities' : 'what\'s been seen') + ' ' + esc(where) + ' lately…</p>';
+    out.innerHTML = '<p class="working">Asking eBird ' + (rare ? 'about rarities' : 'what\'s been seen') + ' ' + esc(where) + ' lately…</p>' + skeleton('rows', 6);
     clearPins();
     $('#explore-loading').hidden = false;
     try {
@@ -2985,7 +3099,7 @@
     if (!text || !current) return;
     const btn = $('#ask-button'), out = $('#ask-result');
     btn.disabled = true;
-    out.innerHTML = '<p class="working">Asking Lyrebird…</p>';
+    out.innerHTML = '<p class="working">Asking Lyrebird…</p>' + skeleton('rows', 4);
     let ans;
     try {
       const reply = await askLyrebird({ action: 'query', question: text.slice(0, ASK.MAX_QUESTION) });
@@ -3403,8 +3517,11 @@
     const clampX = x => Math.max(10, Math.min(W - 10, x));
 
     const title = box($('h1')), lede = box($('.lede'));
-    const parts = [$('.masthead'), ...document.querySelectorAll('main:not([hidden]) .plate:not([hidden])'), $('.colophon')].map(box);
-    const content = parts.length > 2 ? parts[1] : { left: Math.max(16, (W - 948) / 2), right: Math.min(W - 16, (W + 948) / 2) };
+    const parts = [$('.masthead'), ...[...document.querySelectorAll('#preview, main:not([hidden]) .plate:not([hidden])')].filter(el => el.offsetParent), $('.colophon')].map(box);
+    // The width the sections take (the widest of them: a pair side by side is narrower each)
+    const mids = parts.slice(1, -1);
+    const content = mids.length ? { left: Math.min(...mids.map(p => p.left)), right: Math.max(...mids.map(p => p.right)) }
+      : { left: Math.max(16, (W - 948) / 2), right: Math.min(W - 16, (W + 948) / 2) };
     const out = side => side > 0 ? clampX(content.right + Math.min(56, (W - content.right) * 0.55))
                                  : clampX(content.left - Math.min(56, content.left * 0.55));
     const marginRoom = Math.min(content.left, W - content.right);   // space beside the sections
@@ -3483,6 +3600,7 @@
   // Redraw whenever the layout can change: first load, fonts arriving, new data, resizing
   let trailFrame = 0;
   const redrawTrail = () => { cancelAnimationFrame(trailFrame); trailFrame = requestAnimationFrame(() => { drawTrail(); drawScatter(); }); };
+  $('#about').addEventListener('toggle', redrawTrail);   // the footer grew or shrank: the route and stickers move to fit
 
   // ---------- Decoration: your latest lifers' stickers, scattered in the margins ----------
   // Like stickers in a field notebook: the newest lifers, tilted, in the empty space either side
@@ -3551,7 +3669,7 @@
     const blocked = [];
     [...document.querySelectorAll('.masthead > *, .colophon > *')].filter(el => el.offsetParent && !el.hidden).forEach(el => {
       if (el.id === 'controls') [...el.children, ...el.querySelectorAll('.binoculars')].forEach(c => blocked.push(pageBox(c.getBoundingClientRect())));
-      else if (el.tagName === 'DETAILS') blocked.push(textBox(el.querySelector('summary')));
+      else if (el.tagName === 'DETAILS') blocked.push(el.open ? pageBox(el.getBoundingClientRect()) : textBox(el.querySelector('summary')));
       else if (el.textContent.trim()) blocked.push(textBox(el));
     });
     document.querySelectorAll('#trail > g').forEach(g => blocked.push(pageBox(g.getBoundingClientRect())));
