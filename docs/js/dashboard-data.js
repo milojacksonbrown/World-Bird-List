@@ -899,6 +899,7 @@ function factFile_(sp, row, extra) {
     sticker: stickerFor_(sp, e.stickers),
     tags,
     habitat: r.habitat || null,
+    habits: habitsText_(r),
     range: e.range ? e.range.charAt(0).toUpperCase() + e.range.slice(1) : '',   // AviList's text starts in lower case
     regions: (sp.regions || []).filter(x => x !== 'Worldwide'),
     worldwide: (sp.regions || []).includes('Worldwide'),
@@ -934,6 +935,86 @@ function factFile_(sp, row, extra) {
       e.stickers && birdAlbumUrl_(sp, e.stickers) && { label: 'Bird Album', url: birdAlbumUrl_(sp, e.stickers) },
     ]),
   };
+}
+
+// ---------- "About the bird": its habits in words (trait data), and Wikipedia's summary ----------
+
+/**
+ * Two or three plain sentences about how a species lives, written by code from the trait data
+ * (BIRDBASE and AVONET), never by AI: where it lives and whether it migrates, what it eats and
+ * where it feeds, and how it nests. Only facts the data has; '' if it has none.
+ * @param {Object} r  the species' traits (unpackTraits_)
+ * @return {string}
+ */
+function habitsText_(r) {
+  r = r || {};
+  const HABITAT = { Forest: 'forests', Woodland: 'woodland', Shrub: 'shrubland', Grassland: 'grassland', Plains: 'open plains',
+    Savanna: 'savanna', Wetland: 'wetlands', Coastal: 'coasts', Riparian: 'rivers and streams', Sea: 'the open sea', Rocky: 'rocky places',
+    Desert: 'desert', Artificial: 'farmland, parks and towns', Bamboo: 'bamboo' };
+  const DIET = { Invertebrate: 'invertebrates',   // insects, snails, worms… the data doesn't say which
+    Fruit: 'fruit', Seed: 'seeds', Nectar: 'nectar', Fish: 'fish',
+    Vertebrate: 'small animals', Carnivore: 'other animals', Omnivore: 'a mix of plant and animal food', Herbivore: 'plants',
+    Plant: 'plants', Scavenger: 'carrion', Ovivore: 'eggs', Beeswax: 'beeswax' };
+  const WHERE = { Ground: 'usually on the ground', Aquatic: 'usually in or on water', Perching: 'usually in trees and bushes', Aerial: 'usually in flight' };
+  const NEST = { Cup: 'a cup nest', 'Half cup': 'a half-cup nest', Platform: 'a platform nest', Burrow: 'a burrow', 'Tree cavity': 'a tree hole',
+    Scrape: 'a simple scrape', Sphere: 'a ball-shaped nest', Dome: 'a domed nest', Pendant: 'a hanging nest', Saucer: 'a shallow saucer nest',
+    Mound: 'a mound', Crevice: 'a crevice' };
+  const SITE = { Tree: 'in trees', Ground: 'on the ground', Shrub: 'in shrubs', Rock: 'on rock', Grass: 'in grass', Building: 'on buildings',
+    Stump: 'in stumps', Bamboo: 'in bamboo', Pole: 'on poles', Water: 'on water', Cactus: 'in cacti', 'Other animal\'s nest': 'in other animals\' nests' };
+  const out = [];
+  // 1. Where it lives, and whether it moves
+  const who = r.migration === 'Migratory' ? 'A migrant' : r.migration === 'Partial migrant' ? 'A partial migrant' : r.migration === 'Sedentary' ? 'A resident' : '';
+  const habitat = HABITAT[r.habitat];
+  if (who || habitat) {
+    out.push((who || 'A bird') + (habitat ? ' of ' + habitat : '') + (r.islandOnly ? ' that breeds only on islands' : '') +
+      (r.flightless ? ', and it cannot fly' : '') + '.');
+  } else if (r.flightless) out.push('It cannot fly.');
+  // 2. What it eats, and where it finds it
+  const diet = DIET[r.diet];
+  if (diet) out.push('It feeds mainly on ' + diet + (WHERE[r.lifestyle] ? ', ' + WHERE[r.lifestyle] : '') + '.');
+  // 3. How it nests
+  const nests = (r.nest || []).filter(n => n !== 'No nest' && n !== 'Other bird\'s nest' && NEST[n]);
+  const site = SITE[(r.nestSite || [])[0]];
+  const eggs = r.clutchMax ? 'up to ' + r.clutchMax + ' egg' + (r.clutchMax === 1 ? '' : 's') : '';
+  // (For a brood parasite the egg count is a season's, not a clutch, so it's left out)
+  if ((r.nest || []).includes('Other bird\'s nest')) out.push('It lays its eggs in other birds\' nests.');
+  else if ((r.nest || []).includes('No nest')) out.push('It lays ' + (eggs || 'its eggs') + ' without building a nest' + (site ? ', ' + site : '') + '.');
+  else if (nests.length || site) {
+    // A nest it builds ("It builds a cup nest in trees"), or a place it uses ("It nests in a burrow")
+    const built = nests.length && !['Burrow', 'Tree cavity', 'Scrape', 'Crevice'].includes(nests[0]);
+    const said = nests[0] === 'Tree cavity' && site === 'in trees';     // "a tree hole" already says where
+    out.push((nests.length ? (built ? 'It builds ' : 'It nests in ') + NEST[nests[0]] : 'It nests') + (site && !said ? ' ' + site : '') + (eggs ? ', laying ' + eggs : '') + '.');
+  }
+  else if (eggs) out.push('It lays ' + eggs + '.');
+  return out.join(' ');
+}
+
+/**
+ * Wikipedia's summary of a species, if it's really about this species. Wikipedia finds a bird by
+ * its scientific name, but a recently split species may redirect to the species it was split from,
+ * so the article's title must be this bird's name (or one of its other names); otherwise null.
+ * The text is cut at a sentence end, to about 110 words.
+ * @param {Object} sp  the checklist species ({common})
+ * @param {Object} page  Wikipedia's page summary ({type, title, extract, content_urls})
+ * @param {Array<string>} [otherNames]  other English names it goes by
+ * @return {{text:string, title:string, url:string}|null}
+ */
+function wikiSummary_(sp, page, otherNames) {
+  if (!page || page.type !== 'standard' || !page.extract) return null;
+  // Compared letters only, so capitals, accents, grey/gray and marks like the Hawaiian ʻokina don't matter
+  const letters = n => quizName_(n).replace(/[^a-z]/g, '');
+  const same = n => letters(n) === letters(page.title);
+  if (!same(sp.common) && !(otherNames || []).some(same)) return null;
+  // Sentences end at . ! or ? followed by a space and a new sentence, not at a decimal point
+  // ("10.5–12.5 cm (4.1–4.9 in)") or an initial
+  const sentences = String(page.extract).replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+(?=[A-Z"“‘(])/);
+  let text = '';
+  for (const s of sentences) {
+    if (text && (text + ' ' + s).split(' ').length > 110) break;
+    text += (text ? ' ' : '') + s;
+  }
+  const url = page.content_urls && page.content_urls.desktop && page.content_urls.desktop.page;
+  return { text: text.trim(), title: String(page.title), url: /^https:\/\/en\.wikipedia\.org\//.test(url || '') ? url : 'https://en.wikipedia.org/wiki/' + encodeURIComponent(String(page.title).replace(/ /g, '_')) };
 }
 
 // ---------- Range maps: where a species has been recorded, by season (GBIF) ----------

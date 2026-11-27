@@ -37,6 +37,13 @@ Every bird has an illustrated sticker from [huashu-bird-sticker](https://github.
 
 **Size comparisons, from an estimate.** None of the datasets give a bird's length (beak tip to tail tip), so the fact file estimates it: beak + tail + a body length from weight (which grows with the cube root of weight), with more for long-necked shapes such as herons, swans and flamingos. On 28 birds of known length it's typically within 6%; the worst is the Mute Swan, 22% short. The bird's sticker is drawn to scale beside a person, or beside a hand for birds of 20 cm or less. Each sticker is measured (where the bird sits in its transparent picture, and the picture's real shape) so the bird stands on the line and its own length, not the picture's, is to scale.
 
+## About the bird: a description, and its habits
+
+Apps like Merlin describe each bird in a paragraph, but their text (from Birds of the World) is the Cornell Lab's and can't be republished; nor can BirdLife's or the IUCN's. Text written by an AI was ruled out too: it would break the site's rule that the AI never answers from memory, and it could describe the wrong bird with confidence. So the fact file's "About the bird" has two parts:
+
+- **Wikipedia's summary**, CC BY-SA 4.0, credited and linked under it. It's fetched when the fact file opens (only the species' name goes to Wikipedia), by scientific name, which also finds renamed species (*Trichoglossus concinnus* opens Musk lorikeet), then by English name. A recently split species can redirect to the species it was split from, so the article's title must be this bird's name (capitals and grey/gray aside); otherwise it isn't shown (`wikiSummary_`). It's cut at a sentence end, at about 110 words. Familiar birds get a good paragraph; rarer ones often only a line or two.
+- **A habits paragraph**, written by code (`habitsText_`), never by AI, from the trait data below: where it lives and whether it migrates, what it eats and where it feeds, and how it nests. For example: *"A migrant of wetlands. It feeds mainly on invertebrates, usually on the ground. It builds a cup nest in trees, laying up to 5 eggs."* It only says what the data has; the data says "invertebrates", not which, so neither does the text; and a cuckoo's egg count (a season's, not a clutch) is left out.
+
 ## Bird traits: two scientific datasets, combined carefully
 
 "Ask your list" can answer questions about size, range, habitat and diet because every species is joined to two published, peer-reviewed datasets (both CC BY 4.0):

@@ -84,6 +84,7 @@ python3 -m http.server 8765 --directory docs
 - **Recent sightings (Explore):** [eBird](https://ebird.org), Cornell Lab of Ornithology, through its API.
 - **Bird sounds:** [xeno-canto](https://xeno-canto.org), each recording by its recordist under its Creative Commons licence (credited beside each player).
 - **Range maps:** eBird's occurrence records (the eBird Observation Dataset), via [GBIF.org](https://www.gbif.org), fetched when a fact file opens.
+- **Bird descriptions:** [Wikipedia](https://en.wikipedia.org), CC BY-SA 4.0, each credited and linked in the fact file, fetched when it opens. The habits paragraph under it is written by code from AVONET and BIRDBASE.
 - **Bird illustrations:** [huashu-bird-sticker](https://github.com/alchaincyf/huashu-bird-sticker) v2.3.6 by Huashu (Bird Album), CC BY 4.0. AI-generated; resized for the icons.
 - **Bird traits:** AVONET (Tobias, J.A. et al. 2022, *Ecology Letters* 25: 581–597, https://doi.org/10.1111/ele.13898) and BIRDBASE v2025.1 (Şekercioğlu, Ç.H. et al. 2025, *Scientific Data*, https://doi.org/10.1038/s41597-025-05615-3), both CC BY 4.0, joined to AviList and converted to a smaller format. Wingspans: Fox, M.R., Brunton, E.A. & Shephard, J.M. (2026) Avian wingspan database: empirical and predicted wingspan for 10,618 flighted bird species, figshare, https://doi.org/10.6084/m9.figshare.32089083, CC BY 4.0.
 - **AI:** OpenAI's GPT-OSS 120B on Groq, with Google Gemini as the backup, through Lyrebird.

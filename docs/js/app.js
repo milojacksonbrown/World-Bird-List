@@ -1541,9 +1541,40 @@
       const text = factFile_(sp, row, { lifer, range: ranges[sp.sci] || '', stickers }).range;
       if (stillOpen() && $('#ff-range-slot')) $('#ff-range-slot').innerHTML = rangeBlock(text);
     });
+    wikiFor(sp).then(w => {
+      if (!stillOpen() || !$('#ff-wiki')) return;
+      if (!w) {                                             // no article that's surely this bird: just the habits
+        $('#ff-wiki').remove();
+        if (!$('.ff-about .ff-habits')) $('.ff-about').remove();
+        return;
+      }
+      $('#ff-wiki').innerHTML = '<p>' + esc(w.text) + '</p><p class="ff-credit">From Wikipedia: <a href="' + esc(w.url) + '">' + esc(w.title) + '</a>, ' +
+        '<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>';
+    });
     if (!soundsData) loadSounds().then(sounds => {
       if (stillOpen() && $('#ff-sounds-slot')) $('#ff-sounds-slot').innerHTML = soundsBlock(sounds[sp.sci] || []);
     });
+  }
+
+  /**
+   * "About the bird": Wikipedia's summary (slotted in when it arrives) and the habits paragraph,
+   * written by code from the trait data. Grey lines hold Wikipedia's place while it loads.
+   */
+  const aboutBlock = f => '<section class="ff-block ff-about"><h3>About the bird</h3><div id="ff-wiki" class="ff-wiki">' + skeleton('text', 3) + '</div>' +
+    (f.habits ? '<p class="ff-habits">' + esc(f.habits) + ' <span class="src">BIRDBASE · AVONET</span></p>' : '') + '</section>';
+
+  // Wikipedia's summary of a species: asked for by its scientific name (which also finds renamed
+  // species), then by its English name if that didn't find this bird. Remembered for the visit.
+  // Only the species' name goes to Wikipedia. wikiSummary_ checks the article really is this bird.
+  const wikiCache = new Map();
+  function wikiFor(sp) {
+    if (wikiCache.has(sp.sci)) return wikiCache.get(sp.sci);
+    const ask = title => fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(title.replace(/ /g, '_')) + '?redirect=true')
+      .then(r => (r.ok ? r.json() : null)).catch(() => null);
+    const p = ask(sp.sci).then(page => wikiSummary_(sp, page) || ask(sp.common).then(page2 => wikiSummary_(sp, page2)));
+    wikiCache.set(sp.sci, p);
+    p.then(w => { if (!w) wikiCache.delete(sp.sci); });      // nothing found (or offline): try again next time
+    return p;
   }
 
   /** The fact file's "Where it lives" (AviList's range text) and "Sounds" sections. */
@@ -1805,6 +1836,7 @@
           (f.tags.length ? '<p class="ff-tags">' + f.tags.map(t => '<span class="tag">' + esc(t) + '</span>').join('') + '</p>' : '') +
           (regions ? '<p class="ff-regions"><strong>Regions:</strong> ' + esc(regions) + '</p>' : '') +
         '</div></div>' +
+      aboutBlock(f) +
       '<div id="ff-range-slot">' + rangeBlock(f.range) + '</div>' +
       '<section class="ff-block"><h3>Range map</h3><div id="ff-map" class="ff-map"><p class="working">Loading the map…</p></div>' +
         '<ul class="ff-legend"><li><span class="sw june"></span>Recorded in June–July</li><li><span class="sw december"></span>December–January</li>' +

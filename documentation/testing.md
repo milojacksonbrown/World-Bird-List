@@ -2,7 +2,7 @@
 
 Back to the [short README](../README.md).
 
-- **195 automated tests** (`node --test`) cover:
+- **200 automated tests** (`node --test`) cover:
   - the AviList conversion and name matching
   - the confidence rules
   - the dashboard's numbers
@@ -15,6 +15,7 @@ Back to the [short README](../README.md).
   - Explore's hotspots: eBird's hotspot list as short rows (most-birded first, bad ids and positions left out, each with its county, remembered for a day), by region or around a point, and a hotspot's own sightings
   - Explore's rarities (eBird's notable list, for a place or around a point, remembered apart from the ordinary list, each species' latest report kept) and listing them with the birds you've already seen marked
   - the trip generator: stops that merge Merlin's one-bird lists, distance travelled (between stops plus on checklists, never one or the other), trip titles and their areas, "the" before some countries, outings (days, trips and whole years), and the AI write-up's checks (every number and capitalised name must be in the facts it was given)
+  - the fact file's About the bird: the habits paragraph says only what the trait data has (cuckoos, birds without nests, island and flightless birds), and Wikipedia's summary is only used when the article is this species, cut at a sentence
   - the quiz: lookalike wrong answers, and which typed answers count (spellings, other names, slips, short names) and which don't
   - a syntax check on the page's own scripts
   - the trait data: unpacking the compact file, filtering and sorting by weight, habitat, diet and nest, and unknown values never matching

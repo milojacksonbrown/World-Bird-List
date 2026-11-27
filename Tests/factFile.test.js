@@ -354,3 +354,45 @@ test('other-names.json: other names GBIF uses, for AviList species it doesn\'t k
   assert.equal(other.renamed['Fringillaria capensis'], 'Emberiza capensis');         // Cape Bunting, moved genus
   assert.equal(other.renamed['Strigops habroptilus'], 'Strigops habroptila');        // Kakapo, spelled differently
 });
+
+test('About the bird: a habits paragraph written by code from the trait data, only from what it has', () => {
+  const h = t => run('habitsText_(' + JSON.stringify(t) + ')');
+  assert.equal(h({ migration: 'Migratory', habitat: 'Wetland', diet: 'Invertebrate', lifestyle: 'Ground', nest: ['Cup'], nestSite: ['Tree'], clutchMax: 5 }),
+    'A migrant of wetlands. It feeds mainly on invertebrates, usually on the ground. It builds a cup nest in trees, laying up to 5 eggs.');
+  assert.equal(h({ migration: 'Sedentary', habitat: 'Forest', diet: 'Fruit', nest: ['Tree cavity'], nestSite: ['Tree'] }), 'A resident of forests. It feeds mainly on fruit. It nests in a tree hole.');   // not "a tree hole in trees"
+  // Cuckoos, and birds that lay without a nest
+  assert.equal(h({ diet: 'Invertebrate', nest: ['Other bird\'s nest'], clutchMax: 18 }), 'It feeds mainly on invertebrates. It lays its eggs in other birds\' nests.');   // 18 is a season's, not a clutch
+  assert.equal(h({ nest: ['No nest'], nestSite: ['Rock'], clutchMax: 1 }), 'It lays up to 1 egg without building a nest, on rock.');
+  // Island-only and flightless; and nothing at all when there's no data
+  assert.equal(h({ habitat: 'Forest', islandOnly: true, flightless: true }), 'A bird of forests that breeds only on islands, and it cannot fly.');
+  assert.equal(h({}), '');
+  assert.equal(h(null), '');
+});
+
+test('About the bird: Wikipedia\'s summary only when the article is about this species, cut at a sentence', () => {
+  const sp = { common: 'Grey-capped Pygmy Woodpecker' };
+  const page = (title, extract, type) => ({ type: type || 'standard', title, extract, content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/' + title.replace(/ /g, '_') } } });
+  ctx.WIKI_SP = sp;
+  const w = p => plain(run('wikiSummary_(WIKI_SP, ' + JSON.stringify(p) + ')'));
+  // The same bird, capitals and grey/gray aside
+  const ok = w(page('Gray-capped pygmy woodpecker', 'The gray-capped pygmy woodpecker is a small woodpecker. It lives in Asia.'));
+  assert.deepEqual(ok, { text: 'The gray-capped pygmy woodpecker is a small woodpecker. It lives in Asia.', title: 'Gray-capped pygmy woodpecker',
+    url: 'https://en.wikipedia.org/wiki/Gray-capped_pygmy_woodpecker' });
+  // A redirect to another species (a split filed under its parent), a disambiguation page, no text: none
+  assert.equal(w(page('Little heron', 'The little heron is a small heron.')), null);
+  assert.equal(w(page('Grey-capped pygmy woodpecker', 'May refer to:', 'disambiguation')), null);
+  assert.equal(w(page('Grey-capped pygmy woodpecker', '')), null);
+  // Hawaiian names: Wikipedia writes the ʻokina, AviList doesn't
+  ctx.WIKI_AKO = { common: 'Akohekohe' };
+  assert.ok(plain(run('wikiSummary_(WIKI_AKO, ' + JSON.stringify(page('ʻĀkohekohe', 'The ʻākohekohe is a Hawaiian honeycreeper.')) + ')')));
+  // One of its other names will do
+  assert.ok(plain(run('wikiSummary_(WIKI_SP, ' + JSON.stringify(page('Speckled woodpecker', 'A bird.')) + ', ["Speckled Woodpecker"])')));
+  // A decimal point isn't the end of a sentence: nothing is lost from the middle
+  const robin = 'The robin is small. Measuring 10.5–12.5 cm (4.1–4.9 in) in length, it has a red cap. It sings.';
+  assert.equal(w(page('Grey-capped pygmy woodpecker', robin)).text, robin);
+  // A long summary is cut at the end of a sentence, at about 110 words
+  const long = Array.from({ length: 30 }, (_, i) => 'Sentence number ' + (i + 1) + ' has six words.').join(' ');
+  const cut = w(page('Grey-capped pygmy woodpecker', long)).text;
+  assert.ok(cut.endsWith('.') && cut.split(' ').length <= 110 && cut.split(' ').length > 90, cut.split(' ').length + ' words');
+});
+

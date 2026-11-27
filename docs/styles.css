@@ -1036,3 +1036,8 @@ main:not(.single) .section-pager { display: none; }
   .day-split .day-map { height: min(600px, calc(100vh - 130px)); }
   .plate { scroll-margin-top: 16px; }
 }
+
+/* ---------- fact file: About the bird (Wikipedia, and its habits from the trait data) ---------- */
+.ff-about .ff-wiki p:first-child { margin: 0; line-height: 1.55; }
+.ff-about .ff-wiki .ff-credit { margin-top: 4px; }
+.ff-about .ff-habits { margin: 10px 0 0; padding: 10px 12px; border-left: 3px solid var(--kind-species, var(--green-soft)); background: var(--paper); border-radius: 0 10px 10px 0; line-height: 1.5; }
