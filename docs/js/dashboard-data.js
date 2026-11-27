@@ -939,8 +939,8 @@ function factFile_(sp, row, extra) {
 
 // ---------- Milestones: your 500th lifer, your 100th family, a new country ----------
 
-// Lifers: every 100th, and the 10th, 50th, 150th, 250th and 750th along the way
-const LIFER_STEPS_ = [10, 50, 150, 250, 750].concat(Array.from({ length: 110 }, (_, k) => (k + 1) * 100)).sort((a, b) => a - b);
+// Lifers: the first, every 100th, and the 10th, 50th, 150th, 250th and 750th along the way
+const LIFER_STEPS_ = [1, 10, 50, 150, 250, 750].concat(Array.from({ length: 110 }, (_, k) => (k + 1) * 100)).sort((a, b) => a - b);
 const FAMILY_STEPS_ = [1, 10, 25, 50, 75, 100, 125, 150, 175, 200, 225, 250];
 const ordinal_ = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 

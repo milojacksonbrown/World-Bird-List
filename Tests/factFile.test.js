@@ -396,7 +396,7 @@ test('About the bird: Wikipedia\'s summary only when the article is about this s
   assert.ok(cut.endsWith('.') && cut.split(' ').length <= 110 && cut.split(' ').length > 90, cut.split(' ').length + ' words');
 });
 
-test('Milestones: every 100th lifer (and the 10th, 50th, 150th, 250th and 750th), round numbers of families, and each new country, newest first', () => {
+test('Milestones: the first lifer, every 100th (and the 10th, 50th, 150th, 250th and 750th), round numbers of families, and each new country, newest first', () => {
   const d = (y, m, day) => new Date(y, m - 1, day);
   // 250 lifers over a year, in 25 families of 10 (so the 10th and 25th families come along the way)
   ctx.MS_LIFERS = Array.from({ length: 250 }, (_, k) => ({ i: k, common: 'Bird ' + (k + 1), familyLatin: 'Fam' + Math.floor(k / 10),
@@ -404,9 +404,10 @@ test('Milestones: every 100th lifer (and the 10th, 50th, 150th, 250th and 750th)
   ctx.MS_COUNTRIES = { GB: { firstVisit: d(2025, 1, 1) }, TH: { firstVisit: d(2025, 7, 16) }, XX: { firstVisit: null } };
   const m = plain(run('milestones_(MS_LIFERS, MS_COUNTRIES, c => ({ GB: "United Kingdom", TH: "Thailand" })[c] || c)'));
   const keys = m.map(x => x.key);
-  for (const k of ['families:1', 'lifers:10', 'lifers:50', 'lifers:100', 'lifers:150', 'lifers:200', 'lifers:250', 'families:10', 'families:25', 'country:GB', 'country:TH']) assert.ok(keys.includes(k), k);
-  for (const k of ['lifers:1', 'lifers:25', 'lifers:300', 'country:XX']) assert.ok(!keys.includes(k), k);
-  assert.deepEqual([...run('LIFER_STEPS_')].slice(0, 12), [10, 50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 750]);
+  for (const k of ['lifers:1', 'families:1', 'lifers:10', 'lifers:50', 'lifers:100', 'lifers:150', 'lifers:200', 'lifers:250', 'families:10', 'families:25', 'country:GB', 'country:TH']) assert.ok(keys.includes(k), k);
+  for (const k of ['lifers:2', 'lifers:25', 'lifers:300', 'country:XX']) assert.ok(!keys.includes(k), k);
+  assert.deepEqual((({ title, detail }) => [title, detail])(m.find(x => x.key === 'lifers:1')), ['Your first lifer', 'Bird 1']);
+  assert.deepEqual([...run('LIFER_STEPS_')].slice(0, 13), [1, 10, 50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 750]);
   assert.ok(run('LIFER_STEPS_.includes(1100) && LIFER_STEPS_.includes(2300) && !LIFER_STEPS_.includes(1250)'));
   const l250 = m.find(x => x.key === 'lifers:250');
   assert.deepEqual([l250.title, l250.detail], ['Your 250th lifer', 'Bird 250']);
