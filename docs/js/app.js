@@ -100,7 +100,7 @@
     renderRegions(d);
     renderCharts(d);
     renderMap(d);
-    setupDayOut(d);                            // Trip generator: your latest day with two or more checklists
+    setupDayOut(d);                            // Trip generator: its choices, nothing shown until one is picked
     renderGlance(d);                           // at a glance: latest lifer, this year, latest trip
     redrawTrail();                             // the page is taller now: redraw the decorative route
     warmUp();                                  // fetch what fact files and questions need, in the background
@@ -396,12 +396,12 @@
       ((d.outings.years || []).length ? '<optgroup label="Your years">' + d.outings.years.map(y => option(y.from, y.to, y.year + ' in birds', y.species)).join('') + '</optgroup>' : '');
     const oldest = days[days.length - 1].date, newest = days[0].date;
     ['#day-from', '#day-to'].forEach(s => { $(s).min = oldest; $(s).max = newest; });
-    const start = (multi[0] || days[0]).date;                 // your latest day out
-    showDayOut(start, start);
+    clearDayOut();                                            // empty until you choose (a new file clears the last one's)
   }
 
   // Reset: nothing chosen and nothing shown (no report, map or write-up), the dropdown and dates cleared
-  $('#day-reset').addEventListener('click', () => {
+  /** The Trip generator with nothing chosen: how it starts, and what Reset goes back to. */
+  function clearDayOut() {
     dayMapRun++;                                         // a map still loading stops itself
     if (dayMap) { dayMap.remove(); dayMap = null; }
     dayMarkers = []; dayData = null; dayRange = null; dayStory = null; wallMode = 'all';
@@ -409,7 +409,8 @@
     $('#day-from').value = ''; $('#day-to').value = '';
     $('#day-report').innerHTML = '';
     redrawTrail();
-  });
+  }
+  $('#day-reset').addEventListener('click', clearDayOut);
 
   $('#day-pick').addEventListener('change', e => {
     const [from, to] = e.target.value.split('|');
@@ -613,7 +614,10 @@
     const [world, files] = await Promise.all([loadWorld().catch(() => null), Promise.all(countries.map(cc => regionFile(cc)))]);
     if (run !== dayMapRun || !$('#day-map')) return;
     const map = L.map('day-map', { minZoom: 1, maxZoom: 18, zoomSnap: 0.25, scrollWheelZoom: false });
-    if (window.ResizeObserver) new ResizeObserver(() => map.invalidateSize()).observe($('#day-map'));
+    if (window.ResizeObserver) {                        // follows its box's size; stops once this map is replaced or cleared
+      const watch = new ResizeObserver(() => { if (dayMap === map) map.invalidateSize(); else watch.disconnect(); });
+      watch.observe($('#day-map'));
+    }
     map.attributionControl.setPrefix(false);
     dayMap = map;
     // Leaflet needs a view before anything is drawn on it: the stops, with a margin
