@@ -20,7 +20,7 @@
 
 const WORKER = {
   // Shown when the address is opened, so you can tell which code is live
-  VERSION: '2026-11-27a (Cloudflare Worker)',
+  VERSION: '2026-11-27d (Cloudflare Worker)',
   // Web pages allowed to use it (a browser always says which page is asking). A request from no
   // page at all, such as a test from the command line, is allowed: the daily caps protect the quota.
   ORIGINS: ['https://milojacksonbrown.github.io', 'http://localhost:8765', 'http://127.0.0.1:8765'],
@@ -84,7 +84,12 @@ async function answer_(body, env) {
       return out;
     }
     if (req.action === 'story') {
-      const out = storyReply_(await askAiW_(buildStoryPrompt_(req.outing), storyResponseSchema_(), env), req.outing);
+      // As in Lyrebird.gs: one more try, told what was wrong, if the day's allowance has room
+      let out = storyReply_(await askAiW_(buildStoryPrompt_(req.outing), storyResponseSchema_(), env), req.outing);
+      if (out.status === 'invalid' && await takeW_(env, 'USED_', LYREBIRD.DAILY_CAP)) {
+        out = storyReply_(await askAiW_(storyRetryPrompt_(req.outing, out.problem), storyResponseSchema_(), env), req.outing);
+      }
+      out = storyOut_(out);
       if (out.status === 'story') await memoPut_(env, memoKey, JSON.stringify(out), LYREBIRD.QUERY_CACHE_S);
       return out;
     }

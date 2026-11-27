@@ -192,6 +192,17 @@ test('Explore\'s hotspots: the same short rows as Apps Script, remembered for a 
   assert.equal(calls.length, 1);
 });
 
+test('the write-up: refused once, the AI is asked again with the reason, as in Apps Script', async () => {
+  const outing = { when: 'Saturday 9 May 2026', places: ['Greater Bendigo', 'Melbourne'], species: 91, stops: 18, days: 1, liferCount: 15,
+    lifers: ['Red-capped Robin'], birds: [], kmOnFoot: 16, kmBetween: 353, best: { place: 'Crusoe Reservoir', species: 46 } };
+  const { post, calls } = await setup({ ai: [[200, { story: 'Your best stop was Crusade Reservoir, with 46 species.' }], [200, { story: 'Your best stop was Crusoe Reservoir, with 46 species.' }]] });
+  const r = await post({ action: 'story', outing });
+  assert.equal(r.status, 'story');
+  assert.equal(calls.length, 2);
+  assert.ok(!('problem' in r));
+  assert.match(String(calls[1].opts.body), /Your last attempt was refused because it wrote/);
+});
+
 test('Explore: no eBird key, and eBird errors, are explained', async () => {
   assert.equal((await (await setup({ env: { EBIRD_API_KEY: '' } })).post({ action: 'recent', region: 'GB' })).error, 'not-configured');
   assert.equal((await (await setup({ ebird: [503, []] })).post({ action: 'recent', region: 'GB' })).error, 'ebird-unavailable');

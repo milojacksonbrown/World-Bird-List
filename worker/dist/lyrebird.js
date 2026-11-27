@@ -1388,7 +1388,7 @@ function runQuery_(q, data) {
 const LYREBIRD = {
   // Shown when the web address is opened, so you can tell which code is live.
   // Change it whenever you publish a new version.
-  VERSION: '2026-11-27a (shared with the Worker)',
+  VERSION: '2026-11-27d (shared with the Worker)',
   DAILY_CAP: 200,          // Gemini calls per day, for everyone together
   MAX_TEXT: 120,           // longest name accepted, in characters
   MAX_SHORTLIST: 20,       // most candidates accepted
@@ -1477,7 +1477,13 @@ function doPost(e) {
       return json_(reply);
     }
     if (req.action === 'story') {
-      const reply = storyReply_(askAi_(buildStoryPrompt_(req.outing), key, storyResponseSchema_()), req.outing);
+      let reply = storyReply_(askAi_(buildStoryPrompt_(req.outing), key, storyResponseSchema_()), req.outing);
+      // Refused (a misspelt name, a number not in the facts)? One more try, told what was wrong, if the
+      // day's allowance has room: it counts as an AI call like any other
+      if (reply.status === 'invalid' && takeFromDailyAllowance_()) {
+        reply = storyReply_(askAi_(storyRetryPrompt_(req.outing, reply.problem), key, storyResponseSchema_()), req.outing);
+      }
+      reply = storyOut_(reply);
       if (reply.status === 'story') rememberQuery_(memoText, new Date(), reply);
       return json_(reply);
     }
@@ -1537,7 +1543,7 @@ function checkRequest_(b) {
     const km = v => v == null || (typeof v === 'number' && isFinite(v) && v >= 0 && v <= 100000);
     if (!str(o.when, 60) || !Array.isArray(o.places) || !o.places.length || !names(o.places, 8) || !int(o.species, 5000) ||
         !int(o.stops, 2000) || !int(o.days, 366) || !int(o.liferCount || 0, 5000) || !names(o.lifers, 20) || !names(o.birds, 12) ||
-        !km(o.kmOnFoot) || !km(o.kmBetween) || (o.best != null && !(typeof o.best === 'object' && str(o.best.place, 80) && int(o.best.species, 5000)))) {
+        !km(o.kmOnFoot) || !km(o.kmBetween) || !km(o.kmTravelled) || (o.best != null && !(typeof o.best === 'object' && str(o.best.place, 80) && int(o.best.species, 5000)))) {
       return { problem: 'The day out has missing, wrong or too-long details.' };
     }
     // Only these go on, tidied, and distances rounded (so the AI is never given false precision)
@@ -1545,7 +1551,8 @@ function checkRequest_(b) {
       when: clean(o.when), places: o.places.map(clean), species: o.species, stops: o.stops, days: o.days,
       liferCount: o.liferCount || 0, lifers: (o.lifers || []).map(clean), birds: (o.birds || []).map(clean),
       kmOnFoot: o.kmOnFoot == null ? null : o.kmOnFoot < 10 ? Math.round(o.kmOnFoot * 10) / 10 : Math.round(o.kmOnFoot),
-      kmBetween: o.kmBetween == null ? null : Math.round(o.kmBetween / 10) * 10,
+      kmBetween: o.kmBetween == null ? null : aboutKm_(o.kmBetween),
+      kmTravelled: o.kmTravelled == null ? null : aboutKm_(o.kmTravelled),
       best: o.best == null ? null : { place: clean(o.best.place), species: o.best.species } } };
   }
 
@@ -1635,6 +1642,14 @@ function nameFixReply_(ai, req) {
 
 // ---------- A day out: a few sentences about it, from its summary only ----------
 
+/**
+ * A distance rounded the way a person would say it, so the AI is given no false precision and its
+ * own "about" matches: to 0.1 km under 10, the km under 100, then the nearest 10, and 100 from 1,000.
+ */
+function aboutKm_(k) {
+  return k < 10 ? Math.round(k * 10) / 10 : k < 100 ? Math.round(k) : k < 1000 ? Math.round(k / 10) * 10 : Math.round(k / 100) * 100;
+}
+
 /** The facts the AI is given, one per line (and the only numbers its answer may use). */
 function storyFacts_(o) {
   const lines = ['When: ' + o.when + (o.days > 1 ? ' (' + o.days + ' days)' : ''),
@@ -1645,6 +1660,7 @@ function storyFacts_(o) {
   if (o.birds.length) lines.push('Other notable birds: ' + o.birds.join(', '));
   if (o.best) lines.push('Best stop: ' + o.best.place + ', with ' + o.best.species + ' species');
   if (o.kmOnFoot != null) lines.push('Walked on travelling counts: ' + o.kmOnFoot + ' km');
+  if (o.kmTravelled) lines.push('Distance travelled in all: about ' + o.kmTravelled + ' km (between stops, plus walked or driven on the checklists)');
   if (o.kmBetween) lines.push('Travelled between stops: about ' + o.kmBetween + ' km, as the crow flies');
   return lines.join('\n');
 }
@@ -1658,9 +1674,21 @@ function buildStoryPrompt_(o) {
     '- Write 2 or 3 sentences, at most 70 words, addressed to the birder as "you".\n' +
     '- Warm and plain, in British English. No emoji, hashtags or exclamation marks.\n' +
     '- Mention a lifer or two by name if there are any.\n' +
-    '- Write numbers in digits exactly as given (6800 or 6,800, never "6.8 thousand" or "nearly 7,000").\n' +
+    '- Write every number in digits exactly as given (7 checklists, never "seven"; 6800 or 6,800, never "6.8 thousand").\n' +
     'Reply as JSON: {"story": "..."}';
 }
+
+/**
+ * A second try at a write-up the checks refused: the same prompt, plus what was wrong with the first
+ * ("it wrote \"Crusade\", which is not in the facts"), so the AI can put it right. Only ever once.
+ */
+function storyRetryPrompt_(o, problem) {
+  return buildStoryPrompt_(o).replace(/\nReply as JSON/, '\n- Your last attempt was refused because ' + problem +
+    '. Write it again, copying every name and number exactly as it is written in the facts.\nReply as JSON');
+}
+
+/** The reply as the website gets it: the note for a second try stays here. */
+const storyOut_ = reply => { const out = Object.assign({}, reply); delete out.problem; return out; };
 
 function storyResponseSchema_() {
   return { type: 'OBJECT', properties: { story: { type: 'STRING' } }, required: ['story'] };
@@ -1686,19 +1714,38 @@ function storyReply_(ai, o) {
   try { story = String(JSON.parse(ai.text).story || ''); } catch (e) { story = ''; }
   story = story.replace(/\s+/g, ' ').trim().slice(0, 700);
   const out = { ok: true, model: ai.model, backup: ai.backup };
-  if (!story) return Object.assign(out, { status: 'invalid', reason: 'The AI didn\'t write anything usable. Try again.' });
+  if (!story) return Object.assign(out, { status: 'invalid', reason: 'The AI didn\'t write anything usable. Try again.', problem: 'it wrote nothing usable' });
   // "6,800" and "6 800" (any kind of space between the thousands) are one number, 6800
   const numbers = t => (t.replace(/(\d)[,\s\u00a0\u2009\u202f](?=\d{3}\b)/g, '$1').match(/\d+(?:\.\d+)?/g) || []);
-  const allowed = new Set(numbers(storyFacts_(o)));
-  const strange = numbers(story).filter(n => !allowed.has(n));
+  // Numbers written as words are numbers too ("seven checklists" is checked as 7). Not "one", which
+  // is as often a word as a count ("one of your lifers")
+  const UNITS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen',
+    'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  const inDigits = t => t.replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[-\u2010\u2011 ](one|two|three|four|five|six|seven|eight|nine))?\b/gi,
+    (m, ten, unit) => String(TENS[ten.toLowerCase()] + (unit ? UNITS.indexOf(unit.toLowerCase()) : 0)))
+    .replace(/\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)\b/gi,
+      m => String(UNITS.indexOf(m.toLowerCase())));
+  const facts = storyFacts_(o);
+  const allowed = new Set(numbers(facts).concat(numbers(inDigits(facts))));   // "Nine Mile Creek" in the facts allows its 9
+  // A figure the facts give as "about" (the distances) may be rounded a little more, as people do:
+  // "about 23,000 km" for about 23,400 is fine, within 2%. Counts (species, lifers, stops) stay exact.
+  const rough = facts.split('\n').filter(line => /\babout\b/.test(line)).flatMap(numbers).map(Number).filter(n => n >= 100);
+  const near = n => rough.some(a => Math.abs(Number(n) - a) <= a * 0.02);
+  const strange = numbers(inDigits(story)).filter(n => !allowed.has(n) && !near(n));
   if (strange.length) {
-    return Object.assign(out, { status: 'invalid', reason: 'The write-up gave a number that isn\'t in your data (' + strange[0] + '), so it wasn\'t used. Try again.' });
+    return Object.assign(out, { status: 'invalid', reason: 'The write-up gave a number that isn\'t in your data (' + strange[0] + '), so it wasn\'t used. Try again.',
+      problem: 'it gave the number ' + strange[0] + ', which is not in the facts' });
   }
   const words = t => t.replace(/[\u2010\u2011\u2012\u2013]/g, '-').match(/[A-Z][A-Za-z'’-]*/g) || [];
-  const known = new Set(words(storyFacts_(o)).map(w => w.toLowerCase()).concat(STORY_WORDS_.map(w => w.toLowerCase())));
+  // Each name from the facts, and its parts too: eBird joins a hotspot's name to its area with dashes
+  // ("Kaeng Krachan NP--stream crossings"), and "Kaeng Krachan NP's" is a fair way to write it
+  const known = new Set(words(facts).flatMap(w => [w].concat(w.split(/-+/).filter(Boolean))).map(w => w.toLowerCase())
+    .concat(STORY_WORDS_.map(w => w.toLowerCase())));
   const unknown = words(story).filter(w => !known.has(w.toLowerCase()) && !known.has(w.toLowerCase().replace(/['’]s$/, '')));
   if (unknown.length) {
-    return Object.assign(out, { status: 'invalid', reason: 'The write-up named something that isn\'t in your data ("' + unknown[0] + '"), so it wasn\'t used. Try again.' });
+    return Object.assign(out, { status: 'invalid', reason: 'The write-up named something that isn\'t in your data ("' + unknown[0] + '"), so it wasn\'t used. Try again.',
+      problem: 'it wrote "' + unknown[0] + '", which is not in the facts' });
   }
   return Object.assign(out, { status: 'story', story });
 }
@@ -1894,7 +1941,7 @@ function json_(obj) {
 
 const WORKER = {
   // Shown when the address is opened, so you can tell which code is live
-  VERSION: '2026-11-27a (Cloudflare Worker)',
+  VERSION: '2026-11-27d (Cloudflare Worker)',
   // Web pages allowed to use it (a browser always says which page is asking). A request from no
   // page at all, such as a test from the command line, is allowed: the daily caps protect the quota.
   ORIGINS: ['https://milojacksonbrown.github.io', 'http://localhost:8765', 'http://127.0.0.1:8765'],
@@ -1958,7 +2005,12 @@ async function answer_(body, env) {
       return out;
     }
     if (req.action === 'story') {
-      const out = storyReply_(await askAiW_(buildStoryPrompt_(req.outing), storyResponseSchema_(), env), req.outing);
+      // As in Lyrebird.gs: one more try, told what was wrong, if the day's allowance has room
+      let out = storyReply_(await askAiW_(buildStoryPrompt_(req.outing), storyResponseSchema_(), env), req.outing);
+      if (out.status === 'invalid' && await takeW_(env, 'USED_', LYREBIRD.DAILY_CAP)) {
+        out = storyReply_(await askAiW_(storyRetryPrompt_(req.outing, out.problem), storyResponseSchema_(), env), req.outing);
+      }
+      out = storyOut_(out);
       if (out.status === 'story') await memoPut_(env, memoKey, JSON.stringify(out), LYREBIRD.QUERY_CACHE_S);
       return out;
     }

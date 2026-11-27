@@ -676,7 +676,7 @@
       species: r.totals.species, stops: r.totals.stops, days: r.totals.days, liferCount: r.totals.lifers,
       lifers: r.species.filter(x => x.lifer).slice(0, 20).map(x => checklist.species[x.i].common),
       birds: birds.filter(sp => THREATENED_.test(sp.iucn || '')).slice(0, 12).map(sp => sp.common),
-      kmOnFoot: r.totals.kmOnFoot, kmBetween: Math.round(r.totals.kmBetween),
+      kmOnFoot: r.totals.kmOnFoot, kmBetween: Math.round(r.totals.kmBetween), kmTravelled: Math.round(r.totals.kmTravelled),   // Lyrebird rounds them as a person would
       best: r.highlights.best !== null ? { place: tidyLoc(r.stops[r.highlights.best].loc).slice(0, 80), species: r.stops[r.highlights.best].species.length } : null,
     };
   }

@@ -55,7 +55,7 @@ function setup({ geminiReply = [200, { choice: 1, reason: 'Hooded Crow is part o
 test('opening the web address shows it is running, without revealing the key', () => {
   const { run } = setup();
   const text = run('doGet')().text;
-  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-11-27a (shared with the Worker)', actions: ['nameFix', 'query', 'recent', 'story', 'hotspots'], usedToday: 0, dailyCap: 200 });
+  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-11-27d (shared with the Worker)', actions: ['nameFix', 'query', 'recent', 'story', 'hotspots'], usedToday: 0, dailyCap: 200 });
   assert.ok(!text.includes(KEY));
 });
 
@@ -524,6 +524,61 @@ test('story: a write-up with a number or a name that is not in the data is not u
   assert.equal(spaced.status, 'story', spaced.reason);
   const empty = setup({ geminiReply: [200, { story: '  ' }] }).post(JSON.stringify({ action: 'story', outing: OUTING }));
   assert.equal(empty.status, 'invalid');
+});
+
+test('story: distances are rounded as a person would say them, the total is included, and an "about" figure may be rounded a little more', () => {
+  const { run } = setup();
+  assert.deepEqual([7.43, 46.6, 353.4, 23412, 56252].map(k => run('aboutKm_(' + k + ')')), [7.4, 47, 350, 23400, 56300]);
+  const trip = { ...OUTING, kmBetween: 23412, kmTravelled: 23655 };
+  const ask = story => setup({ geminiReply: [200, { story }] }).post(JSON.stringify({ action: 'story', outing: trip }));
+  // What the AI is told: both distances, rounded and marked "about"
+  const { post, calls } = setup({ geminiReply: [200, { story: 'You saw 91 species.' }] });
+  post(JSON.stringify({ action: 'story', outing: trip }));
+  const sent = JSON.stringify(calls[0].opts.payload);
+  assert.ok(sent.includes('Distance travelled in all: about 23700 km'), sent.slice(0, 400));
+  assert.ok(sent.includes('Travelled between stops: about 23400 km'));
+  // The figure as given, or rounded within 2%, is fine (the reported error: "23400" for a trip of 23,412 km)
+  for (const story of ['You covered about 23,400 km between stops.', 'In all you travelled some 23,700 km.', 'You covered roughly 23,000 km between stops.']) {
+    assert.equal(ask(story).status, 'story', story);
+  }
+  // Further off than that, or a count that isn't exact, is still refused
+  assert.match(ask('You covered about 25,000 km.').reason, /\(25000\)/);
+  assert.match(ask('You saw 92 species.').reason, /\(92\)/);
+  // A hotspot joined to its area with dashes: its parts are names too ("Kaeng Krachan NP's" from "Kaeng Krachan NP--stream crossings")
+  const hotspot = { ...OUTING, best: { place: 'Kaeng Krachan NP--stream crossings 1–3', species: 48 } };
+  assert.equal(setup({ geminiReply: [200, { story: 'Kaeng Krachan NP’s stream crossings gave you 48 species.' }] }).post(JSON.stringify({ action: 'story', outing: hotspot })).status, 'story');
+  // Numbers in words are checked too: 18 stops may be "eighteen", not "seventeen"; "one of" is just English
+  const say = story => setup({ geminiReplies: [[200, { story }]] }).post(JSON.stringify({ action: 'story', outing: OUTING }));
+  assert.equal(say('You logged eighteen stops and saw ninety-one species, one of them a Red-capped Robin.').status, 'story');
+  assert.match(say('You logged seventeen stops.').reason, /\(17\)/);
+  const creek = setup({ geminiReplies: [[200, { story: 'Nine Mile Creek gave you 46 species.' }]] })
+    .post(JSON.stringify({ action: 'story', outing: { ...OUTING, best: { place: 'Nine Mile Creek', species: 46 } } }));
+  assert.equal(creek.status, 'story', creek.reason);
+  // Small distances get no allowance: walked 16 km, never 17
+  assert.equal(setup({ geminiReply: [200, { story: 'You walked 17 km.' }] }).post(JSON.stringify({ action: 'story', outing: OUTING })).status, 'invalid');
+});
+
+test('story: a refused write-up gets one more try, told what was wrong; the note for it never reaches the website', () => {
+  const crusade = [200, { story: 'Your best stop was Crusade Reservoir, with 46 species.' }];
+  const right = [200, { story: 'Your best stop was Crusoe Reservoir, with 46 species.' }];
+  // Wrong, then right: the second is used, and it was told which name was wrong
+  const fixed = setup({ geminiReplies: [crusade, right] });
+  const r = fixed.post(JSON.stringify({ action: 'story', outing: OUTING }));
+  assert.equal(r.status, 'story');
+  assert.equal(r.story, 'Your best stop was Crusoe Reservoir, with 46 species.');
+  assert.equal(fixed.calls.length, 2);
+  assert.match(JSON.stringify(fixed.calls[1].opts.payload), /Your last attempt was refused because it wrote \W{1,6}Crusade\W{1,6}, which is not in the facts/);
+  assert.equal(fixed.store.get(fixed.today), '2');                         // both count towards the day's allowance
+  // Wrong twice: refused after the second, never a third, and without the note for the AI
+  const twice = setup({ geminiReplies: [crusade, crusade] });
+  const r2 = twice.post(JSON.stringify({ action: 'story', outing: OUTING }));
+  assert.equal(r2.status, 'invalid');
+  assert.equal(twice.calls.length, 2);
+  assert.ok(!('problem' in r2));
+  // The day's allowance has room for one call only: no second try
+  const full = setup({ geminiReplies: [crusade, right], props: { ['USED_' + new Date().toISOString().slice(0, 10)]: '199' } });
+  assert.equal(full.post(JSON.stringify({ action: 'story', outing: OUTING })).status, 'invalid');
+  assert.equal(full.calls.length, 1);
 });
 
 test('story: a missing or oversized summary is refused before the AI is asked', () => {
