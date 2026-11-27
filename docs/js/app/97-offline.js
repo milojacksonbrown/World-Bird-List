@@ -46,3 +46,36 @@
     if (rec) { lastOwnFile = { text: rec.text, name: rec.name }; show(rec.text, 'Your life list, from ' + rec.name + ' (kept on this device)'); }
   });
   showSavedChoice();
+
+  // ---------- Install the app ----------
+  // Browsers don't always offer to install a site themselves (Chrome waits until it's been used a
+  // while; an iPhone never does), so the page offers it: the browser's own prompt where it has one,
+  // or the steps on an iPhone or iPad, where websites can't install themselves. Hidden once installed.
+  const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);   // iPads say "Mac"
+  let installPrompt = null;
+  function showInstall() {
+    $('#install').hidden = installed() || !(installPrompt || isApple);
+  }
+  window.addEventListener('beforeinstallprompt', e => {      // Android and computers: keep the browser's prompt for our button
+    e.preventDefault();
+    installPrompt = e;
+    showInstall();
+  });
+  window.addEventListener('appinstalled', () => { installPrompt = null; $('#install').hidden = true; });
+  $('#install-button').addEventListener('click', async () => {
+    if (installPrompt) {
+      installPrompt.prompt();
+      const choice = await installPrompt.userChoice.catch(() => null);
+      if (choice && choice.outcome === 'accepted') $('#install').hidden = true;
+      installPrompt = null;                                    // each prompt can only be used once
+      showInstall();
+    } else {                                                   // iPhone or iPad: the steps, shown or hidden again
+      const steps = $('#install-ios');
+      steps.hidden = !steps.hidden;
+      $('#install-button').setAttribute('aria-expanded', String(!steps.hidden));
+    }
+    redrawTrail();
+  });
+  showInstall();
+

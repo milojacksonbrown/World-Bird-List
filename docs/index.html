@@ -68,6 +68,20 @@
     </div>
     <label id="keep-box" class="keep-list" hidden><input type="checkbox" id="keep-list"> Keep my list on this device, to use without signal
       <span>(it stays in this browser; untick to remove it)</span></label>
+    <!-- Install the app: the browser's own prompt where there is one (Android, computers), or the steps on an iPhone (97-offline.js) -->
+    <div id="install" class="install" hidden>
+      <button id="install-button" type="button" class="button small install-button">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M10.5 18.5h3M12 6.5v7m-3-3 3 3 3-3"/></svg>
+        Install the app</button>
+      <div id="install-ios" class="install-ios" hidden>
+        <p><strong>To add Life List to your home screen:</strong></p>
+        <ol>
+          <li>Tap the <strong>Share</strong> button <svg class="ios-share" viewBox="0 0 24 24" aria-label="(the square with an arrow pointing up)" role="img"><path d="M12 3.5v11M8.5 7 12 3.5 15.5 7M7 10.5H5.5v10h13v-10H17"/></svg> in Safari's toolbar.</li>
+          <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+          <li>Tap <strong>Add</strong>. Life List then opens from its own icon, full screen.</li>
+        </ol>
+      </div>
+    </div>
     <p id="status" class="status" role="status" aria-live="polite"></p>
     <p id="source-label" class="source-label"></p>
     <!-- Which birds the stickers around the page show, and a shuffle (app.js; wide screens only) -->

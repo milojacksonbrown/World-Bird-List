@@ -1103,3 +1103,14 @@ main:not(.single) .section-pager { display: none; }
 .milestone-chip:hover { border-color: var(--green-soft); border-bottom-color: var(--accent, var(--green)); }
 .milestone-chip[aria-pressed="true"] { background: var(--green); color: var(--paper); border-color: var(--green); border-bottom-color: var(--accent, var(--green)); }
 .milestone-chip[aria-pressed="true"] span { color: var(--paper); opacity: 0.8; }
+
+/* ---------- Install the app ---------- */
+.install { margin: 12px auto 0; max-width: 34em; text-align: center; }
+.install[hidden], .install-ios[hidden] { display: none; }
+.install-button { display: inline-flex; align-items: center; gap: 7px; }
+.install-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.install-ios { margin-top: 10px; padding: 12px 16px; text-align: left; font-size: 0.92rem; background: var(--card); border: 1px solid var(--rule); border-radius: 12px; }
+.install-ios p { margin: 0 0 6px; }
+.install-ios ol { margin: 0; padding-left: 1.3em; }
+.install-ios li { margin: 3px 0; }
+.ios-share { width: 18px; height: 18px; vertical-align: -4px; fill: none; stroke: #2f80ed; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

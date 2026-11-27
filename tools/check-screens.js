@@ -39,8 +39,9 @@ function serve() {
 }
 
 /** A page at a window size, with outside services blocked and its errors collected. */
-async function openPage(browser, base, width, height) {
-  const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block' });
+async function openPage(browser, base, width, height, extra) {
+  const context = await browser.newContext(Object.assign({ viewport: { width, height }, serviceWorkers: 'block' }, extra && extra.context));
+  if (extra && extra.init) await context.addInitScript(extra.init);
   const page = await context.newPage();
   page.errors = [];
   page.on('pageerror', e => page.errors.push(e.message));
@@ -198,6 +199,36 @@ const routeTop = page => page.evaluate(() => {
     await page.waitForTimeout(600);
     check('the strip of section pictures slides in on a phone', await page.evaluate(() => document.querySelector('.mini-nav').classList.contains('show')));
     check('no errors on a phone', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
+    await page.context().close();
+
+    // ---- Installing the app ----
+    console.log('Installing the app');
+    const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+    page = await openPage(browser, base, 390, 844, { context: { userAgent: IPHONE, isMobile: true, hasTouch: true } });
+    check('an iPhone gets an Install the app button', await page.isVisible('#install-button'));
+    await page.click('#install-button');
+    check('on an iPhone it shows the Add to Home Screen steps', await page.isVisible('#install-ios'));
+    await page.screenshot({ path: path.join(SHOTS, '390-install-iphone.png') });
+    await page.context().close();
+    // Once installed (opened from the home screen), there's nothing to offer
+    page = await openPage(browser, base, 390, 844, { context: { userAgent: IPHONE, isMobile: true, hasTouch: true },
+      init: () => Object.defineProperty(navigator, 'standalone', { get: () => true }) });
+    check('once installed, the button is gone', !(await page.isVisible('#install-button')));
+    await page.context().close();
+    // Android and computers: the browser's own prompt, kept for the button (a stand-in here: headless Chrome never offers one)
+    page = await openPage(browser, base, 412, 900);
+    check('without an install offer from the browser, no button', !(await page.isVisible('#install-button')));
+    await page.evaluate(() => {
+      const e = new Event('beforeinstallprompt', { cancelable: true });
+      e.prompt = () => { window.__prompted = true; };
+      e.userChoice = Promise.resolve({ outcome: 'accepted' });
+      window.dispatchEvent(e);
+    });
+    check('when the browser offers to install, the button appears', await page.isVisible('#install-button'));
+    await page.click('#install-button');
+    await page.waitForTimeout(300);
+    check('the button opens the browser\'s install prompt, then goes', await page.evaluate(() => window.__prompted === true) && !(await page.isVisible('#install-button')));
+    check('no errors while installing', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
   } catch (err) {
     check('the checks ran to the end', false, err.message.split('\n')[0]);
