@@ -53,7 +53,11 @@
     const box = el => { const r = el.getBoundingClientRect(); return { top: r.top + scrollY, bottom: r.bottom + scrollY, left: r.left, right: r.right }; };
     const clampX = x => Math.max(10, Math.min(W - 10, x));
 
-    const title = box($('h1')), lede = box($('.lede'));
+    // Round the title: beside the intro text, or (once a file is loaded and it's folded away) a stand-in as
+    // wide as the intro text would be, so the route keeps its shape and its signpost, mountain, forest and lake
+    const title = box($('h1')), ledeEl = $('.lede');
+    const lede = ledeEl.offsetParent ? box(ledeEl) : { top: title.top, bottom: title.bottom + 24, left: Math.max(16, (title.left + title.right) / 2 - 300),
+      right: Math.min(W - 16, (title.left + title.right) / 2 + 300) };
     // What the route goes round: the title, each section (and the snapshot cards), the footer. Boxes
     // side by side (The count beside the snapshot, on wide screens) count as one.
     // Wide screens, one section open: the sidebar and the section beside it are one block, so the route
@@ -235,6 +239,9 @@
       else if (el.textContent.trim()) blocked.push(textBox(el));
     });
     document.querySelectorAll('#trail > g').forEach(g => blocked.push(pageBox(g.getBoundingClientRect())));
+    // …nor anything in the page itself: with the title folded down, the stickers placed around it would
+    // otherwise reach the sections below
+    blocked.push({ l: main.left, r: main.right, t: headBottom, b: footTop });
     const clear = (x, y, s, gap) => blocked.every(o => x + s + gap < o.l || x - gap > o.r || y + s + gap < o.t || y - gap > o.b);
 
     // The dotted route, as points on the page, to tell "inside the loop" from "outside it"

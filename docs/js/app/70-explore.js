@@ -36,6 +36,39 @@
   const tidyName = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/g, '');
   const xStyle = { color: () => css('--rule'), base: () => css('--paper'), hover: () => css('--green-soft'), picked: () => css('--season-june') || '#e0a37c' };
 
+  // Under the outlines: Esri's topographic map or satellite pictures, as under the trip's route (DAY_BASES),
+  // with Explore's own Map | Satellite switch, remembered. The outlines are lines over it, not filled shapes,
+  // so the background shows through; they still answer a click (a see-through fill), and the place you've
+  // picked is tinted. Dark lines on the map, light ones on the pictures.
+  let xBase = 'map', xTiles = null;
+  try { if (localStorage.getItem('lifelist.exploreBase') === 'satellite') xBase = 'satellite'; } catch (e) { /* the map */ }
+  const xLook = () => {
+    const sat = xBase === 'satellite', line = sat ? 'rgba(255, 250, 235, 0.85)' : 'rgba(42, 39, 33, 0.45)';
+    return {
+      base: { color: line, weight: 0.8, opacity: 1, fill: true, fillColor: xStyle.base(), fillOpacity: 0 },
+      faded: { color: line, weight: 0.6, opacity: 0.35, fill: true, fillColor: xStyle.base(), fillOpacity: 0 },
+      hidden: { opacity: 0, fillOpacity: 0 },
+      picked: { color: sat ? '#f4e6b0' : css('--green'), weight: 2.4, opacity: 1, fill: true, fillColor: xStyle.picked(), fillOpacity: sat ? 0.18 : 0.28 },
+    };
+  };
+  let xRestyle = () => xWorld && xWorld.setStyle(xLook().base);   // how the outlines are drawn now: done again when the background changes
+  const restyle = fn => { xRestyle = fn; fn(); };
+  function addExploreTiles() {
+    const base = DAY_BASES[xBase] || DAY_BASES.map;
+    if (xTiles) xTiles.remove();                               // a new layer rather than setUrl (see setDayBase)
+    xTiles = L.tileLayer(base.url, { attribution: base.credit, maxZoom: 18 }).addTo(xMap).bringToBack();
+  }
+  function setExploreBase(name) {
+    xBase = name;
+    try { localStorage.setItem('lifelist.exploreBase', name); } catch (e) { /* not remembered */ }
+    document.querySelectorAll('[data-xbase]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.xbase === name)));
+    $('#explore-map').classList.toggle('satellite', name === 'satellite');
+    if (!xMap) return;
+    addExploreTiles();
+    xRestyle();
+  }
+  document.querySelectorAll('[data-xbase]').forEach(b => b.addEventListener('click', () => setExploreBase(b.dataset.xbase)));
+
   /** Makes the Explore map the first time it's needed. False if it can't be drawn (no Leaflet, or no world shapes). */
   async function ensureXMap() {
     if (xMap) return true;
@@ -43,12 +76,14 @@
     const world = await loadWorld().catch(() => null);
     if (!world) { $('#explore-map').hidden = true; return false; }
     if (xMap) return true;                                 // made while this one waited
-    xMap = L.map('explore-map', { worldCopyJump: true, minZoom: 1, maxZoom: 11, zoomSnap: 0.25, attributionControl: false, scrollWheelZoom: false });
+    xMap = L.map('explore-map', { worldCopyJump: true, minZoom: 1, maxZoom: 16, zoomSnap: 0.25, scrollWheelZoom: false });
+    xMap.attributionControl.setPrefix(false);
+    setExploreBase(xBase);                                 // the remembered background, and the switch showing it
     if (window.ResizeObserver) new ResizeObserver(() => xMap && xMap.invalidateSize()).observe($('#explore-map'));   // wider or narrower as results come and go
     xMap.createPane('xpins').style.zIndex = 450;            // pins above the shapes, however they're redrawn
     wheelWhenWanted(xMap);
     xWorld = L.geoJSON(world, {
-      style: () => ({ color: xStyle.color(), weight: 0.6, fillColor: xStyle.base(), fillOpacity: 1 }),
+      style: () => xLook().base,
       onEachFeature: (f, layer) => {
         const cc = countryCode_(f.properties);
         layer.bindTooltip(esc(countryName(cc)), { sticky: true });
@@ -82,7 +117,7 @@
   async function exploreMapWorld() {
     if (!(await ensureXMap())) return;
     if (xStates) { xStates.remove(); xStates = null; }
-    xWorld.setStyle({ fillColor: xStyle.base(), fillOpacity: 1, opacity: 1 });
+    restyle(() => xWorld.setStyle(xLook().base));
     xMap.invalidateSize();
     xMap.fitBounds([[-55, -168], [78, 180]]);
     exploreTrail('');
@@ -166,17 +201,20 @@
   function drawShapes(cc, file, parent, picked) {
     const all = Object.entries(file.regions);
     const shapes = all.filter(([, r]) => (parent ? r.in === parent : !r.in) && r.polys && r.polys.length);
-    xWorld.setStyle(f => (countryCode_(f.properties) === cc ? { fillOpacity: 0, opacity: 0 } : { fillColor: xStyle.base(), fillOpacity: 0.4, opacity: 0.4 }));
     if (xStates) xStates.remove();
     xStates = L.geoJSON({ type: 'FeatureCollection', features: shapes.map(([code, r]) =>
       ({ type: 'Feature', properties: { code, name: r.name }, geometry: { type: 'MultiPolygon', coordinates: r.polys } })) }, {
-      style: f => ({ color: f.properties.code === picked ? css('--green') : xStyle.color(), weight: f.properties.code === picked ? 2 : 0.8,
-        fillColor: f.properties.code === picked ? xStyle.picked() : xStyle.base(), fillOpacity: f.properties.code === picked ? 0.45 : 1 }),
+      style: f => (f.properties.code === picked ? xLook().picked : xLook().base),
       onEachFeature: (f, layer) => {
         layer.bindTooltip(esc(f.properties.name), { sticky: true });
         layer.on('click', () => exploreGo(codeForShape(cc, file, parent, f.properties)));
       },
     }).addTo(xMap);
+    const states = xStates;
+    restyle(() => {
+      xWorld.setStyle(f => (countryCode_(f.properties) === cc ? xLook().hidden : xLook().faded));
+      states.setStyle(f => (f.properties.code === picked ? xLook().picked : xLook().base));
+    });
     return xStates;
   }
 
@@ -187,7 +225,7 @@
     xMap.invalidateSize();
     if (!shape || !shape.file) {                           // no states file: just the country, outlined
       if (xStates) { xStates.remove(); xStates = null; }
-      xWorld.setStyle(f => (countryCode_(f.properties) === cc ? { fillColor: xStyle.picked(), fillOpacity: 1, opacity: 1 } : { fillColor: xStyle.base(), fillOpacity: 0.4, opacity: 0.4 }));
+      restyle(() => xWorld.setStyle(f => (countryCode_(f.properties) === cc ? xLook().picked : xLook().faded)));
       xWorld.eachLayer(l => { if (countryCode_(l.feature.properties) === cc) xMap.fitBounds(l.getBounds(), { maxZoom: 6 }); });
       return;
     }
@@ -699,7 +737,7 @@
             'Use "See other places" to check whether they\'ve also been seen inside ' + esc(name) + '.</p><ul>' + awayBirds.map(b => exploreBirdLi(b, null, rare)).join('') + '</ul></details>' : '');
       drawPins(pins, rare);
       if (nearMe) showNearMe(nearMe);
-      if (spot && xMap) xMap.setView([spot.lat, spot.lng], 11);
+      if (spot && xMap) xMap.setView([spot.lat, spot.lng], 13);
     } catch (err) {
       if (run !== exploreRun) return;
       out.innerHTML = '<p class="ai-note">Sorry, the sightings couldn\'t be fetched just now (' + esc(err.message) + ').</p>';
@@ -755,7 +793,7 @@
   async function showNearMe(near) {
     if (!(await ensureXMap())) return;
     if (xStates) { xStates.remove(); xStates = null; }
-    xWorld.setStyle({ fillColor: xStyle.base(), fillOpacity: 1, opacity: 1 });
+    restyle(() => xWorld.setStyle(xLook().base));
     clearNearMe();
     xNearCircle = L.circle([near.lat, near.lng], { radius: near.km * 1000, color: css('--green') || '#2f5d46', weight: 1.5, fill: false, dashArray: '4 4', interactive: false }).addTo(xMap);
     xMap.invalidateSize();

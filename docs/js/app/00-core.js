@@ -100,6 +100,9 @@
     setupExplore();                            // Explore starts on the country of your latest lifer
 
     $('main').classList.remove('single');      // every section visible while it's drawn, so maps and charts measure true
+    // The title area folds down to the title (its upload buttons and help have done their job), in this same
+    // step, before anything below is measured or scrolled to, so nothing moves afterwards
+    document.body.classList.add('loaded');
     $('#dashboard').hidden = false;     // must be visible before the map and charts measure their size
     renderRegions(d);
     renderCharts(d);
@@ -114,4 +117,11 @@
     const linked = location.hash.slice(1);
     showSection(!keepPlace && SECTIONS.includes(linked) ? linked : keepPlace ? openSection : 'count-plate', { scroll: !keepPlace });
   }
+
+  // "Load another file": the title area opens again, with the upload buttons, at the top of the page
+  $('#change-file').addEventListener('click', () => {
+    document.body.classList.remove('loaded');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    redrawTrail();
+  });
 

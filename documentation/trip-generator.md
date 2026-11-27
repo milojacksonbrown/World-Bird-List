@@ -6,6 +6,7 @@ eBird keeps every stop on its own checklist, so a big day ends up in pieces. The
 
 ## Choosing what to show
 
+- **It opens on your latest outing:** your latest trip, or your latest day out if you've birded since (`latestOuting_`, the same one the "Latest trip" card shows). **Reset** empties it.
 - **A dropdown** offers your latest day, your biggest days, your trips (days in a row in one country) and your years ("2026 in birds"), or you can pick any dates. **Reset** clears it.
 - **The title is just the place:** "Greater Bendigo to Melbourne", "A day out in Greater Geelong", "A trip in Thailand", or "A trip in Suffolk" when every list was in one county. A year is "2026 in birds". English needs "the" for some countries ("a trip in the United Kingdom"), so the site keeps a short list of them.
 - **Under the title:** the states or provinces and the country, or for an outing across several countries, just the countries.

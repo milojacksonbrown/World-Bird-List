@@ -92,6 +92,15 @@ const routeTop = page => page.evaluate(() => {
     if (await page.evaluate(() => document.querySelector('#names-dialog').open)) await page.click('#names-later');
     await page.waitForTimeout(800);
     check('it puts Names to check back among the sections', await page.evaluate(() => document.querySelector('#unmatched-plate').parentNode.id === 'dashboard'));
+    check('once loaded, the title area folds down to the title', await page.evaluate(() =>
+      !document.querySelector('.lede').offsetParent && !document.querySelector('#controls').offsetParent && !!document.querySelector('#change-file').offsetParent));
+    const still = await page.evaluate(async () => {
+      const at = () => Math.round(document.querySelector('main').getBoundingClientRect().top + scrollY) + '/' + Math.round(scrollY);
+      const seen = new Set([at()]);
+      for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 400)); seen.add(at()); }
+      return [...seen];
+    });
+    check('and the page stays still after it has loaded', still.length === 1, still.join(' then '));
     check('the buttons are a sidebar', (await page.evaluate(() => getComputedStyle(document.querySelector('#section-nav')).flexDirection)) === 'column');
     const stickers = await page.evaluate(() => [...document.querySelectorAll('#lifer-scatter .scatter-sticker')].map(s => s.getBoundingClientRect())
       .map(r => [r.left, r.right]));
@@ -99,12 +108,16 @@ const routeTop = page => page.evaluate(() => {
     check('no sticker pokes off the edge', stickers.every(([l, r]) => l >= 0 && r <= 1440));
     check('nothing makes the page scroll sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     check('milestones are listed', (await page.locator('.milestone').count()) >= 1);
+    check('the next lifer and family milestones are shown', (await page.locator('.milestone-next-card').count()) === 2);
     check('milestones show every kind, in date order, at first', await page.evaluate(() =>
       document.querySelector('[data-mkind="all"]').getAttribute('aria-pressed') === 'true' && new Set([...document.querySelectorAll('.milestone')].map(m => m.className)).size > 1));
     await page.click('[data-mkind="country"]');
     check('the milestone filter shows just one kind', await page.evaluate(() =>
       [...document.querySelectorAll('.milestone')].every(m => m.classList.contains('kind-place')) && document.querySelectorAll('.milestone').length > 0));
+    check('Countries shows no progress cards', (await page.locator('.milestone-next-card').count()) === 0);
     await page.click('[data-mkind="lifers"]');
+    check('Lifers shows only the lifer progress', await page.evaluate(() =>
+      [...document.querySelectorAll('.milestone-next-card')].map(c => c.classList.contains('kind-lifer')).join() === 'true'));
     check('one kind shows every one of them, oldest included (the 10th lifer)', await page.evaluate(() =>
       [...document.querySelectorAll('.milestone-title')].some(t => /10th lifer/i.test(t.textContent))));
     await page.click('[data-mkind="all"]');
@@ -121,10 +134,29 @@ const routeTop = page => page.evaluate(() => {
     await page.waitForTimeout(600);
     check('Back goes to the section before', (await page.evaluate(() => location.hash)) === '#' + sections[sections.length - 2]);
 
+    // ---- Load another file: the title area opens again, then folds once a file is loaded ----
+    await page.click('#change-file');
+    await page.waitForTimeout(400);
+    check('Load another file brings back the upload buttons', await page.evaluate(() => !!document.querySelector('#controls').offsetParent));
+    await loadSample(page);
+    check('and loading one folds it again', await page.evaluate(() => !document.querySelector('#controls').offsetParent));
+
+    // ---- Explore's map: a map or satellite background under the outlines (the pictures themselves are blocked here) ----
+    await page.click('#section-nav a[href="#explore-plate"]');
+    await page.waitForTimeout(1500);
+    check('Explore\'s map has a background (map or satellite)', (await page.locator('#explore-map .leaflet-tile-pane .leaflet-layer').count()) === 1);
+    await page.click('[data-xbase="satellite"]');
+    check('the Satellite switch changes it', await page.evaluate(() => document.querySelector('#explore-map').classList.contains('satellite') &&
+      document.querySelector('[data-xbase="satellite"]').getAttribute('aria-pressed') === 'true' && document.querySelectorAll('#explore-map .leaflet-tile-pane .leaflet-layer').length === 1));
+    check('the countries can still be clicked', (await page.locator('#explore-map path.leaflet-interactive').count()) > 100);
+    await page.click('[data-xbase="map"]');
+
     // ---- The trip generator and its share card ----
     await page.click('#section-nav a[href="#day-plate"]');
     await page.waitForTimeout(500);
-    check('the trip generator starts empty', (await page.evaluate(() => document.querySelector('#day-report').innerHTML.trim())) === '');
+    check('the trip generator opens on your latest trip', await page.evaluate(() => !!document.querySelector('#day-report .day-title') && document.querySelector('#day-pick').value !== ''));
+    await page.click('#day-reset');
+    check('Reset empties it', (await page.evaluate(() => document.querySelector('#day-report').innerHTML.trim())) === '');
     await page.selectOption('#day-pick', { index: 2 });
     await page.waitForSelector('#day-report .day-title');
     await page.waitForTimeout(1500);

@@ -101,6 +101,9 @@
     setupExplore();                            // Explore starts on the country of your latest lifer
 
     $('main').classList.remove('single');      // every section visible while it's drawn, so maps and charts measure true
+    // The title area folds down to the title (its upload buttons and help have done their job), in this same
+    // step, before anything below is measured or scrolled to, so nothing moves afterwards
+    document.body.classList.add('loaded');
     $('#dashboard').hidden = false;     // must be visible before the map and charts measure their size
     renderRegions(d);
     renderCharts(d);
@@ -115,6 +118,13 @@
     const linked = location.hash.slice(1);
     showSection(!keepPlace && SECTIONS.includes(linked) ? linked : keepPlace ? openSection : 'count-plate', { scroll: !keepPlace });
   }
+
+  // "Load another file": the title area opens again, with the upload buttons, at the top of the page
+  $('#change-file').addEventListener('click', () => {
+    document.body.classList.remove('loaded');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    redrawTrail();
+  });
 
   // ===== Part: Through the years, At a glance, Latest lifers, and the map pin shape. (docs/js/app/10-dashboard.js) =====
   // ---------- Through the years: lifers' charts, or every species' (two at a time keeps the page shorter) ----------
@@ -144,7 +154,7 @@
   // ---------- At a glance: three cards at the top, each a way into its section ----------
   function renderGlance(d) {
     const box = $('#glance'), o = d.outings || {}, lifer = d.lifers[0], year = (o.years || [])[0];
-    const trip = (o.trips || [])[0], day = (o.days || []).find(x => x.lists >= 2) || (o.days || [])[0];
+    const newest = latestOuting_(o);                      // the same outing the Trip generator opens on
     const yearLifers = year ? d.lifers.filter(l => new Date(l.date).getFullYear() === year.year).length : 0;
     const KIND = { lifer: 'lifer', year: 'time', trip: 'place' };       // the top edge: what kind of thing each card is
     const card = (cls, label, body, attrs) => '<button type="button" class="glance-card ' + cls + ' kind-' + KIND[cls] + '" ' + attrs + '><span class="glance-label">' + esc(label) + '</span>' + body + '</button>';
@@ -155,7 +165,7 @@
     if (year) cards.push(card('year', year.year === new Date().getFullYear() ? year.year + ' so far' : 'Your ' + year.year, '<span class="glance-big">' + num(year.species) + '</span><span class="glance-main">species</span>' +
       '<span class="glance-sub">' + num(yearLifers) + ' lifer' + (yearLifers === 1 ? '' : 's') + ' · ' + num(year.days) + ' day' + (year.days === 1 ? '' : 's') + ' out</span>',
       'data-glance-go="' + year.from + '|' + year.to + '"'));
-    const latest = trip && (!day || trip.to >= day.date) ? trip : null;
+    const latest = newest && newest.trip, day = newest && newest.day;
     if (latest) cards.push(card('trip', 'Latest trip', '<span class="glance-main">' + esc(countryName(latest.country)) + '</span><span class="glance-sub">' + esc(rangeText(latest.from, latest.to)) + ' · ' + num(latest.species) + ' species</span>',
       'data-glance-go="' + latest.from + '|' + latest.to + '"'));
     else if (day) cards.push(card('trip', 'Latest day out', '<span class="glance-main">' + esc(shortDay(day.date)) + '</span><span class="glance-sub">' + num(day.species) + ' species</span>',
@@ -239,7 +249,7 @@
     box.innerHTML = '<div class="milestones-top"><h2 class="milestones-head">Milestones <span>' + num(list.length) + ' so far</span></h2>' +
       '<div class="milestone-filter" role="group" aria-label="Show milestones for">' + FILTERS.filter(([k, , n]) => k === 'all' || n).map(([k, label, n, cls]) =>
         '<button type="button" class="milestone-chip ' + cls + '" data-mkind="' + k + '" aria-pressed="' + (milestonesKind === k) + '">' + esc(label) + ' <span>' + num(n) + '</span></button>').join('') +
-      '</div></div><ol class="milestone-list">' + shown.map(card).join('') + '</ol>' +
+      '</div></div>' + nextUp(d) + '<ol class="milestone-list">' + shown.map(card).join('') + '</ol>' +
       (milestonesKind === 'all' && picked.length > 6 ? '<button type="button" class="text-button milestones-more">' + (milestonesAll ? 'Show the latest only' : 'Show all ' + num(picked.length)) + '</button>' : '');
     // New since the last visit? (Only for your own files, and not the first time: then everything would be "new")
     if (keepPlace) return;
@@ -255,6 +265,20 @@
       '<span><strong>New since your last visit:</strong> ' + fresh.slice(0, 3).map(m => esc(m.title) + ', ' + esc(m.detail)).join('; ') +
       (fresh.length > 3 ? ' and ' + num(fresh.length - 3) + ' more' : '') + '.</span><button type="button" class="text-button" aria-label="Close">×</button>';
     news.hidden = false;
+  }
+  /** "Next up": how close you are to your next lifer and family milestones, with a bar for how far you've come. */
+  function nextUp(d) {
+    // All: both; Lifers or Families: just that one; Countries: none (there's no "next" country to count towards)
+    const next = nextMilestones_(d.lifers).filter(m => milestonesKind === 'all' || m.kind === milestonesKind);
+    if (!next.length) return '';
+    const kind = { lifers: 'kind-lifer', families: 'kind-species' };
+    return '<div class="milestone-next" aria-label="Next milestones">' + next.map(m => {
+      const done = m.next > m.prev ? (m.have - m.prev) / (m.next - m.prev) : 0;
+      return '<div class="milestone-next-card ' + kind[m.kind] + '"><span class="milestone-title">Next up</span>' +
+        '<span class="milestone-detail"><strong>' + num(m.toGo) + '</strong> to go to ' + esc(m.title.replace(/^Your/, 'your')) + '</span>' +
+        '<span class="milestone-bar" role="img" aria-label="' + num(m.have) + ' of ' + num(m.next) + '"><span style="width:' + (done * 100).toFixed(1) + '%"></span></span>' +
+        '<span class="milestone-date">' + num(m.have) + ' so far</span></div>';
+    }).join('') + '</div>';
   }
   $('#milestones').addEventListener('click', e => {
     if (!current) return;
@@ -468,7 +492,9 @@
       ((d.outings.years || []).length ? '<optgroup label="Your years">' + d.outings.years.map(y => option(y.from, y.to, y.year + ' in birds', y.species)).join('') + '</optgroup>' : '');
     const oldest = days[days.length - 1].date, newest = days[0].date;
     ['#day-from', '#day-to'].forEach(s => { $(s).min = oldest; $(s).max = newest; });
-    clearDayOut();                                            // empty until you choose (a new file clears the last one's)
+    clearDayOut();                                            // a new file clears the last one's report…
+    const lastOut = latestOuting_(d.outings);                 // …and opens on your latest trip (or latest day out)
+    if (lastOut) showDayOut(lastOut.from, lastOut.to);
   }
 
   // Reset: nothing chosen and nothing shown (no report, map or write-up), the dropdown and dates cleared
@@ -2331,6 +2357,39 @@
   const tidyName = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/g, '');
   const xStyle = { color: () => css('--rule'), base: () => css('--paper'), hover: () => css('--green-soft'), picked: () => css('--season-june') || '#e0a37c' };
 
+  // Under the outlines: Esri's topographic map or satellite pictures, as under the trip's route (DAY_BASES),
+  // with Explore's own Map | Satellite switch, remembered. The outlines are lines over it, not filled shapes,
+  // so the background shows through; they still answer a click (a see-through fill), and the place you've
+  // picked is tinted. Dark lines on the map, light ones on the pictures.
+  let xBase = 'map', xTiles = null;
+  try { if (localStorage.getItem('lifelist.exploreBase') === 'satellite') xBase = 'satellite'; } catch (e) { /* the map */ }
+  const xLook = () => {
+    const sat = xBase === 'satellite', line = sat ? 'rgba(255, 250, 235, 0.85)' : 'rgba(42, 39, 33, 0.45)';
+    return {
+      base: { color: line, weight: 0.8, opacity: 1, fill: true, fillColor: xStyle.base(), fillOpacity: 0 },
+      faded: { color: line, weight: 0.6, opacity: 0.35, fill: true, fillColor: xStyle.base(), fillOpacity: 0 },
+      hidden: { opacity: 0, fillOpacity: 0 },
+      picked: { color: sat ? '#f4e6b0' : css('--green'), weight: 2.4, opacity: 1, fill: true, fillColor: xStyle.picked(), fillOpacity: sat ? 0.18 : 0.28 },
+    };
+  };
+  let xRestyle = () => xWorld && xWorld.setStyle(xLook().base);   // how the outlines are drawn now: done again when the background changes
+  const restyle = fn => { xRestyle = fn; fn(); };
+  function addExploreTiles() {
+    const base = DAY_BASES[xBase] || DAY_BASES.map;
+    if (xTiles) xTiles.remove();                               // a new layer rather than setUrl (see setDayBase)
+    xTiles = L.tileLayer(base.url, { attribution: base.credit, maxZoom: 18 }).addTo(xMap).bringToBack();
+  }
+  function setExploreBase(name) {
+    xBase = name;
+    try { localStorage.setItem('lifelist.exploreBase', name); } catch (e) { /* not remembered */ }
+    document.querySelectorAll('[data-xbase]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.xbase === name)));
+    $('#explore-map').classList.toggle('satellite', name === 'satellite');
+    if (!xMap) return;
+    addExploreTiles();
+    xRestyle();
+  }
+  document.querySelectorAll('[data-xbase]').forEach(b => b.addEventListener('click', () => setExploreBase(b.dataset.xbase)));
+
   /** Makes the Explore map the first time it's needed. False if it can't be drawn (no Leaflet, or no world shapes). */
   async function ensureXMap() {
     if (xMap) return true;
@@ -2338,12 +2397,14 @@
     const world = await loadWorld().catch(() => null);
     if (!world) { $('#explore-map').hidden = true; return false; }
     if (xMap) return true;                                 // made while this one waited
-    xMap = L.map('explore-map', { worldCopyJump: true, minZoom: 1, maxZoom: 11, zoomSnap: 0.25, attributionControl: false, scrollWheelZoom: false });
+    xMap = L.map('explore-map', { worldCopyJump: true, minZoom: 1, maxZoom: 16, zoomSnap: 0.25, scrollWheelZoom: false });
+    xMap.attributionControl.setPrefix(false);
+    setExploreBase(xBase);                                 // the remembered background, and the switch showing it
     if (window.ResizeObserver) new ResizeObserver(() => xMap && xMap.invalidateSize()).observe($('#explore-map'));   // wider or narrower as results come and go
     xMap.createPane('xpins').style.zIndex = 450;            // pins above the shapes, however they're redrawn
     wheelWhenWanted(xMap);
     xWorld = L.geoJSON(world, {
-      style: () => ({ color: xStyle.color(), weight: 0.6, fillColor: xStyle.base(), fillOpacity: 1 }),
+      style: () => xLook().base,
       onEachFeature: (f, layer) => {
         const cc = countryCode_(f.properties);
         layer.bindTooltip(esc(countryName(cc)), { sticky: true });
@@ -2377,7 +2438,7 @@
   async function exploreMapWorld() {
     if (!(await ensureXMap())) return;
     if (xStates) { xStates.remove(); xStates = null; }
-    xWorld.setStyle({ fillColor: xStyle.base(), fillOpacity: 1, opacity: 1 });
+    restyle(() => xWorld.setStyle(xLook().base));
     xMap.invalidateSize();
     xMap.fitBounds([[-55, -168], [78, 180]]);
     exploreTrail('');
@@ -2461,17 +2522,20 @@
   function drawShapes(cc, file, parent, picked) {
     const all = Object.entries(file.regions);
     const shapes = all.filter(([, r]) => (parent ? r.in === parent : !r.in) && r.polys && r.polys.length);
-    xWorld.setStyle(f => (countryCode_(f.properties) === cc ? { fillOpacity: 0, opacity: 0 } : { fillColor: xStyle.base(), fillOpacity: 0.4, opacity: 0.4 }));
     if (xStates) xStates.remove();
     xStates = L.geoJSON({ type: 'FeatureCollection', features: shapes.map(([code, r]) =>
       ({ type: 'Feature', properties: { code, name: r.name }, geometry: { type: 'MultiPolygon', coordinates: r.polys } })) }, {
-      style: f => ({ color: f.properties.code === picked ? css('--green') : xStyle.color(), weight: f.properties.code === picked ? 2 : 0.8,
-        fillColor: f.properties.code === picked ? xStyle.picked() : xStyle.base(), fillOpacity: f.properties.code === picked ? 0.45 : 1 }),
+      style: f => (f.properties.code === picked ? xLook().picked : xLook().base),
       onEachFeature: (f, layer) => {
         layer.bindTooltip(esc(f.properties.name), { sticky: true });
         layer.on('click', () => exploreGo(codeForShape(cc, file, parent, f.properties)));
       },
     }).addTo(xMap);
+    const states = xStates;
+    restyle(() => {
+      xWorld.setStyle(f => (countryCode_(f.properties) === cc ? xLook().hidden : xLook().faded));
+      states.setStyle(f => (f.properties.code === picked ? xLook().picked : xLook().base));
+    });
     return xStates;
   }
 
@@ -2482,7 +2546,7 @@
     xMap.invalidateSize();
     if (!shape || !shape.file) {                           // no states file: just the country, outlined
       if (xStates) { xStates.remove(); xStates = null; }
-      xWorld.setStyle(f => (countryCode_(f.properties) === cc ? { fillColor: xStyle.picked(), fillOpacity: 1, opacity: 1 } : { fillColor: xStyle.base(), fillOpacity: 0.4, opacity: 0.4 }));
+      restyle(() => xWorld.setStyle(f => (countryCode_(f.properties) === cc ? xLook().picked : xLook().faded)));
       xWorld.eachLayer(l => { if (countryCode_(l.feature.properties) === cc) xMap.fitBounds(l.getBounds(), { maxZoom: 6 }); });
       return;
     }
@@ -2994,7 +3058,7 @@
             'Use "See other places" to check whether they\'ve also been seen inside ' + esc(name) + '.</p><ul>' + awayBirds.map(b => exploreBirdLi(b, null, rare)).join('') + '</ul></details>' : '');
       drawPins(pins, rare);
       if (nearMe) showNearMe(nearMe);
-      if (spot && xMap) xMap.setView([spot.lat, spot.lng], 11);
+      if (spot && xMap) xMap.setView([spot.lat, spot.lng], 13);
     } catch (err) {
       if (run !== exploreRun) return;
       out.innerHTML = '<p class="ai-note">Sorry, the sightings couldn\'t be fetched just now (' + esc(err.message) + ').</p>';
@@ -3050,7 +3114,7 @@
   async function showNearMe(near) {
     if (!(await ensureXMap())) return;
     if (xStates) { xStates.remove(); xStates = null; }
-    xWorld.setStyle({ fillColor: xStyle.base(), fillOpacity: 1, opacity: 1 });
+    restyle(() => xWorld.setStyle(xLook().base));
     clearNearMe();
     xNearCircle = L.circle([near.lat, near.lng], { radius: near.km * 1000, color: css('--green') || '#2f5d46', weight: 1.5, fill: false, dashArray: '4 4', interactive: false }).addTo(xMap);
     xMap.invalidateSize();
@@ -3773,7 +3837,11 @@
     const box = el => { const r = el.getBoundingClientRect(); return { top: r.top + scrollY, bottom: r.bottom + scrollY, left: r.left, right: r.right }; };
     const clampX = x => Math.max(10, Math.min(W - 10, x));
 
-    const title = box($('h1')), lede = box($('.lede'));
+    // Round the title: beside the intro text, or (once a file is loaded and it's folded away) a stand-in as
+    // wide as the intro text would be, so the route keeps its shape and its signpost, mountain, forest and lake
+    const title = box($('h1')), ledeEl = $('.lede');
+    const lede = ledeEl.offsetParent ? box(ledeEl) : { top: title.top, bottom: title.bottom + 24, left: Math.max(16, (title.left + title.right) / 2 - 300),
+      right: Math.min(W - 16, (title.left + title.right) / 2 + 300) };
     // What the route goes round: the title, each section (and the snapshot cards), the footer. Boxes
     // side by side (The count beside the snapshot, on wide screens) count as one.
     // Wide screens, one section open: the sidebar and the section beside it are one block, so the route
@@ -3955,6 +4023,9 @@
       else if (el.textContent.trim()) blocked.push(textBox(el));
     });
     document.querySelectorAll('#trail > g').forEach(g => blocked.push(pageBox(g.getBoundingClientRect())));
+    // …nor anything in the page itself: with the title folded down, the stickers placed around it would
+    // otherwise reach the sections below
+    blocked.push({ l: main.left, r: main.right, t: headBottom, b: footTop });
     const clear = (x, y, s, gap) => blocked.every(o => x + s + gap < o.l || x - gap > o.r || y + s + gap < o.t || y - gap > o.b);
 
     // The dotted route, as points on the page, to tell "inside the loop" from "outside it"

@@ -83,7 +83,9 @@
       </div>
     </div>
     <p id="status" class="status" role="status" aria-live="polite"></p>
-    <p id="source-label" class="source-label"></p>
+    <!-- Once a file is loaded the title area folds down to the title and this line (styles.css: body.loaded) -->
+    <p class="source-line"><span id="source-label" class="source-label"></span>
+      <button id="change-file" type="button" class="text-button change-file">Load another file</button></p>
     <!-- Which birds the stickers around the page show, and a shuffle (app.js; wide screens only) -->
     <div id="sticker-controls" class="sticker-controls" hidden>
       <span id="sticker-mode-label">Stickers of</span>
@@ -251,6 +253,10 @@
       <!-- On wide screens the map stays in view beside the list as it scrolls (styles.css) -->
       <div class="explore-split">
         <div class="explore-mapcol">
+          <div class="explore-base" role="group" aria-label="Under the map">
+            <button type="button" class="text-button" data-xbase="map" aria-pressed="true">Map</button>
+            <button type="button" class="text-button" data-xbase="satellite" aria-pressed="false">Satellite</button>
+          </div>
           <div id="explore-map" class="explore-map" role="img" aria-label="World map for choosing a place to explore. The place menus above do the same."></div>
           <p class="map-hint">To zoom with a mouse wheel, click the map first or hold ⌘/Ctrl.</p>
         </div>
@@ -447,7 +453,7 @@
         <p>Bird names in other languages: <a href="https://www.worldbirdnames.org/">IOC World Bird List</a> v15.2 (Gill, Donsker &amp; Rasmussen), CC BY 3.0, via huashu-bird-sticker.</p>
         <p id="traits-credit" hidden>Size, range, habitat, diet and nest data: AVONET (<a href="https://doi.org/10.1111/ele.13898">Tobias et al. 2022</a>) and BIRDBASE (<a href="https://doi.org/10.1038/s41597-025-05615-3">Şekercioğlu et al. 2025</a>); wingspans: the Avian wingspan database (<a href="https://doi.org/10.6084/m9.figshare.32089083">Fox, Brunton &amp; Shephard 2026</a>), measured for some species and estimated from wing length for most. All CC BY 4.0.</p>
         <p id="totals-credit" hidden>Species totals for states, provinces and counties: <a href="https://ebird.org">eBird</a> (Cornell Lab of Ornithology).</p>
-        <p>Maps: outlines from <a href="https://www.naturalearthdata.com/">Natural Earth</a>, drawn with <a href="https://leafletjs.com/">Leaflet</a>; trip routes on Esri's topographic and satellite maps.
+        <p>Maps: outlines from <a href="https://www.naturalearthdata.com/">Natural Earth</a>, drawn with <a href="https://leafletjs.com/">Leaflet</a>; trip routes and Explore on Esri's topographic and satellite maps.
           Charts: <a href="https://www.chartjs.org/">Chart.js</a>. Posters: jsPDF. Reordering: SortableJS.</p>
         <p>AI: OpenAI's GPT-OSS 120B on <a href="https://groq.com">Groq</a>, with Google Gemini as the backup.</p>
       </div>

@@ -198,3 +198,14 @@ test('distance travelled: the straight lines between stops plus the distance log
   assert.equal(b.kmLogged, 14);
   assert.equal(Math.round(b.kmTravelled), Math.round(b.kmBetween + 14));
 });
+
+test('latest outing: your latest trip, unless you\'ve had a day out since; a day out has two lists if there is one', () => {
+  ctx.OUT = { trips: [{ from: '2026-11-24', to: '2026-11-25' }], days: [{ date: '2026-11-25', lists: 3 }, { date: '2026-11-20', lists: 2 }] };
+  assert.deepEqual(plain(run('latestOuting_(OUT)')), { from: '2026-11-24', to: '2026-11-25', trip: { from: '2026-11-24', to: '2026-11-25' }, day: null });
+  ctx.OUT = { trips: [{ from: '2026-09-04', to: '2026-09-06' }], days: [{ date: '2026-11-27', lists: 1 }, { date: '2026-10-02', lists: 4 }] };
+  assert.deepEqual(plain(run('latestOuting_(OUT)')).from, '2026-10-02');                 // a day out since the trip (the one-list day doesn't count)
+  ctx.OUT = { trips: [], days: [{ date: '2026-11-27', lists: 1 }] };
+  assert.equal(plain(run('latestOuting_(OUT)')).to, '2026-11-27');                        // only single lists: the latest
+  assert.equal(run('latestOuting_({ trips: [], days: [] })'), null);
+});
+

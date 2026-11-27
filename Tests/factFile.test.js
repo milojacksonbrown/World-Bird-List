@@ -425,3 +425,15 @@ test('Milestones: the first lifer, every 100th (and the 10th, 50th, 150th, 250th
   assert.equal(run('ordinal_(1) + ordinal_(2) + ordinal_(3) + ordinal_(11) + ordinal_(22) + ordinal_(113)'), '1st2nd3rd11th22nd113th');
 });
 
+test('Next milestones: how close you are to your next lifer and family milestones', () => {
+  ctx.NX = Array.from({ length: 649 }, (_, k) => ({ i: k, familyLatin: 'F' + (k % 109), date: new Date(2025, 0, 1) }));
+  assert.deepEqual(plain(run('nextMilestones_(NX)')), [
+    { kind: 'lifers', next: 700, toGo: 51, have: 649, prev: 600, title: 'Your 700th lifer' },
+    { kind: 'families', next: 125, toGo: 16, have: 109, prev: 100, title: 'Your 125th family' }]);
+  // At the very start: the first of each
+  assert.deepEqual(plain(run('nextMilestones_([])')).map(x => [x.title, x.toGo]), [['Your first lifer', 1], ['Your first family', 1]]);
+  // Exactly on a milestone: the next one, all of the way still to go
+  ctx.NX = Array.from({ length: 100 }, (_, k) => ({ i: k, familyLatin: 'F', date: new Date(2025, 0, 1) }));
+  assert.deepEqual(plain(run('nextMilestones_(NX)'))[0], { kind: 'lifers', next: 150, toGo: 50, have: 100, prev: 100, title: 'Your 150th lifer' });
+});
+

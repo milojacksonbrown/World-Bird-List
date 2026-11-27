@@ -26,7 +26,7 @@
   // ---------- At a glance: three cards at the top, each a way into its section ----------
   function renderGlance(d) {
     const box = $('#glance'), o = d.outings || {}, lifer = d.lifers[0], year = (o.years || [])[0];
-    const trip = (o.trips || [])[0], day = (o.days || []).find(x => x.lists >= 2) || (o.days || [])[0];
+    const newest = latestOuting_(o);                      // the same outing the Trip generator opens on
     const yearLifers = year ? d.lifers.filter(l => new Date(l.date).getFullYear() === year.year).length : 0;
     const KIND = { lifer: 'lifer', year: 'time', trip: 'place' };       // the top edge: what kind of thing each card is
     const card = (cls, label, body, attrs) => '<button type="button" class="glance-card ' + cls + ' kind-' + KIND[cls] + '" ' + attrs + '><span class="glance-label">' + esc(label) + '</span>' + body + '</button>';
@@ -37,7 +37,7 @@
     if (year) cards.push(card('year', year.year === new Date().getFullYear() ? year.year + ' so far' : 'Your ' + year.year, '<span class="glance-big">' + num(year.species) + '</span><span class="glance-main">species</span>' +
       '<span class="glance-sub">' + num(yearLifers) + ' lifer' + (yearLifers === 1 ? '' : 's') + ' · ' + num(year.days) + ' day' + (year.days === 1 ? '' : 's') + ' out</span>',
       'data-glance-go="' + year.from + '|' + year.to + '"'));
-    const latest = trip && (!day || trip.to >= day.date) ? trip : null;
+    const latest = newest && newest.trip, day = newest && newest.day;
     if (latest) cards.push(card('trip', 'Latest trip', '<span class="glance-main">' + esc(countryName(latest.country)) + '</span><span class="glance-sub">' + esc(rangeText(latest.from, latest.to)) + ' · ' + num(latest.species) + ' species</span>',
       'data-glance-go="' + latest.from + '|' + latest.to + '"'));
     else if (day) cards.push(card('trip', 'Latest day out', '<span class="glance-main">' + esc(shortDay(day.date)) + '</span><span class="glance-sub">' + num(day.species) + ' species</span>',
@@ -121,7 +121,7 @@
     box.innerHTML = '<div class="milestones-top"><h2 class="milestones-head">Milestones <span>' + num(list.length) + ' so far</span></h2>' +
       '<div class="milestone-filter" role="group" aria-label="Show milestones for">' + FILTERS.filter(([k, , n]) => k === 'all' || n).map(([k, label, n, cls]) =>
         '<button type="button" class="milestone-chip ' + cls + '" data-mkind="' + k + '" aria-pressed="' + (milestonesKind === k) + '">' + esc(label) + ' <span>' + num(n) + '</span></button>').join('') +
-      '</div></div><ol class="milestone-list">' + shown.map(card).join('') + '</ol>' +
+      '</div></div>' + nextUp(d) + '<ol class="milestone-list">' + shown.map(card).join('') + '</ol>' +
       (milestonesKind === 'all' && picked.length > 6 ? '<button type="button" class="text-button milestones-more">' + (milestonesAll ? 'Show the latest only' : 'Show all ' + num(picked.length)) + '</button>' : '');
     // New since the last visit? (Only for your own files, and not the first time: then everything would be "new")
     if (keepPlace) return;
@@ -137,6 +137,20 @@
       '<span><strong>New since your last visit:</strong> ' + fresh.slice(0, 3).map(m => esc(m.title) + ', ' + esc(m.detail)).join('; ') +
       (fresh.length > 3 ? ' and ' + num(fresh.length - 3) + ' more' : '') + '.</span><button type="button" class="text-button" aria-label="Close">×</button>';
     news.hidden = false;
+  }
+  /** "Next up": how close you are to your next lifer and family milestones, with a bar for how far you've come. */
+  function nextUp(d) {
+    // All: both; Lifers or Families: just that one; Countries: none (there's no "next" country to count towards)
+    const next = nextMilestones_(d.lifers).filter(m => milestonesKind === 'all' || m.kind === milestonesKind);
+    if (!next.length) return '';
+    const kind = { lifers: 'kind-lifer', families: 'kind-species' };
+    return '<div class="milestone-next" aria-label="Next milestones">' + next.map(m => {
+      const done = m.next > m.prev ? (m.have - m.prev) / (m.next - m.prev) : 0;
+      return '<div class="milestone-next-card ' + kind[m.kind] + '"><span class="milestone-title">Next up</span>' +
+        '<span class="milestone-detail"><strong>' + num(m.toGo) + '</strong> to go to ' + esc(m.title.replace(/^Your/, 'your')) + '</span>' +
+        '<span class="milestone-bar" role="img" aria-label="' + num(m.have) + ' of ' + num(m.next) + '"><span style="width:' + (done * 100).toFixed(1) + '%"></span></span>' +
+        '<span class="milestone-date">' + num(m.have) + ' so far</span></div>';
+    }).join('') + '</div>';
   }
   $('#milestones').addEventListener('click', e => {
     if (!current) return;

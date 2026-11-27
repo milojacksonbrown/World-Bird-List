@@ -193,7 +193,9 @@
       ((d.outings.years || []).length ? '<optgroup label="Your years">' + d.outings.years.map(y => option(y.from, y.to, y.year + ' in birds', y.species)).join('') + '</optgroup>' : '');
     const oldest = days[days.length - 1].date, newest = days[0].date;
     ['#day-from', '#day-to'].forEach(s => { $(s).min = oldest; $(s).max = newest; });
-    clearDayOut();                                            // empty until you choose (a new file clears the last one's)
+    clearDayOut();                                            // a new file clears the last one's report…
+    const lastOut = latestOuting_(d.outings);                 // …and opens on your latest trip (or latest day out)
+    if (lastOut) showDayOut(lastOut.from, lastOut.to);
   }
 
   // Reset: nothing chosen and nothing shown (no report, map or write-up), the dropdown and dates cleared

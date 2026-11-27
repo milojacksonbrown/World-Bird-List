@@ -88,7 +88,10 @@ h1 {
 .howto ol { padding-left: 1.4em; }
 
 /* ---------- plates (sections) ---------- */
-.source-label { text-align: center; color: var(--ink-soft); font-style: italic; margin: 8px 0 0; }
+.source-line { text-align: center; margin: 8px 0 0; }
+.source-label { color: var(--ink-soft); font-style: italic; }
+.change-file { margin-left: 8px; font-size: 0.9rem; }
+body:not(.loaded) .change-file { display: none; }
 
 /* Stickers of: your lifers / all birds (a sliding switch), and Shuffle */
 .sticker-controls { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 10px 0 0; font-size: 0.92rem; color: var(--ink-soft); }
@@ -1114,3 +1117,25 @@ main:not(.single) .section-pager { display: none; }
 .install-ios ol { margin: 0; padding-left: 1.3em; }
 .install-ios li { margin: 3px 0; }
 .ios-share { width: 18px; height: 18px; vertical-align: -4px; fill: none; stroke: #2f80ed; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Milestones: what's next, and how far you've come since the last one */
+.milestone-next { display: grid; grid-template-columns: repeat(auto-fit, minmax(15em, 1fr)); gap: 10px; margin: 0 0 12px; }
+.milestone-next-card { display: flex; flex-direction: column; gap: 3px; padding: 10px 14px; background: var(--paper); border: 1px dashed var(--accent, var(--rule));
+  border-radius: var(--card-radius, 14px); }
+.milestone-next-card .milestone-detail strong { font: 600 1.2rem var(--sans); color: var(--green); }
+.milestone-bar { display: block; height: 8px; margin: 4px 0 2px; border-radius: 4px; background: var(--paper-deep); overflow: hidden; }
+.milestone-bar span { display: block; height: 100%; border-radius: 4px; background: var(--accent, var(--green)); }
+
+/* ---------- Explore's map: a map or satellite pictures under the outlines and pins ---------- */
+.explore-mapcol { position: relative; }
+.explore-base { position: absolute; top: 10px; right: 10px; z-index: 1000; display: flex; gap: 2px; padding: 3px; border-radius: 999px;
+  background: rgba(251, 248, 241, 0.92); box-shadow: 0 1px 4px rgba(42, 39, 33, 0.2); }
+.explore-base .text-button { padding: 3px 12px; border-radius: 999px; text-decoration: none; font-size: 0.85rem; }
+.explore-base .text-button[aria-pressed="true"] { background: var(--green); color: var(--paper); }
+.explore-map .leaflet-control-attribution { background: rgba(251, 248, 241, 0.85) !important; font-size: 0.7rem; }
+.explore-map.satellite .leaflet-interactive:hover { fill: #f4e6b0; fill-opacity: 0.25; }
+
+/* ---------- once a file is loaded: the title area folds down to the title, the file's name and the sticker switch ---------- */
+body.loaded .masthead :is(.lede, #controls, .howto, #saved-list, #keep-box, #install, #status:empty) { display: none !important; }
+body.loaded .masthead { padding-top: 32px; padding-bottom: 4px; }
+body.loaded .masthead .source-line { margin-top: 2px; }

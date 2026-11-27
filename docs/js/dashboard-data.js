@@ -937,6 +937,20 @@ function factFile_(sp, row, extra) {
   };
 }
 
+/**
+ * Your latest outing, for the Trip generator to open on and the "Latest trip" card: your latest trip
+ * (days in a row in one country), unless you've had a day out since, then that day. A day out is
+ * one with two checklists or more if there is one (a single quick list isn't much of an outing).
+ * @param {Object} outings  outings_: { days, trips } (newest first)
+ * @return {{from:string, to:string, trip:Object|null, day:Object|null}|null}
+ */
+function latestOuting_(outings) {
+  const days = (outings && outings.days) || [], trip = ((outings && outings.trips) || [])[0] || null;
+  const day = days.find(x => x.lists >= 2) || days[0] || null;
+  if (trip && (!day || trip.to >= day.date)) return { from: trip.from, to: trip.to, trip, day: null };
+  return day ? { from: day.date, to: day.date, trip: null, day } : null;
+}
+
 // ---------- Milestones: your 500th lifer, your 100th family, a new country ----------
 
 // Lifers: the first, every 100th, and the 10th, 50th, 150th, 250th and 750th along the way
@@ -977,6 +991,23 @@ function milestones_(lifers, countries, countryName) {
         title: k ? 'A new country: your ' + ordinal_(k + 1) : 'Your first country', detail: name(code) });
     });
   return out.sort((a, b) => b.date - a.date || (a.kind < b.kind ? -1 : 1));
+}
+
+/**
+ * The next lifer and family milestones, and how close you are: e.g. 51 to go to your 700th lifer,
+ * with how far you've come since the one before (for a progress bar). Counted as milestones_ counts
+ * (dated lifers). None past the last step.
+ * @return {Array<{kind:'lifers'|'families', next:number, toGo:number, have:number, prev:number, title:string}>}
+ */
+function nextMilestones_(lifers) {
+  const dated = (lifers || []).filter(l => l.date);
+  const have = { lifers: dated.length, families: new Set(dated.map(l => l.familyLatin)).size };
+  return [['lifers', LIFER_STEPS_, 'lifer'], ['families', FAMILY_STEPS_, 'family']].map(([kind, steps, word]) => {
+    const n = have[kind], next = steps.find(x => x > n);
+    if (!next) return null;
+    const prev = steps.filter(x => x <= n).pop() || 0;
+    return { kind, next, toGo: next - n, have: n, prev, title: next === 1 ? 'Your first ' + word : 'Your ' + ordinal_(next) + ' ' + word };
+  }).filter(Boolean);
 }
 
 // ---------- "About the bird": its habits in words (trait data), and Wikipedia's summary ----------
