@@ -110,6 +110,9 @@ h1 {
   box-shadow: 0 0 0 4px var(--card), 0 0 0 5px var(--rule);   /* double rule, like a printed plate */
 }
 .plate h2 { margin: 2px 0 4px; font-family: var(--serif); font-weight: 600; font-size: 1.7rem; color: var(--green); }
+/* Each section's picture from the section buttons, beside its title (added by app.js) */
+.plate h2 .plate-badge { display: inline-grid; width: 44px; height: 44px; border-radius: 12px; margin: 0 12px 0 0; vertical-align: -9px; }
+.plate h2 .plate-badge .nav-icon { width: 32px; height: 32px; }
 /* A plate title with a Reset link at the right */
 .plate-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .plate-reset { flex: none; }
@@ -522,22 +525,54 @@ h1 {
 @media (max-width: 560px) { .quiz-options { grid-template-columns: 1fr; } }
 
 /* ---------- section buttons ---------- */
+/* Rounded tiles, each with a small line drawing in the site's ink: tally marks, a globe, a calendar... */
 .section-nav {
-  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 8px;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
   margin: 24px 0 0; padding: 10px 12px;
-  background: rgba(244, 238, 225, 0.94); border: 1px solid var(--rule); border-radius: 22px;
+  background: rgba(244, 238, 225, 0.94); border: 1px solid var(--rule); border-radius: 16px;
 }
 .section-nav a {
-  padding: 4px 12px; border: 1px solid var(--rule); border-radius: 14px; background: var(--card);
-  color: var(--ink); font-size: 0.9rem; text-decoration: none; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 9px; padding: 5px 14px 5px 6px;
+  border: 1px solid var(--rule); border-radius: 10px; background: var(--card);
+  color: var(--ink); font-size: 0.92rem; text-decoration: none; white-space: nowrap;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
-.section-nav a:hover { border-color: var(--green-soft); color: var(--green); }
+.nav-badge {
+  flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px;
+  background: var(--tint, var(--paper)); box-shadow: inset 0 0 0 1px rgba(42, 39, 33, 0.08);
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+/* Two-tone line drawings, like a field guide's plates: ink lines over a white fill, one accent colour */
+.nav-icon {
+  width: 24px; height: 24px; fill: none; stroke: var(--green); stroke-width: 1.5;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.nav-icon .f { fill: var(--card); stroke: none; }
+.nav-icon .g { fill: var(--accent); stroke: none; }
+.nav-icon .k { stroke: var(--accent); stroke-width: 1.8; }
+.nav-icon .gk { fill: var(--accent); }
+.nav-icon .gs { fill: var(--accent); stroke-width: 0.8; }
+.section-nav a:hover { border-color: var(--green-soft); color: var(--green); box-shadow: 0 2px 6px rgba(42, 39, 33, 0.08); }
+.section-nav a:hover .nav-badge { transform: rotate(-4deg) scale(1.06); }
 .section-nav a.here { background: var(--green); border-color: var(--green); color: var(--paper); }
+.section-nav a.here .nav-badge { background: var(--card); box-shadow: 0 0 0 2px rgba(251, 248, 241, 0.25); }
 .section-nav a[hidden] { display: none; }
-/* On wider screens the buttons stay at the top of the window while you scroll */
+/* On wider screens the buttons stay at the top of the window while you scroll; once they're
+   stuck there, they shrink to their pictures (the name on hover) except the section you're reading */
 @media (min-width: 760px) {
   .section-nav { position: sticky; top: 8px; z-index: 5; box-shadow: 0 2px 10px rgba(42, 39, 33, 0.08); }
+  .section-nav.stuck { padding: 6px 10px; gap: 6px; }
+  .section-nav.stuck a { padding: 4px; }
+  .section-nav.stuck a:not(.here) .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .section-nav.stuck a.here { padding-right: 13px; }
 }
+/* Phones: two neat columns of tiles rather than a ragged wrap */
+@media (max-width: 560px) {
+  .section-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .section-nav a { padding: 5px 10px 5px 5px; font-size: 0.88rem; }
+  .section-nav .names-lang { grid-column: 1 / -1; justify-self: center; }
+}
+@media (prefers-reduced-motion: reduce) { .section-nav a, .section-nav .nav-badge { transition: none; } }
 .plate { scroll-margin-top: 76px; }
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
@@ -763,3 +798,5 @@ html { scroll-behavior: smooth; }
 .explore-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 10px 0 4px; }
 .explore-tools .button { padding: 6px 14px; }
 .explore-new { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: #f4e6b0; color: var(--ink); font-size: 0.75rem; font-weight: 600; vertical-align: 2px; }
+.pin-popup .pin-personal { margin: 6px 0 0; font-size: 0.8rem; color: var(--ink-soft, #6b6b6b); }
+.explore-suggest .xs-spot { color: var(--green); font-size: 0.85rem; }

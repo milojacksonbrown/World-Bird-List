@@ -251,7 +251,7 @@ test('Explore: recent sightings become the species you haven\'t seen, by family'
   assert.equal(all.families.flatMap(f => f.birds).filter(b => b.seen).length, 1);
 });
 
-test('Explore: new birds become map pins, one per place, busiest first; private places get none', () => {
+test('Explore: new birds become map pins, one per place, busiest first; birders\' own places marked, no position no pin', () => {
   ctx.AVILIST = data('avilist.json');
   run('var CLX = loadChecklist_(AVILIST)');
   const code = sci => run('CLX.species[CLX.bySci.get("' + sci.toLowerCase() + '")].code');
@@ -259,11 +259,14 @@ test('Explore: new birds become map pins, one per place, busiest first; private 
     { code: code('Pyrrhula pyrrhula'), date: '2026-11-16', loc: 'Dunwich Heath', lat: 52.25, lng: 1.62, hotspot: 'L22' },
     { code: code('Panurus biarmicus'), date: '2026-11-15', loc: 'Minsmere RSPB', lat: 52.2472, lng: 1.6204, hotspot: 'L11' },
     { code: code('Botaurus stellaris'), date: '2026-11-14', loc: 'Minsmere RSPB', lat: 52.2472, lng: 1.6204, hotspot: 'L11' },
-    { code: code('Cygnus columbianus'), date: '2026-11-13', loc: '' }] };              // a private place
+    { code: code('Cygnus columbianus'), date: '2026-11-13', loc: '' }] };              // no position from eBird
   const pins = plain(run('explorePins_(exploreList_(REPLY, CLX, new Set()).families)'));
   assert.deepEqual(pins.map(p => [p.loc, p.hotspot, p.birds.map(b => b.common).sort()]), [
     ['Minsmere RSPB', 'L11', ['Bearded Reedling', 'Eurasian Bittern']],
     ['Dunwich Heath', 'L22', ['Eurasian Bullfinch']]]);
+  ctx.REPLY2 = { ok: true, species: [{ code: code('Pyrrhula pyrrhula'), date: '2026-11-16', loc: 'Back garden', lat: 52.1, lng: 1.4, personal: true }] };
+  const mine = plain(run('explorePins_(exploreList_(REPLY2, CLX, new Set()).families)'));
+  assert.deepEqual([mine[0].loc, mine[0].hotspot, mine[0].personal], ['Back garden', '', true]);   // a birder's own place: a pin, no hotspot link
   assert.deepEqual([pins[0].lat, pins[0].lng], [52.2472, 1.6204]);
   assert.deepEqual(plain(run('explorePins_(null)')), []);
 });
@@ -317,8 +320,13 @@ test('Explore search groups: hotspots, places and birds kept apart, the best-mat
     { name: 'Eurasian Bittern', kind: 'bird', home: true }, { name: 'Bittern Hide', kind: 'pin' }, { name: 'Little Bittern', kind: 'bird' },
     { name: 'Henan', kind: 'state' }, { name: 'Hen Harrier', kind: 'bird' }, { name: 'Norway', kind: 'country' }];
   const groups = q => plain(run('searchGroups_(MIXED, ' + JSON.stringify(q) + ', 5)')).map(g => g.label + ': ' + g.items.map(x => x.name).join(', '));
-  assert.deepEqual(groups('suff'), ['Places: Suffolk', 'Birds: Sufflé Warbler', 'Hotspots on the map: West Suffolk Marshes']);   // the starts-with matches first
-  assert.deepEqual(groups('bittern'), ['Hotspots on the map: Bittern Hide', 'Birds: Eurasian Bittern, Little Bittern']);    // yours first within the birds
+  assert.deepEqual(groups('suff'), ['Places: Suffolk', 'Birds: Sufflé Warbler', 'Pinned on the map: West Suffolk Marshes']);   // the starts-with matches first
+  assert.deepEqual(groups('bittern'), ['Pinned on the map: Bittern Hide', 'Birds: Eurasian Bittern, Little Bittern']);    // yours first within the birds
+  // eBird hotspots are a group of their own; a place wins a tie with them, and among hotspots the most-birded comes first
+  ctx.HS = [{ kind: 'hotspot', name: 'Suffolk Water Park', weight: 67 }, { kind: 'hotspot', name: 'Suffolk Coast NNR', weight: 250 },
+    { kind: 'county', name: 'Suffolk' }];
+  assert.deepEqual(plain(run('searchGroups_(HS, "suff", 5)')).map(g => g.label + ': ' + g.items.map(x => x.name).join(', ')),
+    ['Places: Suffolk', 'eBird hotspots: Suffolk Coast NNR, Suffolk Water Park']);
   assert.deepEqual(groups('hen'), ['Places: Henan', 'Birds: Hen Harrier']);                                                // equally good: places before birds
   // Places where you've birded before far-off ones, even bigger ones: "nor" finds Norfolk before North Korea
   ctx.NOR = [{ name: 'North Korea', kind: 'country' }, { name: 'Norway', kind: 'country' }, { name: 'Norfolk', kind: 'county', home: true }];

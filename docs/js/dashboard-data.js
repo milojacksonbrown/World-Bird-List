@@ -1202,15 +1202,15 @@ function quizOptions_(answer, pool, level, rnd, shapeOf) {
 
 /**
  * Explore's map pins: the new birds grouped by where each was last reported, one pin per place
- * (an eBird hotspot, or the same spot), busiest first. Birds from private places have no position,
- * so they get no pin. Each pin: { key, lat, lng, loc, hotspot, birds: [{ i, sci, common, date }] }.
+ * (an eBird hotspot, or a birder's own place), busiest first. A bird with no position (eBird gave
+ * none) gets no pin. Each pin: { key, lat, lng, loc, hotspot, personal?, birds: [{ i, sci, common, date }] }.
  */
 function explorePins_(families) {
   const pins = new Map();
   (families || []).forEach(f => f.birds.forEach(b => {
     if (b.lat === undefined || b.lng === undefined) return;
     const key = b.hotspot || b.lat + ',' + b.lng;
-    const pin = pins.get(key) || { key, lat: b.lat, lng: b.lng, loc: b.loc, hotspot: b.hotspot || '', birds: [] };
+    const pin = pins.get(key) || Object.assign({ key, lat: b.lat, lng: b.lng, loc: b.loc, hotspot: b.hotspot || '', birds: [] }, b.personal ? { personal: true } : {});
     pin.birds.push({ i: b.i, sci: b.sci, common: b.common, date: b.date });
     pins.set(key, pin);
   }));
@@ -1294,7 +1294,7 @@ function placeInArea_(lat, lng, area, neighbours, marginKm, seaKm) {
  */
 function placeSearch_(items, typed, max) {
   const tidy = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-  const q = tidy(typed), KINDS = ['pin', 'country', 'state', 'county', 'bird'];
+  const q = tidy(typed), KINDS = ['pin', 'hotspot', 'country', 'state', 'county', 'bird'];
   if (q.length < 2) return [];
   const scored = [];
   (items || []).forEach(it => {
@@ -1302,19 +1302,20 @@ function placeSearch_(items, typed, max) {
     const rank = n.startsWith(q) ? 0 : (' ' + n).includes(' ' + q) ? 1 : n.includes(q) ? 2 : -1;
     if (rank >= 0) scored.push({ it, rank, kind: KINDS.indexOf(it.kind), len: n.length });
   });
-  scored.sort((a, b) => a.rank - b.rank || (b.it.home ? 1 : 0) - (a.it.home ? 1 : 0) || a.kind - b.kind || a.len - b.len || String(a.it.name).localeCompare(String(b.it.name)));
+  scored.sort((a, b) => a.rank - b.rank || (b.it.home ? 1 : 0) - (a.it.home ? 1 : 0) || a.kind - b.kind || (b.it.weight || 0) - (a.it.weight || 0) || a.len - b.len || String(a.it.name).localeCompare(String(b.it.name)));
   return scored.slice(0, max || 8).map(x => x.it);
 }
 
 /**
- * Explore's search results in groups, never mixed: hotspots on the map, places (countries, then states,
- * then counties), and birds, each ranked by placeSearch_ and cut to perGroup. The groups come in the
- * order of their best match ("suff" shows places first, "bittern" birds first); hotspots, which are on
- * the map already, come first when they match as well as anything else.
- * @return {Array<{group:'pins'|'places'|'birds', label:string, items:Array}>}
+ * Explore's search results in groups, never mixed: places pinned on the map, places (countries, then
+ * states, then counties), eBird hotspots (the most-birded first among equally good matches:
+ * item.weight), and birds, each ranked by placeSearch_ and cut to perGroup. The groups come in the order
+ * of their best match ("suff" shows places first, "bittern" birds first), in that order when equal.
+ * @return {Array<{group:'pins'|'hotspots'|'places'|'birds', label:string, items:Array}>}
  */
 function searchGroups_(items, typed, perGroup) {
-  const GROUPS = [['pins', 'Hotspots on the map', k => k === 'pin'], ['places', 'Places', k => k === 'country' || k === 'state' || k === 'county'],
+  const GROUPS = [['pins', 'Pinned on the map', k => k === 'pin'], ['places', 'Places', k => k === 'country' || k === 'state' || k === 'county'],
+    ['hotspots', 'eBird hotspots', k => k === 'hotspot'],
     ['birds', 'Birds', k => k === 'bird']];
   const tidy = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
   const q = tidy(typed);
@@ -1469,6 +1470,7 @@ function exploreList_(reply, checklist, seen, opts) {
     if (isFinite(o.lat) && isFinite(o.lng) && o.lat !== null && o.lng !== null) {          // a public place: it gets a pin
       bird.lat = Number(o.lat); bird.lng = Number(o.lng);
       if (/^L\d+$/.test(String(o.hotspot || ''))) bird.hotspot = String(o.hotspot);
+      if (o.personal) bird.personal = true;
     }
     f.birds.push(bird);
     families.set(sp.family, f);

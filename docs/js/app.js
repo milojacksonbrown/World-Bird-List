@@ -1752,6 +1752,18 @@
     if (factOpener && document.contains(factOpener)) factOpener.focus();
   });
 
+  // ---------- Each section's title gets its button's picture (one drawing, so the two always match) ----------
+  document.querySelectorAll('#section-nav a').forEach(a => {
+    const sec = $(a.getAttribute('href')), h2 = sec && $('#' + sec.getAttribute('aria-labelledby'));
+    const badge = a.querySelector('.nav-badge');
+    if (!h2 || !badge || h2.querySelector('.plate-badge')) return;
+    const copy = badge.cloneNode(true);
+    copy.classList.add('plate-badge');
+    copy.setAttribute('aria-hidden', 'true');
+    copy.style.cssText = a.getAttribute('style') || '';       // its tint and accent colour
+    h2.prepend(copy);
+  });
+
   // ---------- Section buttons: highlight the section being read ----------
   // A section counts as "being read" once its top passes a line a third of the way down the window.
   if (window.IntersectionObserver) {
@@ -1763,6 +1775,12 @@
       navLinks.forEach(a => a.classList.toggle('here', a.getAttribute('href') === '#' + reading[0]));
     }, { rootMargin: '-30% 0px -60% 0px' });
     navLinks.forEach(a => { const sec = $(a.getAttribute('href')); if (sec) io.observe(sec); });
+    // Each button's name as a tooltip, for when the bar is stuck to the top and shows only pictures
+    navLinks.forEach(a => { a.title = a.textContent.trim(); });
+    // Stuck: its top has reached the 8 px it sticks at (the CSS shrinks it to pictures then)
+    const nav = $('#section-nav');
+    new IntersectionObserver(([e]) => nav.classList.toggle('stuck', e.intersectionRatio < 1 && e.boundingClientRect.top < 10),
+      { threshold: [1], rootMargin: '-9px 0px 0px 0px' }).observe(nav);
   }
 
   // ---------- Test yourself: name your lifers from their stickers ----------
@@ -2169,8 +2187,8 @@
   }
 
   // ---------- Sighting pins: where each new bird was last reported ----------
-  // One pin per place (an eBird hotspot), bigger with more new birds. Birds reported from private
-  // places (often someone's home) have no position: Lyrebird never passes one on, so they get no pin.
+  // One pin per place, bigger with more new birds: an eBird hotspot, or a birder's own place (eBird's
+  // "personal location"), shown as eBird shows it on the checklist but with no hotspot page to link to.
   const mapsLink = p => 'https://www.google.com/maps/search/?api=1&query=' + p.lat + ',' + p.lng;
   const hotspotLink = p => 'https://ebird.org/hotspot/' + encodeURIComponent(p.hotspot);
   function clearPins() {
@@ -2186,7 +2204,8 @@
     if (xBirdPins) { xBirdPins.remove(); xBirdPins = null; }
     xBirdMarkers = [];
   }
-  const linksHtml = p => '<p class="pin-links"><a href="' + esc(mapsLink(p)) + '" target="_blank" rel="noopener">Open in Google Maps</a>' +
+  const linksHtml = p => (p.personal ? '<p class="pin-personal">A birder\'s own eBird location, not a hotspot.</p>' : '') +
+    '<p class="pin-links"><a href="' + esc(mapsLink(p)) + '" target="_blank" rel="noopener">Open in Google Maps</a>' +
     (p.hotspot ? ' · <a href="' + esc(hotspotLink(p)) + '" target="_blank" rel="noopener">eBird hotspot page</a>' : '') + '</p>';
   /** Moves the map to a pin, opens its popup, and brings the map into view. */
   function goToMarker(m) {
@@ -2208,7 +2227,7 @@
     clearPins();
     pinsRare = !!rare;
     xPinList = pins;
-    if (pins.length) $('#explore-search').placeholder = 'Another place, a bird, or a hotspot on the map';
+    if (pins.length) $('#explore-search').placeholder = 'Another place, hotspot, bird or pin on the map';
     if (!xMap || !pins.length) return;
     const most = pins[0].birds.length;
     xPins = L.featureGroup(pins.map(pin => {
@@ -2234,23 +2253,21 @@
   // ---------- "See other places": everywhere one bird was reported in the place, in the last 30 days ----------
   // eBird's list of the place's birds gives each one's latest sighting only, so the rest are asked
   // for one bird at a time, when wanted (one request, not one per bird up front).
-  /** One species' places from Lyrebird, kept to the area being explored (eBird sometimes files neighbouring ones
-   * under it). Asked around a point, private places can't be checked against the outline, so they're left out. */
+  /** One species' places from Lyrebird, kept to the area being explored (eBird sometimes files neighbouring ones under it). */
   function speciesPlaces(reply) {
     const places = reply.places.filter(insideHere);
-    return { places, priv: (exploreSource || {}).near ? 0 : reply.privateCount || 0, away: reply.places.length - places.length };
+    return { places, away: reply.places.length - places.length };
   }
   const exploreDate = d => { const t = new Date(String(d) + 'T12:00:00'); return isNaN(t) ? String(d || '') : date(t); };
-  /** The list of a species' places, newest first, each with its 📍 (and the private and just-outside ones counted). */
+  /** The list of a species' places, newest first, each with its 📍 (and the just-outside ones counted). */
   function placesListHtml(reply) {
-    const { places, priv, away } = speciesPlaces(reply);
+    const { places, away } = speciesPlaces(reply);
     return (places.length
-        ? '<p>Reported at ' + num(places.length + priv) + ' place' + (places.length + priv === 1 ? '' : 's') + ' in the last ' + reply.days + ' days' +
-            (places.length > 1 || priv ? ', latest first:' : ':') + '</p><ol>' +
+        ? '<p>Reported at ' + num(places.length) + ' place' + (places.length === 1 ? '' : 's') + ' in the last ' + reply.days + ' days' +
+            (places.length > 1 ? ', latest first:' : ':') + '</p><ol>' +
           places.map((p, n) => '<li>' + esc(p.loc || 'A reported sighting') + ' <span class="explore-when">' + esc(exploreDate(p.date)) + '</span> ' +
             '<button type="button" class="text-button explore-pin" data-bpin="' + n + '" aria-label="Show ' + esc(p.loc || 'this place') + ' on the map">📍 Map</button></li>').join('') + '</ol>'
-        : '<p>No public places to show.</p>') +
-      (priv ? '<p class="explore-when">' + (places.length ? 'Plus ' : '') + num(priv) + ' private place' + (priv === 1 ? '' : 's') + ', which eBird doesn\'t share.</p>' : '') +
+        : '<p>No places to show.</p>') +
       (away && !(exploreSource || {}).near ? '<p class="explore-when">' + num(away) + ' more place' + (away === 1 ? '' : 's') + ' just outside ' + esc(inSentence(exploreRegion)) + ' not shown.</p>' : '');
   }
   /** Pins for a species' places (green for "See other places", rust for a bird searched for), the map fitted to them. */
@@ -2279,20 +2296,20 @@
       if (!reply || !reply.ok || !Array.isArray(reply.places)) throw new Error((reply && reply.message) || 'no answer');
       exploreArea = shape && shape.area ? shape : null;
       // An area eBird files nothing under: ask around its outline instead (as for its new birds)
-      const near = !reply.places.length && !reply.privateCount && region.length > 2 && circleAround(exploreArea);
+      const near = !reply.places.length && region.length > 2 && circleAround(exploreArea);
       if (near) {
         const around = await askLyrebird({ action: 'recent', near, species: sp.code });
         if (run !== exploreRun) return;
         if (around && around.ok && Array.isArray(around.places)) { reply = around; exploreSource = { near }; }
       }
-      const { places, priv } = speciesPlaces(reply);
+      const { places } = speciesPlaces(reply);
       const mine = current.d.lifers.find(l => l.i === sp.i);
       // Nothing here: offer the bigger areas it's in (the state, then the country)
       const parts = region.split('-'), wider = parts.slice(0, -1).map((_, k) => parts.slice(0, k + 1).join('-')).reverse();
       out.innerHTML = '<div class="explore-bird-head">' + birdIcon(sp.sci, sp.family, sp.order, 56) + '<div><h3>' + birdButton(sp.sci, esc(sp.common)) + localNameHtml(sp.i) +
           ' <span class="sci">' + esc(sp.sci) + '</span></h3><p class="explore-when">' +
           (mine ? 'On your list since ' + esc(date(mine.date)) : 'Not on your list yet') + ' · in ' + esc(name) + '</p></div></div>' +
-        (places.length || priv ? placesListHtml(reply)
+        (places.length ? placesListHtml(reply)
           : '<p>No reports of ' + esc(sp.common) + ' in ' + esc(name) + ' in the last ' + reply.days + ' days.' +
             (wider.length ? ' Try a bigger area: ' + wider.map(c => '<button type="button" class="text-button" data-bird-in="' + esc(c) + '">' +
               esc(inSentence(c)) + '</button>').join(' or ') + '.' : '') + '</p>');
@@ -2369,13 +2386,52 @@
     return (birdItems = checklist.species.filter(sp => sp.code && !sp.extinct)
       .map(sp => ({ kind: 'bird', name: sp.common, where: sp.sci, i: sp.i, home: mine.has(sp.i) })));
   };
+  // eBird's hotspots, for the state being explored (or the country, if it has no states, or around you):
+  // asked for once you start searching, not before, and kept for the visit. England alone has 15,000.
+  const hotspotLists = new Map();          // key → { status: 'loading' | 'ready' | 'failed', items, more }
+  function hotspotScope() {
+    if (exploreLast && exploreLast.spot && exploreLast.spot.scope) return exploreLast.spot.scope;   // still the list it came from
+    if (exploreLast && exploreLast.nearMe) {
+      const n = exploreLast.nearMe;
+      return { key: 'near:' + n.lat + ',' + n.lng, ask: { near: n }, name: 'near you', region: '' };
+    }
+    const code = (exploreLast && exploreLast.scope) || pickerCode();
+    if (!code) return null;
+    const region = code.split('-').slice(0, 2).join('-');
+    return { key: region, ask: { region }, name: inSentence(region), region };
+  }
+  function hotspotsFor(scope) {
+    if (!scope) return null;
+    let got = hotspotLists.get(scope.key);
+    if (got) return got;
+    got = { status: 'loading', items: [], more: false };
+    hotspotLists.set(scope.key, got);
+    askLyrebird(Object.assign({ action: 'hotspots' }, scope.ask)).then(reply => {
+      if (!reply || !reply.ok || !Array.isArray(reply.hotspots)) throw new Error((reply && reply.message) || 'no answer');
+      got.items = reply.hotspots.map(([id, name, lat, lng, species, area]) => ({ kind: 'hotspot', id, name, lat, lng, species, weight: species, scope,
+        where: (species ? num(species) + ' species' : 'eBird hotspot') + ' · ' + (area ? regionName(area) : scope.region ? regionName(scope.region) : 'near you') }));
+      got.more = !!reply.more;
+      got.status = 'ready';
+    }).catch(() => { got.status = 'failed'; hotspotLists.delete(scope.key); })
+      .then(() => { if (document.activeElement === $('#explore-search') && $('#explore-search').value.trim().length >= 2) showSuggestions(); });
+    return got;
+  }
+  $('#explore-search').addEventListener('focus', () => hotspotsFor(hotspotScope()));
+
   let suggestions = [], suggestAt = -1;
   function showSuggestions() {
     const typed = $('#explore-search').value;
-    const pins = xPinList.map(p => ({ kind: 'pin', key: p.key, name: p.loc || 'A reported sighting',
-      where: 'Hotspot on the map · ' + num(p.birds.length) + ' new bird' + (p.birds.length === 1 ? '' : 's') }));
-    // In groups (hotspots, places, birds), each under its heading, the best-matching group first
-    const groups = searchGroups_(pins.concat(allPlaces(), allBirds()), typed, 5);
+    const hs = hotspotsFor(hotspotScope());
+    const hotspots = hs && hs.status === 'ready' ? hs.items : [];
+    const listed = new Set(hotspots.map(h => h.id));
+    // A pinned hotspot is found in the hotspots group (where choosing it shows all its birds); the pins
+    // group keeps birders' own places, and hotspots outside the list being searched
+    const pins = xPinList.filter(p => !p.hotspot || !listed.has(p.hotspot)).map(p => ({ kind: 'pin', key: p.key, name: p.loc || 'A reported sighting',
+      where: (p.personal ? 'A birder\'s own place' : 'Hotspot') + ' on the map · ' + num(p.birds.length) + ' ' + pinWhat(p.birds.length) }));
+    // In groups (pins, hotspots, places, birds), each under its heading, the best-matching group first
+    const groups = searchGroups_(pins.concat(hotspots, allPlaces(), allBirds()), typed, 5);
+    const loadingNote = hs && hs.status === 'loading' && typed.trim().length >= 2
+      ? '<li class="xs-head" role="presentation">eBird hotspots</li><li class="xs-none">Finding the hotspots in ' + esc(hotspotScope().name) + '…</li>' : '';
     suggestions = groups.flatMap(g => g.items);
     suggestAt = suggestions.length ? 0 : -1;
     const list = $('#explore-suggest');
@@ -2383,12 +2439,12 @@
     const optionHtml = x => {
       const k = n++;
       return '<li role="option" id="xs-' + k + '" data-n="' + k + '"' + (k === suggestAt ? ' aria-selected="true"' : '') + '>' +
-        (x.kind === 'pin' ? '📍 ' : x.kind === 'bird' ? birdIcon(x.where, checklist.species[x.i].family, checklist.species[x.i].order, 22) + ' ' : '') +
+        (x.kind === 'pin' ? '📍 ' : x.kind === 'hotspot' ? '<span class="xs-spot" aria-hidden="true">◉</span> ' : x.kind === 'bird' ? birdIcon(x.where, checklist.species[x.i].family, checklist.species[x.i].order, 22) + ' ' : '') +
         '<strong>' + esc(x.name) + '</strong> <span' + (x.kind === 'bird' ? ' class="sci"' : '') + '>' + esc(x.where) + '</span></li>';
     };
-    list.innerHTML = suggestions.length
-      ? groups.map(g => '<li class="xs-head" role="presentation">' + esc(g.label) + '</li>' + g.items.map(optionHtml).join('')).join('')
-      : (typed.trim().length >= 2 ? '<li class="xs-none">No ' + (xPinList.length ? 'places, birds or hotspots' : 'places or birds') + ' match that</li>' : '');
+    list.innerHTML = suggestions.length || loadingNote
+      ? groups.map(g => '<li class="xs-head" role="presentation">' + esc(g.label) + '</li>' + g.items.map(optionHtml).join('')).join('') + loadingNote
+      : (typed.trim().length >= 2 ? '<li class="xs-none">No places, hotspots or birds match that</li>' : '');
     list.hidden = !list.innerHTML;
     $('#explore-search').setAttribute('aria-expanded', String(!list.hidden));
     $('#explore-search').setAttribute('aria-activedescendant', suggestAt >= 0 ? 'xs-' + suggestAt : '');
@@ -2408,6 +2464,7 @@
     hideSuggestions();
     $('#explore-search').value = x.name;
     if (x.kind === 'pin') { showPin(x.key, ''); return; }
+    if (x.kind === 'hotspot') { exploreHotspot(x); return; }
     if (x.kind === 'bird') { exploreGo(pickerCode(), { bird: checklist.species[x.i], keepSearch: true }); return; }   // where it's been, in the area chosen
     exploreGo(x.code, { keepSearch: true });
   }
@@ -2507,7 +2564,7 @@
     const sp = checklist.species[b.i];
     return '<li data-sci="' + esc(b.sci) + '">' + birdIcon(b.sci, sp.family, sp.order, 32) + '<div class="explore-bird">' + birdButton(b.sci, esc(b.common)) +
       (rare && !b.seen ? '<span class="explore-new">New for you</span>' : '') + localNameHtml(b.i) +
-      '<span class="explore-when">Last reported ' + esc(exploreDay(b.date)) + (b.loc ? ' · ' + esc(b.loc) : ' · a private place') + '</span>' +
+      '<span class="explore-when">Last reported ' + esc(exploreDay(b.date)) + (b.loc ? ' · ' + esc(b.loc) : '') + '</span>' +
       // The links on a row of their own, always in the same order, so they line up from card to card
       '<span class="explore-actions">' +
       (sp.code ? '<button type="button" class="text-button explore-more" aria-expanded="false" data-code="' + esc(sp.code) + '" data-sci="' + esc(b.sci) + '" data-common="' + esc(b.common) + '">See other places</button>' : '') +
@@ -2527,9 +2584,9 @@
   }
 
   /**
-   * Is a sighting inside the place being explored? Yes if the map has no outline for it. A private
-   * place has no position: yes if eBird filed it under the place, but not if it came from the circle
-   * around it (it could be anywhere in that).
+   * Is a sighting inside the place being explored? Yes if the map has no outline for it. One with no
+   * position (rare: eBird gave a bad one): yes if eBird filed it under the place, but not if it came
+   * from the circle around it (it could be anywhere in that).
    */
   const insideHere = o => (o.lat === undefined || o.lat === null) ? !(exploreSource || {}).near
     : !exploreArea || placeInArea_(o.lat, o.lng, exploreArea.area, exploreArea.neighbours, exploreArea.marginKm, (exploreSource || {}).near ? 10 : Infinity);
@@ -2537,44 +2594,49 @@
   /** Asks eBird (through Lyrebird) for a place's birds, keeps the ones inside it, and lists and pins the new ones. */
   // New for you (the birds you haven't seen) or Rarities (what eBird flags as unusual there, seen or not)
   let exploreMode = 'new';
-  let exploreLast = null;              // the last area listed, to list again when the switch changes: { region, shapeP } or { nearMe }
+  let exploreLast = null;              // the last area listed, to list again when the switch changes: { region, shapeP }, { nearMe } or { spot, scope }
   const rarities = n => n === 1 ? 'rarity' : 'rarities';
 
   /**
    * Asks eBird (through Lyrebird) for a place's birds, keeps the ones inside it, and lists and pins
-   * the new ones (or the rarities). With nearMe ({ lat, lng, km }), the birds around you instead.
+   * the new ones (or the rarities). With other.nearMe ({ lat, lng, km }), the birds around you instead;
+   * with other.spot (a hotspot from the search box), the birds reported at that one hotspot.
    */
-  async function exploreSearch(region, shapeP, nearMe) {
-    exploreLast = nearMe ? { nearMe } : { region, shapeP };
+  async function exploreSearch(region, shapeP, other) {
+    other = other || {};
+    const nearMe = other.nearMe, spot = other.spot;
+    exploreLast = nearMe ? { nearMe } : spot ? { spot, scope: other.scope } : { region, shapeP };
     const run = ++exploreRun, out = $('#explore-result'), rare = exploreMode === 'rare';
-    const name = nearMe ? 'your area' : inSentence(region), where = nearMe ? 'within ' + nearMe.km + ' km of you' : 'in ' + name;
+    const name = nearMe ? 'your area' : spot ? spot.name : inSentence(region);
+    const where = nearMe ? 'within ' + nearMe.km + ' km of you' : (spot ? 'at ' : 'in ') + name;
     exploreBird = null;
-    exploreRegion = nearMe ? '' : region;
+    exploreRegion = nearMe ? '' : spot ? other.scope || '' : region;
     exploreArea = null;
     out.innerHTML = '<p class="working">Asking eBird ' + (rare ? 'about rarities' : 'what\'s been seen') + ' ' + esc(where) + ' lately…</p>';
     clearPins();
     $('#explore-loading').hidden = false;
     try {
-      const ask = Object.assign({ action: 'recent' }, nearMe ? { near: nearMe } : { region }, rare ? { notable: true } : {});
+      const ask = Object.assign({ action: 'recent' }, nearMe ? { near: nearMe } : { region: spot ? spot.id : region }, rare ? { notable: true } : {});
       let [reply, shape] = await Promise.all([askLyrebird(ask), shapeP]);
       if (run !== exploreRun) return;     // reset, or another place picked, while eBird was answering
       if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
       if (rare && !reply.notable) throw new Error('this Lyrebird is too old to know about rarities');
-      exploreArea = !nearMe && shape && shape.area ? shape : null;
-      exploreSource = nearMe ? { near: nearMe } : { region };
+      exploreArea = !nearMe && !spot && shape && shape.area ? shape : null;
+      // "See other places" from a hotspot looks across its state (or around you, if that's where it came from)
+      exploreSource = nearMe ? { near: nearMe } : spot ? (spot.scope && spot.scope.ask.near ? { near: spot.scope.ask.near } : { region: exploreRegion }) : { region };
       // Some areas have nothing filed under them (eBird counts all of Lothian as "Edinburgh"): then ask
       // for everything within a circle around the area's outline, and keep what's inside it
       // (for rarities, an empty list is just a quiet month, so there's no telling: ask anyway)
-      const near = !nearMe && !(reply.species || []).length && region.length > 2 && circleAround(exploreArea);
+      const near = !nearMe && !spot && !(reply.species || []).length && region.length > 2 && circleAround(exploreArea);
       if (near) {
         const around = await askLyrebird(Object.assign({ action: 'recent', near }, rare ? { notable: true } : {}));
         if (run !== exploreRun) return;
         if (around && around.ok && (around.species || []).length) { reply = around; exploreSource = { near }; }
       }
       // eBird sometimes files a sighting under a neighbouring area: only the ones inside this one count
-      // (around you, everything eBird found within the circle counts, private places too)
+      // (around you, everything eBird found within the circle counts)
       const all = reply.species || [];
-      const inside = nearMe ? all : all.filter(insideHere), outside = exploreSource.near ? [] : all.filter(o => !insideHere(o));
+      const inside = nearMe || spot ? all : all.filter(insideHere), outside = exploreSource.near || spot ? [] : all.filter(o => !insideHere(o));
       const seen = new Set(current.d.lifers.map(l => l.i)), opts = { all: rare };
       const r = exploreList_({ species: inside }, checklist, seen, opts), away = exploreList_({ species: outside }, checklist, seen, opts);
       const pins = explorePins_(r.families);
@@ -2582,24 +2644,28 @@
       pins.forEach(p => p.birds.forEach(b => pinOf.set(b.sci, p.key)));
       const awayBirds = away.families.flatMap(f => f.birds);
       const shown = r.families.reduce((n, f) => n + f.birds.length, 0);
-      const pinsLine = pins.length ? ' The map shows where they were last reported: ' + num(pins.length) + ' place' + (pins.length === 1 ? '' : 's') + '.' : '';
+      const pinsLine = pins.length && !spot ? ' The map shows where they were last reported: ' + num(pins.length) + ' place' + (pins.length === 1 ? '' : 's') + '.' : '';
       const summary = rare
         ? '<strong>' + num(shown) + ' ' + rarities(shown) + '</strong> reported ' + esc(where) + ' in the last ' + reply.days + ' days' +
           (shown ? ', ' + num(r.newCount) + ' of ' + (shown === 1 ? 'it' : 'them') + ' new for you.' : '.') + (shown ? pinsLine : '')
         : '<strong>' + num(r.newCount) + ' of the ' + num(r.total) + ' species</strong> reported ' + esc(where) + ' in the last ' + reply.days + ' days ' +
           (r.newCount === 1 ? 'is' : 'are') + ' new for you.' + pinsLine;
       out.innerHTML = '<p class="explore-summary">' + summary + '</p>' +
+        (spot ? '<p class="ai-note">' + (spot.species ? num(spot.species) + ' species have been recorded here altogether. ' : '') +
+          '<a href="' + esc(hotspotLink({ hotspot: spot.id })) + '" target="_blank" rel="noopener">' + esc(spot.name) + ' on eBird</a> · ' +
+          '<a href="' + esc(mapsLink(spot)) + '" target="_blank" rel="noopener">Google Maps</a></p>' : '') +
         (rare && shown ? '<p class="ai-note">eBird flags a sighting as notable when the bird is unusual for the place or the time of year. Many haven\'t been checked by its reviewers yet.</p>' : '') +
-        (exploreSource.near && !nearMe ? '<p class="ai-note">eBird doesn\'t file any sightings under ' + esc(name) + ' (it counts them as part of a neighbouring area), so these are the sightings within ' + esc(name) + '\'s boundary.</p>' : '') +
+        (exploreSource.near && !nearMe && !spot ? '<p class="ai-note">eBird doesn\'t file any sightings under ' + esc(name) + ' (it counts them as part of a neighbouring area), so these are the sightings within ' + esc(name) + '\'s boundary.</p>' : '') +
         (r.families.length ? r.families.map(f =>
           '<section class="explore-family"><h3>' + esc(f.family) + ' <span class="sci">' + esc(f.familyLatin) + '</span></h3><ul>' +
           f.birds.map(b => exploreBirdLi(b, pinOf, rare)).join('') + '</ul></section>').join('')
-          : '<p class="ai-note">' + (rare ? 'No rarities reported ' + esc(where) + ' lately.' : 'You\'ve seen every species reported here lately. Impressive!') + '</p>') +
+          : '<p class="ai-note">' + (rare ? 'No rarities reported ' + esc(where) + ' lately.' : r.total ? 'You\'ve seen every species reported here lately. Impressive!' : 'Nothing reported ' + esc(where) + ' in the last ' + reply.days + ' days.') + '</p>') +
         (awayBirds.length ? '<details class="explore-away"><summary>' + num(awayBirds.length) + ' more ' + (rare ? rarities(awayBirds.length) : 'new bird' + (awayBirds.length === 1 ? '' : 's')) +
             ' last reported just outside ' + esc(name) + '</summary><p class="ai-note">eBird counts these as ' + esc(name) + ' birds, but their latest sighting was just over the boundary. ' +
             'Use "See other places" to check whether they\'ve also been seen inside ' + esc(name) + '.</p><ul>' + awayBirds.map(b => exploreBirdLi(b, null, rare)).join('') + '</ul></details>' : '');
       drawPins(pins, rare);
       if (nearMe) showNearMe(nearMe);
+      if (spot && xMap) xMap.setView([spot.lat, spot.lng], 11);
     } catch (err) {
       if (run !== exploreRun) return;
       out.innerHTML = '<p class="ai-note">Sorry, the sightings couldn\'t be fetched just now (' + esc(err.message) + ').</p>';
@@ -2615,7 +2681,8 @@
     const sw = $('.explore-mode');
     sw.dataset.mode = mode;
     sw.querySelectorAll('button').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.xmode === mode)); b.tabIndex = b.dataset.xmode === mode ? 0 : -1; });
-    if (exploreLast && exploreLast.nearMe) exploreSearch(null, null, exploreLast.nearMe);
+    if (exploreLast && exploreLast.nearMe) exploreSearch(null, null, { nearMe: exploreLast.nearMe });
+    else if (exploreLast && exploreLast.spot) exploreSearch(null, null, { spot: exploreLast.spot, scope: exploreLast.scope });
     else if (exploreLast && exploreLast.region) exploreSearch(exploreLast.region, exploreLast.shapeP);
   }
   $('.explore-mode').addEventListener('click', e => {
@@ -2628,6 +2695,22 @@
     setExploreMode(exploreMode === 'new' ? 'rare' : 'new');
     $('.explore-mode [data-xmode="' + exploreMode + '"]').focus();
   });
+
+  // ---------- One hotspot, chosen in the search box: the birds reported there ----------
+  function exploreHotspot(h) {
+    goRun++;
+    clearTimeout(pickerTimer);
+    clearPins();
+    const scope = h.scope && h.scope.region;
+    if (scope) {
+      exploreTrail(scope);                 // the state (or country) it's in, then the hotspot
+      $('#explore-trail').innerHTML = $('#explore-trail').innerHTML.replace(/<strong>(.*?)<\/strong>$/, '<button type="button" class="text-button" data-xgo="' + esc(scope) + '">$1</button>') +
+        ' › <strong>' + esc(h.name) + '</strong>';
+    } else {
+      $('#explore-trail').innerHTML = '<button type="button" class="text-button" data-xgo="world">World</button> › Around you › <strong>' + esc(h.name) + '</strong>';
+    }
+    exploreSearch(null, null, { spot: h, scope: scope || '' });
+  }
 
   // ---------- Around me: the birds within 25 km of where you are ----------
   // Your browser asks you first. The position is rounded to 2 decimal places (about a kilometre)
@@ -2657,7 +2740,7 @@
     navigator.geolocation.getCurrentPosition(pos => {
       if (run !== goRun) return;
       const round = x => Math.round(x * 100) / 100;
-      exploreSearch(null, null, { lat: round(pos.coords.latitude), lng: round(pos.coords.longitude), km: NEAR_ME_KM });
+      exploreSearch(null, null, { nearMe: { lat: round(pos.coords.latitude), lng: round(pos.coords.longitude), km: NEAR_ME_KM } });
     }, err => {
       if (run !== goRun) return;
       out.innerHTML = '<p class="ai-note">' + (err.code === 1 ? 'No problem: your location stays private. Search for a place instead.' : 'Your location couldn\'t be found just now. Search for a place instead.') + '</p>';

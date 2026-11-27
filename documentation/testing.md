@@ -2,7 +2,7 @@
 
 Back to the [short README](../README.md).
 
-- **192 automated tests** (`node --test`) cover:
+- **195 automated tests** (`node --test`) cover:
   - the AviList conversion and name matching
   - the confidence rules
   - the dashboard's numbers
@@ -11,7 +11,8 @@ Back to the [short README](../README.md).
   - the query checker, which has to reject unknown tables and fields, the wrong value types, and tampered replies
   - the fact files: every fact labelled with its source, unknown facts left out, made-up checklist IDs not linked, and a thumbnail present for every species with a sticker
   - the range map: reading GBIF's vector tiles (from a tile built by hand in the test), grid cells, the projection, sorting by season (a few off-season records don't make a cell year-round), leaving out strays, and framing
-  - Explore: Lyrebird's `recent` job (one entry per species, private places left out, the key in a header, an hour's memory, its own daily cap, bad region codes refused), and turning eBird's answer into the species you haven't seen, by family
+  - Explore: Lyrebird's `recent` job (one entry per species, birders' own places shown and marked personal, the key in a header, an hour's memory, its own daily cap, bad region codes refused), and turning eBird's answer into the species you haven't seen, by family
+  - Explore's hotspots: eBird's hotspot list as short rows (most-birded first, bad ids and positions left out, each with its county, remembered for a day), by region or around a point, and a hotspot's own sightings
   - Explore's rarities (eBird's notable list, for a place or around a point, remembered apart from the ordinary list, each species' latest report kept) and listing them with the birds you've already seen marked
   - the trip generator: stops that merge Merlin's one-bird lists, distance travelled (between stops plus on checklists, never one or the other), trip titles and their areas, "the" before some countries, outings (days, trips and whole years), and the AI write-up's checks (every number and capitalised name must be in the facts it was given)
   - the quiz: lookalike wrong answers, and which typed answers count (spellings, other names, slips, short names) and which don't

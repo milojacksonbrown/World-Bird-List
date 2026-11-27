@@ -28,7 +28,7 @@ Life lists are also full of questions that a spreadsheet makes awkward to answer
 - **The count, the map and the years:** species, families, orders and countries seen as a share of the world's birds; a map shaded by how much of each country's (and state's, and county's) birds you've seen; lifers by year and month.
 - **Latest lifers and fact files:** an illustrated sticker of every bird, and a fact file with its range map, sounds, size beside a person, IUCN status and your own records.
 - **Trip generator:** a day, a trip or a whole year put back together from eBird's separate checklists, with a route map, the birds as stickers, an AI write-up that's checked against the facts, and a shareable card or print-size poster. [More →](documentation/trip-generator.md)
-- **Explore:** the birds reported in any place (or around you) in the last 30 days that you haven't seen, or the rarities there, with pins on a map. [More →](documentation/explore.md)
+- **Explore:** the birds reported in any place, any eBird hotspot, or around you in the last 30 days that you haven't seen, or the rarities there, with pins on a map. [More →](documentation/explore.md)
 - **Names to check:** every eBird name that doesn't match AviList, with an AI-assisted suggestion you accept or ignore.
 - **Ask your list:** questions in plain English, answered from your own data.
 - **Test yourself:** a quiz on your own lifers, by picture or by ear, on any group you name.

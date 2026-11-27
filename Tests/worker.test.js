@@ -62,7 +62,7 @@ test('opening the address shows it is running, without revealing any key', async
   const { res, json } = await send('GET');
   assert.equal(json.ok, true);
   assert.equal(json.host, 'Cloudflare Worker');
-  assert.deepEqual(json.actions, ['nameFix', 'query', 'recent', 'story']);
+  assert.deepEqual(json.actions, ['nameFix', 'query', 'recent', 'story', 'hotspots']);
   assert.equal(json.usedToday, 0);
   assert.equal(res.headers.get('Access-Control-Allow-Origin'), SITE);
   assert.ok(!JSON.stringify(json).includes('TEST-'));
@@ -167,7 +167,7 @@ test('a new day tidies away old counts and forgotten answers, never anything els
   assert.equal(DB.db.prepare('SELECT COUNT(*) AS n FROM memo').get().n, 2);   // today's answers kept
 });
 
-test('Explore: one entry per species, private places left out, the key in a header, remembered for an hour', async () => {
+test('Explore: one entry per species, birders\' own places marked personal, the key in a header, remembered for an hour', async () => {
   const sightings = [
     { speciesCode: 'eurrob1', obsDt: '2026-11-17 08:00', locName: 'Minsmere RSPB', locId: 'L123456', lat: 52.2471834, lng: 1.6203912 },
     { speciesCode: 'eurrob1', obsDt: '2026-11-16 08:00', locName: 'Elsewhere' },
@@ -175,12 +175,21 @@ test('Explore: one entry per species, private places left out, the key in a head
   ];
   const { post, calls } = await setup({ ebird: [200, sightings] });
   const r = await post({ action: 'recent', region: 'GB-ENG-SUF' });
-  assert.deepEqual(r.species, [{ code: 'eurrob1', date: '2026-11-17', loc: 'Minsmere RSPB', lat: 52.2472, lng: 1.6204, hotspot: 'L123456' }, { code: 'blutit', date: '2026-11-15', loc: '' }]);
+  assert.deepEqual(r.species, [{ code: 'eurrob1', date: '2026-11-17', loc: 'Minsmere RSPB', lat: 52.2472, lng: 1.6204, hotspot: 'L123456' }, { code: 'blutit', date: '2026-11-15', loc: '12 Acacia Avenue', lat: 52.1, lng: 1.4, personal: true }]);
   assert.equal(calls[0].opts.headers['X-eBirdApiToken'], 'TEST-EBIRD-not-real');
   assert.ok(!calls[0].url.includes('TEST-'));
   await post({ action: 'recent', region: 'GB-ENG-SUF' });
   assert.equal(calls.length, 1);                                  // the second came from memory
   assert.equal((await post({ action: 'recent', region: 'not a region' })).error, 'bad-request');
+});
+
+test('Explore\'s hotspots: the same short rows as Apps Script, remembered for a day', async () => {
+  const { post, calls } = await setup({ ebird: [200, [{ locId: 'L11', locName: 'Minsmere RSPB', lat: 52.2471834, lng: 1.6203912, numSpeciesAllTime: 270, subnational2Code: 'GB-ENG-SFK' }]] });
+  const r = await post({ action: 'hotspots', region: 'GB-ENG-SFK' });
+  assert.deepEqual(r.hotspots, [['L11', 'Minsmere RSPB', 52.2472, 1.6204, 270, 'GB-ENG-SFK']]);
+  assert.equal(calls[0].url, 'https://api.ebird.org/v2/ref/hotspot/GB-ENG-SFK?fmt=json');
+  await post({ action: 'hotspots', region: 'GB-ENG-SFK' });
+  assert.equal(calls.length, 1);
 });
 
 test('Explore: no eBird key, and eBird errors, are explained', async () => {
