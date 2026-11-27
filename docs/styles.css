@@ -491,6 +491,7 @@ h1 {
 /* No z-index of its own, so each sticker can sit above the page: they're only ever placed in clear space,
    and above it nothing (like the title card's full-width rows) can block a click on them */
 .lifer-scatter { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none; }
+.lifer-scatter { overflow: clip; }   /* a tilted sticker by the edge never makes the page scroll sideways */
 .scatter-sticker {
   position: absolute; z-index: 2; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto;
   transform: rotate(var(--turn)); transition: transform 0.18s ease;
@@ -576,13 +577,17 @@ h1 {
 .section-nav a[hidden] { display: none; }
 /* On wider screens the buttons stay at the top of the window while you scroll; once they're
    stuck there, they shrink to their pictures (the name on hover) except the section you're reading */
-@media (min-width: 760px) {
+@media (min-width: 760px) and (max-width: 1279px) {
   .section-nav { position: sticky; top: 8px; z-index: 5; box-shadow: 0 2px 10px rgba(42, 39, 33, 0.08); }
   .section-nav.stuck { padding: 6px 10px; gap: 6px; }
   .section-nav.stuck a { padding: 4px; }
   .section-nav.stuck a:not(.here) .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .section-nav.stuck a.here { padding-right: 13px; }
+  /* Its own change is a quick fade, not a resize, so it can't move the page */
+  .section-nav.stuck { animation: nav-compact 0.22s ease; }
 }
+@keyframes nav-compact { from { opacity: 0.55; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .section-nav.stuck { animation: none; } }
 /* Phones: two neat columns of tiles rather than a ragged wrap */
 @media (max-width: 560px) {
   .section-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -784,9 +789,6 @@ html { scroll-behavior: smooth; }
 .day-pop-new { font-size: 0.85rem; color: var(--ink-soft); }
 .day-highlights { display: grid; grid-template-columns: repeat(auto-fit, minmax(13em, 1fr)); gap: 10px 18px; margin: 18px 0 8px; }
 .day-card { border-left: 3px solid var(--green-soft); padding: 2px 10px; }
-.day-card.gold { border-left-color: var(--gold); }
-.day-card.purple { border-left-color: var(--season-both); }
-.day-card.ink { border-left-color: var(--ink-soft); }
 .day-card .label { display: block; font-size: 0.82rem; color: var(--ink-soft); }
 .day-card .text-button { padding: 0; text-align: left; font-size: 0.95rem; }
 .day-card > span:last-child { font-size: 0.95rem; }
@@ -893,9 +895,6 @@ body:has(#dashboard:not([hidden])) .preview { display: none; }
 .glance-big { font: 600 2rem/1 var(--serif); color: var(--green); }
 .glance-main { font: 600 1.08rem var(--serif); color: var(--green); }
 .glance-sub { font-size: 0.85rem; color: var(--ink-soft); }
-.glance-card.year { border-top: 3px solid #c9a227; }
-.glance-card.lifer { border-top: 3px solid var(--green-soft); }
-.glance-card.trip { border-top: 3px solid var(--trail); }
 @media (max-width: 760px) { .glance { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .glance-card { transition: none; } }
 
@@ -928,3 +927,112 @@ body:has(#dashboard:not([hidden])) .preview { display: none; }
 }
 @keyframes sk-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .sk-dot, .sk-bar { animation: none; } }
+
+/* ---------- names to check, as a pop-up after a file loads ---------- */
+.names-dialog { width: min(720px, calc(100vw - 32px)); }
+.names-lead { margin: 6px 0 10px; font: italic 1.05rem/1.45 var(--serif); color: var(--ink); }
+.names-dialog > .names-lead { display: none; }   /* only shown once it's under the heading */
+#unmatched-plate.in-dialog { margin: 0; padding: 0; border: 0; box-shadow: none; background: none; }
+#unmatched-plate.in-dialog .caption { display: none; }            /* the lead above says it */
+.names-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--rule); }
+.names-foot span { font-size: 0.88rem; color: var(--ink-soft); }
+
+/* ---------- snapshot-style cards inside the sections ----------
+   The "at a glance" look (separate rounded cards, a coloured top edge, a lift on hover) used where
+   a section has a handful of things side by side: numbers, highlights, charts, families of birds,
+   names to check and quiz answers. Long lists stay lists. All in one place, so it's easy to undo. */
+:root { --card-raised: #fffdf8; --card-radius: 14px;
+  /* What a card's coloured top edge means, the same everywhere: */
+  --kind-lifer: #c9a227;              /* gold: lifers and birds new for you (lifers have gold rings and stars too) */
+  --kind-species: var(--green-soft);  /* green: species and your list (the map shades species in green) */
+  --kind-place: var(--trail);         /* route red: places and travel (the colour of the route) */
+  --kind-time: var(--season-both);    /* purple: time (years, months, days) */
+  --kind-other: var(--ink-soft);      /* grey: everything else, and what isn't counted yet */ --card-shadow: 0 1px 0 rgba(42, 39, 33, 0.04), 0 2px 8px rgba(42, 39, 33, 0.05); }
+
+/* Numbers: The count and the Trip generator */
+.stats { gap: 10px; background: none; border: 0; }
+.stat {
+  background: var(--card-raised); border: 1px solid var(--rule); border-top: 3px solid var(--accent, var(--rule));
+  border-radius: var(--card-radius); box-shadow: var(--card-shadow);
+}
+
+/* Trip highlights */
+.day-highlights { gap: 10px; }
+.day-card {
+  padding: 10px 14px; border: 1px solid var(--rule); border-top: 3px solid var(--accent, var(--rule));
+  border-radius: var(--card-radius); background: var(--card-raised); box-shadow: var(--card-shadow);
+}
+.day-card .label { font: 600 0.72rem var(--sans); letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 2px; }
+
+/* Charts */
+.charts { gap: 14px; }
+.chart { padding: 12px 14px 10px; border: 1px solid var(--rule); border-top: 3px solid var(--accent, var(--rule)); border-radius: var(--card-radius); background: var(--card-raised); box-shadow: var(--card-shadow); }
+
+/* Explore: each family of birds */
+.explore-family { margin: 12px 0 0; padding: 4px 14px 10px; border: 1px solid var(--rule); border-top: 3px solid var(--accent, var(--rule)); border-radius: var(--card-radius); background: var(--card-raised); box-shadow: var(--card-shadow); }
+.explore-family h3 { border-bottom: 0; margin-top: 8px; }
+
+/* Names to check: each name, and the fixes made */
+.unmatched li[data-i] { --accent: var(--kind-other); margin: 0 0 10px; padding: 12px 14px; border: 1px solid var(--rule); border-top: 3px solid var(--accent); border-radius: var(--card-radius); background: var(--card-raised); box-shadow: var(--card-shadow); }
+.unmatched li[data-i]:last-child { border-bottom: 1px solid var(--rule); }
+.fixes { --accent: var(--kind-species); padding: 12px 14px; border: 1px solid var(--rule); border-top: 3px solid var(--accent); border-radius: var(--card-radius); background: var(--card-raised); }
+
+/* Quiz answers */
+.quiz-option { border-radius: 12px; background: var(--card-raised); box-shadow: var(--card-shadow); transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease; }
+.quiz-option:not(:disabled):hover { transform: translateY(-2px); border-color: var(--green-soft); box-shadow: 0 4px 12px rgba(42, 39, 33, 0.1); }
+
+/* The sea row under the region bars */
+.region-bars li.sea { border-radius: var(--card-radius); }
+@media (prefers-reduced-motion: reduce) { .quiz-option { transition: none; } }
+
+/* Each card's kind sets its top edge */
+.kind-lifer { --accent: var(--kind-lifer); }
+.kind-species { --accent: var(--kind-species); }
+.kind-place { --accent: var(--kind-place); }
+.kind-time { --accent: var(--kind-time); }
+.kind-other { --accent: var(--kind-other); }
+.glance-card { border-top: 3px solid var(--accent, var(--rule)); }
+/* A clickable card's hover recolours its sides, never its top edge: that keeps its kind */
+:is(.kind-lifer, .kind-species, .kind-place, .kind-time, .kind-other):hover { border-top-color: var(--accent); }
+
+/* ---------- one section at a time ---------- */
+main.single > :is(.plate, .top-pair):not(.current) { display: none; }
+main:not(.single) .section-pager { display: none; }
+.section-in { animation: section-in 0.35s ease; }
+@keyframes section-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .section-in { animation: none; } }
+
+/* Previous / next, under the open section */
+.section-pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 32px; }
+.section-pager a {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 12px 16px; text-decoration: none; color: var(--ink);
+  border: 1px solid var(--rule); border-radius: var(--card-radius, 14px); background: var(--card); box-shadow: 0 1px 0 rgba(42, 39, 33, 0.04);
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+.section-pager a:hover { border-color: var(--green-soft); transform: translateY(-1px); }
+.section-pager .pager-next { justify-content: flex-end; text-align: right; }
+.pager-label { flex-basis: 100%; font: 600 0.72rem var(--sans); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-soft); }
+.pager-name { font: 600 1.05rem var(--serif); color: var(--green); }
+@media (prefers-reduced-motion: reduce) { .section-pager a { transition: none; } }
+
+/* ---------- wide screens: the buttons as a sidebar on the left, the open section beside it ----------
+   From 1280 px, so there's still a margin either side for the bird stickers (below that, the top bar) */
+@media (min-width: 1280px) {
+  main:not([hidden]) {
+    max-width: 1100px; display: grid; grid-template-columns: 186px minmax(0, 1fr); column-gap: 22px; align-items: start;
+  }
+  main > :not(.section-nav) { grid-column: 2; }
+  .section-nav {
+    grid-column: 1; grid-row: 1 / span 30; position: sticky; top: 16px; z-index: 5; margin: 32px 0 32px;
+    flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 6px; padding: 12px;
+    max-height: calc(100vh - 32px); overflow-y: auto; box-shadow: 0 2px 10px rgba(42, 39, 33, 0.08);
+  }
+  .section-nav a { white-space: normal; line-height: 1.2; }
+  .section-nav .names-lang { flex-direction: column; align-items: flex-start; margin: 8px 4px 2px; gap: 4px; }
+  .section-nav .names-lang select { max-width: 100%; width: 100%; }
+  /* Nothing sticks to the top now, so maps beside lists sit near the top of the window */
+  .explore-split:not(:has(> .explore-result:empty)) .explore-mapcol, .day-split .day-route { top: 16px; }
+  .explore-split:not(:has(> .explore-result:empty)) .explore-map { height: min(600px, calc(100vh - 70px)); }
+  .day-split .day-map { height: min(600px, calc(100vh - 130px)); }
+  .plate { scroll-margin-top: 16px; }
+}

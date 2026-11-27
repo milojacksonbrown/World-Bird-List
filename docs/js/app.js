@@ -78,24 +78,27 @@
     const t = d.totals;
     $('#source-label').textContent = label;
     $('#stats').innerHTML = [
-      ['Species', num(t.species), 'of ' + num(t.worldSpecies) + ' living species · ' + pct(t.worldPct)],
-      ['Families', num(t.families), 'of ' + num(t.worldFamilies)],
-      ['Orders', num(t.orders), 'of ' + num(t.worldOrders)],
-      ['Countries', num(t.countries), 'where you\'ve recorded a species'],
-      ['Threatened', num(t.threatened), 'species listed Vulnerable or worse (IUCN)'],
-      ['Records', num(t.records), num(t.skipped) + ' not countable (sp., slashes, hybrids)'],
-    ].map(([label, n, of]) =>
-      '<div class="stat"><span class="n">' + n + '</span><span class="label">' + esc(label) + '</span><span class="of">' + esc(of) + '</span></div>'
+      // Each card's top edge says what kind of number it is (styles.css: kind-species, kind-place…)
+      ['Species', num(t.species), 'of ' + num(t.worldSpecies) + ' living species · ' + pct(t.worldPct), 'species'],
+      ['Families', num(t.families), 'of ' + num(t.worldFamilies), 'species'],
+      ['Orders', num(t.orders), 'of ' + num(t.worldOrders), 'species'],
+      ['Countries', num(t.countries), 'where you\'ve recorded a species', 'place'],
+      ['Threatened', num(t.threatened), 'species listed Vulnerable or worse (IUCN)', 'species'],
+      ['Records', num(t.records), num(t.skipped) + ' not countable (sp., slashes, hybrids)', 'other'],
+    ].map(([label, n, of, kind]) =>
+      '<div class="stat kind-' + kind + '"><span class="n">' + n + '</span><span class="label">' + esc(label) + '</span><span class="of">' + esc(of) + '</span></div>'
     ).join('');
 
     renderLifers();
     renderAsk();                               // re-runs the last question on the new numbers (e.g. after a fix)
 
     renderNameFixes(d);
+    namesCheck(d, keepPlace);                  // names to check: a pop-up first, after a new file
     quizReset();                               // a new file: back to the start screen
     $('#explore-result').innerHTML = '';
     setupExplore();                            // Explore starts on the country of your latest lifer
 
+    $('main').classList.remove('single');      // every section visible while it's drawn, so maps and charts measure true
     $('#dashboard').hidden = false;     // must be visible before the map and charts measure their size
     renderRegions(d);
     renderCharts(d);
@@ -104,10 +107,10 @@
     renderGlance(d);                           // at a glance: latest lifer, this year, latest trip
     redrawTrail();                             // the page is taller now: redraw the decorative route
     warmUp();                                  // fetch what fact files and questions need, in the background
-    // Opened from a link to a section (…#explore-plate): go there; otherwise to the top of the results
-    const linked = !keepPlace && /^#[a-z]+-plate$/.test(location.hash) && $(location.hash);
-    if (linked && !linked.hidden) setTimeout(() => goToSection(linked), 300);
-    else if (!keepPlace) $('#dashboard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Then just one section: the one the address names (a link, or a preview tile), else the one that was open,
+    // else The count; a new file brings it into view
+    const linked = location.hash.slice(1);
+    showSection(!keepPlace && SECTIONS.includes(linked) ? linked : keepPlace ? openSection : 'count-plate', { scroll: !keepPlace });
   }
 
   // ---------- Through the years: lifers' charts, or every species' (two at a time keeps the page shorter) ----------
@@ -131,11 +134,7 @@
    */
   function goToSection(sec) {
     if (!sec || sec.hidden) return;
-    sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    setTimeout(() => {
-      const want = parseFloat(getComputedStyle(sec).scrollMarginTop) || 0;
-      if (Math.abs(sec.getBoundingClientRect().top - want) > 8) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 1200);
+    showSection(sec.id, { push: true, scroll: true });
   }
 
   // ---------- At a glance: three cards at the top, each a way into its section ----------
@@ -143,7 +142,8 @@
     const box = $('#glance'), o = d.outings || {}, lifer = d.lifers[0], year = (o.years || [])[0];
     const trip = (o.trips || [])[0], day = (o.days || []).find(x => x.lists >= 2) || (o.days || [])[0];
     const yearLifers = year ? d.lifers.filter(l => new Date(l.date).getFullYear() === year.year).length : 0;
-    const card = (cls, label, body, attrs) => '<button type="button" class="glance-card ' + cls + '" ' + attrs + '><span class="glance-label">' + esc(label) + '</span>' + body + '</button>';
+    const KIND = { lifer: 'lifer', year: 'time', trip: 'place' };       // the top edge: what kind of thing each card is
+    const card = (cls, label, body, attrs) => '<button type="button" class="glance-card ' + cls + ' kind-' + KIND[cls] + '" ' + attrs + '><span class="glance-label">' + esc(label) + '</span>' + body + '</button>';
     const cards = [];
     if (lifer) cards.push(card('lifer', 'Latest lifer', birdIcon(lifer.sci, lifer.familyLatin, lifer.order, 56) +
       '<span class="glance-main">' + esc(lifer.common) + '</span><span class="glance-sub">' + esc(date(lifer.date)) + (lifer.place ? ' · ' + esc(shortLoc(lifer.place)) : '') + '</span>',
@@ -460,18 +460,18 @@
     const whereLine = regions.join(', ') + (regions.length ? ', ' : '') + countries.slice(0, countries.length > 6 ? 5 : 6).map(countryName).join(', ') +
       (countries.length > 6 ? ' and ' + num(countries.length - 5) + ' more' : '');
     const story = dayStory && dayStory.key === r.from + '|' + r.to ? dayStory.html : '';
-    const stat = (n, label, of) => '<div class="stat"><span class="n">' + n + '</span><span class="label">' + esc(label) + '</span>' + (of ? '<span class="of">' + esc(of) + '</span>' : '') + '</div>';
+    const stat = (n, label, of, kind) => '<div class="stat kind-' + kind + '"><span class="n">' + n + '</span><span class="label">' + esc(label) + '</span>' + (of ? '<span class="of">' + esc(of) + '</span>' : '') + '</div>';
     const birdName = i => checklist.species[i].common;
 
     // Highlights: a few things worth knowing, in words
     const cards = [];
-    if (h.best !== null) cards.push(['green', 'Best stop', shortLoc(r.stops[h.best].loc) + ' · ' + num(r.stops[h.best].species.length) + ' species', h.best]);
+    if (h.best !== null) cards.push(['place', 'Best stop', shortLoc(r.stops[h.best].loc) + ' · ' + num(r.stops[h.best].species.length) + ' species', h.best]);
     if (h.firstLifer) {
       const s = r.stops[h.firstLifer.stop];
-      cards.push(['gold', t.lifers > 1 ? 'First lifer' : 'Lifer', birdName(h.firstLifer.i) + ' · ' + shortLoc(s.loc) + (s.time !== null ? ', ' + hhmm(s.time) : ''), h.firstLifer.stop]);
+      cards.push(['lifer', t.lifers > 1 ? 'First lifer' : 'Lifer', birdName(h.firstLifer.i) + ' · ' + shortLoc(s.loc) + (s.time !== null ? ', ' + hhmm(s.time) : ''), h.firstLifer.stop]);
     }
-    if (h.bestDay) cards.push(['purple', 'Best day', shortDay(h.bestDay.date) + ' · ' + num(h.bestDay.species) + ' species']);
-    else if (h.start !== null) cards.push(['purple', 'In the field', hhmm(h.start) + ' to ' + hhmm(h.end) + (t.fieldMinutes ? ' · ' + minsText(t.fieldMinutes) + ' of checklists' : '')]);
+    if (h.bestDay) cards.push(['time', 'Best day', shortDay(h.bestDay.date) + ' · ' + num(h.bestDay.species) + ' species']);
+    else if (h.start !== null) cards.push(['time', 'In the field', hhmm(h.start) + ' to ' + hhmm(h.end) + (t.fieldMinutes ? ' · ' + minsText(t.fieldMinutes) + ' of checklists' : '')]);
 
     // Every bird, as its sticker, by family (in checklist order); lifers ringed in gold
     const families = new Map();
@@ -493,10 +493,10 @@
           (older ? '<button type="button" class="button small" data-go="' + older.date + '" aria-label="Previous day out, ' + esc(shortDay(older.date)) + '">‹ ' + esc(shortDay(older.date).replace(/ \d{4}$/, '')) + '</button>' : '') +
           (newer ? '<button type="button" class="button small" data-go="' + newer.date + '" aria-label="Next day out, ' + esc(shortDay(newer.date)) + '">' + esc(shortDay(newer.date).replace(/ \d{4}$/, '')) + ' ›</button>' : '') + '</div>' : '') + '</div>' +
       '<div class="stats day-stats">' +
-        stat(num(t.species), 'Species') +
-        stat(num(t.lifers), t.lifers === 1 ? 'Lifer' : 'Lifers', t.lifers ? 'ringed in gold below' : '') +
-        stat(num(t.stops), t.stops === 1 ? 'Stop' : 'Stops', [t.lists > t.stops ? 'from ' + num(t.lists) + ' checklists' : '', t.days > 1 ? 'over ' + t.days + ' days' : ''].filter(Boolean).join(' ')) +
-        stat(kmText(t.kmTravelled), 'Distance travelled', distanceNote(t)) + '</div>' +
+        stat(num(t.species), 'Species', '', 'species') +
+        stat(num(t.lifers), t.lifers === 1 ? 'Lifer' : 'Lifers', t.lifers ? 'ringed in gold below' : '', 'lifer') +
+        stat(num(t.stops), t.stops === 1 ? 'Stop' : 'Stops', [t.lists > t.stops ? 'from ' + num(t.lists) + ' checklists' : '', t.days > 1 ? 'over ' + t.days + ' days' : ''].filter(Boolean).join(' '), 'place') +
+        stat(kmText(t.kmTravelled), 'Distance travelled', distanceNote(t), 'place') + '</div>' +
       '<div class="day-actions"><button type="button" class="button small" data-day-act="story">Write it up</button>' +
         '<button type="button" class="button small" data-day-act="image">Share trip</button></div>' +
       '<div class="day-story-box">' + story + '</div>' +
@@ -507,7 +507,7 @@
         '<p class="map-hint">Stops are numbered in the order you visited them and joined by straight lines (eBird\'s export has no GPS tracks). ' +
         'Click a stop for its list' + (t.untimed ? '; ' + num(t.untimed) + ' list' + (t.untimed === 1 ? ' has' : 's have') + ' no start time, so ' + (t.untimed === 1 ? 'it comes' : 'they come') + ' last in ' + (t.days > 1 ? 'their day' : 'the day') : '') + '.</p></figure>' +
       '<div class="day-birds"><div class="day-highlights">' + cards.map(([tone, label, text, stop]) =>
-        '<div class="day-card ' + tone + '"><span class="label">' + esc(label) + '</span>' +
+        '<div class="day-card kind-' + tone + '"><span class="label">' + esc(label) + '</span>' +
         (stop !== undefined ? '<button type="button" class="text-button" data-stop="' + stop + '">' + esc(text) + '</button>' : '<span>' + esc(text) + '</span>') + '</div>').join('') + '</div>' +
       '<div class="day-sub-row"><h4 class="day-sub">Everything you saw <span>' + (t.lifers ? 'Lifers have a gold ring. ' : '') + 'Click a bird for its fact file.</span></h4>' +
         // All birds, or just the lifers (the same switch as the stickers' at the top of the page)
@@ -1873,29 +1873,103 @@
   document.body.append(miniNav);
   const miniLinks = [...miniNav.querySelectorAll('a')];
 
+  const navLinks = [...document.querySelectorAll('#section-nav a')];
+  navLinks.forEach(a => { a.title = a.textContent.trim(); });    // its name as a tooltip, for when only the pictures show
+
+  // ---------- One section at a time ----------
+  // The buttons open a section and the page shows just that one (the count with "at a glance" beside
+  // it counts as one). The address says which (…#explore-plate), so a link opens it and Back goes to
+  // the one before. Every way of going to a section comes through showSection.
+  const SECTIONS = navLinks.map(a => a.getAttribute('href').slice(1));
+  const holderOf = id => id === 'count-plate' ? $('.top-pair') : $('#' + id);   // what's shown for it
+  let openSection = 'count-plate';
+  const isSection = id => SECTIONS.includes(id) && $('#' + id) && !$('#' + id).hidden;
+  const sectionName = id => ((navLinks.find(a => a.getAttribute('href') === '#' + id) || {}).textContent || '').trim();
+
+  /** Opens a section. opts.push: a new entry in the history (a click); opts.scroll: bring it into view. */
+  function showSection(id, opts) {
+    opts = opts || {};
+    if (!isSection(id)) id = 'count-plate';
+    const changed = id !== openSection || !$('main').classList.contains('single');
+    openSection = id;
+    $('main').classList.add('single');
+    document.querySelectorAll('main > .plate, main > .top-pair').forEach(el => el.classList.toggle('current', el === holderOf(id)));
+    navLinks.forEach(a => { a.classList.toggle('here', a.getAttribute('href') === '#' + id); a.toggleAttribute('aria-current', a.classList.contains('here')); });
+    miniLinks.forEach((a, n) => {
+      a.hidden = navLinks[n].hidden;                     // the same sections as the full buttons
+      a.classList.toggle('here', a.getAttribute('href') === '#' + id);
+      if (a.classList.contains('here')) miniNav.scrollTo({ left: a.offsetLeft - miniNav.clientWidth / 2 + a.offsetWidth / 2, behavior: 'smooth' });
+    });
+    if (location.hash !== '#' + id) history[opts.push ? 'pushState' : 'replaceState'](null, '', '#' + id);
+    renderPager(id);
+    if (changed) sectionShown(id);
+    if (opts.scroll) {
+      // Wide screens: the top of the page area (the sidebar and the section side by side); otherwise the section
+      const wide = getComputedStyle($('#section-nav')).flexDirection === 'column';
+      const target = wide ? $('main') : holderOf(id);
+      const top = target.getBoundingClientRect().top + scrollY - (wide ? 8 : parseFloat(getComputedStyle(target).scrollMarginTop) || 0);
+      if (Math.abs(scrollY - top) > 4) window.scrollTo({ top, behavior: 'smooth' });
+    }
+  }
+
+  /** A section that was hidden has just appeared: maps measure themselves again, and the route redraws. */
+  function sectionShown(id) {
+    const holder = holderOf(id);
+    holder.classList.remove('section-in'); void holder.offsetWidth; holder.classList.add('section-in');   // a gentle fade in
+    requestAnimationFrame(() => {
+      if (id === 'world-plate' && typeof map !== 'undefined' && map) map.invalidateSize();
+      if (id === 'day-plate' && dayMap) dayMap.invalidateSize();
+      if (id === 'explore-plate' && xMap) {
+        xMap.invalidateSize();
+        if (!$('#explore-result').innerHTML.trim() && !exploreLast) exploreMapWorld();   // first look: the whole world, fitted to its real size
+      }
+      redrawTrail();
+    });
+  }
+
+  /** Under the open section: the ones either side of it, to move through them without going back up. */
+  function renderPager(id) {
+    const open = SECTIONS.filter(isSection), at = open.indexOf(id);
+    const link = (sid, dir) => sid ? '<a href="#' + sid + '" class="pager-' + dir + '">' + (dir === 'prev' ? '<span aria-hidden="true">←</span> ' : '') +
+      '<span class="pager-label">' + (dir === 'prev' ? 'Previous' : 'Next') + '</span><span class="pager-name">' + esc(sectionName(sid)) + '</span>' +
+      (dir === 'next' ? ' <span aria-hidden="true">→</span>' : '') + '</a>' : '<span></span>';
+    $('#section-pager').innerHTML = link(open[at - 1], 'prev') + link(open[at + 1], 'next');
+  }
+
+  // The buttons, the strip, the pager and the address itself
+  window.addEventListener('hashchange', () => {
+    const id = location.hash.slice(1);
+    if (!$('#dashboard').hidden && SECTIONS.includes(id)) showSection(id, { scroll: true });
+  });
+  document.addEventListener('click', e => {
+    const a = e.target.closest('#section-nav a, .mini-nav a, #section-pager a');
+    if (!a || $('#dashboard').hidden) return;
+    e.preventDefault();                                  // no jump to a hidden element: open it instead
+    showSection(a.getAttribute('href').slice(1), { push: true, scroll: true });
+  });
+
   if (window.IntersectionObserver) {
-    const navLinks = [...document.querySelectorAll('#section-nav a')];
-    const seen = new Map();
-    const io = new IntersectionObserver(entries => {
-      entries.forEach(e => seen.set(e.target.id, e.isIntersecting));
-      const reading = navLinks.map(a => a.getAttribute('href').slice(1)).filter(id => seen.get(id));
-      navLinks.forEach(a => a.classList.toggle('here', a.getAttribute('href') === '#' + reading[0]));
-      // The address follows the section you're reading, so a copied link opens there (replaced, not
-      // added: Back still goes to wherever you were before, not through every section you scrolled past)
-      if (reading[0] && !$('#dashboard').hidden && location.hash !== '#' + reading[0]) history.replaceState(null, '', '#' + reading[0]);
-      miniLinks.forEach((a, n) => {
-        a.hidden = navLinks[n].hidden;                     // the same sections as the full buttons
-        a.classList.toggle('here', a.getAttribute('href') === '#' + reading[0]);
-        if (a.classList.contains('here')) miniNav.scrollTo({ left: a.offsetLeft - miniNav.clientWidth / 2 + a.offsetWidth / 2, behavior: 'smooth' });
-      });
-    }, { rootMargin: '-30% 0px -60% 0px' });
-    navLinks.forEach(a => { const sec = $(a.getAttribute('href')); if (sec) io.observe(sec); });
-    // Each button's name as a tooltip, for when the bar is stuck to the top and shows only pictures
-    navLinks.forEach(a => { a.title = a.textContent.trim(); });
     // Stuck: its top has reached the 8 px it sticks at (the CSS shrinks it to pictures then)
     const nav = $('#section-nav');
-    new IntersectionObserver(([e]) => nav.classList.toggle('stuck', e.intersectionRatio < 1 && e.boundingClientRect.top < 10),
+    // Shrinking to pictures must not move anything: the bar keeps its full height in the page (the
+    // difference becomes space beneath it, up where it started), so the sections, the route and the
+    // stickers stay exactly where they are, and nothing redraws as it sticks or unsticks.
+    const setStuck = on => {
+      if (nav.classList.contains('stuck') === on) return;
+      const full = on ? nav.offsetHeight : 0;
+      nav.classList.toggle('stuck', on);
+      if (!on || full <= nav.offsetHeight) { nav.style.marginBottom = ''; return; }
+      // The space touches the next section's top margin, and touching margins merge (the larger wins),
+      // so that margin is part of the sum
+      let next = nav.nextElementSibling;
+      while (next && !next.offsetParent) next = next.nextElementSibling;
+      const theirs = next ? parseFloat(getComputedStyle(next).marginTop) || 0 : 0;
+      nav.style.marginBottom = (full - nav.offsetHeight + theirs) + 'px';
+    };
+    new IntersectionObserver(([e]) => setStuck(e.intersectionRatio < 1 && e.boundingClientRect.top < 10),
       { threshold: [1], rootMargin: '-9px 0px 0px 0px' }).observe(nav);
+    // A new window size changes its full height: measure the space beneath it again
+    addEventListener('resize', () => { if (nav.classList.contains('stuck')) { nav.classList.remove('stuck'); nav.style.marginBottom = ''; setStuck(true); } });
     // The strip shows once the full buttons are above the top of the window
     new IntersectionObserver(([e]) => miniNav.classList.toggle('show', !e.isIntersecting && e.boundingClientRect.top < 0)).observe(nav);
   }
@@ -2295,7 +2369,7 @@
     setPicker(code);
     exploreTrail(code);
     if (!opts.keepSearch) { $('#explore-search').value = ''; hideSuggestions(); }
-    if (opts.scroll) $('#explore-plate').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (opts.scroll) showSection('explore-plate', { push: true, scroll: true });
     const shapeP = placeShape(code).catch(() => null);
     // A bird searched for: its places in this area; otherwise the area's new birds
     const searching = opts.bird ? exploreBirdSearch(code, shapeP, opts.bird) : exploreSearch(code, shapeP);
@@ -2775,7 +2849,7 @@
         (rare && shown ? '<p class="ai-note">eBird flags a sighting as notable when the bird is unusual for the place or the time of year. Many haven\'t been checked by its reviewers yet.</p>' : '') +
         (exploreSource.near && !nearMe && !spot ? '<p class="ai-note">eBird doesn\'t file any sightings under ' + esc(name) + ' (it counts them as part of a neighbouring area), so these are the sightings within ' + esc(name) + '\'s boundary.</p>' : '') +
         (r.families.length ? r.families.map(f =>
-          '<section class="explore-family"><h3>' + esc(f.family) + ' <span class="sci">' + esc(f.familyLatin) + '</span></h3><ul>' +
+          '<section class="explore-family kind-' + (rare ? 'species' : 'lifer') + '"><h3>' + esc(f.family) + ' <span class="sci">' + esc(f.familyLatin) + '</span></h3><ul>' +
           f.birds.map(b => exploreBirdLi(b, pinOf, rare)).join('') + '</ul></section>').join('')
           : '<p class="ai-note">' + (rare ? 'No rarities reported ' + esc(where) + ' lately.' : r.total ? 'You\'ve seen every species reported here lately. Impressive!' : 'Nothing reported ' + esc(where) + ' in the last ' + reply.days + ' days.') + '</p>') +
         (awayBirds.length ? '<details class="explore-away"><summary>' + num(awayBirds.length) + ' more ' + (rare ? rarities(awayBirds.length) : 'new bird' + (awayBirds.length === 1 ? '' : 's')) +
@@ -2891,6 +2965,39 @@
         ' <button type="button" class="text-button" data-act="undo" data-key="' + esc(from) + '">Undo</button></li>'
     ).join('');
   }
+
+  // ---------- Names to check, first: straight after a file loads, as a pop-up ----------
+  // A name that doesn't match is left out of every total, so it's worth sorting out before looking
+  // around. The Names to check section itself moves into the pop-up (so its buttons work as ever)
+  // and back to the bottom of the page when the pop-up closes: by Later, ×, Esc, or by itself once
+  // the last name is fixed or set aside.
+  const namesDialog = $('#names-dialog'), namesHome = $('#unmatched-plate').parentNode;
+  function namesCheck(d, keepPlace) {
+    if (!namesDialog.open) {
+      if (keepPlace || !d.unmatched.length || typeof namesDialog.showModal !== 'function') return;
+      $('#names-lead').textContent = 'Your list is ready. First, ' + (d.unmatched.length === 1 ? 'one eBird name doesn\'t' : num(d.unmatched.length) + ' eBird names don\'t') +
+        ' match an AviList species, so ' + (d.unmatched.length === 1 ? 'it\'s' : 'they\'re') + ' left out of your totals for now.';
+      $('#unmatched-plate').classList.add('in-dialog');
+      $('#names-slot').append($('#unmatched-plate'));
+      $('#unmatched-title').after($('#names-lead'));        // under the heading, while it's in here
+      namesDialog.showModal();
+      return;
+    }
+    // Open already: a fix was just made. All done? Say so, then close by itself.
+    if (!d.unmatched.length) {
+      $('#names-lead').textContent = 'All sorted: every name now matches, and your totals include them.';
+      setTimeout(() => { if (namesDialog.open) namesDialog.close(); }, 1600);
+    }
+  }
+  namesDialog.addEventListener('close', () => {
+    namesDialog.prepend($('#names-lead'));
+    $('#unmatched-plate').classList.remove('in-dialog');
+    namesHome.insertBefore($('#unmatched-plate'), $('#section-pager'));   // back to its place, last of the sections
+    redrawTrail();
+  });
+  $('#names-later').addEventListener('click', () => namesDialog.close());
+  $('#names-close').addEventListener('click', () => namesDialog.close());
+  namesDialog.addEventListener('click', e => { if (e.target === namesDialog) namesDialog.close(); });   // a click outside it
 
   /** Sends a request to Lyrebird, the AI middleman. Throws if it can't be reached. */
   async function askLyrebird(payload) {
@@ -3521,7 +3628,19 @@
     const clampX = x => Math.max(10, Math.min(W - 10, x));
 
     const title = box($('h1')), lede = box($('.lede'));
-    const parts = [$('.masthead'), ...[...document.querySelectorAll('#preview, main:not([hidden]) .plate:not([hidden])')].filter(el => el.offsetParent), $('.colophon')].map(box);
+    // What the route goes round: the title, each section (and the snapshot cards), the footer. Boxes
+    // side by side (The count beside the snapshot, on wide screens) count as one.
+    // Wide screens, one section open: the sidebar and the section beside it are one block, so the route
+    // goes round both (never across the buttons); the sidebar is sticky, so the block is measured from main
+    const sidebar = !$('#dashboard').hidden && getComputedStyle($('#section-nav')).flexDirection === 'column';
+    const mainBlock = () => { const m = box($('main')), nav = $('#section-nav').getBoundingClientRect(); return Object.assign(m, { top: m.top + 32, bottom: m.bottom - 32, left: nav.left }); };
+    const parts = (sidebar ? [box($('.masthead')), mainBlock(), box($('.colophon'))]
+      : [$('.masthead'), ...[...document.querySelectorAll('#preview, main:not([hidden]) .plate:not([hidden]), main:not([hidden]) .glance:not([hidden])')].filter(el => el.offsetParent), $('.colophon')].map(box)).reduce((all, b) => {
+        const last = all[all.length - 1];
+        if (last && b.top < last.bottom - 1) Object.assign(last, { top: Math.min(last.top, b.top), bottom: Math.max(last.bottom, b.bottom), left: Math.min(last.left, b.left), right: Math.max(last.right, b.right) });
+        else all.push(b);
+        return all;
+      }, []);
     // The width the sections take (the widest of them: a pair side by side is narrower each)
     const mids = parts.slice(1, -1);
     const content = mids.length ? { left: Math.min(...mids.map(p => p.left)), right: Math.max(...mids.map(p => p.right)) }
@@ -3642,7 +3761,7 @@
     const box = $('#lifer-scatter');
     if (!current || !stickers || $('#dashboard').hidden) { box.innerHTML = ''; scatterKey = ''; $('#sticker-controls').hidden = true; return; }
     // The switch and Shuffle only where there's room for stickers (set first: it changes the title card's height)
-    const roomy = Math.min($('main').getBoundingClientRect().left + 16, document.documentElement.clientWidth - $('main').getBoundingClientRect().right + 16) - 20 >= 70;
+    const roomy = document.documentElement.clientWidth >= 760;           // the same rule as the stickers themselves
     if ($('#sticker-controls').hidden === roomy) $('#sticker-controls').hidden = !roomy;
     // A new file, the other kind of bird, or Shuffle: pick again (a name fix keeps them)
     if (!scatterPick || scatterPick.text !== current.text || scatterPick.mode !== stickerMode) {
@@ -3664,8 +3783,12 @@
     if (key === scatterKey) return;                              // nothing has moved
     const fresh = !scatterKey;                                   // first time: let them pop in
     scatterKey = key;
-    if (gutter < 70 || !birds.length) { box.innerHTML = ''; return; }
-    const size = Math.min(124, gutter * 0.9);                  // never wider than the margin
+    // Stickers round the title and the footer only need open space there (each is checked to stay on
+    // screen and off the words); the ones down the sides need a margin wide enough to hold them.
+    // So: none on phones, title and footer ones on anything wider, and the side ones where there's room.
+    if (width < 760 || !birds.length) { box.innerHTML = ''; return; }
+    const margins = gutter >= 70;
+    const size = Math.min(124, Math.max(0, gutter) * 0.9);     // never wider than the margin
 
     // What a sticker mustn't cover: the words (not their full-width blocks), buttons, the route's icons
     const pageBox = r => ({ l: r.left, r: r.right, t: r.top + scrollY, b: r.bottom + scrollY });
@@ -3701,7 +3824,8 @@
         : pl.left !== undefined ? left - 12 - (left - 24) * pl.left
           : right + 12 + (width - right - 24) * pl.right;
       const cy = y0 + pl.y;
-      const ok = (x, y) => x >= 6 && x + s <= width - 6 && clear(x, y, s, 14) &&
+      const edge = 6 + s * 0.14;                                  // room for its tilt, which makes it a little wider
+      const ok = (x, y) => x >= edge && x + s <= width - edge && clear(x, y, s, 14) &&
         (pl.where === 'any' || insideRoute(x + s / 2, y + s / 2) === (pl.where === 'in'));
       for (let r = 0; r <= 180; r += 12) {
         const tries = r ? Math.max(8, Math.round(r / 4)) : 1;
@@ -3715,7 +3839,10 @@
 
     // Down the page: alternating sides, evenly spaced, with a random place, size and tilt in each slot
     const nHead = HEAD_PLACES.length, nFoot = FOOT_PLACES.length;
-    const step = (footTop - headBottom - size) / SCATTER_BODY;
+    // As many as fit without crowding: about one per sticker's height, alternating sides (a single short
+    // section has room for fewer than the whole page did), up to SCATTER_BODY
+    const bodyN = Math.max(2, Math.min(SCATTER_BODY, Math.floor((footTop - headBottom) / (size * 1.15))));
+    const step = (footTop - headBottom - size) / bodyN;
     box.style.height = pageBottom + 'px';
     const headPlaced = [];                                       // where the title-card stickers landed, for the hint
     box.innerHTML = birds.map((b, i) => {
@@ -3724,6 +3851,7 @@
       let x, y, s;
       if (part === 'body') {
         const k = i - nHead - nFoot, onLeft = k % 2 === 0;
+        if (!margins || k >= bodyN) return '';
         s = Math.round(size * (0.8 + rnd() * 0.2));
         const room = Math.max(0, gutter - s);
         x = onLeft ? left - 12 - s - rnd() * room : right + 12 + rnd() * room;
