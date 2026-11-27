@@ -166,6 +166,14 @@ const routeTop = page => page.evaluate(() => {
     await page.waitForFunction(() => { const i = document.querySelector('#share-img'); return document.querySelector('#share-preview').open && i.naturalWidth > 0; }, null, { timeout: 20000 });
     check('the share card is drawn', true);
     await page.click('#share-tab-birds');
+    const orders = await page.evaluate(async () => {
+      const pick = document.querySelector('#share-order'), names = () => [...document.querySelectorAll('#share-birds-list [data-i], #share-birds-list .share-bird')].slice(0, 5).map(b => b.textContent.trim()).join(', ');
+      const family = names();
+      pick.value = 'seen'; pick.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise(r => setTimeout(r, 600));
+      return { family, seen: names() };
+    });
+    check('the birds can be put in the order seen', orders.seen && orders.seen !== orders.family, orders.seen);
     check('the share editor\'s tabs switch', await page.evaluate(() => !document.querySelector('#share-panel-birds').hidden && document.querySelector('#share-panel-layout').hidden));
     await page.screenshot({ path: path.join(SHOTS, '1440-share-card.png') });
     await page.click('#share-close');

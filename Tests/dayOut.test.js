@@ -209,3 +209,10 @@ test('latest outing: your latest trip, unless you\'ve had a day out since; a day
   assert.equal(run('latestOuting_({ trips: [], days: [] })'), null);
 });
 
+test('order seen: the birds by the first stop each was seen at; birds from the same stop in taxonomic order', () => {
+  ctx.SEEN = [{ i: 50, stops: [2] }, { i: 10, stops: [0, 3] }, { i: 30, stops: [1] }, { i: 5, stops: [1, 2] }, { i: 40, stops: [0] }];
+  assert.deepEqual(plain(run('seenOrder_(SEEN)')).map(x => x.i), [10, 40, 5, 30, 50]);
+  assert.deepEqual(plain(run('SEEN')).map(x => x.i), [50, 10, 30, 5, 40]);          // a new array: the trip's own order is untouched
+  assert.deepEqual(plain(run('seenOrder_(null)')), []);
+});
+

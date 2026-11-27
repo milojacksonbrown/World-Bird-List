@@ -938,6 +938,18 @@ function factFile_(sp, row, extra) {
 }
 
 /**
+ * A trip's birds in the order seen: by the first stop each was seen at. eBird's export says which stop a
+ * bird was on but not when on the checklist (its rows are in taxonomic order), so birds from the same
+ * stop keep taxonomic order between them.
+ * @param {Array<{i:number, stops:number[]}>} species  dayReport_'s species
+ * @return {Array}  a new array, in that order
+ */
+function seenOrder_(species) {
+  const first = x => (x.stops && x.stops.length ? Math.min(...x.stops) : Infinity);
+  return (species || []).slice().sort((a, b) => first(a) - first(b) || a.i - b.i);
+}
+
+/**
  * Your latest outing, for the Trip generator to open on and the "Latest trip" card: your latest trip
  * (days in a row in one country), unless you've had a day out since, then that day. A day out is
  * one with two checklists or more if there is one (a single quick list isn't much of an outing).

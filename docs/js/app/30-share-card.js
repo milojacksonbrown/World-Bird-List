@@ -418,11 +418,12 @@
       birds.forEach((x, k) => {
         const sp = checklist.species[x.i];
         let f = fams.find(q => q.family === sp.family);
-        if (!f) { f = { family: sp.family, name: sp.familyEn || sp.family, first: x.i, items: [] }; fams.push(f); }
+        if (!f) { f = { family: sp.family, name: sp.familyEn || sp.family, first: x.i, met: k, items: [] }; fams.push(f); }
         f.first = Math.min(f.first, x.i);
         f.items.push(k);
       });
-      fams.sort((a, b) => a.first - b.first);
+      // In checklist order; or, with the birds in the order seen, the families in the order you met them
+      fams.sort((a, b) => (opts.order === 'seen' ? a.met - b.met : a.first - b.first));
       // The families flow like words in a line: each a block (its heading over its birds), small ones side by
       // side, a big one taking whole rows, so 35 families don't need 35 lines of headings
       const headH = 24, headFont = '600 13px ' + sans;
@@ -565,6 +566,7 @@
       const at = new Map(e.custom.map((i, k) => [i, k]));
       return all.slice().sort((a, b) => (at.has(a.i) ? at.get(a.i) : 1e9) - (at.has(b.i) ? at.get(b.i) : 1e9) || a.i - b.i);
     }
+    if (e.order === 'seen') return seenOrder_(all);           // stop by stop, as you went
     if (e.order === 'az') return all.slice().sort((a, b) => name(a).localeCompare(name(b)));
     if (e.order === 'lifers') return all.slice().sort((a, b) => (b.lifer - a.lifer) || a.i - b.i);
     return all.slice().sort((a, b) => a.i - b.i);
