@@ -3622,8 +3622,13 @@
     const svg = $('#trail');
     if (!svg) return;
     const W = document.documentElement.clientWidth;
-    svg.style.height = '0px';                                // measure the page without the old drawing
+    // Measure the page without the old drawing or the old sticker layer (both are as tall as the page
+    // was, so after a long list they'd hold it open), then give both the new height
+    const scatter = $('#lifer-scatter');
+    svg.style.height = '0px';
+    scatter.style.height = '0px';
     const H = document.documentElement.scrollHeight;
+    scatter.style.height = H + 'px';
     const box = el => { const r = el.getBoundingClientRect(); return { top: r.top + scrollY, bottom: r.bottom + scrollY, left: r.left, right: r.right }; };
     const clampX = x => Math.max(10, Math.min(W - 10, x));
 
@@ -3679,10 +3684,19 @@
       const to = dir < 0 ? content.left + 40 : content.right - 40;
       pts.push([from, y + 3], [(from + to) / 2, y - 5], [to, y + 2]);
       if (i < parts.length - 2) {
-        const next = parts[i + 1];
-        const stop = [out(dir), next.top + (next.bottom - next.top) * 0.45];
+        // Down the side of the next section. Each bend's shape depends on the points either side of it,
+        // so in a very long section (every lifer, a long trip) one point far down would pull the curves
+        // near the title out of shape. Instead: reach the side near the top, as on a short page, then
+        // follow the margin down with a gentle bend every 500 px or so.
+        const next = parts[i + 1], tall = next.bottom - next.top;
+        const stop = [out(dir), next.top + Math.min(tall * 0.45, 260)];
         pts.push(stop);
         sideStops.push(stop);
+        const legs = Math.floor((next.bottom - 220 - stop[1]) / 500);
+        for (let k = 1; k <= legs; k++) {
+          const y2 = stop[1] + (next.bottom - 220 - stop[1]) * k / (legs + 1);
+          pts.push([clampX(out(dir) + dir * (k % 2 ? 9 : -9)), y2]);
+        }
       }
       dir = -dir;
     }
