@@ -372,6 +372,10 @@
   const shortLoc = s => tidyLoc(s).split(',')[0].trim();
 
   /** Under "Distance travelled": its two parts (between stops, as the crow flies; on the checklists themselves, and how much of that was driven). */
+  /** The share symbol (three linked dots), as used for sharing across phones and computers. */
+  const SHARE_ICON = '<svg class="share-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/>' +
+    '<circle cx="18" cy="19" r="2.6"/><path d="M8.3 10.8 15.7 6.3M8.3 13.2l7.4 4.5"/></svg>';
+
   const distanceNote = t => [t.kmBetween >= 0.5 ? kmText(t.kmBetween) + ' between stops' : '',
     t.kmLogged ? kmText(t.kmLogged) + ' on checklists' + (t.kmByCar >= 0.5 ? ' (' + kmText(t.kmByCar) + ' by car)' : '') : '']
     .filter(Boolean).join(' · ');
@@ -498,7 +502,7 @@
         stat(num(t.stops), t.stops === 1 ? 'Stop' : 'Stops', [t.lists > t.stops ? 'from ' + num(t.lists) + ' checklists' : '', t.days > 1 ? 'over ' + t.days + ' days' : ''].filter(Boolean).join(' '), 'place') +
         stat(kmText(t.kmTravelled), 'Distance travelled', distanceNote(t), 'place') + '</div>' +
       '<div class="day-actions"><button type="button" class="button small" data-day-act="story">Write it up</button>' +
-        '<button type="button" class="button small" data-day-act="image">Share trip</button></div>' +
+        '<button type="button" class="button small share-button" data-day-act="image">' + SHARE_ICON + 'Share trip</button></div>' +
       '<div class="day-story-box">' + story + '</div>' +
       // On wide screens the route stays in view beside the birds as they scroll (styles.css)
       '<div class="day-split"><figure class="day-route"><figcaption>The route <span class="day-base" role="group" aria-label="Under the route">' +
@@ -515,7 +519,10 @@
           '<button type="button" role="radio" data-mode="lifers" aria-checked="' + (wallMode === 'lifers') + '" tabindex="' + (wallMode === 'lifers' ? 0 : -1) + '">Lifers (' + num(t.lifers) + ')</button>' +
           '<button type="button" role="radio" data-mode="all" aria-checked="' + (wallMode !== 'lifers') + '" tabindex="' + (wallMode !== 'lifers' ? 0 : -1) + '">All birds (' + num(t.species) + ')</button></div>' : '') +
       '</div>' +
-      '<div class="day-wall' + (t.lifers && wallMode === 'lifers' ? ' lifers-only' : '') + '" id="day-wall">' + wall + '</div></div></div>';
+      '<div class="day-wall' + (t.lifers && wallMode === 'lifers' ? ' lifers-only' : '') + '" id="day-wall">' + wall + '</div></div></div>' +
+      // And again at the end, once you've seen it all: the same card, from a bigger button
+      '<div class="day-share-end"><button type="button" class="button primary share-button" data-day-act="image">' + SHARE_ICON + 'Share this ' +
+        (single ? 'day' : 'trip') + '</button><p>A card for your phone, or a poster to print.</p></div>';
     drawDayMap(r).catch(e => console.error('Trip generator: the map could not be drawn', e));
     redrawTrail();
   }
@@ -792,8 +799,8 @@
     clearTimeout(shareTimer); shareDrawing++; shareEdit = null;
     if (shareCard) { URL.revokeObjectURL(shareCard.url); shareCard = null; }
     $('#share-img').removeAttribute('src');
-    const btn = $('#day-report [data-day-act="image"]');
-    if (btn) btn.focus();
+    const btn = shareOpener && document.contains(shareOpener) ? shareOpener : $('#day-report [data-day-act="image"]');
+    if (btn) btn.focus({ preventScroll: true });
   });
 
   /**
@@ -1241,9 +1248,11 @@
 
   // ---------- Share trip: the card in a preview, with its title and birds to change before saving it ----------
   let shareEdit = null;                      // { r, title, onlyLifers, hidden: Set of species numbers left off }
+  let shareOpener = null;                      // which Share button opened the preview, to go back to it
   async function saveDayImage(btn) {
     const r = dayData;
     if (!r || !r.stops.length) return;
+    shareOpener = btn;
     btn.disabled = true;
     try {
       const story = dayStory && dayStory.key === r.from + '|' + r.to ? dayStory.text : '';
