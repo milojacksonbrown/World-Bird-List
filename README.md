@@ -32,6 +32,8 @@ Life lists are also full of questions that a spreadsheet makes awkward to answer
 - **Names to check:** every eBird name that doesn't match AviList, with an AI-assisted suggestion you accept or ignore.
 - **Ask your list:** questions in plain English, answered from your own data.
 - **Test yourself:** a quiz on your own lifers, by picture or by ear, on any group you name.
+- **Milestones:** every 100th lifer (and your 10th, 50th, 150th, 250th and 750th), your first and 100th family, each new country, and a note when a new file passes one.
+- **An app for the field:** install it on a phone ("Add to Home Screen"); it keeps a copy of the site, and your list if you tick the box, so it works without signal.
 - **Bird names in 45 languages.**
 
 Every feature in detail: [documentation/features.md](documentation/features.md).
@@ -61,6 +63,7 @@ I built this with [Claude Code](https://claude.com/claude-code), Anthropic's AI 
 ```bash
 node --test
 python3 -m http.server 8765 --directory docs
+npm install && npm run check:screens   # the screens, in a real browser
 ```
 
 ## Documentation

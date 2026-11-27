@@ -29,7 +29,7 @@ Species, lifers, stops and the distance travelled.
 
 ## Share trip
 
-*Share trip* opens a preview where you can change the title, add a write-up (the AI's, your own words, or the AI's changed), leave any bird off, and put the birds in order: by family, lifers first, A–Z, or dragged into your own order (with SortableJS). The numbers stay the trip's real totals.
+*Share trip* (at the top of the trip, and again in a bigger button at the end) opens a preview, its editor in three tabs (Layout · Words · Birds), where you can change the title, add a write-up (the AI's, your own words, or the AI's changed), leave any bird off, and put the birds in order: by family, lifers first, A–Z, or dragged into your own order (with SortableJS). The numbers stay the trip's real totals.
 
 - **Two formats:** **Phone** (1,080 × 1,350, for social media) or **Poster** (A4, A3 or A2, drawn at print size with the full-size stickers, as PNG or PDF via jsPDF).
 - **Four poster styles:** Field guide (the site's own look), Modern (white, a fine black line, all sans-serif with a bold capitals title), Vintage plate (parchment, sepia, Cormorant Garamond and corner ornaments) and Forest (deep forest green, cream text, gold numbers).

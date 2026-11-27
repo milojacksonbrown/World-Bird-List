@@ -12,6 +12,13 @@
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <link rel="stylesheet" href="styles.css">
+  <!-- Installable as an app ("Add to Home Screen"), working offline once installed (sw.js) -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#1b4332">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Life List">
 </head>
 <body>
   <!-- Decoration: a dashed "expedition route" drawn behind the page by app.js -->
@@ -54,6 +61,13 @@
         <span class="dropzone-text"><strong>Drag MyEBirdData.csv here</strong> <span>or click to choose it</span></span>
       </label>
     </div>
+    <!-- Your list, kept on this device for offline use, if you choose (app.js: 97-offline.js) -->
+    <div id="saved-list" class="saved-list" hidden>
+      <button id="saved-open" type="button" class="button">Open your saved list</button>
+      <span id="saved-about"></span>
+    </div>
+    <label id="keep-box" class="keep-list" hidden><input type="checkbox" id="keep-list"> Keep my list on this device, to use without signal
+      <span>(it stays in this browser; untick to remove it)</span></label>
     <p id="status" class="status" role="status" aria-live="polite"></p>
     <p id="source-label" class="source-label"></p>
     <!-- Which birds the stickers around the page show, and a shuffle (app.js; wide screens only) -->
@@ -119,9 +133,12 @@
     <div class="top-pair">
       <section id="count-plate" class="plate" aria-labelledby="count-title">
         <h2 id="count-title">The count</h2>
+        <p id="milestone-news" class="milestone-news" role="status" hidden></p>
         <div id="stats" class="stats"></div>
       </section>
       <section id="glance" class="glance" aria-label="At a glance" hidden></section>
+      <!-- Milestones: your 500th lifer, your 100th family, a new country (app.js); shown with The count -->
+      <section id="milestones" class="plate milestones" aria-label="Milestones" hidden></section>
     </div>
 
     <section id="world-plate" class="plate" aria-labelledby="world-title">
@@ -330,51 +347,62 @@
     <div class="share-body">
       <img id="share-img" class="share-img" alt="">
       <div class="share-edit">
-        <p class="share-field" id="share-format-label">Format</p>
-        <div class="share-format-row">
-          <div class="mode-switch share-format" role="radiogroup" aria-labelledby="share-format-label" data-mode="phone">
-            <button type="button" role="radio" aria-checked="true" data-format="phone">Phone</button>
-            <button type="button" role="radio" aria-checked="false" data-format="poster" tabindex="-1">Poster</button>
-          </div>
-          <label id="share-paper-box" class="share-paper" hidden><span class="visually-hidden">Paper size</span>
-            <select id="share-paper"><option value="A4">A4 (210 × 297 mm)</option><option value="A3" selected>A3 (297 × 420 mm)</option><option value="A2">A2 (420 × 594 mm)</option></select></label>
-          <label id="share-style-box" class="share-paper" hidden><span class="visually-hidden">Poster style</span>
-            <select id="share-style"><option value="field">Field guide</option><option value="modern">Modern</option><option value="vintage">Vintage plate</option><option value="forest">Forest</option></select></label>
+        <!-- The editor in three tabs, so it fits without scrolling (app.js: share tabs) -->
+        <div class="share-tabs" role="tablist" aria-label="Edit the card">
+          <button type="button" role="tab" id="share-tab-layout" aria-controls="share-panel-layout" aria-selected="true">Layout</button>
+          <button type="button" role="tab" id="share-tab-words" aria-controls="share-panel-words" aria-selected="false" tabindex="-1">Words</button>
+          <button type="button" role="tab" id="share-tab-birds" aria-controls="share-panel-birds" aria-selected="false" tabindex="-1">Birds</button>
         </div>
-        <p id="share-format-note" class="share-help"></p>
-        <details class="share-options">
-          <summary>Options</summary>
-          <div class="share-option-grid">
-            <label><input type="checkbox" data-opt="families"> Group by family</label>
-            <label><input type="checkbox" data-opt="names"> Bird names</label>
-            <label><input type="checkbox" data-opt="circles"> Circles</label>
-            <label><input type="checkbox" data-opt="highlights"> Highlights</label>
-            <label><input type="checkbox" data-opt="showStory"> Write-up</label>
-            <label><input type="checkbox" data-opt="print"> Print colours</label>
-            <label><input type="checkbox" data-opt="birdedOn"> Birded by</label>
+        <div class="share-panel" id="share-panel-layout" role="tabpanel" aria-labelledby="share-tab-layout">
+          <p class="share-field" id="share-format-label">Format</p>
+          <div class="share-format-row">
+            <div class="mode-switch share-format" role="radiogroup" aria-labelledby="share-format-label" data-mode="phone">
+              <button type="button" role="radio" aria-checked="true" data-format="phone">Phone</button>
+              <button type="button" role="radio" aria-checked="false" data-format="poster" tabindex="-1">Poster</button>
+            </div>
+            <label id="share-paper-box" class="share-paper" hidden><span class="visually-hidden">Paper size</span>
+              <select id="share-paper"><option value="A4">A4 (210 × 297 mm)</option><option value="A3" selected>A3 (297 × 420 mm)</option><option value="A2">A2 (420 × 594 mm)</option></select></label>
+            <label id="share-style-box" class="share-paper" hidden><span class="visually-hidden">Poster style</span>
+              <select id="share-style"><option value="field">Field guide</option><option value="modern">Modern</option><option value="vintage">Vintage plate</option><option value="forest">Forest</option></select></label>
           </div>
-          <div class="share-option-row">
-            <label>Map <select id="share-map"><option value="behind">Behind the birds</option><option value="inset">As an inset</option><option value="none">None</option></select></label>
-            <label class="share-birdedby">Name <input id="share-birdedby" type="text" maxlength="40" autocomplete="name" placeholder="Your name"></label>
+          <p id="share-format-note" class="share-help"></p>
+          <div class="share-options">
+            <div class="share-option-grid">
+              <label><input type="checkbox" data-opt="families"> Group by family</label>
+              <label><input type="checkbox" data-opt="names"> Bird names</label>
+              <label><input type="checkbox" data-opt="circles"> Circles</label>
+              <label><input type="checkbox" data-opt="highlights"> Highlights</label>
+              <label><input type="checkbox" data-opt="showStory"> Write-up</label>
+              <label><input type="checkbox" data-opt="print"> Print colours</label>
+              <label><input type="checkbox" data-opt="birdedOn"> Birded by</label>
+            </div>
+            <div class="share-option-row">
+              <label>Map <select id="share-map"><option value="behind">Behind the birds</option><option value="inset">As an inset</option><option value="none">None</option></select></label>
+              <label class="share-birdedby">Name <input id="share-birdedby" type="text" maxlength="40" autocomplete="name" placeholder="Your name"></label>
+            </div>
           </div>
-        </details>
-        <label class="share-field" for="share-title-input">Title</label>
-        <input id="share-title-input" type="text" maxlength="80" autocomplete="off">
-        <label class="share-field" for="share-order">Order</label>
-        <select id="share-order">
-          <option value="family">By family</option>
-          <option value="lifers">Lifers first</option>
-          <option value="az">A–Z</option>
-          <option value="custom">Your own order</option>
-        </select>
-        <label class="share-field" for="share-story">Write-up <span class="share-count">(optional)</span></label>
-        <textarea id="share-story" rows="3" maxlength="400" placeholder="A few words about the trip, or let the AI write some"></textarea>
-        <p class="share-help"><button id="share-story-ai" type="button" class="button small">Write it up with AI</button>
-          <span id="share-story-note" class="share-story-note" aria-live="polite"></span></p>
-        <p class="share-field">Birds on the card <span class="share-count">(<span id="share-count"></span>)</span></p>
-        <p class="share-help">Click a bird to leave it off the card; click it again to put it back. Drag a bird to move it.
-          <button id="share-all" type="button" class="text-button" hidden>Put them all back</button></p>
-        <div id="share-birds-list" class="share-birds-list"></div>
+        </div>
+        <div class="share-panel" id="share-panel-words" role="tabpanel" aria-labelledby="share-tab-words" hidden>
+          <label class="share-field" for="share-title-input">Title</label>
+          <input id="share-title-input" type="text" maxlength="80" autocomplete="off">
+          <label class="share-field" for="share-story">Write-up <span class="share-count">(optional)</span></label>
+          <textarea id="share-story" rows="3" maxlength="400" placeholder="A few words about the trip, or let the AI write some"></textarea>
+          <p class="share-help"><button id="share-story-ai" type="button" class="button small">Write it up with AI</button>
+            <span id="share-story-note" class="share-story-note" aria-live="polite"></span></p>
+        </div>
+        <div class="share-panel" id="share-panel-birds" role="tabpanel" aria-labelledby="share-tab-birds" hidden>
+          <label class="share-field" for="share-order">Order</label>
+          <select id="share-order">
+            <option value="family">By family</option>
+            <option value="lifers">Lifers first</option>
+            <option value="az">A–Z</option>
+            <option value="custom">Your own order</option>
+          </select>
+          <p class="share-field">Birds on the card <span class="share-count">(<span id="share-count"></span>)</span></p>
+          <p class="share-help">Click a bird to leave it off the card; click it again to put it back. Drag a bird to move it.
+            <button id="share-all" type="button" class="text-button" hidden>Put them all back</button></p>
+          <div id="share-birds-list" class="share-birds-list"></div>
+        </div>
       </div>
     </div>
     <div class="share-actions">

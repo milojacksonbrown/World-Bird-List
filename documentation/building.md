@@ -41,6 +41,10 @@ Some things I learned along the way:
 | `tools/fetch-sounds.js` | Fetches two recordings' details (song and call) per species from xeno-canto, resumably; `--rebuild` rewrites the file from the saved answers |
 | `tools/build-names.js` | Builds one file of bird names per language (45) for the language picker |
 | `tools/build-factfiles.js` | Builds the sticker thumbnails, the sticker index and AviList's range text for the fact files |
+| `docs/js/app/` | The page's code, in named parts (`20-trip.js`, `30-share-card.js`, `70-explore.js`…). They're the chapters of one function, so they share its variables; `tools/build-app.js` joins them into `docs/js/app.js`, which the site loads, and a test fails if that's out of date |
+| `tools/build-app.js` | Joins the parts in `docs/js/app/` into `docs/js/app.js` |
+| `tools/check-screens.js` | Checks the screens in a real browser (this computer's Chrome, through Playwright): every section opens, stickers and the route behave, the share card draws, nothing overflows a phone. Screenshots go to `Tests/screenshots/` |
+| `docs/sw.js`, `docs/manifest.webmanifest`, `docs/icons/` | The installable app: its name and icons, and the offline helper that keeps a copy of the site on the device |
 | `docs/js/nest-icons.js` | A line drawing for each of BIRDBASE's nest types (none for "No nest" or "Other bird's nest") |
 | `docs/js/habitat-icons.js` | A line drawing for each of BIRDBASE's 14 main habitats, shown beside habitats in answers |
 | `docs/js/bird-icons.js` | The body-shape silhouettes: which shape each family gets, and the numbers each shape is drawn from |
@@ -59,7 +63,13 @@ node --test
 python3 -m http.server 8765 --directory docs
 ```
 
-Then open http://localhost:8765. After changing a shared `.gs` file, run `node tools/build-site.js` to update the website's copies.
+Then open http://localhost:8765. After changing a shared `.gs` file, run `node tools/build-site.js` to update the website's copies; after changing a part in `docs/js/app/`, run `node tools/build-app.js`.
+
+The screen checks need the browser driver once (`npm install`, which uses the Google Chrome already installed rather than downloading a browser), then:
+
+```bash
+npm run check:screens
+```
 
 ### Deploying Lyrebird
 

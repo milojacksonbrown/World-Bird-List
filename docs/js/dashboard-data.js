@@ -937,6 +937,48 @@ function factFile_(sp, row, extra) {
   };
 }
 
+// ---------- Milestones: your 500th lifer, your 100th family, a new country ----------
+
+// Lifers: every 100th, and the 10th, 50th, 150th, 250th and 750th along the way
+const LIFER_STEPS_ = [10, 50, 150, 250, 750].concat(Array.from({ length: 110 }, (_, k) => (k + 1) * 100)).sort((a, b) => a - b);
+const FAMILY_STEPS_ = [1, 10, 25, 50, 75, 100, 125, 150, 175, 200, 225, 250];
+const ordinal_ = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+
+/**
+ * The milestones in a life list, newest first: round numbers of lifers and of families (when, and the
+ * bird that brought it), and each new country (when it was first birded, and which number it was).
+ * Each has a key, so the page can tell which are new since the last visit.
+ * @param {Array} lifers  buildDashboard_'s lifers ({i, common, familyLatin, family, date})
+ * @param {Object} countries  stats.countries: code -> {firstVisit}
+ * @param {function(string):string} [countryName]  code -> name
+ * @return {Array<{key, kind:'lifers'|'families'|'country', n:number, date:Date, i?:number, title:string, detail:string}>}
+ */
+function milestones_(lifers, countries, countryName) {
+  const name = countryName || (c => c);
+  const out = [];
+  const dated = (lifers || []).filter(l => l.date).slice().sort((a, b) => a.date - b.date || a.i - b.i);
+  const families = new Set();
+  dated.forEach((l, k) => {
+    const n = k + 1;
+    if (LIFER_STEPS_.includes(n)) {
+      out.push({ key: 'lifers:' + n, kind: 'lifers', n, date: l.date, i: l.i, title: n === 1 ? 'Your first lifer' : 'Your ' + ordinal_(n) + ' lifer', detail: l.common });
+    }
+    if (!families.has(l.familyLatin)) {
+      families.add(l.familyLatin);
+      if (FAMILY_STEPS_.includes(families.size)) {
+        out.push({ key: 'families:' + families.size, kind: 'families', n: families.size, date: l.date, i: l.i,
+          title: families.size === 1 ? 'Your first family' : 'Your ' + ordinal_(families.size) + ' family', detail: quizName_(l.family) === quizName_(l.common) ? l.family : l.family + ' (' + l.common + ')' });   // "Osprey", not "Osprey (Osprey)"
+      }
+    }
+  });
+  Object.entries(countries || {}).filter(([, c]) => c && c.firstVisit).sort((a, b) => a[1].firstVisit - b[1].firstVisit)
+    .forEach(([code, c], k) => {
+      out.push({ key: 'country:' + code, kind: 'country', n: k + 1, date: c.firstVisit,
+        title: k ? 'A new country: your ' + ordinal_(k + 1) : 'Your first country', detail: name(code) });
+    });
+  return out.sort((a, b) => b.date - a.date || (a.kind < b.kind ? -1 : 1));
+}
+
 // ---------- "About the bird": its habits in words (trait data), and Wikipedia's summary ----------
 
 /**

@@ -1,0 +1,117 @@
+// The page: loads the checklist, reads the eBird file, shows the results.
+// All the calculations are in dashboard-data.js (tested); this file only displays them.
+// Wrapped in a function so its names can't clash with the shared LifeList.js code.
+
+(() => {
+  // ===== Part: The basics every part uses (helpers, the checklist, loading a file), and drawing the dashboard. (docs/js/app/00-core.js) =====
+  const $ = sel => document.querySelector(sel);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = n => Number(n).toLocaleString('en-GB');
+  const pct = x => (x * 100).toFixed(1) + '%';
+  const date = d => d ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date unknown';
+  const status = msg => { $('#status').textContent = msg || ''; };
+
+  // Country outlines: Natural Earth (public domain), pinned to a fixed release
+  // Country outlines for the zoomable maps: built from the same detailed Natural Earth data, simplified the same way,
+  // as the states and counties (tools/build-world.js), so coasts and borders line up at any zoom
+  const WORLD_URL = 'data/world.json';
+  // The small whole-world range maps in fact files use Natural Earth's coarse outlines: lighter to draw, and plenty at that size
+  const COARSE_WORLD_URL = 'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_110m_admin_0_countries.geojson';
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  // Colours come from styles.css, so the charts and map match the page
+  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  let checklist = null, matching = null, countries = null, stickers = null;
+  let charts = [], map = null, countryLayer = null, countryShapes = null;
+  let stateLayer = null, zoomed = null;                 // zoomed: {cc, name} of the country whose regions are shown
+  const regionFiles = new Map();                        // cc -> its docs/data/regions file (null if it didn't load)
+  let regionTotals;                                     // species recorded per region, from eBird (tools/fetch-region-totals.js); null if absent
+  let current = null;                  // { text, label, d }: the file shown, so fixes can recalculate it
+
+  // Name fixes the visitor has accepted: eBird scientific name (lower case) -> AviList name or 'IGNORE'.
+  // Kept in their own browser; wrapped in try because browser storage can be blocked.
+  const FIXES_KEY = 'lifelist.fixes';
+  function loadFixes() {
+    try { return new Map(JSON.parse(localStorage.getItem(FIXES_KEY) || '[]')); } catch (e) { return new Map(); }
+  }
+  function saveFixes(fixes) {
+    try { localStorage.setItem(FIXES_KEY, JSON.stringify([...fixes])); } catch (e) { status('Your browser blocked saving fixes, so they will last until you reload.'); }
+    sessionFixes = fixes;
+  }
+  let sessionFixes = null;             // fallback if storage is blocked
+  const getFixes = () => { const f = loadFixes(); return f.size || !sessionFixes ? f : sessionFixes; };
+
+  async function init() {
+    status('Loading the AviList checklist…');
+    try {
+      const res = await fetch('data/avilist.json');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      checklist = loadChecklist_(await res.json());
+      // Which species have a sticker (huashu-bird-sticker); without it, the silhouettes are used
+      fetch('data/stickers.json').then(r => r.ok ? r.json() : null).then(st => { stickers = st; if (current) { renderLifers(); renderAsk(); } }).catch(() => {});
+      // Country names for "Ask your list"; if they don't load, countries show as codes
+      fetch('data/countries.json').then(r => r.ok ? r.json() : null).then(c => { countries = c && loadCountries_(c); }).catch(() => {});
+      $('#citation').innerHTML = 'Checklist: ' + esc(checklist.citation).replace(/(https:\/\/doi\.org\/\S+)/, '<a href="$1">$1</a>') +
+        '. Licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; converted to a smaller format for this site.';
+      $('#controls').hidden = false;
+      status('');
+      redrawTrail();                         // the footer credit just grew: redraw the route to fit
+    } catch (e) {
+      status('Sorry, the checklist could not be loaded (' + e.message + '). Please try reloading the page.');
+    }
+  }
+
+  function show(text, label, keepPlace) {
+    if (!keepPlace) { $('#lifer-search').value = ''; lifersShown = LIFERS_FIRST; lastAsk = null; zoomed = null; }   // a new file starts fresh
+    try {
+      const rows = parseCsvText_(text);
+      const d = buildDashboard_(rows, checklist, getFixes());
+      current = { text, label, d, rows };       // rows: kept for the trip generator, which reads every checklist again
+      render(d, label, keepPlace);
+      status('');
+    } catch (e) {
+      status(e.message);
+    }
+  }
+
+  function render(d, label, keepPlace) {
+    const t = d.totals;
+    $('#source-label').textContent = label;
+    $('#stats').innerHTML = [
+      // Each card's top edge says what kind of number it is (styles.css: kind-species, kind-place…)
+      ['Species', num(t.species), 'of ' + num(t.worldSpecies) + ' living species · ' + pct(t.worldPct), 'species'],
+      ['Families', num(t.families), 'of ' + num(t.worldFamilies), 'species'],
+      ['Orders', num(t.orders), 'of ' + num(t.worldOrders), 'species'],
+      ['Countries', num(t.countries), 'where you\'ve recorded a species', 'place'],
+      ['Threatened', num(t.threatened), 'species listed Vulnerable or worse (IUCN)', 'species'],
+      ['Records', num(t.records), num(t.skipped) + ' not countable (sp., slashes, hybrids)', 'other'],
+    ].map(([label, n, of, kind]) =>
+      '<div class="stat kind-' + kind + '"><span class="n">' + n + '</span><span class="label">' + esc(label) + '</span><span class="of">' + esc(of) + '</span></div>'
+    ).join('');
+
+    renderLifers();
+    renderAsk();                               // re-runs the last question on the new numbers (e.g. after a fix)
+
+    renderNameFixes(d);
+    namesCheck(d, keepPlace);                  // names to check: a pop-up first, after a new file
+    quizReset();                               // a new file: back to the start screen
+    $('#explore-result').innerHTML = '';
+    setupExplore();                            // Explore starts on the country of your latest lifer
+
+    $('main').classList.remove('single');      // every section visible while it's drawn, so maps and charts measure true
+    $('#dashboard').hidden = false;     // must be visible before the map and charts measure their size
+    renderRegions(d);
+    renderCharts(d);
+    renderMap(d);
+    setupDayOut(d);                            // Trip generator: its choices, nothing shown until one is picked
+    renderGlance(d);                           // at a glance: latest lifer, this year, latest trip
+    renderMilestones(d, label, keepPlace);     // milestones, and any that are new since the last visit
+    redrawTrail();                             // the page is taller now: redraw the decorative route
+    warmUp();                                  // fetch what fact files and questions need, in the background
+    // Then just one section: the one the address names (a link, or a preview tile), else the one that was open,
+    // else The count; a new file brings it into view
+    const linked = location.hash.slice(1);
+    showSection(!keepPlace && SECTIONS.includes(linked) ? linked : keepPlace ? openSection : 'count-plate', { scroll: !keepPlace });
+  }
+

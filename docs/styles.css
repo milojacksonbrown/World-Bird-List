@@ -393,7 +393,7 @@ h1 {
 .share-format { font-size: 0.9rem; }
 .share-format[data-mode="poster"]::before { transform: translateX(100%); }
 .share-paper select { font: 0.9rem var(--sans); padding: 6px 8px; }
-.share-options { border: 1px solid var(--rule); padding: 6px 10px; background: var(--paper); }
+.share-options { border: 1px solid var(--rule); padding: 8px 10px; background: var(--paper); border-radius: 10px; }
 .share-options summary { cursor: pointer; font: 600 0.92rem var(--sans); }
 .share-option-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; margin: 8px 0 6px; font-size: 0.9rem; }
 .share-option-grid label { display: flex; align-items: center; gap: 6px; }
@@ -769,6 +769,9 @@ html { scroll-behavior: smooth; }
 .day-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; }
 .day-form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.88rem; color: var(--ink-soft); }
 .day-form .quiet { font-style: italic; }
+/* The trip menu may shrink to fit (its longest choice would otherwise set its width, wider than a phone) */
+.day-form .day-choose { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.day-form .day-choose select { min-width: 0; width: 100%; }
 .day-form input { font: 0.95rem var(--sans); padding: 6px 8px; border: 1px solid var(--rule); background: #fff; color: var(--ink); }
 .day-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 8px 16px; border-top: 1px solid var(--rule); padding-top: 14px; }
 .day-when { margin: 0; color: var(--ink-soft); font-size: 0.95rem; }
@@ -1049,3 +1052,54 @@ main:not(.single) .section-pager { display: none; }
 .day-share-end .button { padding: 11px 26px; font-size: 1.05rem; }
 .day-share-end .share-icon { width: 19px; height: 19px; }
 .day-share-end p { margin: 0; font-size: 0.88rem; color: var(--ink-soft); }
+
+/* ---------- Share trip: the editor's tabs ---------- */
+.share-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; margin-bottom: 6px; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper); }
+.share-tabs [role="tab"] { padding: 7px 6px; border: 0; border-radius: 9px; background: none; font: 600 0.92rem var(--sans); color: var(--ink-soft); cursor: pointer; }
+.share-tabs [role="tab"]:hover { color: var(--green); }
+.share-tabs [role="tab"][aria-selected="true"] { background: var(--card); color: var(--green); box-shadow: 0 1px 4px rgba(42, 39, 33, 0.12); }
+.share-tabs [role="tab"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.share-panel { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.share-panel[hidden] { display: none; }
+
+/* ---------- Milestones ---------- */
+.milestones.plate { margin: 0 0 32px; }
+.top-pair > .milestones { grid-column: 1 / -1; }
+.milestones[hidden], .milestone-news[hidden] { display: none; }
+.milestones-head { margin: 0 0 10px; font: 600 1.35rem var(--serif); color: var(--green); }
+.milestones-head span { font: 0.85rem var(--sans); color: var(--ink-soft); margin-left: 6px; }
+.milestone-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15em, 1fr)); gap: 10px; }
+.milestone { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--card-raised, #fffdf8); border: 1px solid var(--rule);
+  border-top: 3px solid var(--accent, var(--rule)); border-radius: var(--card-radius, 14px); box-shadow: var(--card-shadow, none); }
+.milestone .icon.sticker img { width: 40px; height: 40px; }
+.milestone-mark { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--paper); font: 600 0.95rem var(--sans); color: var(--accent); }
+.milestone-text { display: flex; flex-direction: column; min-width: 0; }
+.milestone-title { font: 600 0.72rem var(--sans); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-soft); }
+.milestone-detail { font-family: var(--serif); font-size: 1rem; color: var(--ink); }
+.milestone-detail .bird-link { text-align: left; }
+.milestone-date { font-size: 0.82rem; color: var(--ink-soft); }
+.milestones-more { margin-top: 8px; }
+.milestone-news { display: flex; align-items: flex-start; gap: 10px; margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--kind-lifer, #c9a227);
+  border-radius: 12px; background: #fbf3d6; color: var(--ink); animation: section-in 0.4s ease; }
+.milestone-news span { flex: 1; }
+.milestone-news .text-button { font-size: 1.2rem; line-height: 1; }
+.milestone-star { flex: none; width: 22px; height: 22px; fill: var(--kind-lifer, #c9a227); }
+@media (min-width: 900px) { .top-pair > .milestones.plate { margin: 0; } }
+
+/* ---------- your list kept on this device ---------- */
+.saved-list { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 12px; margin: 10px 0 0; font-size: 0.9rem; color: var(--ink-soft); }
+.saved-list[hidden], .keep-list[hidden] { display: none; }
+.keep-list { display: block; max-width: 34em; margin: 10px auto 0; font-size: 0.9rem; color: var(--ink); text-align: center; }
+.keep-list input { margin-right: 6px; vertical-align: -2px; }
+.keep-list span { display: block; font-size: 0.82rem; color: var(--ink-soft); }
+
+/* Milestones: the filter (All, or lifers, families or countries), each chip edged in its colour */
+.milestones-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; margin-bottom: 10px; }
+.milestones-top .milestones-head { margin: 0; }
+.milestone-filter { display: flex; flex-wrap: wrap; gap: 6px; }
+.milestone-chip { padding: 4px 12px; border: 1px solid var(--rule); border-bottom: 3px solid var(--accent, var(--green)); border-radius: 999px;
+  background: var(--card); font: 0.88rem var(--sans); color: var(--ink); cursor: pointer; }
+.milestone-chip span { color: var(--ink-soft); font-size: 0.82rem; }
+.milestone-chip:hover { border-color: var(--green-soft); border-bottom-color: var(--accent, var(--green)); }
+.milestone-chip[aria-pressed="true"] { background: var(--green); color: var(--paper); border-color: var(--green); border-bottom-color: var(--accent, var(--green)); }
+.milestone-chip[aria-pressed="true"] span { color: var(--paper); opacity: 0.8; }

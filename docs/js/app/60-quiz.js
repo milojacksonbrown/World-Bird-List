@@ -1,0 +1,184 @@
+  // ===== Part: Test yourself: the quiz. (docs/js/app/60-quiz.js) =====
+  // ---------- Test yourself: name your lifers from their stickers ----------
+  const QUIZ_LENGTH = 10;
+  let quiz = null;                     // { mode, level, birds, i, score, missed, answered, options }
+  let quizRun = 0;                     // goes up on each Start and Reset, so a reply from an older one is ignored
+  const quizBestKey = (mode, level, by) => 'lifelist.quizBest.' + (by === 'sound' ? 'sound.' : '') + mode + (mode === 'choice' ? '.' + level : '');
+  const readBest = k => { try { return Number(localStorage.getItem(k)) || 0; } catch (e) { return 0; } };
+  const quizSetting = name => (document.querySelector('input[name="' + name + '"]:checked') || {}).value;
+
+  function quizReset() {
+    quiz = null;
+    $('#quiz-game').hidden = true;
+    $('#quiz-setup').hidden = false;
+    quizSettingsChanged();
+  }
+  function quizSettingsChanged() {
+    const mode = quizSetting('quiz-mode'), level = quizSetting('quiz-level'), by = quizSetting('quiz-by');
+    $('#quiz-level').hidden = mode !== 'choice';                 // difficulty is about the four names
+    const best = readBest(quizBestKey(mode, level, by));
+    $('#quiz-best').textContent = best ? 'Your best this way: ' + best + ' out of ' + QUIZ_LENGTH + '.' : '';
+  }
+  document.querySelectorAll('#quiz-setup input').forEach(r => r.addEventListener('change', quizSettingsChanged));
+
+  // Reset: back to how the plate looks when the page loads (settings, "Quiz me on" and any round in progress)
+  $('#quiz-reset').addEventListener('click', () => {
+    quizRun++;
+    $('#quiz-game').querySelectorAll('audio').forEach(a => a.pause());
+    $('#quiz-game').innerHTML = '';
+    document.querySelectorAll('#quiz-setup input[type=radio]').forEach(r => { r.checked = r.defaultChecked; });
+    $('#quiz-about').value = '';
+    $('#quiz-start').disabled = false;
+    quizReset();
+  });
+
+  $('#quiz-start').addEventListener('click', async () => {
+    if (!current) return;
+    const run = ++quizRun;
+    const by = quizSetting('quiz-by');
+    const pool = quizPool_(current.d.lifers, checklist, stickers);
+    // "Quiz me on…": the request goes through Lyrebird as an Ask your list question, and the
+    // checked query picks which of your lifers to ask about (and the wrong answers come from the same group)
+    const about = $('#quiz-about').value.trim();
+    let scope = null, scopeText = '';
+    if (about) {
+      const btn = $('#quiz-start');
+      btn.disabled = true;
+      $('#quiz-best').textContent = 'Working out which birds you mean…';
+      try {
+        const ans = queryFromLyrebird_(await askLyrebird({ action: 'query', question: ('Which species have I seen that match: ' + about).slice(0, ASK.MAX_QUESTION) }));
+        if (ans.status !== 'query') throw new Error(ans.reason || 'that couldn\'t be turned into a group of birds');
+        const s = quizScopeQuery_(ans.query);
+        if (s.problem) throw new Error(s.problem);
+        const res = runQuery_(s.query, await askTables());
+        const sciCol = res.columns.findIndex(c => c.field === 'scientific');
+        scope = new Set(res.rows.map(r => r[sciCol]));
+        scopeText = describeQuery_(s.query).split(', ')[0];     // just which birds (not the sort order or limit)
+      } catch (e) {
+        if (run !== quizRun) return;     // reset while Lyrebird was working
+        $('#quiz-best').textContent = 'Sorry: ' + e.message;
+        return;
+      } finally { btn.disabled = false; }
+    }
+    // By ear: only birds with a recording are asked about (any bird in the group can still be a wrong answer)
+    const sounds = by === 'sound' ? await loadSounds() : {};
+    if (run !== quizRun) return;       // reset while Lyrebird was working
+    const askable = pool.filter(sp => (!scope || scope.has(sp.sci)) && (by !== 'sound' || (sounds[sp.sci] || []).length));
+    if (askable.length < 4) {
+      $('#quiz-best').textContent = scope
+        ? 'Only ' + askable.length + ' of your lifers match "' + about + '"' + (by === 'sound' ? ' and have a recording' : '') + '. A quiz needs at least four.'
+        : by === 'sound' ? 'The sound quiz needs at least four lifers with recordings.' : 'The quiz needs at least four lifers with pictures.';
+      return;
+    }
+    const birds = shuffled_(askable, Math.random).slice(0, QUIZ_LENGTH);
+    // The four choices come from the same group as the question: "owls" gets four owls
+    const choices = scope ? pool.filter(sp => scope.has(sp.sci)) : pool;
+    quiz = { mode: quizSetting('quiz-mode'), level: quizSetting('quiz-level'), by, pool: choices, birds,
+      // one recording per bird, chosen at random from its song and call
+      recordings: by === 'sound' ? birds.map(sp => { const rs = sounds[sp.sci]; return rs[Math.floor(Math.random() * rs.length)]; }) : null,
+      i: 0, score: 0, missed: [], about, scopeText, scopeSize: askable.length };
+    $('#quiz-setup').hidden = true;
+    $('#quiz-game').hidden = false;
+    quizQuestion();
+  });
+
+  function quizQuestion() {
+    const sp = quiz.birds[quiz.i], st = stickerFor_(sp, stickers);
+    quiz.answered = false;
+    quiz.options = quiz.mode === 'choice'
+      ? quizOptions_(sp, quiz.pool, quiz.level, Math.random, x => birdShape_(x.family, x.order)) : null;
+    const next = quiz.birds[quiz.i + 1];
+    if (next) new Image().src = stickerFor_(next, stickers).full;   // fetch the next picture while this one is answered
+    const rec = quiz.by === 'sound' ? soundInfo_(quiz.recordings[quiz.i]) : null;
+    $('#quiz-game').innerHTML =
+      '<div class="quiz-top"><span>Bird ' + (quiz.i + 1) + ' of ' + quiz.birds.length + '</span><span>Score: ' + quiz.score + '</span></div>' +
+      // What was typed, and how many birds it matched; how it was read (the checked search) on hover
+      (quiz.scopeText ? '<p class="quiz-scope" title="Read as: ' + esc(quiz.scopeText) + '">Quizzing you on “' + esc(quiz.about) + '”: ' +
+        num(quiz.scopeSize) + ' of your lifers</p>' : '') +
+      (rec
+        // By ear: the recording, and its credit (the XC number links to the species, so it's added after answering)
+        ? '<div class="quiz-sound"><div class="quiz-sound-icon" aria-hidden="true">♪</div>' +
+            '<audio controls autoplay src="' + esc(rec.file) + '"></audio>' +
+            '<p class="sound-credit">' + esc(rec.type) + ' · recording ' + esc(rec.credit.replace(/^XC\d+ /, '')) + '</p></div>' +
+          '<figure class="quiz-picture quiz-reveal" hidden><img src="' + esc(st.full) + '" alt="" width="300" height="300"></figure>'
+        : '<figure class="quiz-picture"><img src="' + esc(st.full) + '" alt="A bird to name" width="300" height="300"></figure>') +
+      '<p class="quiz-ask">' + (rec ? 'Which bird is singing?' : 'What\'s this bird?') + '</p>' +
+      (quiz.mode === 'choice'
+        ? '<div class="quiz-options">' + quiz.options.map((o, n) =>
+            '<button type="button" class="button quiz-option" data-n="' + n + '">' + esc(o.common) +
+              (localName(o.i) ? '<span class="quiz-local" lang="' + esc(names.lang) + '">' + esc(localName(o.i)) + '</span>' : '') + '</button>').join('') + '</div>'
+        : '<form class="quiz-typed" autocomplete="off"><label for="quiz-input" class="visually-hidden">The bird\'s name</label>' +
+          '<input id="quiz-input" type="text" maxlength="80" placeholder="e.g. Eurasian Bullfinch">' +
+          '<button type="submit" class="button primary">Check</button>' +
+          '<button type="button" class="button quiz-giveup">I don\'t know</button></form>') +
+      '<div class="quiz-feedback" aria-live="polite"></div>' +
+      '<div class="quiz-nav" hidden><button type="button" class="button primary quiz-next">' +
+        (quiz.i + 1 < quiz.birds.length ? 'Next bird' : 'See your score') + '</button></div>';
+    const input = $('#quiz-input');
+    if (input) input.focus({ preventScroll: true });
+  }
+
+  function quizAnswer(correct, note) {
+    if (quiz.answered) return;
+    quiz.answered = true;
+    const sp = quiz.birds[quiz.i];
+    if (correct) quiz.score++; else quiz.missed.push(sp);
+    $('#quiz-game .quiz-top span:last-child').textContent = 'Score: ' + quiz.score;
+    if (quiz.by === 'sound') {                                    // reveal the bird, and the full credit
+      const fig = $('#quiz-game .quiz-reveal');
+      if (fig) { fig.hidden = false; fig.querySelector('img').alt = sp.common; }
+      const rec = soundInfo_(quiz.recordings[quiz.i]), credit = $('#quiz-game .quiz-sound .sound-credit');
+      if (credit) credit.innerHTML = esc(rec.type) + ' · <a href="' + esc(rec.page) + '">' + esc(rec.credit.split(',')[0]) + '</a>,' + esc(rec.credit.slice(rec.credit.indexOf(',') + 1));
+    }
+    $('#quiz-game .quiz-feedback').innerHTML = (correct
+      ? '<p class="quiz-right">Correct' + (note ? ' (' + esc(note) + ')' : '') + '!</p>'
+      : '<p class="quiz-wrong">Not this time. It\'s ' + (/^[aeiou]/i.test(sp.common) ? 'an' : 'a') + ' <strong>' + esc(sp.common) + '</strong>.</p>') +
+      '<p class="quiz-more">' + birdButton(sp.sci, 'Open the ' + esc(sp.common) + ' fact file') + '</p>';
+    $('#quiz-game').querySelectorAll('.quiz-option, .quiz-typed input, .quiz-typed button').forEach(b => { b.disabled = true; });
+    if (quiz.options) quiz.options.forEach((o, n) => {
+      const b = $('#quiz-game .quiz-option[data-n="' + n + '"]');
+      if (o.sci === sp.sci) b.classList.add('right');
+    });
+    $('#quiz-game .quiz-nav').hidden = false;
+    $('#quiz-game .quiz-next').focus({ preventScroll: true });
+  }
+
+  function quizEnd() {
+    const key = quizBestKey(quiz.mode, quiz.level, quiz.by), best = readBest(key), newBest = quiz.score > best;
+    if (newBest) { try { localStorage.setItem(key, String(quiz.score)); } catch (e) { /* storage blocked: no record kept */ } }
+    $('#quiz-game').innerHTML =
+      '<div class="quiz-result"><p class="quiz-final">' + quiz.score + ' out of ' + quiz.birds.length + '</p>' +
+      '<p>' + (newBest ? 'A new best!' : best ? 'Your best this way: ' + best + '.' : '') + '</p>' +
+      (quiz.missed.length
+        ? '<p class="quiz-missed-title">Birds to look at again:</p><ul class="quiz-missed">' + quiz.missed.map(sp =>
+            '<li>' + birdIcon(sp.sci, sp.family, sp.order, 36) + birdButton(sp.sci, esc(sp.common)) + '</li>').join('') + '</ul>'
+        : '<p>You named every one.</p>') +
+      '<p class="quiz-again"><button type="button" class="button primary quiz-replay">Play again</button> ' +
+      '<button type="button" class="button quiz-change">Change the settings</button></p></div>';
+  }
+
+  $('#quiz-game').addEventListener('click', e => {
+    if (!quiz) return;
+    const t = e.target.closest('button');
+    if (!t) return;
+    if (t.classList.contains('quiz-option')) {
+      const pick = quiz.options[Number(t.dataset.n)], sp = quiz.birds[quiz.i];
+      if (pick.sci !== sp.sci) t.classList.add('wrong');
+      quizAnswer(pick.sci === sp.sci, '');
+    } else if (t.classList.contains('quiz-giveup')) quizAnswer(false, '');
+    else if (t.classList.contains('quiz-next')) {
+      quiz.i++;
+      if (quiz.i < quiz.birds.length) quizQuestion(); else quizEnd();
+      $('#quiz-plate').scrollIntoView({ block: 'nearest' });
+    } else if (t.classList.contains('quiz-replay')) $('#quiz-start').click();
+    else if (t.classList.contains('quiz-change')) quizReset();
+  });
+  $('#quiz-game').addEventListener('submit', e => {
+    e.preventDefault();
+    if (!quiz || quiz.answered) return;
+    const typed = $('#quiz-input').value;
+    if (!typed.trim()) return;
+    const res = quizCheck_(typed, quiz.birds[quiz.i], checklist, localName(quiz.birds[quiz.i].i) ? [localName(quiz.birds[quiz.i].i)] : []);
+    quizAnswer(res.correct, res.note);
+  });
+

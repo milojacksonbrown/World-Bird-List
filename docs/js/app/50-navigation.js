@@ -1,0 +1,146 @@
+  // ===== Part: Getting around: section pictures, the first-screen tiles, the buttons, one section at a time. (docs/js/app/50-navigation.js) =====
+  // ---------- Each section's title gets its button's picture (one drawing, so the two always match) ----------
+  document.querySelectorAll('#section-nav a').forEach(a => {
+    const sec = $(a.getAttribute('href')), h2 = sec && $('#' + sec.getAttribute('aria-labelledby'));
+    const badge = a.querySelector('.nav-badge');
+    if (!h2 || !badge || h2.querySelector('.plate-badge')) return;
+    const copy = badge.cloneNode(true);
+    copy.classList.add('plate-badge');
+    copy.setAttribute('aria-hidden', 'true');
+    copy.style.cssText = a.getAttribute('style') || '';       // its tint and accent colour
+    h2.prepend(copy);
+  });
+
+  // ---------- Before a file is chosen: a tile per section, with its picture; each opens the sample there ----------
+  document.querySelectorAll('[data-preview]').forEach(b => {
+    const a = $('#section-nav a[href="#' + b.dataset.preview + '"]'), badge = a && a.querySelector('.nav-badge');
+    if (!badge) return;
+    const copy = badge.cloneNode(true);
+    copy.setAttribute('aria-hidden', 'true');
+    b.style.cssText = a.getAttribute('style') || '';
+    b.prepend(copy);
+  });
+  $('#preview').addEventListener('click', e => {
+    const b = e.target.closest('[data-preview]');
+    if (!b) return;
+    if (!$('#dashboard').hidden) { goToSection($('#' + b.dataset.preview)); return; }
+    // Load the sample; once it's drawn, the page goes to the section named in the address (as for a shared link)
+    history.replaceState(null, '', '#' + b.dataset.preview);
+    $('#sample').click();
+  });
+
+  // ---------- Section buttons: highlight the section being read ----------
+  // A section counts as "being read" once its top passes a line a third of the way down the window.
+  // Phones: the buttons aren't kept at the top (nine tiles would fill the screen), so once they've
+  // scrolled away a slim strip of their pictures slides in instead, scrolling sideways if need be.
+  // A copy for fingers only: screen readers and the keyboard use the full buttons.
+  const miniNav = document.createElement('div');
+  miniNav.className = 'mini-nav';
+  miniNav.setAttribute('aria-hidden', 'true');
+  miniNav.innerHTML = [...document.querySelectorAll('#section-nav a')].map(a =>
+    '<a href="' + a.getAttribute('href') + '" tabindex="-1" title="' + esc(a.textContent.trim()) + '" style="' + esc(a.getAttribute('style') || '') + '">' +
+    a.querySelector('.nav-badge').outerHTML + '</a>').join('');
+  document.body.append(miniNav);
+  const miniLinks = [...miniNav.querySelectorAll('a')];
+
+  const navLinks = [...document.querySelectorAll('#section-nav a')];
+  navLinks.forEach(a => { a.title = a.textContent.trim(); });    // its name as a tooltip, for when only the pictures show
+
+  // ---------- One section at a time ----------
+  // The buttons open a section and the page shows just that one (the count with "at a glance" beside
+  // it counts as one). The address says which (…#explore-plate), so a link opens it and Back goes to
+  // the one before. Every way of going to a section comes through showSection.
+  const SECTIONS = navLinks.map(a => a.getAttribute('href').slice(1));
+  const holderOf = id => id === 'count-plate' ? $('.top-pair') : $('#' + id);   // what's shown for it
+  let openSection = 'count-plate';
+  const isSection = id => SECTIONS.includes(id) && $('#' + id) && !$('#' + id).hidden;
+  const sectionName = id => ((navLinks.find(a => a.getAttribute('href') === '#' + id) || {}).textContent || '').trim();
+
+  /** Opens a section. opts.push: a new entry in the history (a click); opts.scroll: bring it into view. */
+  function showSection(id, opts) {
+    opts = opts || {};
+    if (!isSection(id)) id = 'count-plate';
+    const changed = id !== openSection || !$('main').classList.contains('single');
+    openSection = id;
+    $('main').classList.add('single');
+    document.querySelectorAll('main > .plate, main > .top-pair').forEach(el => el.classList.toggle('current', el === holderOf(id)));
+    navLinks.forEach(a => { a.classList.toggle('here', a.getAttribute('href') === '#' + id); a.toggleAttribute('aria-current', a.classList.contains('here')); });
+    miniLinks.forEach((a, n) => {
+      a.hidden = navLinks[n].hidden;                     // the same sections as the full buttons
+      a.classList.toggle('here', a.getAttribute('href') === '#' + id);
+      if (a.classList.contains('here')) miniNav.scrollTo({ left: a.offsetLeft - miniNav.clientWidth / 2 + a.offsetWidth / 2, behavior: 'smooth' });
+    });
+    if (location.hash !== '#' + id) history[opts.push ? 'pushState' : 'replaceState'](null, '', '#' + id);
+    renderPager(id);
+    if (changed) sectionShown(id);
+    if (opts.scroll) {
+      // Wide screens: the top of the page area (the sidebar and the section side by side); otherwise the section
+      const wide = getComputedStyle($('#section-nav')).flexDirection === 'column';
+      const target = wide ? $('main') : holderOf(id);
+      const top = target.getBoundingClientRect().top + scrollY - (wide ? 8 : parseFloat(getComputedStyle(target).scrollMarginTop) || 0);
+      if (Math.abs(scrollY - top) > 4) window.scrollTo({ top, behavior: 'smooth' });
+    }
+  }
+
+  /** A section that was hidden has just appeared: maps measure themselves again, and the route redraws. */
+  function sectionShown(id) {
+    const holder = holderOf(id);
+    holder.classList.remove('section-in'); void holder.offsetWidth; holder.classList.add('section-in');   // a gentle fade in
+    requestAnimationFrame(() => {
+      if (id === 'world-plate' && typeof map !== 'undefined' && map) map.invalidateSize();
+      if (id === 'day-plate' && dayMap) dayMap.invalidateSize();
+      if (id === 'explore-plate' && xMap) {
+        xMap.invalidateSize();
+        if (!$('#explore-result').innerHTML.trim() && !exploreLast) exploreMapWorld();   // first look: the whole world, fitted to its real size
+      }
+      redrawTrail();
+    });
+  }
+
+  /** Under the open section: the ones either side of it, to move through them without going back up. */
+  function renderPager(id) {
+    const open = SECTIONS.filter(isSection), at = open.indexOf(id);
+    const link = (sid, dir) => sid ? '<a href="#' + sid + '" class="pager-' + dir + '">' + (dir === 'prev' ? '<span aria-hidden="true">←</span> ' : '') +
+      '<span class="pager-label">' + (dir === 'prev' ? 'Previous' : 'Next') + '</span><span class="pager-name">' + esc(sectionName(sid)) + '</span>' +
+      (dir === 'next' ? ' <span aria-hidden="true">→</span>' : '') + '</a>' : '<span></span>';
+    $('#section-pager').innerHTML = link(open[at - 1], 'prev') + link(open[at + 1], 'next');
+  }
+
+  // The buttons, the strip, the pager and the address itself
+  window.addEventListener('hashchange', () => {
+    const id = location.hash.slice(1);
+    if (!$('#dashboard').hidden && SECTIONS.includes(id)) showSection(id, { scroll: true });
+  });
+  document.addEventListener('click', e => {
+    const a = e.target.closest('#section-nav a, .mini-nav a, #section-pager a');
+    if (!a || $('#dashboard').hidden) return;
+    e.preventDefault();                                  // no jump to a hidden element: open it instead
+    showSection(a.getAttribute('href').slice(1), { push: true, scroll: true });
+  });
+
+  if (window.IntersectionObserver) {
+    // Stuck: its top has reached the 8 px it sticks at (the CSS shrinks it to pictures then)
+    const nav = $('#section-nav');
+    // Shrinking to pictures must not move anything: the bar keeps its full height in the page (the
+    // difference becomes space beneath it, up where it started), so the sections, the route and the
+    // stickers stay exactly where they are, and nothing redraws as it sticks or unsticks.
+    const setStuck = on => {
+      if (nav.classList.contains('stuck') === on) return;
+      const full = on ? nav.offsetHeight : 0;
+      nav.classList.toggle('stuck', on);
+      if (!on || full <= nav.offsetHeight) { nav.style.marginBottom = ''; return; }
+      // The space touches the next section's top margin, and touching margins merge (the larger wins),
+      // so that margin is part of the sum
+      let next = nav.nextElementSibling;
+      while (next && !next.offsetParent) next = next.nextElementSibling;
+      const theirs = next ? parseFloat(getComputedStyle(next).marginTop) || 0 : 0;
+      nav.style.marginBottom = (full - nav.offsetHeight + theirs) + 'px';
+    };
+    new IntersectionObserver(([e]) => setStuck(e.intersectionRatio < 1 && e.boundingClientRect.top < 10),
+      { threshold: [1], rootMargin: '-9px 0px 0px 0px' }).observe(nav);
+    // A new window size changes its full height: measure the space beneath it again
+    addEventListener('resize', () => { if (nav.classList.contains('stuck')) { nav.classList.remove('stuck'); nav.style.marginBottom = ''; setStuck(true); } });
+    // The strip shows once the full buttons are above the top of the window
+    new IntersectionObserver(([e]) => miniNav.classList.toggle('show', !e.isIntersecting && e.boundingClientRect.top < 0)).observe(nav);
+  }
+

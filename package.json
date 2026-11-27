@@ -1,0 +1,13 @@
+{
+  "name": "life-list",
+  "private": true,
+  "description": "Life List: a field guide to your birds. The site is plain files in docs/; these are the developer tools.",
+  "scripts": {
+    "test": "node --test Tests/",
+    "build": "node tools/build-app.js && node tools/build-worker.js",
+    "check:screens": "node tools/check-screens.js"
+  },
+  "devDependencies": {
+    "playwright-core": "1.49.1"
+  }
+}

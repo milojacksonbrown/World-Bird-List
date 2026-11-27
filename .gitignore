@@ -8,3 +8,7 @@ Documents/MyEBirdData*.csv
 
 # Cloudflare wrangler's local working files (worker/)
 .wrangler/
+
+# Developer tools (npm install) and the screen checks' screenshots
+node_modules/
+Tests/screenshots/

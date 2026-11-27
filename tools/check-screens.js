@@ -1,0 +1,211 @@
+#!/usr/bin/env node
+/**
+ * Checks the screens themselves, in a real browser (the Google Chrome on this computer, driven by
+ * Playwright), the way the bugs of the last few weeks were found by hand: stickers that vanished,
+ * a route crossing the title on a long page, a bar that made the page jump, a section that wouldn't
+ * open, a card that didn't draw. The unit tests (node --test) check the data; this checks the page.
+ *
+ *   npm install            (once: the browser driver, playwright-core)
+ *   npm run check:screens
+ *
+ * It serves docs/ itself, uses the sample data, and blocks every outside service (Lyrebird, eBird,
+ * GBIF, Wikipedia, map tiles), so it checks the page, not their answers, and gives the same result
+ * every time. Screenshots of each section go to Tests/screenshots/ (not kept in git).
+ */
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('playwright-core');
+
+const ROOT = path.join(__dirname, '..', 'docs');
+const SHOTS = path.join(__dirname, '..', 'Tests', 'screenshots');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.csv': 'text/csv',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json' };
+// Outside the site, only these are allowed through: the pinned libraries, fonts and the sticker pictures
+const ALLOWED = /^https:\/\/(cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net)\//;
+
+const results = [];
+const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); console.log((ok ? '  ✔ ' : '  ✖ ') + name + (detail ? ' (' + detail + ')' : '')); };
+
+function serve() {
+  const server = http.createServer((req, res) => {
+    const file = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html'));
+    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+/** A page at a window size, with outside services blocked and its errors collected. */
+async function openPage(browser, base, width, height) {
+  const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block' });
+  const page = await context.newPage();
+  page.errors = [];
+  page.on('pageerror', e => page.errors.push(e.message));
+  await page.route('**/*', route => {
+    const url = route.request().url();
+    return url.startsWith(base) || ALLOWED.test(url) ? route.continue() : route.abort();
+  });
+  await page.goto(base + '/');
+  await page.waitForFunction(() => !document.querySelector('#controls').hidden, null, { timeout: 30000 });
+  return page;
+}
+
+/** Loads the sample data and closes the names-to-check pop-up. */
+async function loadSample(page) {
+  await page.click('#sample');
+  await page.waitForFunction(() => !document.querySelector('#dashboard').hidden, null, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  if (await page.evaluate(() => document.querySelector('#names-dialog').open)) await page.click('#names-later');
+  await page.waitForTimeout(500);
+}
+
+// The route's shape across the title: the same however long the page below it is
+const routeTop = page => page.evaluate(() => {
+  const p = document.querySelector('#trail path.route'), L = p.getTotalLength();
+  const top = document.querySelector('main').getBoundingClientRect().top + scrollY;
+  const ys = [], xs = [];
+  for (let l = 0; l < L; l += 20) { const q = p.getPointAtLength(l); if (q.y < top + 60) { ys.push(q.y); xs.push(q.x); } }
+  return [Math.min(...ys), Math.max(...ys), Math.min(...xs), Math.max(...xs)].map(Math.round);
+});
+
+(async () => {
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  fs.mkdirSync(SHOTS, { recursive: true });
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    // ---- Wide screen: the first screen, then the sample data, section by section ----
+    console.log('Wide screen (1440 × 900)');
+    let page = await openPage(browser, base, 1440, 900);
+    check('the first screen shows a tile per section', (await page.locator('[data-preview]').count()) === 9);
+    check('the dotted route is drawn', (await page.evaluate(() => (document.querySelector('#trail path.route') || {}).getTotalLength?.() || 0)) > 1000);
+    await page.screenshot({ path: path.join(SHOTS, '1440-first-screen.png') });
+
+    await page.click('#sample');
+    await page.waitForFunction(() => !document.querySelector('#dashboard').hidden, null, { timeout: 30000 });
+    await page.waitForTimeout(1500);
+    check('names to check pops up after a file loads', await page.evaluate(() => document.querySelector('#names-dialog').open));
+    if (await page.evaluate(() => document.querySelector('#names-dialog').open)) await page.click('#names-later');
+    await page.waitForTimeout(800);
+    check('it puts Names to check back among the sections', await page.evaluate(() => document.querySelector('#unmatched-plate').parentNode.id === 'dashboard'));
+    check('the buttons are a sidebar', (await page.evaluate(() => getComputedStyle(document.querySelector('#section-nav')).flexDirection)) === 'column');
+    const stickers = await page.evaluate(() => [...document.querySelectorAll('#lifer-scatter .scatter-sticker')].map(s => s.getBoundingClientRect())
+      .map(r => [r.left, r.right]));
+    check('bird stickers are on the page', stickers.length >= 8, stickers.length + ' stickers');
+    check('no sticker pokes off the edge', stickers.every(([l, r]) => l >= 0 && r <= 1440));
+    check('nothing makes the page scroll sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    check('milestones are listed', (await page.locator('.milestone').count()) >= 1);
+    check('milestones show every kind, in date order, at first', await page.evaluate(() =>
+      document.querySelector('[data-mkind="all"]').getAttribute('aria-pressed') === 'true' && new Set([...document.querySelectorAll('.milestone')].map(m => m.className)).size > 1));
+    await page.click('[data-mkind="country"]');
+    check('the milestone filter shows just one kind', await page.evaluate(() =>
+      [...document.querySelectorAll('.milestone')].every(m => m.classList.contains('kind-place')) && document.querySelectorAll('.milestone').length > 0));
+    await page.click('[data-mkind="lifers"]');
+    check('one kind shows every one of them, oldest included (the 10th lifer)', await page.evaluate(() =>
+      [...document.querySelectorAll('.milestone-title')].some(t => /10th lifer/i.test(t.textContent))));
+    await page.click('[data-mkind="all"]');
+
+    const sections = await page.evaluate(() => [...document.querySelectorAll('#section-nav a')].filter(a => !a.hidden).map(a => a.getAttribute('href').slice(1)));
+    for (const id of sections) {
+      await page.click('#section-nav a[href="#' + id + '"]');
+      await page.waitForTimeout(700);
+      const shown = await page.evaluate(() => [...document.querySelectorAll('main > .plate, main > .top-pair')].filter(e => e.offsetParent).map(e => e.id || 'count-plate'));
+      check('the ' + id.replace('-plate', '') + ' section opens on its own', shown.length === 1 && shown[0] === id && (await page.evaluate(() => location.hash)) === '#' + id, shown.join(', '));
+      await page.screenshot({ path: path.join(SHOTS, '1440-' + id + '.png') });
+    }
+    await page.goBack();
+    await page.waitForTimeout(600);
+    check('Back goes to the section before', (await page.evaluate(() => location.hash)) === '#' + sections[sections.length - 2]);
+
+    // ---- The trip generator and its share card ----
+    await page.click('#section-nav a[href="#day-plate"]');
+    await page.waitForTimeout(500);
+    check('the trip generator starts empty', (await page.evaluate(() => document.querySelector('#day-report').innerHTML.trim())) === '');
+    await page.selectOption('#day-pick', { index: 2 });
+    await page.waitForSelector('#day-report .day-title');
+    await page.waitForTimeout(1500);
+    check('a trip shows its stops on the map', (await page.locator('#day-map .leaflet-marker-icon').count()) > 0);
+    check('a trip has a share button at the end', (await page.locator('.day-share-end [data-day-act="image"]').count()) === 1);
+    await page.click('.day-share-end [data-day-act="image"]');
+    await page.waitForFunction(() => { const i = document.querySelector('#share-img'); return document.querySelector('#share-preview').open && i.naturalWidth > 0; }, null, { timeout: 20000 });
+    check('the share card is drawn', true);
+    await page.click('#share-tab-birds');
+    check('the share editor\'s tabs switch', await page.evaluate(() => !document.querySelector('#share-panel-birds').hidden && document.querySelector('#share-panel-layout').hidden));
+    await page.screenshot({ path: path.join(SHOTS, '1440-share-card.png') });
+    await page.click('#share-close');
+
+    // ---- A fact file ----
+    await page.click('#section-nav a[href="#lifers-plate"]');
+    await page.waitForTimeout(500);
+    await page.click('#lifers .bird-link');
+    await page.waitForSelector('#factfile[open] .ff-about .ff-habits', { timeout: 20000 });
+    check('a fact file opens, with its habits paragraph', true);
+    await page.screenshot({ path: path.join(SHOTS, '1440-fact-file.png') });
+    await page.click('#factfile .ff-close');
+
+    // ---- A long page: the route stays the same round the title, and the page shrinks back afterwards ----
+    const shortTop = await routeTop(page);
+    await page.locator('#lifers-more button').last().click();
+    await page.waitForTimeout(2500);
+    const longTop = await routeTop(page);
+    check('the route round the title is the same on a long page', shortTop.every((v, k) => Math.abs(v - longTop[k]) <= 3), shortTop + ' vs ' + longTop);
+    await page.click('#section-nav a[href="#world-plate"]');
+    await page.waitForTimeout(1500);
+    const fit = await page.evaluate(() => [document.documentElement.scrollHeight, Math.round(document.querySelector('.colophon').getBoundingClientRect().bottom + scrollY)]);
+    check('the page shrinks back after a long list', fit[0] - fit[1] < 60, 'page ' + fit[0] + ' px, footer ends at ' + fit[1]);
+    check('no errors on the wide screen', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
+    await page.context().close();
+
+    // ---- Laptop: the bar at the top shrinks to pictures without moving the page ----
+    console.log('Laptop (1100 × 800)');
+    page = await openPage(browser, base, 1100, 800);
+    await loadSample(page);
+    await page.click('#section-nav a[href="#lifers-plate"]');
+    await page.waitForTimeout(500);
+    await page.locator('#lifers-more button').last().click();
+    await page.waitForTimeout(2000);
+    const steady = await page.evaluate(async () => {
+      const nav = document.querySelector('#section-nav'), sec = document.querySelector('main .current');
+      scrollTo(0, 0); await new Promise(r => setTimeout(r, 300));
+      const navTop = nav.getBoundingClientRect().top + scrollY, at = () => Math.round(sec.getBoundingClientRect().top + scrollY), first = at();
+      const moved = new Set(), states = new Set();
+      for (let y = navTop - 150; y <= navTop + 250; y += 10) { scrollTo(0, y); await new Promise(r => setTimeout(r, 40)); states.add(nav.classList.contains('stuck')); moved.add(at() - first); }
+      for (let y = navTop + 250; y >= navTop - 150; y -= 10) { scrollTo(0, y); await new Promise(r => setTimeout(r, 40)); moved.add(at() - first); }
+      return { moved: [...moved], states: [...states] };
+    });
+    check('the top bar shrinks to pictures as you scroll', steady.states.includes(true) && steady.states.includes(false));
+    check('the page doesn\'t move when it does', steady.moved.length === 1 && steady.moved[0] === 0, 'moved by ' + steady.moved.join(', '));
+    check('stickers show at laptop width too', (await page.locator('#lifer-scatter .scatter-sticker').count()) >= 4);
+    check('no errors at laptop width', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
+    await page.context().close();
+
+    // ---- Phone ----
+    console.log('Phone (375 × 812)');
+    page = await openPage(browser, base, 375, 812);
+    await loadSample(page);
+    for (const id of ['count-plate', 'explore-plate', 'day-plate']) {
+      await page.evaluate(sid => { location.hash = sid; }, id);
+      await page.waitForTimeout(700);
+      check('the ' + id.replace('-plate', '') + ' section fits a phone', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.screenshot({ path: path.join(SHOTS, '375-' + id + '.png'), fullPage: false });
+    }
+    await page.evaluate(() => { location.hash = 'lifers-plate'; });             // a long section, to scroll past the buttons
+    await page.waitForTimeout(700);
+    await page.evaluate(() => scrollTo(0, document.querySelector('#section-nav').getBoundingClientRect().bottom + scrollY + 300));
+    await page.waitForTimeout(600);
+    check('the strip of section pictures slides in on a phone', await page.evaluate(() => document.querySelector('.mini-nav').classList.contains('show')));
+    check('no errors on a phone', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
+    await page.context().close();
+  } catch (err) {
+    check('the checks ran to the end', false, err.message.split('\n')[0]);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+  const failed = results.filter(r => !r.ok);
+  console.log('\n' + (results.length - failed.length) + ' of ' + results.length + ' screen checks passed. Screenshots: Tests/screenshots/');
+  process.exit(failed.length ? 1 : 0);
+})();
