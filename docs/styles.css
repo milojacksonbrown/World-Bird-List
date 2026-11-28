@@ -371,10 +371,17 @@ body:not(.loaded) .change-file { display: none; }
 .bird-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
 
 .factfile {
-  width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 28px 28px 24px; overflow: auto;
+  /* The pop-up itself doesn't scroll: its contents do (.ff-scroll), so the close button can sit still in the corner.
+     (A button that sticks as the pop-up scrolls sticks in different places in different browsers: on an iPhone, on the border) */
+  --ff-pad-top: 28px; --ff-pad-side: 28px;
+  width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; overflow: hidden;
   background: var(--card); color: var(--ink); border: 1px solid var(--rule);
   box-shadow: 0 0 0 4px var(--card), 0 0 0 5px var(--rule), 0 12px 40px rgba(0, 0, 0, 0.25);
 }
+.factfile[open] { display: flex; flex-direction: column; }
+.ff-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--ff-pad-top) var(--ff-pad-side) 24px; }
+/* Room for the close button: the first lines of the contents keep clear of its corner (48 px: 12 px in, 36 px wide) */
+.ff-scroll::before { content: ''; float: right; width: calc(48px - var(--ff-pad-side)); height: calc(48px - var(--ff-pad-top)); }
 .factfile::backdrop { background: rgba(42, 39, 33, 0.45); }
 .share-preview { width: min(980px, calc(100vw - 32px)); }
 .share-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -419,7 +426,7 @@ body:not(.loaded) .change-file { display: none; }
 .share-img { display: block; width: 100%; height: auto; max-height: calc(100vh - 200px); object-fit: contain; border: 1px solid var(--rule); background: var(--paper); }
 .share-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .ff-close {
-  position: sticky; top: 0; float: right; margin: -14px -14px 0 0; width: 36px; height: 36px; z-index: 1;
+  position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; z-index: 2;   /* 12 px in from the border, always */
   border: 1px solid var(--rule); border-radius: 50%; background: var(--card); color: var(--ink); font-size: 1.4rem; line-height: 1; cursor: pointer;
 }
 .ff-close:hover { border-color: var(--green-soft); color: var(--green); }
@@ -450,7 +457,7 @@ body:not(.loaded) .change-file { display: none; }
 .ff-block .src { font-size: 0.66rem; padding: 0 4px; }
 .ff-links { margin: 18px 0 0; font-size: 0.95rem; }
 @media (max-width: 640px) {
-  .factfile { padding: 20px 16px; }
+  .factfile { --ff-pad-top: 20px; --ff-pad-side: 16px; }
   .ff-top, .ff-grid { grid-template-columns: 1fr; }
   .ff-picture { max-width: 240px; margin: 0 auto; }
   .ff-block dl > div { grid-template-columns: 8em 1fr; }
@@ -939,7 +946,7 @@ body:has(#dashboard:not([hidden])) .preview { display: none; }
 /* ---------- names to check, as a pop-up after a file loads ---------- */
 .names-dialog { width: min(720px, calc(100vw - 32px)); }
 .names-lead { margin: 6px 0 10px; font: italic 1.05rem/1.45 var(--serif); color: var(--ink); }
-.names-dialog > .names-lead { display: none; }   /* only shown once it's under the heading */
+.names-dialog .ff-scroll > .names-lead { display: none; }   /* only shown once it's under the heading */
 #unmatched-plate.in-dialog { margin: 0; padding: 0; border: 0; box-shadow: none; background: none; }
 #unmatched-plate.in-dialog .caption { display: none; }            /* the lead above says it */
 .names-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--rule); }

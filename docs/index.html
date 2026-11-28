@@ -406,7 +406,9 @@
   <!-- A bird's fact file: opened by clicking its name in Latest lifers or an Ask your list answer -->
   <dialog id="factfile" class="factfile" aria-labelledby="factfile-title">
     <button id="factfile-close" class="ff-close" type="button" aria-label="Close the fact file">×</button>
+    <div class="ff-scroll">
     <div id="factfile-body"></div>
+    </div>
   </dialog>
 
   <!-- Share trip: the card, to look at before downloading or sharing it (app.js) -->
@@ -414,14 +416,17 @@
        handled or put off (app.js puts the section back afterwards) -->
   <dialog id="names-dialog" class="factfile names-dialog" aria-labelledby="unmatched-title">
     <button id="names-close" class="ff-close" type="button" aria-label="Close and check them later">×</button>
+    <div class="ff-scroll">
     <p id="names-lead" class="names-lead"></p>
     <div id="names-slot"></div>
     <div class="names-foot"><button id="names-later" type="button" class="button">Later</button>
       <span>They'll wait in Names to check.</span></div>
+    </div>
   </dialog>
 
   <dialog id="share-preview" class="factfile share-preview" aria-labelledby="share-title">
     <button id="share-close" class="ff-close" type="button" aria-label="Close the preview">×</button>
+    <div class="ff-scroll">
     <h3 id="share-title" class="share-title">Your trip card</h3>
     <div class="share-body">
       <img id="share-img" class="share-img" alt="">
@@ -490,6 +495,7 @@
       <span id="share-busy" class="share-story-note" aria-live="polite"></span>
       <button id="share-pdf" type="button" class="button">Download PDF</button>
       <button id="share-download" type="button" class="button">Download PNG</button>
+    </div>
     </div>
   </dialog>
 

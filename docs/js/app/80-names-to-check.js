@@ -50,7 +50,7 @@
     }
   }
   namesDialog.addEventListener('close', () => {
-    namesDialog.prepend($('#names-lead'));
+    namesDialog.querySelector('.ff-scroll').prepend($('#names-lead'));
     $('#unmatched-plate').classList.remove('in-dialog');
     namesHome.insertBefore($('#unmatched-plate'), $('#section-pager'));   // back to its place, last of the sections
     redrawTrail();

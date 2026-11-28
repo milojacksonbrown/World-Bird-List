@@ -80,6 +80,21 @@ async function a11y(page, where) {
 }
 const a11yCheck = name => { check('no serious accessibility problems (axe, WCAG 2.2 AA) ' + name, axeProblems.length === 0, axeProblems.slice(0, 40).join(' | ')); axeProblems = []; };
 
+// The close button's gaps to the pop-up's border (top and right, in px), before and after scrolling its contents: never
+// touching. The last number is how far the contents scrolled, to show they do
+const closeGaps = page => page.evaluate(async () => {
+  const d = document.querySelector('dialog[open]'), b = d.querySelector('.ff-close'), sc = d.querySelector('.ff-scroll'), gaps = [];
+  for (const y of [0, 400]) {
+    sc.scrollTop = y;
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const D = d.getBoundingClientRect(), B = b.getBoundingClientRect(), cs = getComputedStyle(d);
+    gaps.push(Math.round(B.top - D.top - parseFloat(cs.borderTopWidth)), Math.round(D.right - parseFloat(cs.borderRightWidth) - B.right));
+  }
+  gaps.push(sc.scrollTop);
+  sc.scrollTop = 0;
+  return gaps;
+});
+
 // The route's shape across the title: the same however long the page below it is
 const routeTop = page => page.evaluate(() => {
   const p = document.querySelector('#trail path.route'), L = p.getTotalLength();
@@ -107,6 +122,8 @@ const routeTop = page => page.evaluate(() => {
     await page.waitForFunction(() => !document.querySelector('#dashboard').hidden, null, { timeout: 30000 });
     await page.waitForTimeout(1500);
     check('names to check pops up after a file loads', await page.evaluate(() => document.querySelector('#names-dialog').open));
+    const gapsNames = await closeGaps(page);
+    check('its × sits inside its border too', gapsNames.slice(0, 4).every(g => g >= 8), gapsNames.join(', ') + ' px');
     if (await page.evaluate(() => document.querySelector('#names-dialog').open)) await page.click('#names-later');
     await page.waitForTimeout(800);
     check('it puts Names to check back among the sections', await page.evaluate(() => document.querySelector('#unmatched-plate').parentNode.id === 'dashboard'));
@@ -203,6 +220,8 @@ const routeTop = page => page.evaluate(() => {
     await page.click('#lifers .bird-link');
     await page.waitForSelector('#factfile[open] .ff-about .ff-habits', { timeout: 20000 });
     check('a fact file opens, with its habits paragraph', true);
+    const gapsWide = await closeGaps(page);
+    check('the fact file\'s × sits inside its border, and its contents scroll under it', gapsWide.slice(0, 4).every(g => g >= 8) && gapsWide[4] > 0, gapsWide.join(', ') + ' px');
     await a11y(page, 'fact file');
     await page.screenshot({ path: path.join(SHOTS, '1440-fact-file.png') });
     await page.click('#factfile .ff-close');
@@ -386,6 +405,12 @@ const routeTop = page => page.evaluate(() => {
     await page.evaluate(() => scrollTo(0, document.querySelector('#section-nav').getBoundingClientRect().bottom + scrollY + 300));
     await page.waitForTimeout(600);
     check('the strip of section pictures slides in on a phone', await page.evaluate(() => document.querySelector('.mini-nav').classList.contains('show')));
+    await page.click('#lifers .bird-link');
+    await page.waitForSelector('#factfile[open] .ff-about', { timeout: 20000 });
+    const gapsPhone = await closeGaps(page);
+    check('on a phone too, the fact file\'s × sits inside its border, and its contents scroll', gapsPhone.slice(0, 4).every(g => g >= 8) && gapsPhone[4] > 0, gapsPhone.join(', ') + ' px');
+    await a11y(page, 'fact file');
+    await page.click('#factfile .ff-close');
     a11yCheck('on a phone');
     check('no errors on a phone', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
