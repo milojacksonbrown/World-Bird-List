@@ -274,21 +274,24 @@
       <h2 id="friends-title">Friends</h2>
       <p class="caption">Compare your life list with your friends'. Share yours under a code, and add theirs.</p>
       <div class="friends-grid">
-        <section class="friends-card" id="share-mine" aria-label="Your shared list"></section>
-        <section class="friends-card" aria-labelledby="add-friend-title">
+        <section class="friends-card kind-species" id="share-mine" aria-label="Your shared list"></section>
+        <section class="friends-card kind-place" aria-labelledby="add-friend-title">
           <h3 id="add-friend-title">Add a friend</h3>
           <form id="friend-form" class="friend-form">
             <label for="friend-code">Their code</label>
-            <div class="friend-form-row"><input id="friend-code" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. SWIFT-K7Q4-M2XD">
+            <div class="friend-form-row"><input id="friend-code" type="text" maxlength="26" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. SWIFT-K7Q4-M2XD">
               <button type="submit" class="button primary">Add</button></div>
           </form>
           <p id="friend-note" class="ai-note" aria-live="polite"></p>
           <ul id="friend-list" class="friend-list"></ul>
         </section>
       </div>
+      <!-- Once you have friends: a leaderboard, and the birds on their latest trips you haven't seen (app.js) -->
+      <section id="friend-board" class="friend-board" aria-label="You and your friends" hidden></section>
+      <section id="friend-trips" class="friend-trips" aria-label="Your friends' latest trips" hidden></section>
       <div id="friend-compare" class="friend-compare" aria-live="polite"></div>
-      <p class="ai-note">A shared list holds only your display name and, for each species, when and in which country you first saw it:
-        no checklists, places, times or comments. It's kept by Lyrebird under a long random code that can't be searched for; only
+      <p class="ai-note">A shared list holds only your display name and, for each species, when and in which country you first saw it,
+        and, if you choose, your latest trip's dates, countries and birds: no checklists, places, times or comments. It's kept by Lyrebird under a long random code that can't be searched for; only
         people you give the code to can see it, and you can delete it at any time. A list not updated for a year deletes itself.</p>
     </section>
 

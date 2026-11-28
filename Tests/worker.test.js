@@ -14,13 +14,14 @@ const { bundle, OUT } = require('../tools/build-worker');
 const KEYS = { GROQ_API_KEY: 'TEST-GROQ-not-real', GEMINI_API_KEY: 'TEST-GEMINI-not-real', EBIRD_API_KEY: 'TEST-EBIRD-not-real' };
 const SITE = 'https://milojacksonbrown.github.io';
 
-/** D1's interface (prepare → bind → first / run), on an in-memory SQLite database. */
+/** D1's interface (prepare → bind → first / run / all), on an in-memory SQLite database. */
 function fakeD1() {
   const db = new DatabaseSync(':memory:');
   const stmt = (sql, args = []) => ({
     bind: (...a) => stmt(sql, a),
     first: async () => db.prepare(sql).get(...args) || null,
     run: async () => db.prepare(sql).run(...args),
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
   });
   return { prepare: sql => stmt(sql), db };
 }
@@ -213,7 +214,7 @@ test('shared lists: a code to give friends and an edit key to keep; read by code
   const summary = { name: 'Milo', made: '2026-11-28', totals: { families: 2, countries: 1 }, birds: [['eurrob1', '2025-01-02', 'GB'], ['mutswa', '', '']] };
   const made = await post({ action: 'share', op: 'put', summary });
   assert.equal(made.ok, true);
-  assert.match(made.code, /^[A-Z]{3,8}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+  assert.match(made.code, /^[A-Z]{3,12}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
   assert.match(made.editKey, /^[0-9a-f]{32}$/);
   // Only a fingerprint of the edit key is stored, never the key
   const row = DB.db.prepare('SELECT * FROM shares').get();
@@ -225,8 +226,13 @@ test('shared lists: a code to give friends and an edit key to keep; read by code
   assert.equal((await post({ action: 'share', op: 'put', code: made.code, editKey: '0'.repeat(32), summary })).error, 'not-allowed');
   const newer = { ...summary, birds: summary.birds.concat([['hoocro1', '2026-11-25', 'GB']]) };
   assert.equal((await post({ action: 'share', op: 'put', code: made.code, editKey: made.editKey, summary: newer })).ok, true);
-  assert.equal((await post({ action: 'share', op: 'get', code: made.code })).summary.birds.length, 3);
-  assert.equal(JSON.parse(DB.db.prepare('SELECT prev FROM shares').get().prev).birds.length, 2);
+  const after = await post({ action: 'share', op: 'get', code: made.code });
+  assert.equal(after.summary.birds.length, 3);
+  // What's new since the update before: kept as just the species then, and when
+  assert.deepEqual(after.since.added, ['hoocro1']);
+  assert.equal(after.since.updated, made.updated);
+  assert.deepEqual(Object.keys(JSON.parse(DB.db.prepare('SELECT prev FROM shares').get().prev)).sort(), ['keys', 'updated']);
+  assert.equal(got.since, null);                                         // nothing to compare with before an update
   // Deleting needs the key too, and then it's gone
   assert.equal((await post({ action: 'share', op: 'delete', code: made.code, editKey: '0'.repeat(32) })).error, 'not-allowed');
   assert.equal((await post({ action: 'share', op: 'delete', code: made.code, editKey: made.editKey })).deleted, true);
@@ -240,3 +246,39 @@ test('shared lists: an oversized request is refused before it is read', async ()
   assert.match(json.message, /too large/);
 });
 
+
+test('shared lists: several read in one request, in the order asked, missing ones marked', async () => {
+  const { post } = await setup();
+  const summary = { name: 'A', birds: [['eurrob1', '2025-01-02', 'GB']] };
+  const a = await post({ action: 'share', op: 'put', summary });
+  const b = await post({ action: 'share', op: 'put', summary: { ...summary, name: 'B', trip: { from: '2026-04-10', to: '2026-04-14', countries: ['ES'], birds: ['eurrob1', 'hoopoe'] } } });
+  const many = await post({ action: 'share', op: 'many', codes: [b.code, 'OWL-0000-0000', a.code] });
+  assert.deepEqual(many.lists.map(l => l.summary ? l.summary.name : l.error), ['B', 'not-found', 'A']);
+  assert.deepEqual(many.lists[0].summary.trip, { from: '2026-04-10', to: '2026-04-14', countries: ['ES'], birds: ['eurrob1', 'hoopoe'] });
+  assert.equal((await post({ action: 'share', op: 'many', codes: [] })).error, 'bad-request');
+  assert.equal((await post({ action: 'share', op: 'many', codes: Array(51).fill(a.code) })).error, 'bad-request');
+});
+
+test('shared lists: a new code can start with the bird its sharer chose', async () => {
+  const { post } = await setup();
+  const summary = { name: 'A', birds: [['eurrob1', '2025-01-02', 'GB']] };
+  assert.match((await post({ action: 'share', op: 'put', word: 'KINGFISHER', summary })).code, /^KINGFISHER-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+  assert.equal((await post({ action: 'share', op: 'put', word: 'BADGER', summary })).error, 'bad-request');
+});
+
+test('shared lists: a list can move to a new code (with its key and what\'s new); the old code stops working', async () => {
+  const { post } = await setup();
+  const summary = { name: 'A', birds: [['eurrob1', '2025-01-02', 'GB']] };
+  const made = await post({ action: 'share', op: 'put', summary });
+  await post({ action: 'share', op: 'put', code: made.code, editKey: made.editKey, summary: { ...summary, birds: summary.birds.concat([['hoopoe', '', 'ES']]) } });
+  assert.equal((await post({ action: 'share', op: 'recode', code: made.code, editKey: '0'.repeat(32), word: 'ROBIN' })).error, 'not-allowed');
+  assert.equal((await post({ action: 'share', op: 'recode', code: made.code, editKey: made.editKey, word: 'BADGER' })).error, 'bad-request');
+  const moved = await post({ action: 'share', op: 'recode', code: made.code, editKey: made.editKey, word: 'ROBIN' });
+  assert.match(moved.code, /^ROBIN-/);
+  assert.equal((await post({ action: 'share', op: 'get', code: made.code })).error, 'not-found');
+  const got = await post({ action: 'share', op: 'get', code: moved.code });
+  assert.deepEqual([got.summary.birds.length, got.since.added], [2, ['hoopoe']]);
+  // The same edit key still updates and deletes it
+  assert.equal((await post({ action: 'share', op: 'put', code: moved.code, editKey: made.editKey, summary })).ok, true);
+  assert.equal((await post({ action: 'share', op: 'delete', code: moved.code, editKey: made.editKey })).deleted, true);
+});

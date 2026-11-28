@@ -1388,7 +1388,7 @@ function runQuery_(q, data) {
 const LYREBIRD = {
   // Shown when the web address is opened, so you can tell which code is live.
   // Change it whenever you publish a new version.
-  VERSION: '2026-11-28a (shared with the Worker)',
+  VERSION: '2026-11-28b (shared with the Worker)',
   DAILY_CAP: 200,          // Gemini calls per day, for everyone together
   MAX_TEXT: 120,           // longest name accepted, in characters
   MAX_SHORTLIST: 20,       // most candidates accepted
@@ -1401,6 +1401,8 @@ const LYREBIRD = {
   SHARE_CAP: 300,          // shared lists saved per day, for everyone together (reading them isn't counted)
   SHARE_MAX_BIRDS: 12000,  // most species in a shared list (every living bird is about 11,000)
   SHARE_DAYS: 365,         // a shared list not updated for a year is deleted
+  SHARE_TRIP_BIRDS: 2000,
+  SHARE_MANY: 50,          // most lists read in one request  // most species on a shared latest trip
   QUERY_CACHE_S: 21600,    // a question's checked answer is remembered for 6 hours (that day only)
 };
 
@@ -1530,13 +1532,24 @@ function checkRequest_(b) {
 
   if (b.action === 'share') {
     const op = b.op, codeOk = typeof b.code === 'string' && SHARE_CODE_.test(b.code), keyOk = typeof b.editKey === 'string' && /^[0-9a-f]{32}$/.test(b.editKey);
-    if (!['put', 'get', 'delete'].includes(op)) return { problem: 'op must be put, get or delete.' };
+    if (!['put', 'get', 'many', 'delete', 'recode'].includes(op)) return { problem: 'op must be put, get, many, delete or recode.' };
+    if (op === 'many') {   // several friends' lists in one request, for the leaderboard
+      const ok = Array.isArray(b.codes) && b.codes.length >= 1 && b.codes.length <= LYREBIRD.SHARE_MANY && b.codes.every(c => typeof c === 'string' && SHARE_CODE_.test(c));
+      return ok ? { problem: '', action: 'share', op, codes: [...new Set(b.codes)] } : { problem: 'Give 1 to ' + LYREBIRD.SHARE_MANY + ' sharing codes.' };
+    }
     if (op === 'get') return codeOk ? { problem: '', action: 'share', op, code: b.code } : { problem: 'That isn\'t a sharing code.' };
     if (op === 'delete') return codeOk && keyOk ? { problem: '', action: 'share', op, code: b.code, editKey: b.editKey } : { problem: 'A code and its edit key are needed.' };
+    if (op === 'recode') {   // the same list under a new code (a new bird, or another surprise); the old code stops working
+      if (!(codeOk && keyOk)) return { problem: 'A code and its edit key are needed.' };
+      if (b.word != null && b.word !== '' && !(typeof b.word === 'string' && SHARE_WORD_SET_.has(b.word))) return { problem: 'That bird can\'t start a code.' };
+      return { problem: '', action: 'share', op, code: b.code, editKey: b.editKey, word: b.word || '' };
+    }
     if (b.code != null && !(codeOk && keyOk)) return { problem: 'To update a shared list, give its code and edit key.' };
+    // A chosen bird for a new code: a word that ends a real bird's English name
+    if (b.word != null && b.word !== '' && !(typeof b.word === 'string' && SHARE_WORD_SET_.has(b.word))) return { problem: 'That bird can\'t start a code.' };
     const checked = checkShareSummary_(b.summary);
     if (checked.problem) return { problem: checked.problem };
-    return { problem: '', action: 'share', op, code: b.code || '', editKey: b.editKey || '', summary: checked.summary };
+    return { problem: '', action: 'share', op, code: b.code || '', editKey: b.editKey || '', word: b.code ? '' : b.word || '', summary: checked.summary };
   }
 
   if (b.action === 'hotspots') {
@@ -1775,16 +1788,79 @@ function storyReply_(ai, o) {
 // ---------- Lists shared with friends ----------
 
 // A sharing code: a bird's name and eight letters or digits (no I, L, O or U, which look like others),
-// e.g. SWIFT-K7Q4-M2XD: about 45 bits, unguessable at Lyrebird's rate limits, and readable aloud
-const SHARE_CODE_ = /^[A-Z]{3,8}-[0-9ABCDEFGHJKMNPQRSTVWXYZ]{4}-[0-9ABCDEFGHJKMNPQRSTVWXYZ]{4}$/;
-const SHARE_WORDS_ = ['SWIFT', 'WREN', 'KITE', 'OWL', 'ROBIN', 'TERN', 'HERON', 'FINCH', 'RAVEN', 'EGRET', 'IBIS', 'PIPIT', 'SHRIKE', 'PLOVER',
-  'CRANE', 'EAGLE', 'FALCON', 'GANNET', 'GREBE', 'HOOPOE', 'JAY', 'KESTREL', 'LARK', 'MARTIN', 'ORIOLE', 'PETREL', 'QUAIL', 'RAIL', 'SISKIN',
-  'THRUSH', 'WAGTAIL', 'WARBLER'];
+// e.g. SWIFT-K7Q4-M2XD. The bird is chosen by its sharer (from their own birds) or at random; the eight
+// characters are always random: 40 bits, unguessable at Lyrebird's rate limits, and readable aloud
+const SHARE_CODE_ = /^[A-Z]{3,12}-[0-9ABCDEFGHJKMNPQRSTVWXYZ]{4}-[0-9ABCDEFGHJKMNPQRSTVWXYZ]{4}$/;
+// ---- SHARE_WORDS_: written by tools/build-share-words.js from AviList; not edited by hand ----
+const SHARE_WORDS_ = (
+  'ACCENTOR,ADJUTANT,AKALAT,AKEKEE,AKEPA,AKIAPOLAAU,AKIKIKI,AKOHEKOHE,ALAUAHIO,ALBATROSS,ALETHE,AMAKIHI,AMAZON,ANHINGA,ANI,ANIANIAU,ANTBIRD,' +
+  'ANTPECKER,ANTPIPIT,ANTPITTA,ANTSHRIKE,ANTTHRUSH,ANTVIREO,ANTWREN,APALIS,APAPANE,APOSTLEBIRD,ARACARI,ARGUS,ASITY,ASTRAPIA,ATTILA,AUK,' +
+  'AUKLET,AVADAVAT,AVOCET,AVOCETBILL,AWLBILL,BABAX,BABBLER,BALICASSIAO,BAMBOOWREN,BANANAQUIT,BARBET,BARBTAIL,BARBTHROAT,BAREEYE,BARWING,' +
+  'BATELEUR,BATIS,BAYWING,BAZA,BECARD,BEEEATER,BELLBIRD,BENTBILL,BERNIERIA,BERRYEATER,BERRYHUNTER,BERRYPECKER,BESRA,BISHOP,BITTERN,BLACKBIRD,' +
+  'BLACKCAP,BLACKEYE,BLACKSTART,BLACKTHROAT,BLOSSOMCROWN,BLUEBILL,BLUEBIRD,BLUEBONNET,BLUETAIL,BLUETHROAT,BOATBILL,BOBOLINK,BOBWHITE,BOKIKOKIKO,' +
+  'BOKMAKIERIE,BOOBOOK,BOOBY,BOUBOU,BOWERBIRD,BRAMBLING,BRILLIANT,BRISTLEBILL,BRISTLEBIRD,BRISTLEFRONT,BRISTLEHEAD,BROADBILL,BROLGA,BRONZEWING,' +
+  'BROWNBUL,BROWNLET,BRUBRU,BRUSHFINCH,BRUSHRUNNER,BRUSHTURKEY,BUDGERIGAR,BUFFLEHEAD,BULBUL,BULLFINCH,BUNTING,BUSHBIRD,BUSHCROW,BUSHHEN,' +
+  'BUSHSHRIKE,BUSHTIT,BUSTARD,BUTCHERBIRD,BUTTONQUAIL,BUZZARD,BUZZARDEAGLE,CACHOLOTE,CACIQUE,CALYPTURA,CAMAROPTERA,CANARY,CANASTERO,CANVASBACK,' +
+  'CAPERCAILLIE,CAPUCHINBIRD,CARACARA,CARDINAL,CARIB,CASIORNIS,CASSOWARY,CATBIRD,CHACHALACA,CHAFFINCH,CHAT,CHATTANAGER,CHATTERER,CHATTYRANT,' +
+  'CHICKADEE,CHICKEN,CHIFFCHAFF,CHILIA,CHLOROPHONIA,CHOUGH,CHOWCHILLA,CICADABIRD,CINCLODES,CISTICOLA,CITRIL,CNEMOSCOPUS,COCHOA,COCKATIEL,' +
+  'COCKATOO,COLETO,COMET,CONDOR,CONEBILL,COOT,COQUETTE,CORDONBLEU,CORELLA,CORMORANT,CORONET,COTINGA,COUA,COUCAL,COURSER,COWBIRD,CRABPLOVER,' +
+  'CRAKE,CRANE,CREEPER,CRIMSONWING,CROCIAS,CROMBEC,CROSSBILL,CROW,CUCKOO,CUCKOODOVE,CUCKOOFINCH,CUCKOOHAWK,CUCKOOROLLER,CUCKOOSHRIKE,CUPWING,' +
+  'CURASSOW,CURLEW,CURRAWONG,CUTIA,DACNIS,DAGGERBILL,DAPPLETHROAT,DARKEYE,DARTER,DICKCISSEL,DIPPER,DIUCON,DOLLARBIRD,DONACOBIUS,DORADITO,' +
+  'DOTTEREL,DOVE,DOWITCHER,DRONGO,DRONGOCUCKOO,DUCK,DUNLIN,DUNNOCK,EAGLE,EAGLEOWL,EARTHCREEPER,ECLECTUS,EGRET,EIDER,ELACHURA,ELAENIA,ELEPAIO,' +
+  'EMERALD,EMU,EMUTAIL,EMUWREN,EREMOMELA,ERPORNIS,EUPHONIA,FAIRY,FAIRYWREN,FALCON,FALCONET,FANTAIL,FERNBIRD,FERNWREN,FIELDFARE,FIELDWREN,' +
+  'FIGBIRD,FINCH,FINCHBILL,FINFOOT,FIREBACK,FIRECREST,FIRECROWN,FIREEYE,FIREFINCH,FIRETAIL,FIRETHROAT,FISCAL,FLAMEBACK,FLAMECREST,FLAMINGO,' +
+  'FLATBILL,FLICKER,FLORICAN,FLOWERPECKER,FLUFFTAIL,FLYCATCHER,FLYROBIN,FODY,FORKTAIL,FRANCOLIN,FRIARBIRD,FRIGATEBIRD,FROGMOUTH,FRUITCROW,' +
+  'FRUITEATER,FRUITHUNTER,FULMAR,FULVETTA,GADWALL,GALAH,GALLINULE,GALLITO,GANNET,GARGANEY,GEOMALIA,GERYGONE,GIBBERBIRD,GNATCATCHER,GNATEATER,' +
+  'GNATWREN,GOAWAYBIRD,GODWIT,GOLDCREST,GOLDENEYE,GOLDENFACE,GOLDENTHROAT,GOLDFINCH,GONOLEK,GOOSE,GOSHAWK,GRACKLE,GRANDALA,GRASSBIRD,GRASSQUIT,' +
+  'GRASSWREN,GRAVETEIRO,GREBE,GREENBUL,GREENFINCH,GREENLET,GREENSHANK,GRENADIER,GREYTAIL,GROSBEAK,GROUSE,GUAIABERO,GUAN,GUILLEMOT,GUINEAFOWL,' +
+  'GULL,GYRFALCON,HAMERKOP,HARDHEAD,HARRIER,HARRIERHAWK,HAWFINCH,HAWK,HAWKCUCKOO,HAWKEAGLE,HAWKOWL,HEATHWREN,HELEIA,HELMETCREST,HELMETSHRIKE,' +
+  'HEMISPINGUS,HERMIT,HERON,HILLSTAR,HOATZIN,HOBBY,HONEYBIRD,HONEYCREEPER,HONEYEATER,HONEYGUIDE,HOOKBILL,HOOPOE,HOOPOELARK,HORNBILL,HORNERO,' +
+  'HOUBARA,HUETHUET,HUMMINGBIRD,HWAMEI,HYLIA,HYLIOTA,HYLOCITREA,HYPOCOLIUS,IBIS,IBISBILL,IBON,IFRIT,IIWI,ILLADOPSIS,INCA,INDIGOBIRD,INEZIA,' +
+  'IORA,JABIRU,JACAMAR,JACANA,JACKDAW,JACOBIN,JAEGER,JAY,JAYSHRIKE,JERY,JEWELBABBLER,JEWELFRONT,JUNCO,JUNGLEFOWL,KAGU,KAKA,KAKAPO,KAKARIKI,' +
+  'KEA,KESTREL,KIKAU,KILLDEER,KINGBIRD,KINGFISHER,KINGLET,KISKADEE,KITE,KITTIWAKE,KIWI,KNOT,KOEL,KOKAKO,KOOKABURRA,KORHAAN,LANCEBILL,LANIISOMA,' +
+  'LAPWING,LARK,LEAFBIRD,LEAFLOVE,LEAFTOSSER,LEIOTHRIX,LIMPKIN,LINNET,LIOCICHLA,LOGRUNNER,LONGBILL,LONGCLAW,LONGSPUR,LONGTAIL,LOON,LOPHORINA,' +
+  'LORIKEET,LORY,LOVEBIRD,LYREBIRD,MACAW,MADANGA,MAGPIE,MAGPIEJAY,MAGPIELARK,MAGPIEROBIN,MALEO,MALIA,MALIMBE,MALKOHA,MALLARD,MALLEEFOWL,' +
+  'MANAKIN,MANGO,MANNIKIN,MANUCODE,MAO,MARSHBIRD,MARTIN,MEADOWLARK,MEGAPODE,MELAMPITTA,MELIDECTES,MERGANSER,MERLIN,MESIA,MESITE,METALTAIL,' +
+  'MILLERBIRD,MINER,MINIVET,MINLA,MOCKINGBIRD,MONAL,MONARCH,MONJITA,MONKLET,MOORHEN,MOREPORK,MORNINGBIRD,MOTMOT,MOUNTAINEER,MOUNTAINGEM,' +
+  'MOURNER,MOUSEBIRD,MOUSEWARBLER,MUNIA,MURRE,MURRELET,MYIOBIUS,MYNA,MYZA,MYZOMELA,MYZORNIS,NATIVEHEN,NEDDICKY,NEEDLETAIL,NEGRITO,NENE,' +
+  'NEOPIPO,NEWTONIA,NICATOR,NIGHTHAWK,NIGHTINGALE,NIGHTJAR,NIGRITA,NILTAVA,NODDY,NOTHURA,NUNBIRD,NUNLET,NUTCRACKER,NUTHATCH,OILBIRD,OLIVEBACK,' +
+  'OLOMAO,OMAO,OPENBILL,ORANGEQUIT,ORIOLE,OROPENDOLA,OSPREY,OSTRICH,OUZEL,OVENBIRD,OWL,OWLET,OXPECKER,OXYLABES,PAINTEDSNIPE,PALILA,PALMCHAT,' +
+  'PALMCREEPER,PALMTANAGER,PARADIGALLA,PARADISECROW,PARAKEET,PARDALOTE,PARDUSCO,PARISOMA,PAROTIA,PARROT,PARROTBILL,PARROTFINCH,PARROTLET,' +
+  'PARTRIDGE,PARULA,PAURAQUE,PEAFOWL,PELICAN,PELTOPS,PENGUIN,PEPPERSHRIKE,PETREL,PEWEE,PHAINOPEPLA,PHAINOPTILA,PHALAROPE,PHEASANT,PHILENTOMA,' +
+  'PHOEBE,PIAPIAC,PICULET,PIEDTAIL,PIGEON,PIHA,PILOTBIRD,PINTAIL,PIPIPI,PIPIT,PIPRITES,PITOHUI,PITTA,PLANTCUTTER,PLOUGHBILL,PLOVER,PLOVERCREST,' +
+  'PLUMELETEER,PLUSHCAP,PLUSHCROWN,POCHARD,POORWILL,POTOO,PRATINCOLE,PRICKLETAIL,PRINIA,PRION,PTARMIGAN,PUAIOHI,PUFFBACK,PUFFBIRD,PUFFIN,' +
+  'PUFFLEG,PURPLETUFT,PYRRHULOXIA,PYTILIA,QUAIL,QUAILDOVE,QUAILFINCH,QUAILPLOVER,QUAILTHRUSH,QUELEA,QUETZAL,RACKETTAIL,RAIL,RAILBABBLER,' +
+  'RAVEN,RAYADITO,RAZORBILL,RECURVEBILL,REDHEAD,REDPOLL,REDSHANK,REDSTART,REDTHROAT,REDWING,REEDHAUNTER,REEDLING,RHABDORNIS,RHEA,RIFLEBIRD,' +
+  'RIFLEMAN,RINGNECK,ROADRUNNER,ROBIN,ROBINCHAT,ROCKFINCH,ROCKFOWL,ROCKJUMPER,ROCKRUNNER,ROCKWARBLER,ROCKWREN,ROLLER,ROOK,ROSEFINCH,ROSELLA,' +
+  'RUBY,RUBYTHROAT,RUFF,RUSHBIRD,SABREWING,SADDLEBACK,SALTATOR,SANDERLING,SANDGROUSE,SANDPIPER,SAPAYOA,SAPPHIRE,SAPPHIREWING,SAPSUCKER,' +
+  'SATINBIRD,SAWWING,SCAUP,SCHIFFORNIS,SCIMITARBILL,SCOTER,SCREAMER,SCRUBBIRD,SCRUBFOWL,SCRUBTIT,SCRUBWREN,SCYTHEBILL,SEEDCRACKER,SEEDEATER,' +
+  'SEEDSNIPE,SERIEMA,SERIN,SHAG,SHAMA,SHARPBILL,SHEARTAIL,SHEARWATER,SHEATHBILL,SHELDUCK,SHIKRA,SHOEBILL,SHORTTAIL,SHORTWING,SHOVELER,SHRIKE,' +
+  'SHRIKEBILL,SHRIKETHRUSH,SHRIKETIT,SHRIKETYRANT,SHRIKEVIREO,SIBIA,SICKLEBILL,SILKTAIL,SILVERBILL,SILVERBIRD,SILVEREYE,SIRYSTES,SISKIN,' +
+  'SITTELLA,SKIMMER,SKUA,SKYLARK,SMEW,SNIPE,SNOWCAP,SNOWCOCK,SNOWFINCH,SOFTTAIL,SOLITAIRE,SONGLARK,SORA,SPADEBILL,SPARROW,SPARROWHAWK,SPARROWLARK,' +
+  'SPATULETAIL,SPEIROPS,SPIDERHUNTER,SPINDALIS,SPINEBILL,SPINETAIL,SPINIFEXBIRD,SPOONBILL,SPOTTHROAT,SPURFOWL,STANDARDWING,STARFRONTLET,' +
+  'STARLING,STARTHROAT,STILT,STINT,STITCHBIRD,STONECHAT,STONECURLEW,STORK,STRAIGHTBILL,STREAMERTAIL,STUBTAIL,SUGARBIRD,SUNANGEL,SUNBEAM,' +
+  'SUNBIRD,SUNBIRDASITY,SUNBITTERN,SUNGEM,SUNGREBE,SURFBIRD,SWALLOW,SWAMPHEN,SWAN,SWIFT,SWIFTLET,SYLPH,TACHURI,TAILORBIRD,TAKAHE,TANAGER,' +
+  'TAPACULO,TATTLER,TCHAGRA,TEAL,TERN,TESIA,TETRAKA,THAMNORNIS,THICKETBIRD,THICKKNEE,THISTLETAIL,THORNBILL,THORNBIRD,THORNTAIL,THRASHER,' +
+  'THRUSH,TINAMOU,TINKERBIRD,TIT,TITBABBLER,TITMOUSE,TITSPINETAIL,TITTYRANT,TITWARBLER,TITYRA,TODY,TODYTYRANT,TOMTIT,TOPAZ,TORRENTLARK,' +
+  'TOUCAN,TOUCANET,TOWHEE,TRAGOPAN,TRAINBEARER,TREECREEPER,TREEHUNTER,TREEPIE,TREERUNNER,TREESWIFT,TREMBLER,TRILLER,TROGON,TROPICBIRD,TROUPIAL,' +
+  'TRUMPETER,TUFTEDCHEEK,TUI,TURACO,TURCA,TURKEY,TURNSTONE,TWINSPOT,TWISTWING,TWITE,TYRANNULET,TYRANT,UMBRELLABIRD,VANGA,VEERY,VELVETBREAST,' +
+  'VERDIN,VIOLETEAR,VIREO,VISORBEARER,VULTURE,WAGTAIL,WALLCREEPER,WARBLER,WARBLERFINCH,WATERCOCK,WATERHEN,WATERTHRUSH,WATTLEBIRD,WATTLEEYE,' +
+  'WAXBILL,WAXWING,WEAVER,WEDGEBILL,WEEBILL,WEKA,WHEATEAR,WHIMBREL,WHINCHAT,WHIPBIRD,WHIPPOORWILL,WHISTLER,WHITEEYE,WHITEFACE,WHITEHEAD,' +
+  'WHITESTART,WHITETHROAT,WHITETIP,WHYDAH,WIDOWBIRD,WIGEON,WILLET,WINTER,WIRETAIL,WOODCOCK,WOODCREEPER,WOODHAUNTER,WOODHEN,WOODLARK,WOODNYMPH,' +
+  'WOODPECKER,WOODSHRIKE,WOODSTAR,WOODSWALLOW,WREN,WRENBABBLER,WRENTHRUSH,WRENTIT,WRENWARBLER,WRYBILL,WRYNECK,XENOPS,XENOPSARIS,YELLOWBROW,' +
+  'YELLOWHAMMER,YELLOWHEAD,YELLOWLEGS,YELLOWNAPE,YELLOWTHROAT,YUHINA'
+).split(',');
+// ---- end of the words ----
 const SHARE_LETTERS_ = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
-/** A new sharing code from 9 random bytes (one picks the word, the rest the eight characters). */
-function shareCode_(bytes) {
-  return SHARE_WORDS_[bytes[0] % SHARE_WORDS_.length] + '-' +
+const SHARE_WORD_SET_ = new Set(SHARE_WORDS_);
+
+/**
+ * A new sharing code from 10 random bytes: the eight characters from bytes 1 to 8, and the word, if
+ * none was chosen, from bytes 0 and 9 (two bytes, as there are more than 256 words).
+ */
+function shareCode_(bytes, word) {
+  return (word || SHARE_WORDS_[(bytes[0] * 256 + (bytes[9] || 0)) % SHARE_WORDS_.length]) + '-' +
     [...bytes.slice(1, 9)].map(b => SHARE_LETTERS_[b % 32]).join('').replace(/^(.{4})/, '$1-');
 }
 
@@ -1812,8 +1888,33 @@ function checkShareSummary_(s) {
   }
   const int = v => (Number.isInteger(v) && v >= 0 && v <= 20000 ? v : 0);
   const t = s.totals && typeof s.totals === 'object' ? s.totals : {};
-  return { problem: '', summary: { v: 1, name, made: date(s.made) && s.made ? s.made : '',
-    totals: { species: birds.length, families: int(t.families), countries: int(t.countries) }, birds } };
+  const summary = { v: 1, name, made: date(s.made) && s.made ? s.made : '',
+    totals: { species: birds.length, families: int(t.families), countries: int(t.countries) }, birds };
+  // The latest trip, if shared: its dates, countries and species only (no places, times or counts)
+  if (s.trip != null) {
+    const tr = s.trip, day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+    if (typeof tr !== 'object' || Array.isArray(tr) || !day(tr.from) || !day(tr.to) || tr.from > tr.to ||
+      !Array.isArray(tr.countries) || tr.countries.length > 10 || !tr.countries.every(c => typeof c === 'string' && /^[A-Z]{2}$/.test(c)) ||
+      !Array.isArray(tr.birds) || !tr.birds.length || tr.birds.length > LYREBIRD.SHARE_TRIP_BIRDS || !tr.birds.every(key)) {
+      return { problem: 'The latest trip isn\'t in the expected form.' };
+    }
+    summary.trip = { from: tr.from, to: tr.to, countries: [...new Set(tr.countries)], birds: [...new Set(tr.birds)] };
+  }
+  return { problem: '', summary };
+}
+
+/**
+ * What's new on a shared list since its previous update: the species it has now that it didn't then.
+ * prev is what was kept at that update ({updated, keys}); an older kept copy (a whole summary) still works.
+ */
+function sharedSince_(summary, prevText) {
+  if (!prevText) return null;
+  let prev;
+  try { prev = JSON.parse(prevText); } catch (e) { return null; }
+  const keys = Array.isArray(prev.keys) ? prev.keys : Array.isArray(prev.birds) ? prev.birds.map(b => b[0]) : null;
+  if (!keys) return null;
+  const had = new Set(keys);
+  return { updated: Number.isFinite(prev.updated) ? prev.updated : null, added: summary.birds.filter(b => !had.has(b[0])).map(b => b[0]) };
 }
 
 /**
@@ -2007,7 +2108,7 @@ function json_(obj) {
 
 const WORKER = {
   // Shown when the address is opened, so you can tell which code is live
-  VERSION: '2026-11-28a (Cloudflare Worker)',
+  VERSION: '2026-11-28b (Cloudflare Worker)',
   // Web pages allowed to use it (a browser always says which page is asking). A request from no
   // page at all, such as a test from the command line, is allowed: the daily caps protect the quota.
   ORIGINS: ['https://milojacksonbrown.github.io', 'http://localhost:8765', 'http://127.0.0.1:8765'],
@@ -2186,18 +2287,49 @@ async function keyHash_(key) {
  * (kept in the sharer's browser, to update or delete it); anyone with the code can read it, only the edit
  * key can change it. Saving counts towards a daily cap; lists not updated for a year are deleted.
  */
+/** What's kept of a list when it's updated: when it was, and its species (enough to say what's new later). */
+function prevKeys_(row) {
+  try { return JSON.stringify({ updated: row.updated, keys: JSON.parse(row.data).birds.map(b => b[0]) }); } catch (e) { return null; }
+}
+
 async function shareW_(req, env) {
+  // A list as friends see it: the summary, when it was updated, and what's new since the update before
+  const shown = row => { const summary = JSON.parse(row.data); return { code: row.code, summary, updated: row.updated, since: sharedSince_(summary, row.prev) }; };
   if (req.op === 'get') {
-    const row = await env.DB.prepare('SELECT data, updated FROM shares WHERE code = ?1').bind(req.code).first();
-    return row ? { ok: true, code: req.code, summary: JSON.parse(row.data), updated: row.updated }
+    const row = await env.DB.prepare('SELECT code, data, updated, prev FROM shares WHERE code = ?1').bind(req.code).first();
+    return row ? Object.assign({ ok: true }, shown(row))
       : { ok: false, error: 'not-found', message: 'No list is shared under that code (it may have been deleted).' };
   }
+  if (req.op === 'many') {
+    const marks = req.codes.map((_, k) => '?' + (k + 1)).join(',');
+    const rows = (await env.DB.prepare('SELECT code, data, updated, prev FROM shares WHERE code IN (' + marks + ')').bind(...req.codes).all()).results || [];
+    const found = new Map(rows.map(r => [r.code, shown(r)]));
+    return { ok: true, lists: req.codes.map(code => found.get(code) || { code, error: 'not-found' }) };
+  }
   const owned = async () => {
-    const row = await env.DB.prepare('SELECT keyhash, data FROM shares WHERE code = ?1').bind(req.code).first();
+    const row = await env.DB.prepare('SELECT keyhash, data, updated FROM shares WHERE code = ?1').bind(req.code).first();
     if (!row) return { problem: { ok: false, error: 'not-found', message: 'No list is shared under that code.' } };
     if (row.keyhash !== await keyHash_(req.editKey)) return { problem: { ok: false, error: 'not-allowed', message: 'That edit key doesn\'t match this code.' } };
     return { row };
   };
+  if (req.op === 'recode') {
+    const o = await owned();
+    if (o.problem) return o.problem;
+    if (!(await takeW_(env, 'SHARE_', LYREBIRD.SHARE_CAP))) {
+      return { ok: false, error: 'limit', message: 'Sharing has reached its limit for today. Please try again tomorrow.' };
+    }
+    for (let tries = 0; tries < 5; tries++) {
+      const code = shareCode_(crypto.getRandomValues(new Uint8Array(10)), req.word);
+      // The whole row moves (list, edit key fingerprint, when, and what's new), then the old code goes
+      const moved = await env.DB.prepare('INSERT OR IGNORE INTO shares (code, data, keyhash, updated, prev) SELECT ?1, data, keyhash, updated, prev FROM shares WHERE code = ?2 RETURNING code')
+        .bind(code, req.code).first();
+      if (moved) {
+        await env.DB.prepare('DELETE FROM shares WHERE code = ?1').bind(req.code).run();
+        return { ok: true, code, was: req.code };
+      }
+    }
+    return { ok: false, error: 'unavailable', message: 'A new code couldn\'t be made just now. Please try again.' };
+  }
   if (req.op === 'delete') {
     const o = await owned();
     if (o.problem) return o.problem;
@@ -2213,13 +2345,13 @@ async function shareW_(req, env) {
   if (req.code) {
     const o = await owned();
     if (o.problem) return o.problem;
-    await env.DB.prepare('UPDATE shares SET data = ?1, updated = ?2, prev = ?3 WHERE code = ?4').bind(data, now, o.row.data, req.code).run();
+    await env.DB.prepare('UPDATE shares SET data = ?1, updated = ?2, prev = ?3 WHERE code = ?4').bind(data, now, prevKeys_(o.row), req.code).run();
     return { ok: true, code: req.code, updated: now };
   }
   const editKey = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
   const keyhash = await keyHash_(editKey);
   for (let tries = 0; tries < 5; tries++) {                    // a new code, retried in the (very) unlikely event it's taken
-    const code = shareCode_(crypto.getRandomValues(new Uint8Array(9)));
+    const code = shareCode_(crypto.getRandomValues(new Uint8Array(10)), req.word);
     const made = await env.DB.prepare('INSERT OR IGNORE INTO shares (code, data, keyhash, updated) VALUES (?1, ?2, ?3, ?4) RETURNING code')
       .bind(code, data, keyhash, now).first();
     if (made) return { ok: true, code, editKey, updated: now };

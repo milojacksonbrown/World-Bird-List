@@ -197,10 +197,14 @@ const routeTop = page => page.evaluate(() => {
     await page.waitForTimeout(1500);
     const fit = await page.evaluate(() => [document.documentElement.scrollHeight, Math.round(document.querySelector('.colophon').getBoundingClientRect().bottom + scrollY)]);
     check('the page shrinks back after a long list', fit[0] - fit[1] < 60, 'page ' + fit[0] + ' px, footer ends at ' + fit[1]);
-    // ---- Friends: a friend added by code and compared (Lyrebird is stood in for here, so nothing is sent) ----
-    await page.route('https://lyrebird.lifelist.workers.dev/**', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({
-      ok: true, code: 'SWIFT-K7Q4-M2XD', updated: Date.now() - 3 * 86400000,
-      summary: { v: 1, name: 'A test friend', birds: [['Erithacus rubecula', '2024-05-01', 'GB'], ['Upupa epops', '2025-04-10', 'ES'], ['Merops apiaster', '2025-04-11', 'ES']] } }) }));
+    // ---- Friends: a friend added by code, compared, on the leaderboard, with their latest trip (Lyrebird is stood in for, so nothing is sent) ----
+    const FRIEND = { code: 'SWIFT-K7Q4-M2XD', updated: Date.now() - 3 * 86400000, since: { updated: Date.now() - 40 * 86400000, added: ['Merops apiaster'] },
+      summary: { v: 1, name: 'A test friend', birds: [['Erithacus rubecula', '2024-05-01', 'GB'], ['Upupa epops', '2025-04-10', 'ES'], ['Merops apiaster', '2025-04-11', 'ES']],
+        trip: { from: '2026-10-20', to: '2026-10-25', countries: ['ES'], birds: ['Upupa epops', 'Merops apiaster', 'Otis tarda'] } } };
+    await page.route('https://lyrebird.lifelist.workers.dev/**', route => {
+      const ask = JSON.parse(route.request().postData() || '{}');
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify(ask.op === 'many' ? { ok: true, lists: ask.codes.map(c => (c === FRIEND.code ? FRIEND : { code: c, error: 'not-found' })) } : Object.assign({ ok: true }, FRIEND)) });
+    });
     await page.click('#section-nav a[href="#friends-plate"]');
     check('sample data can\'t be shared', await page.evaluate(() => !document.querySelector('#share-form')));
     await page.fill('#friend-code', 'swift-k7q4-m2xd');
@@ -208,11 +212,16 @@ const routeTop = page => page.evaluate(() => {
     await page.waitForSelector('#friend-compare .friend-stats', { timeout: 10000 });
     check('a friend is added by their code, and compared', await page.evaluate(() => document.querySelectorAll('#friend-list li').length === 1 &&
       document.querySelectorAll('#friend-compare .friend-birds li').length >= 1));
+    check('the leaderboard lists you and them', (await page.locator('#friend-board .friend-rank').count()) === 2);
+    check('what\'s new at their latest update is shown', /New on A test friend/.test(await page.textContent('#friend-compare')));
+    check('their latest trip shows the birds new for you', await page.evaluate(() => !document.querySelector('#friend-trips').hidden &&
+      document.querySelectorAll('#friend-trips .friend-birds li').length >= 1));
     check('a code that isn\'t one is turned away', await (async () => {
       await page.fill('#friend-code', 'not a code'); await page.click('#friend-form button[type="submit"]');
       return /doesn't look like a code/.test(await page.textContent('#friend-note'));
     })());
-    await page.screenshot({ path: path.join(SHOTS, '1440-friends.png') });
+    check('nothing in Friends makes the page scroll sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.screenshot({ path: path.join(SHOTS, '1440-friends.png'), fullPage: false });
     await page.evaluate(() => { localStorage.removeItem('lifelist.friends'); });
     check('no errors on the wide screen', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();

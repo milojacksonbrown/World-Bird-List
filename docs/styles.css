@@ -1142,42 +1142,115 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 
 /* ---------- Friends: your shared list, friends added by code, and two lists compared ---------- */
 .friends-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20em), 1fr)); gap: 14px; margin: 12px 0 16px; }
-.friends-card { background: var(--card); border: 1px solid var(--rule); border-top: 3px solid var(--kind-place, #b23a28); padding: 14px 16px; min-width: 0; }
+.friends-card { background: var(--card-raised); border: 1px solid var(--rule); border-top: 3px solid var(--accent, var(--rule)); border-radius: var(--card-radius); box-shadow: var(--card-shadow); padding: 14px 16px; min-width: 0; }
 .friends-card h3 { margin: 0 0 6px; font: 600 1.1rem var(--serif); color: var(--green); }
 .friends-card p { margin: 6px 0; }
 .friend-form label { display: block; font-size: 0.88rem; color: var(--ink-soft); margin-bottom: 4px; }
 .friend-form-row { display: flex; gap: 8px; }
-.friend-form-row input { flex: 1 1 auto; min-width: 0; font: 0.95rem var(--sans); padding: 7px 8px; border: 1px solid var(--rule); background: #fff; color: var(--ink); }
+.friend-form-row input { flex: 1 1 auto; min-width: 0; font: 0.95rem var(--sans); padding: 7px 10px; border: 1px solid var(--rule); border-radius: 10px; background: #fff; color: var(--ink); }
 #friend-code { text-transform: uppercase; letter-spacing: 0.04em; }
 .friend-form-row .button { flex: none; }
 .share-code-big { margin: 8px 0; }
-.share-code-big span { display: inline-block; padding: 6px 12px; border: 1px dashed var(--rule); background: #fff;
+.share-code-big span { display: inline-block; padding: 6px 14px; border: 1px dashed var(--rule); border-radius: 10px; background: #fff;
   font: 600 1.25rem ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.06em; user-select: all; overflow-wrap: anywhere; }
 .share-mine-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 4px; }
 .share-mine-actions .share-icon { width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; }
 .friend-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.friend-list li { display: inline-flex; align-items: center; border: 1px solid var(--rule); border-radius: 999px; background: #fff; }
+.friend-list li { display: inline-flex; align-items: center; border: 1px solid var(--rule); border-radius: 999px; background: var(--card-raised); box-shadow: var(--card-shadow); }
 .friend-chip { border: 0; background: none; padding: 5px 4px 5px 12px; font: 0.92rem var(--sans); color: var(--ink); cursor: pointer; }
 .friend-chip[aria-pressed="true"] { font-weight: 600; color: var(--rust); }
 .friend-remove { padding: 4px 10px 4px 4px; font-size: 1rem; line-height: 1; }
 .friend-head { margin: 4px 0 2px; font: 600 1.2rem var(--serif); color: var(--green); }
-.friend-stats { margin: 10px 0 14px; }
-.friend-block { margin: 14px 0; }
-.friend-block h4 { margin: 0 0 6px; font: 600 1rem var(--serif); color: var(--green); border-bottom: 1px solid var(--rule); padding-bottom: 2px; }
+.friend-stats { margin: 10px 0 14px; grid-template-columns: repeat(4, minmax(0, 1fr)); }   /* four numbers: one row, or two by two */
+@media (max-width: 900px) { .friend-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.friend-block { margin: 12px 0; padding: 10px 14px 12px; background: var(--card-raised); border: 1px solid var(--rule); border-top: 3px solid var(--accent, var(--rule));
+  border-radius: var(--card-radius); box-shadow: var(--card-shadow); }
+.friend-block h4 { margin: 2px 0 6px; font: 600 1rem var(--serif); color: var(--green); }
 .friend-block h4 span { font: 400 0.9rem var(--sans); color: var(--ink-soft); margin-left: 4px; }
 .friend-block summary { cursor: pointer; color: var(--ink-soft); font-size: 0.92rem; }
 .friend-birds { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16em), 1fr)); gap: 4px 18px; }
 .friend-birds li { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .friend-birds li > span:last-child { display: flex; flex-direction: column; min-width: 0; }
 .friend-birds .icon.sticker img { width: 32px; height: 32px; }
-.friend-families { list-style: none; margin: 6px 0 0; padding: 0; }
-.friend-families li { display: grid; grid-template-columns: minmax(6em, 14em) 1fr auto; align-items: center; gap: 10px; padding: 3px 0; font-size: 0.92rem; }
-.friend-families .ff-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.friend-families .ff-bars { display: flex; flex-direction: column; gap: 2px; }
-.friend-families .bar, .friend-block .key { display: block; height: 7px; border-radius: 2px; }
-.friend-families .ff-figs { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
-.friend-families .mine, .friend-block .key.mine { background: var(--kind-species, #2f6b3a); }
-.friend-families .theirs, .friend-block .key.theirs { background: var(--kind-place, #b23a28); }
-.friend-block .key { display: inline-block; width: 14px; margin: 0 4px 0 8px; vertical-align: middle; }
-@media (max-width: 640px) { .friend-families li { grid-template-columns: 8em 1fr auto; } }
+.friend-families { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19em), 1fr)); gap: 6px 22px; }
+.friend-families li { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.friend-families .icon { flex: none; }
+.friend-families .icon.sticker img { width: 40px; height: 40px; }
+.fd-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.fd-name { font-size: 0.92rem; line-height: 1.25; }
+.fd-eg { display: block; font-size: 0.78rem; color: var(--ink-soft); }
+.fd-eg .bird-link { font-size: inherit; }
+.fd-row { display: flex; align-items: center; gap: 8px; }
+.fd-track { flex: 1; height: 5px; border-radius: 999px; background: color-mix(in srgb, var(--rule) 55%, transparent); overflow: hidden; }
+.fd-bar { display: block; height: 100%; border-radius: 999px; }
+.fd-bar.mine, .fd-key .key.mine { background: var(--kind-species, #2f6b3a); }
+.fd-bar.theirs, .fd-key .key.theirs { background: var(--kind-place, #b23a28); }
+.fd-fig { min-width: 2.2em; text-align: right; font-size: 0.8rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.fd-key { margin: -2px 0 6px; font-size: 0.82rem; color: var(--ink-soft); }
+.fd-key .key { display: inline-block; width: 14px; height: 5px; border-radius: 999px; margin: 0 5px 0 0; vertical-align: middle; }
+.fd-key .key.theirs { margin-left: 12px; }
 .friend-invite { color: var(--rust); font-weight: 600; }
+/* Friends: the leaderboard, what's new, and their latest trips */
+.friend-check { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; font-size: 0.88rem; color: var(--ink-soft); }
+.friend-check input { margin-top: 3px; }
+.friend-board, .friend-trips { margin: 4px 0 18px; }
+.friend-board-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.friend-board h3, .friend-trips h3 { margin: 0 0 6px; font: 600 1.1rem var(--serif); color: var(--green); }
+.friend-ranks { list-style: none; margin: 4px 0 6px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13em), 1fr)); gap: 10px; }
+.friend-rank { position: relative; display: flex; flex-direction: column; padding: 12px 14px 12px 50px; background: var(--card-raised); border: 1px solid var(--rule);
+  border-top: 3px solid var(--accent, var(--rule)); border-radius: var(--card-radius); box-shadow: var(--card-shadow); min-width: 0; }
+.friend-rank .rank { position: absolute; left: 12px; top: 12px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--paper); border: 1px solid var(--rule); font: 600 0.9rem var(--sans); color: var(--ink-soft); }
+.friend-rank:first-child .rank { background: var(--kind-lifer, #c9a227); border-color: var(--kind-lifer, #c9a227); color: #fff; }
+.friend-rank .who { font: 600 1rem var(--serif); overflow-wrap: anywhere; }
+.friend-rank .who .bird-link { font: inherit; }
+.friend-rank .n { font: 600 1.7rem var(--sans); font-variant-numeric: tabular-nums; color: var(--green); line-height: 1.1; margin-top: 4px; }
+.friend-rank .label { font-size: 0.86rem; color: var(--ink-soft); }
+.friend-rank .of { font-size: 0.84rem; color: var(--ink-soft); }
+.friend-rank .when { margin-top: 2px; font-size: 0.78rem; }
+.friend-new { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 999px; background: var(--kind-lifer, #c9a227); color: #fff; font-size: 0.76rem; font-weight: 600; }
+.friend-dot { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--kind-lifer, #c9a227); vertical-align: 2px; }
+.friend-list li.gone .friend-chip { color: var(--ink-soft); }
+.friend-trip { margin: 8px 0; padding: 10px 14px; background: var(--card-raised); border: 1px solid var(--rule); border-top: 3px solid var(--accent, var(--rule));
+  border-radius: var(--card-radius); box-shadow: var(--card-shadow); }
+.friend-trip summary { cursor: pointer; font-size: 0.94rem; }
+.friend-tripnew { color: var(--rust); }
+.friend-block.fresh h4 { border-bottom-color: var(--kind-lifer, #c9a227); }
+/* Friends: long lists of birds as a sticker wall, like the share card's */
+.friend-wall { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.friend-wall:not(.all) li:nth-child(n+41) { display: none; }
+.friend-wall .bird-link { display: grid; place-items: center; width: 100%; aspect-ratio: 1; padding: 4px; border: 0; border-radius: 12px; background: transparent;
+  text-decoration: none; cursor: pointer; transition: transform 0.15s ease, background 0.15s ease; }
+.friend-wall .bird-link:hover, .friend-wall .bird-link:focus-visible { background: var(--paper); transform: translateY(-2px) rotate(-2deg); }
+.friend-wall .icon.sticker img { width: 64px; height: 64px; object-fit: contain; filter: drop-shadow(0 1px 1.5px rgba(42, 39, 33, 0.25)); }
+.friend-wall .icon:not(.sticker) { color: var(--green-soft); }
+.friend-wall-more { margin-top: 6px; }
+@media (prefers-reduced-motion: reduce) { .friend-wall .bird-link { transition: none; } .friend-wall .bird-link:hover { transform: none; } }
+/* Friends: filters for the sticker walls */
+.fw-filters { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 2px 0 10px; }
+.fw-filters label { display: flex; flex-direction: column; gap: 3px; font-size: 0.82rem; color: var(--ink-soft); }
+.fw-filters select { font: 0.92rem var(--sans); padding: 6px 8px; border: 1px solid var(--rule); border-radius: 10px; background: #fff; color: var(--ink); max-width: 100%; }
+.friend-walls [data-fw-list] + [data-fw-list] { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--rule); }
+/* Friends: choosing your code's bird from a wall of your own birds */
+.code-pick { margin: 12px 0 4px; padding: 0; border: 0; min-width: 0; }
+.code-pick legend { padding: 0; font-size: 0.88rem; color: var(--ink-soft); }
+.code-pick > .ai-note { margin: 2px 0 8px; }
+.code-birds { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+.code-bird { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px 5px; border: 1px solid transparent; border-radius: 12px;
+  background: transparent; cursor: pointer; font: inherit; color: var(--ink); transition: background 0.15s ease, transform 0.15s ease; }
+.code-bird[hidden] { display: none; }
+.code-bird:hover { background: var(--paper); transform: translateY(-2px); }
+.code-bird[aria-checked="true"] { background: #fff; border-color: var(--green); box-shadow: 0 0 0 2px color-mix(in srgb, var(--green) 25%, transparent); }
+.code-bird .icon.sticker img { width: 56px; height: 56px; object-fit: contain; filter: drop-shadow(0 1px 1.5px rgba(42, 39, 33, 0.25)); }
+.code-bird.extra .icon { opacity: 0.55; }
+.code-word { font: 600 0.66rem var(--sans); letter-spacing: 0.04em; color: var(--ink-soft); max-width: 100%; overflow-wrap: anywhere; text-align: center; line-height: 1.2; }
+.code-bird[aria-checked="true"] .code-word { color: var(--green); }
+.code-dice { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; border: 2px dashed var(--kind-lifer, #c9a227);
+  font: 700 1.6rem var(--serif); color: var(--kind-lifer, #c9a227); }
+.code-preview { margin: 8px 0 0; font-size: 0.86rem; color: var(--ink-soft); }
+.code-preview strong { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); letter-spacing: 0.03em; }
+@media (prefers-reduced-motion: reduce) { .code-bird { transition: none; } .code-bird:hover { transform: none; } }
+.code-search-label { display: block; margin: 0 0 8px; }
+.code-search { width: 100%; font: 0.95rem var(--sans); padding: 7px 10px; border: 1px solid var(--rule); border-radius: 10px; background: #fff; color: var(--ink); }
+.code-birds[hidden] { display: none; }
+.code-name { font-size: 0.68rem; color: var(--ink-soft); text-align: center; line-height: 1.2; max-width: 100%; overflow-wrap: anywhere; }

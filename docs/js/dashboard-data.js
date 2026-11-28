@@ -974,7 +974,7 @@ function latestOuting_(outings) {
  * @param {string} name  the display name
  * @param {Date} [today]
  */
-function shareSummary_(d, checklist, name, today) {
+function shareSummary_(d, checklist, name, today, trip) {
   const ymd = x => (x && typeof x.getFullYear === 'function' && !isNaN(x) ? x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0') : '');
   const stats = (d.stats && d.stats.species) || {};
   const birds = (d.lifers || []).map(l => {
@@ -982,7 +982,57 @@ function shareSummary_(d, checklist, name, today) {
     return [sp.code || sp.sci, ymd(l.date), (stats[l.i] && stats[l.i].firstCountry) || ''];
   });
   return { v: 1, name: String(name || '').trim().slice(0, 40), made: ymd(today || new Date()),
-    totals: { species: birds.length, families: d.totals.families, countries: d.totals.countries }, birds };
+    totals: { species: birds.length, families: d.totals.families, countries: d.totals.countries }, birds, ...(trip ? { trip } : {}) };
+}
+
+/**
+ * Your latest trip as friends see it, if you choose to share it: its dates, the countries it was in, and
+ * its species in the order first seen. No places, times, counts or checklists.
+ * @param {Object} report  dayReport_'s result for the trip
+ * @return {?{from:string, to:string, countries:string[], birds:string[]}}
+ */
+function shareTrip_(report, checklist) {
+  if (!report || !report.species || !report.species.length) return null;
+  const countries = [...new Set((report.stops || []).map(s => String(s.state || '').slice(0, 2)).filter(c => /^[A-Z]{2}$/.test(c)))].slice(0, 10);
+  return { from: report.from, to: report.to, countries, birds: report.species.slice(0, 2000).map(s => checklist.species[s.i].code || checklist.species[s.i].sci) };
+}
+
+/** Shared species keys (eBird codes, or scientific names) as checklist species: {found: [i], unknown: n}. */
+function speciesFromKeys_(keys, checklist) {
+  if (!checklist._byCode) {
+    checklist._byCode = new Map();
+    checklist.species.forEach(sp => { if (sp.code) checklist._byCode.set(sp.code, sp.i); });
+  }
+  const found = [];
+  let unknown = 0;
+  (Array.isArray(keys) ? keys : []).forEach(k => {
+    if (typeof k !== 'string') return;
+    const i = checklist._byCode.has(k) ? checklist._byCode.get(k) : checklist.bySci.get(k.toLowerCase());
+    if (i === undefined) unknown++; else if (!found.includes(i)) found.push(i);
+  });
+  return { found, unknown };
+}
+
+/** A friend's totals, counted the same way as yours: species, families and countries (of first sightings). */
+function friendTotals_(lifers, checklist) {
+  const families = new Set(), countries = new Set();
+  lifers.forEach((v, i) => { families.add(checklist.species[i].family); if (v.cc) countries.add(v.cc); });
+  return { species: lifers.size, families: families.size, countries: countries.size };
+}
+
+/**
+ * A friend's latest trip, read safely, with the birds on it you haven't seen: possible lifers if you go.
+ * @param {Object} summary  their shared summary
+ * @param {Set<number>} mine  your species
+ * @return {?{from, to, countries:string[], birds:number[], newForMe:number[]}}  birds in the order they saw them
+ */
+function friendTrip_(summary, checklist, mine) {
+  const t = summary && summary.trip, day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  if (!t || !day(t.from) || !day(t.to)) return null;
+  const birds = speciesFromKeys_(t.birds, checklist).found;
+  if (!birds.length) return null;
+  return { from: t.from, to: t.to, countries: (Array.isArray(t.countries) ? t.countries : []).filter(c => /^[A-Z]{2}$/.test(c)),
+    birds, newForMe: birds.filter(i => !mine.has(i)) };
 }
 
 /**
@@ -992,8 +1042,8 @@ function shareSummary_(d, checklist, name, today) {
  * @return {{name:string, made:string, lifers:Map<number,{date:string, cc:string}>, unknown:number}}
  */
 function friendLifers_(summary, checklist) {
-  const byCode = new Map();
-  checklist.species.forEach(sp => { if (sp.code) byCode.set(sp.code, sp.i); });
+  speciesFromKeys_([], checklist);                           // makes the eBird code lookup, once
+  const byCode = checklist._byCode;
   const lifers = new Map();
   let unknown = 0;
   ((summary && Array.isArray(summary.birds)) ? summary.birds : []).slice(0, 12000).forEach(b => {
@@ -1010,7 +1060,8 @@ function friendLifers_(summary, checklist) {
  * and the families where you differ most.
  * @param {Array<number>} mine  your species (checklist indexes)
  * @param {Map<number,Object>} theirs  friendLifers_'s lifers
- * @return {{both:number, onlyMine:number[], onlyTheirs:number[], families:Array<{family, latin, mine, theirs}>}}
+ * @return {{both:number, onlyMine:number[], onlyTheirs:number[], families:Array<{family, latin, mine, theirs, members:number[]}>}}
+ *   members: the family's species seen by either of you, in checklist order (for an example bird)
  */
 function compareLists_(mine, theirs, checklist) {
   const m = new Set(mine), t = new Set(theirs.keys());
@@ -1019,17 +1070,99 @@ function compareLists_(mine, theirs, checklist) {
   const fam = new Map();
   const add = (i, who) => {
     const sp = checklist.species[i];
-    const f = fam.get(sp.family) || { family: sp.familyEn || sp.family, latin: sp.family, mine: 0, theirs: 0, first: i };
+    const f = fam.get(sp.family) || { family: sp.familyEn || sp.family, latin: sp.family, mine: 0, theirs: 0, first: i, members: [] };
     f[who]++;
     f.first = Math.min(f.first, i);
+    if (!f.members.includes(i)) f.members.push(i);
     fam.set(sp.family, f);
   };
   m.forEach(i => add(i, 'mine'));
   t.forEach(i => add(i, 'theirs'));
   const families = [...fam.values()].filter(f => f.mine !== f.theirs)
     .sort((a, b) => Math.abs(b.mine - b.theirs) - Math.abs(a.mine - a.theirs) || a.first - b.first)
-    .map(({ family, latin, mine: a, theirs: b }) => ({ family, latin, mine: a, theirs: b }));
+    .map(({ family, latin, mine: a, theirs: b, members }) => ({ family, latin, mine: a, theirs: b, members: members.sort((x, y) => x - y) }));
   return { both: [...m].filter(i => t.has(i)).length, onlyMine, onlyTheirs, families };
+}
+
+// ---------- The bird a sharing code starts with ----------
+
+/** A bird's code word: the last word of its English name, letters only (European Robin -> ROBIN, Bee-eater -> BEEEATER). */
+function shareWord_(common) {
+  return String(common || '').trim().split(/\s+/).pop().normalize('NFD').replace(/[^A-Za-z]/g, '').toUpperCase();
+}
+
+// Well-known birds from around the world, each with a sticker: the choices offered when your own list has too few
+const SHARE_FALLBACK_ = [
+  'Apus apus', 'Nannus troglodytes', 'Milvus milvus', 'Tyto alba', 'Erithacus rubecula', 'Sterna hirundo', 'Ardea cinerea',
+  'Fringilla coelebs', 'Corvus corax', 'Ardea alba', 'Eudocimus ruber', 'Anthus pratensis', 'Lanius collurio', 'Charadrius hiaticula',
+  'Grus grus', 'Haliaeetus leucocephalus', 'Falco peregrinus', 'Morus bassanus', 'Podiceps cristatus', 'Upupa epops',
+  'Garrulus glandarius', 'Falco tinnunculus', 'Alauda arvensis', 'Delichon urbicum', 'Oriolus oriolus', 'Hydrobates pelagicus',
+  'Coturnix coturnix', 'Rallus aquaticus', 'Spinus spinus', 'Turdus philomelos', 'Motacilla alba', 'Setophaga petechia',
+  'Fratercula arctica', 'Pandion haliaetus', 'Apteryx mantelli', 'Ramphastos toco', 'Ara macao', 'Aptenodytes forsteri',
+  'Pelecanus onocrotalus', 'Phoenicopterus roseus', 'Ciconia ciconia', 'Pycnonotus jocosus', 'Acridotheres tristis', 'Pica pica',
+  'Coracias garrulus', 'Buceros rhinoceros', 'Alcedo atthis', 'Cuculus canorus', 'Cinnyris asiaticus', 'Pharomachrus mocinno',
+  'Momotus momota', 'Piranga olivacea', 'Cardinalis cardinalis', 'Sialia sialis', 'Poecile atricapillus', 'Sitta europaea',
+  'Cyanistes caeruleus', 'Cinclus cinclus', 'Sturnus vulgaris', 'Passer domesticus', 'Emberiza citrinella', 'Carduelis carduelis',
+  'Loxia curvirostra', 'Bombycilla garrulus', 'Rhipidura albiscapa', 'Pachycephala pectoralis', 'Trichoglossus moluccanus',
+  'Cacatua galerita', 'Dromaius novaehollandiae', 'Struthio camelus', 'Vultur gryphus', 'Gyps fulvus', 'Buteo jamaicensis',
+  'Circus aeruginosus', 'Otis tarda', 'Recurvirostra avosetta', 'Numenius arquata', 'Gallinago gallinago', 'Vanellus vanellus',
+  'Limosa lapponica', 'Calidris alpina', 'Larus argentatus', 'Stercorarius skua', 'Diomedea exulans', 'Phalacrocorax carbo', 'Cygnus olor',
+  'Branta canadensis', 'Anas platyrhynchos', 'Somateria mollissima', 'Mergus merganser', 'Gavia immer', 'Streptopelia decaocto',
+  'Columba palumbus', 'Caprimulgus europaeus', 'Dendrocopos major', 'Colaptes auratus', 'Dacelo novaeguineae', 'Pitta moluccensis',
+  'Menura novaehollandiae', 'Dicrurus macrocercus', 'Psilopogon haemacephalus'];
+
+/**
+ * The birds to choose a code's word from: one per word from your own lifers (newest first, one with a sticker
+ * where there is one), then, if that's fewer than max, well-known birds at random to fill the wall.
+ * @param {Array} lifers  buildDashboard_'s lifers ({i}), newest first
+ * @param {function(number):boolean} hasSticker
+ * @param {function():number} [random]
+ * @return {Array<{word:string, i:number, mine:boolean}>}
+ */
+function shareWordChoices_(lifers, checklist, hasSticker, max, random) {
+  const limit = max || 80, rnd = random || Math.random, byWord = new Map();
+  const valid = w => /^[A-Z]{3,12}$/.test(w);
+  (lifers || []).forEach(l => {
+    const sp = checklist.species[l.i];
+    if (!sp || sp.extinct) return;
+    const w = shareWord_(sp.common);
+    if (!valid(w)) return;
+    const had = byWord.get(w);
+    if (!had) byWord.set(w, { word: w, i: l.i, mine: true, order: byWord.size });
+    else if (!hasSticker(had.i) && hasSticker(l.i)) had.i = l.i;          // a picture where there is one
+  });
+  const out = [...byWord.values()].sort((a, b) => (hasSticker(b.i) - hasSticker(a.i)) || a.order - b.order)
+    .slice(0, limit).map(({ word, i }) => ({ word, i, mine: true }));
+  const extra = SHARE_FALLBACK_.map(sci => checklist.bySci.get(sci.toLowerCase())).filter(i => i !== undefined);
+  for (let k = extra.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [extra[k], extra[j]] = [extra[j], extra[k]]; }
+  const used = new Set(out.map(c => c.word));
+  for (const i of extra) {
+    if (out.length >= limit) break;
+    const w = shareWord_(checklist.species[i].common);
+    if (valid(w) && !used.has(w)) { used.add(w); out.push({ word: w, i, mine: false }); }
+  }
+  return out;
+}
+
+// Rarity filters, by IUCN status: each level and every rarer one
+const RARITY_LEVELS_ = { NT: /^(NT|VU|EN|CR)\b/, VU: /^(VU|EN|CR)\b/, EN: /^(EN|CR)\b/ };
+
+/**
+ * Birds filtered by where they were first seen and how rare they are.
+ * @param {number[]} ids  checklist species
+ * @param {{cc?:string, rarity?:string}} f  cc: a country code ('' for all); rarity: '', 'NT', 'VU' or 'EN' (that or rarer)
+ * @param {function(number):string} ccOf  a species' first country
+ */
+function filterBirds_(ids, f, ccOf, checklist) {
+  const level = f && RARITY_LEVELS_[f.rarity];
+  return ids.filter(i => (!f || !f.cc || ccOf(i) === f.cc) && (!level || level.test(String(checklist.species[i].iucn || ''))));
+}
+
+/** The countries in a list of birds (by first country), most birds first: [{cc, n}]. */
+function birdCountries_(ids, ccOf) {
+  const n = new Map();
+  ids.forEach(i => { const cc = ccOf(i); if (cc) n.set(cc, (n.get(cc) || 0) + 1); });
+  return [...n].map(([cc, k]) => ({ cc, n: k })).sort((a, b) => b.n - a.n || (a.cc < b.cc ? -1 : 1));
 }
 
 // ---------- Milestones: your 500th lifer, your 100th family, a new country ----------

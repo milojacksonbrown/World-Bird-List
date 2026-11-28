@@ -463,3 +463,69 @@ test('Friends: what\'s shared is names, dates and countries only, and two lists 
   assert.ok(c.families.every(f => f.mine !== f.theirs) && c.families.length === 3);
 });
 
+test('Friends: totals counted as yours are, the latest trip shared without places, and its possible lifers', () => {
+  ctx.AVILIST = data('avilist.json');
+  run('var CLF = loadChecklist_(AVILIST)');
+  const idx = sci => run('CLF.bySci.get("' + sci.toLowerCase() + '")');
+  const robin = idx('Erithacus rubecula'), hoopoe = idx('Upupa epops'), beeEater = idx('Merops apiaster');
+  const code = i => run('CLF.species[' + i + '].code');
+  // Your trip: species in the order first seen, countries from the stops' states, no places
+  ctx.REPORT = { from: '2025-04-10', to: '2025-04-14', stops: [{ state: 'ES-AN', loc: 'Doñana', lat: 37, lng: -6 }, { state: 'ES-AN' }, { state: 'PT-08' }],
+    species: [{ i: hoopoe }, { i: robin }, { i: beeEater }] };
+  const trip = plain(run('shareTrip_(REPORT, CLF)'));
+  assert.deepEqual(trip, { from: '2025-04-10', to: '2025-04-14', countries: ['ES', 'PT'], birds: [code(hoopoe), code(robin), code(beeEater)] });
+  assert.ok(!JSON.stringify(trip).includes('Doñana'));
+  assert.equal(run('shareTrip_({ from: "2025-01-01", to: "2025-01-01", stops: [], species: [] }, CLF)'), null);
+  // A friend's trip: the birds on it you haven't seen
+  ctx.FT = { trip: Object.assign({}, trip, { birds: trip.birds.concat(['notabird9']) }) };
+  ctx.MINE = new Set([robin]);
+  assert.deepEqual(plain(run('friendTrip_(FT, CLF, MINE)')), { from: '2025-04-10', to: '2025-04-14', countries: ['ES', 'PT'], birds: [hoopoe, robin, beeEater], newForMe: [hoopoe, beeEater] });
+  assert.equal(run('friendTrip_({ trip: { from: "soon", to: "2025-01-01", birds: [] } }, CLF, MINE)'), null);
+  assert.equal(run('friendTrip_({}, CLF, MINE)'), null);
+  // A friend's totals: families and countries counted from their species
+  ctx.FL = new Map([[robin, { cc: 'GB' }], [hoopoe, { cc: 'ES' }], [beeEater, { cc: 'ES' }]]);
+  assert.deepEqual(plain(run('friendTotals_(FL, CLF)')), { species: 3, families: 3, countries: 2 });
+  // Shared keys back to species: codes and scientific names, unknown ones counted
+  assert.deepEqual(plain(run('speciesFromKeys_(["' + code(robin) + '", "Upupa epops", "nope1", "' + code(robin) + '"], CLF)')), { found: [robin, hoopoe], unknown: 1 });
+});
+
+
+test('Friends: birds filtered by first country and by rarity (IUCN status, that level or rarer)', () => {
+  ctx.FCL = { species: [{ iucn: 'LC' }, { iucn: 'NT' }, { iucn: 'VU' }, { iucn: 'EN' }, { iucn: 'CR (PE)' }, { iucn: '' }] };
+  ctx.FCC = i => ['GB', 'ES', 'ES', 'TH', 'TH', ''][i];
+  const f = q => plain(run('filterBirds_([0, 1, 2, 3, 4, 5], ' + JSON.stringify(q) + ', FCC, FCL)'));
+  assert.deepEqual(f({}), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(f({ cc: 'ES' }), [1, 2]);
+  assert.deepEqual(f({ rarity: 'NT' }), [1, 2, 3, 4]);
+  assert.deepEqual(f({ rarity: 'VU' }), [2, 3, 4]);
+  assert.deepEqual(f({ rarity: 'EN' }), [3, 4]);
+  assert.deepEqual(f({ cc: 'TH', rarity: 'VU' }), [3, 4]);
+  assert.deepEqual(plain(run('birdCountries_([0, 1, 2, 3, 4, 5], FCC)')), [{ cc: 'ES', n: 2 }, { cc: 'TH', n: 2 }, { cc: 'GB', n: 1 }]);
+});
+
+test('Friends: a code\'s bird is chosen from your own birds, one per word, filled with well-known birds at random', () => {
+  ctx.AVILIST = data('avilist.json');
+  run('var CLF = loadChecklist_(AVILIST)');
+  const idx = sci => run('CLF.bySci.get("' + sci.toLowerCase() + '")');
+  assert.equal(run('shareWord_("European Robin")'), 'ROBIN');
+  assert.equal(run('shareWord_("European Bee-eater")'), 'BEEEATER');
+  assert.equal(run('shareWord_("ʻIʻiwi")'), 'IIWI');
+  // Every word offered is one Lyrebird accepts
+  const { shareWords } = require('../tools/build-share-words.js');
+  const accepted = new Set(shareWords(ctx.AVILIST));
+  ctx.LIF = ['Erithacus rubecula', 'Luscinia megarhynchos', 'Turdus merula', 'Alcedo atthis'].map(s => ({ i: idx(s) }));   // robin, nightingale, blackbird, kingfisher
+  const few = plain(run('shareWordChoices_(LIF, CLF, () => true, 10, () => 0.5)'));
+  assert.equal(few.length, 10);
+  assert.deepEqual(few.slice(0, 4).map(c => [c.word, c.mine]), [['ROBIN', true], ['NIGHTINGALE', true], ['BLACKBIRD', true], ['KINGFISHER', true]]);
+  assert.ok(few.slice(4).every(c => !c.mine));                                       // the rest filled from well-known birds
+  assert.equal(new Set(few.map(c => c.word)).size, 10);                               // no word twice
+  assert.ok(few.every(c => accepted.has(c.word)), few.map(c => c.word).join(' '));
+  // Two birds with the same word: one choice, the one with a sticker
+  ctx.TWO = [{ i: idx('Turdus viscivorus') }, { i: idx('Turdus philomelos') }];          // Mistle and Song Thrush
+  ctx.STK = i => i === idx('Turdus philomelos');
+  const two = plain(run('shareWordChoices_(TWO, CLF, STK, 1, () => 0.5)'));
+  assert.deepEqual(two.map(c => [c.word, c.i]), [['THRUSH', idx('Turdus philomelos')]]);
+  // Every well-known bird is on AviList, with a word Lyrebird accepts
+  assert.ok(run('SHARE_FALLBACK_.every(s => CLF.bySci.has(s.toLowerCase()))'));
+  assert.ok(plain(run('SHARE_FALLBACK_.map(s => shareWord_(CLF.species[CLF.bySci.get(s.toLowerCase())].common))')).every(w => accepted.has(w)));
+});

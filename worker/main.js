@@ -20,7 +20,7 @@
 
 const WORKER = {
   // Shown when the address is opened, so you can tell which code is live
-  VERSION: '2026-11-28a (Cloudflare Worker)',
+  VERSION: '2026-11-28b (Cloudflare Worker)',
   // Web pages allowed to use it (a browser always says which page is asking). A request from no
   // page at all, such as a test from the command line, is allowed: the daily caps protect the quota.
   ORIGINS: ['https://milojacksonbrown.github.io', 'http://localhost:8765', 'http://127.0.0.1:8765'],
@@ -199,18 +199,49 @@ async function keyHash_(key) {
  * (kept in the sharer's browser, to update or delete it); anyone with the code can read it, only the edit
  * key can change it. Saving counts towards a daily cap; lists not updated for a year are deleted.
  */
+/** What's kept of a list when it's updated: when it was, and its species (enough to say what's new later). */
+function prevKeys_(row) {
+  try { return JSON.stringify({ updated: row.updated, keys: JSON.parse(row.data).birds.map(b => b[0]) }); } catch (e) { return null; }
+}
+
 async function shareW_(req, env) {
+  // A list as friends see it: the summary, when it was updated, and what's new since the update before
+  const shown = row => { const summary = JSON.parse(row.data); return { code: row.code, summary, updated: row.updated, since: sharedSince_(summary, row.prev) }; };
   if (req.op === 'get') {
-    const row = await env.DB.prepare('SELECT data, updated FROM shares WHERE code = ?1').bind(req.code).first();
-    return row ? { ok: true, code: req.code, summary: JSON.parse(row.data), updated: row.updated }
+    const row = await env.DB.prepare('SELECT code, data, updated, prev FROM shares WHERE code = ?1').bind(req.code).first();
+    return row ? Object.assign({ ok: true }, shown(row))
       : { ok: false, error: 'not-found', message: 'No list is shared under that code (it may have been deleted).' };
   }
+  if (req.op === 'many') {
+    const marks = req.codes.map((_, k) => '?' + (k + 1)).join(',');
+    const rows = (await env.DB.prepare('SELECT code, data, updated, prev FROM shares WHERE code IN (' + marks + ')').bind(...req.codes).all()).results || [];
+    const found = new Map(rows.map(r => [r.code, shown(r)]));
+    return { ok: true, lists: req.codes.map(code => found.get(code) || { code, error: 'not-found' }) };
+  }
   const owned = async () => {
-    const row = await env.DB.prepare('SELECT keyhash, data FROM shares WHERE code = ?1').bind(req.code).first();
+    const row = await env.DB.prepare('SELECT keyhash, data, updated FROM shares WHERE code = ?1').bind(req.code).first();
     if (!row) return { problem: { ok: false, error: 'not-found', message: 'No list is shared under that code.' } };
     if (row.keyhash !== await keyHash_(req.editKey)) return { problem: { ok: false, error: 'not-allowed', message: 'That edit key doesn\'t match this code.' } };
     return { row };
   };
+  if (req.op === 'recode') {
+    const o = await owned();
+    if (o.problem) return o.problem;
+    if (!(await takeW_(env, 'SHARE_', LYREBIRD.SHARE_CAP))) {
+      return { ok: false, error: 'limit', message: 'Sharing has reached its limit for today. Please try again tomorrow.' };
+    }
+    for (let tries = 0; tries < 5; tries++) {
+      const code = shareCode_(crypto.getRandomValues(new Uint8Array(10)), req.word);
+      // The whole row moves (list, edit key fingerprint, when, and what's new), then the old code goes
+      const moved = await env.DB.prepare('INSERT OR IGNORE INTO shares (code, data, keyhash, updated, prev) SELECT ?1, data, keyhash, updated, prev FROM shares WHERE code = ?2 RETURNING code')
+        .bind(code, req.code).first();
+      if (moved) {
+        await env.DB.prepare('DELETE FROM shares WHERE code = ?1').bind(req.code).run();
+        return { ok: true, code, was: req.code };
+      }
+    }
+    return { ok: false, error: 'unavailable', message: 'A new code couldn\'t be made just now. Please try again.' };
+  }
   if (req.op === 'delete') {
     const o = await owned();
     if (o.problem) return o.problem;
@@ -226,13 +257,13 @@ async function shareW_(req, env) {
   if (req.code) {
     const o = await owned();
     if (o.problem) return o.problem;
-    await env.DB.prepare('UPDATE shares SET data = ?1, updated = ?2, prev = ?3 WHERE code = ?4').bind(data, now, o.row.data, req.code).run();
+    await env.DB.prepare('UPDATE shares SET data = ?1, updated = ?2, prev = ?3 WHERE code = ?4').bind(data, now, prevKeys_(o.row), req.code).run();
     return { ok: true, code: req.code, updated: now };
   }
   const editKey = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
   const keyhash = await keyHash_(editKey);
   for (let tries = 0; tries < 5; tries++) {                    // a new code, retried in the (very) unlikely event it's taken
-    const code = shareCode_(crypto.getRandomValues(new Uint8Array(9)));
+    const code = shareCode_(crypto.getRandomValues(new Uint8Array(10)), req.word);
     const made = await env.DB.prepare('INSERT OR IGNORE INTO shares (code, data, keyhash, updated) VALUES (?1, ?2, ?3, ?4) RETURNING code')
       .bind(code, data, keyhash, now).first();
     if (made) return { ok: true, code, editKey, updated: now };
