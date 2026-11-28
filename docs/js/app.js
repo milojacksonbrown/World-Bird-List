@@ -3148,7 +3148,7 @@
   // What this browser remembers: your shared list's code and edit key (the key is what lets you update or
   // delete it, so it never leaves this device except to Lyrebird), and the friends you've added
   // ({code, name, seen}: seen is the update of theirs you last looked at, so a newer one can be flagged).
-  const SHARE_KEY = 'lifelist.share', FRIENDS_KEY = 'lifelist.friends';
+  const SHARE_KEY = 'lifelist.share', FRIENDS_KEY = 'lifelist.friends', COMPARING_KEY = 'lifelist.comparing';
   const readStore = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) || fallback; } catch (e) { return fallback; } };
   const writeStore = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* not remembered */ } };
   const FRIEND_CODE = /^[A-Z]{3,12}-[0-9ABCDEFGHJKMNPQRSTVWXYZ]{4}-[0-9ABCDEFGHJKMNPQRSTVWXYZ]{4}$/;   // as Lyrebird's SHARE_CODE_
@@ -3823,6 +3823,7 @@
 
   async function compareWith(code) {
     comparing = code;
+    writeStore(COMPARING_KEY, code);
     renderFriendList();
     const box = $('#friend-compare');
     box.innerHTML = '<p class="working">Fetching their list…</p>' + skeleton('rows', 3);
@@ -3856,6 +3857,7 @@
     wallState = { who, theirs: c.onlyTheirs, mine: c.onlyMine, theirCc, myCc, theirWhenText };
     box.innerHTML =
       '<h3 class="friend-head">' + avatar(lookOf(r), 40, friend.name) + 'You and ' + who + '</h3>' +
+      (readStore(FRIENDS_KEY, []).length > 1 ? '<p class="ai-note">Tap a friend\'s name (on the leaderboard or in your friends list) to compare with them instead.</p>' : '') +
       '<p class="ai-note">' + who + '\'s list was updated ' + ago(r.updated) +
         (days > 30 ? ': it may have grown since, as it changes only when they load a newer eBird file.' : '.') +
         (friend.unknown ? ' ' + num(friend.unknown) + ' of their species aren\'t on AviList by that name, so they aren\'t compared.' : '') + '</p>' +
@@ -3897,7 +3899,13 @@
         const code = pendingFriend;
         pendingFriend = null;
         addFriend(code).then(() => showSection('friends-plate', { push: true, scroll: true }));
-      } else if (comparing) compareWith(comparing);
+      } else {
+        // A comparison is always open: the friend you looked at last, else one with new birds, else your first friend
+        const friends = readStore(FRIENDS_KEY, []).filter(f => readFriend(f.code));
+        const last = readStore(COMPARING_KEY, null);
+        const pick = comparing || (friends.some(f => f.code === last) && last) || (friends.find(hasNew) || friends[0] || {}).code;
+        if (pick) compareWith(pick);
+      }
     });
   }
 

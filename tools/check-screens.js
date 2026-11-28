@@ -214,6 +214,9 @@ const routeTop = page => page.evaluate(() => {
     await page.waitForSelector('#friend-compare .friend-stats', { timeout: 10000 });
     check('a friend is added by their code, and compared', await page.evaluate(() => document.querySelectorAll('#friend-list li').length === 1 &&
       document.querySelectorAll('#friend-compare .friend-birds li').length >= 1));
+    check('the birds only one of you has seen show as sticker walls', await page.evaluate(() =>
+      document.querySelectorAll('#friend-compare .friend-walls [data-fw-list="theirs"] .friend-wall li').length >= 1 &&
+      document.querySelectorAll('#friend-compare .friend-walls [data-fw-list="mine"] .friend-wall li').length >= 1));
     check('the leaderboard lists you and them', (await page.locator('#friend-board .friend-rank').count()) === 2);
     check('what\'s new at their latest update is shown', /New on A test friend/.test(await page.textContent('#friend-compare')));
     check('their latest trip shows the birds new for you', await page.evaluate(() => !document.querySelector('#friend-trips').hidden &&
