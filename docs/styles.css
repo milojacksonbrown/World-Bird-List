@@ -1151,7 +1151,7 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 #friend-code { text-transform: uppercase; letter-spacing: 0.04em; }
 .friend-form-row .button { flex: none; }
 .share-code-big { margin: 8px 0; }
-.share-code-big span { display: inline-block; padding: 6px 14px; border: 1px dashed var(--rule); border-radius: 10px; background: #fff;
+.share-code-big .share-code { display: inline-block; padding: 6px 14px; border: 1px dashed var(--rule); border-radius: 10px; background: #fff;
   font: 600 1.25rem ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.06em; user-select: all; overflow-wrap: anywhere; }
 .share-mine-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 4px; }
 .share-mine-actions .share-icon { width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; }
@@ -1282,7 +1282,8 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .friend-head { display: flex; align-items: center; }
 .milestone-title .avatar { margin-right: 5px; vertical-align: -4px; }
 .friend-trip summary .avatar { vertical-align: -6px; }
-.share-code-big { display: flex; align-items: center; gap: 4px; }
+.share-code-big { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.share-code-big .avatar { margin: 0; }
 .colour-pick { margin: 10px 0 4px; padding: 0; border: 0; min-width: 0; }
 .colour-pick legend { padding: 0; font-size: 0.88rem; color: var(--ink-soft); margin-bottom: 4px; }
 .colour-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1298,3 +1299,29 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .feed-people .milestone-chip[data-fwho=""] { padding-left: 10px; }
 .feed-people .avatar { margin: 0; }
 @media (max-width: 520px) { .feed-filters { grid-template-columns: 1fr; gap: 4px; } .feed-filters .milestone-filter { margin-bottom: 6px; } }
+/* Friends: your code on another device */
+.device-box { margin: 10px 0 4px; padding: 10px 12px; border: 1px dashed var(--rule); border-radius: 12px; background: #fff; }
+.device-box p { margin: 0 0 6px; }
+.device-paste { margin-top: 10px; }
+/* Quizzes with friends: cards, challenges, and how everyone did */
+.friend-quizzes { margin: 4px 0 18px; }
+.friend-quizzes h3 { margin: 0 0 4px; font: 600 1.1rem var(--serif); color: var(--green); }
+.quiz-cards { list-style: none; margin: 8px 0 6px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19em), 1fr)); gap: 10px; }
+.quiz-card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--card-raised); border: 1px solid var(--rule);
+  border-top: 3px solid var(--accent, var(--rule)); border-radius: var(--card-radius); box-shadow: var(--card-shadow); min-width: 0; }
+.quiz-card .avatar { margin: 0; }
+.quiz-card-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.quiz-card-who { font: 600 0.95rem var(--serif); }
+.quiz-card-what, .quiz-card-scores { font-size: 0.82rem; color: var(--ink-soft); overflow-wrap: anywhere; }
+.quiz-card-scores strong, .quiz-card-what strong { color: var(--ink); }
+.quiz-card .button { flex: none; }
+.quiz-friends { margin: 0 0 14px; }
+.quiz-friends-head, .quiz-vs-head { margin: 0 0 4px; font: 600 0.72rem var(--sans); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-soft); }
+.quiz-friends-result { margin: 12px 0; }
+.quiz-challenge .milestone-filter { margin: 6px 0 8px; }
+.quiz-challenge .milestone-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px 2px 3px; }
+.quiz-challenge .avatar { margin: 0; }
+.quiz-vs { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; max-width: 22em; }
+.quiz-vs li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--card-raised); border: 1px solid var(--rule); border-radius: 12px; }
+.quiz-vs li span { flex: 1; }
+.quiz-vs .avatar { margin: 0; }

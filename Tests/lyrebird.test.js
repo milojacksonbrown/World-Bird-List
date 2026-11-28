@@ -667,6 +667,8 @@ test('share: codes are a bird and eight characters; the Apps Script copy has now
   assert.equal(post(JSON.stringify({ action: 'share', op: 'follow', code: code, from: code, editKey: '0'.repeat(32) })).error, 'bad-request');   // not yourself
   assert.equal(post(JSON.stringify({ action: 'share', op: 'follow', code: code, editKey: '0'.repeat(32) })).error, 'bad-request');               // whose
   assert.equal(post(JSON.stringify({ action: 'share', op: 'followers', code: code })).error, 'bad-request');                                     // needs the key
+  assert.equal(post(JSON.stringify({ action: 'share', op: 'mine', code: code })).error, 'bad-request');                                          // needs the key
+  assert.equal(post(JSON.stringify({ action: 'share', op: 'keep', code: code, editKey: '0'.repeat(32), mine: { friends: Array(201).fill({ code }) } })).error, 'bad-request');
   // A good request reaches Apps Script, which can't store it
   assert.equal(post(JSON.stringify({ action: 'share', op: 'get', code })).error, 'not-available');
 });

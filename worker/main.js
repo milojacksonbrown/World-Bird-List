@@ -156,6 +156,11 @@ async function tables_(env) {
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS shares (code TEXT PRIMARY KEY, data TEXT NOT NULL, keyhash TEXT NOT NULL, updated INTEGER NOT NULL, prev TEXT)').run();
   // "follower has added target": kept until target next looks, so they can add follower back
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS follows (target TEXT NOT NULL, follower TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (target, follower))').run();
+  // Your own friends and settings (read only with your edit key), and where an old code moved to
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS kept (code TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER NOT NULL)').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS moved (old TEXT PRIMARY KEY, code TEXT NOT NULL, at INTEGER NOT NULL)').run();
+  // Quizzes played, so friends can play the same one: the latest few for each code
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS quizzes (code TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (code, id))').run();
   tablesReady = true;
 }
 
@@ -226,6 +231,49 @@ async function shareW_(req, env) {
     if (row.keyhash !== await keyHash_(req.editKey)) return { problem: { ok: false, error: 'not-allowed', message: 'That edit key doesn\'t match this code.' } };
     return { row };
   };
+  if (req.op === 'mine') {
+    // Your own code, or, if you've changed it since this device last looked, the code it moved to
+    let code = req.code, row = await env.DB.prepare('SELECT keyhash FROM shares WHERE code = ?1').bind(code).first();
+    if (!row) {
+      const to = await env.DB.prepare('SELECT code FROM moved WHERE old = ?1').bind(code).first();
+      if (to) { code = to.code; row = await env.DB.prepare('SELECT keyhash FROM shares WHERE code = ?1').bind(code).first(); }
+    }
+    if (!row) return { ok: false, error: 'not-found', message: 'No list is shared under that code.' };
+    if (row.keyhash !== await keyHash_(req.editKey)) return { ok: false, error: 'not-allowed', message: 'That edit key doesn\'t match this code.' };
+    const kept = await env.DB.prepare('SELECT data, updated FROM kept WHERE code = ?1').bind(code).first();
+    return { ok: true, code, mine: kept ? JSON.parse(kept.data) : null, updated: kept ? kept.updated : 0 };
+  }
+  if (req.op === 'keep') {
+    const o = await owned();
+    if (o.problem) return o.problem;
+    if (!(await takeW_(env, 'KEEP_', LYREBIRD.SHARE_CAP * 10))) return { ok: false, error: 'limit', message: 'Please try again tomorrow.' };
+    const now = Date.now();
+    await env.DB.prepare('INSERT INTO kept (code, data, updated) VALUES (?1, ?2, ?3) ON CONFLICT(code) DO UPDATE SET data = ?2, updated = ?3').bind(req.code, JSON.stringify(req.mine), now).run();
+    return { ok: true, updated: now };
+  }
+  if (req.op === 'quiz') {
+    const o = await owned();
+    if (o.problem) return o.problem;
+    if (req.id) {
+      // Changing who a quiz challenges (it stays the same quiz)
+      const had = await env.DB.prepare('SELECT data FROM quizzes WHERE code = ?1 AND id = ?2').bind(req.code, req.id).first();
+      if (!had) return { ok: false, error: 'not-found', message: 'That quiz isn\'t kept any more.' };
+      const data = Object.assign(JSON.parse(had.data), req.quiz.to ? { to: req.quiz.to } : {});
+      await env.DB.prepare('UPDATE quizzes SET data = ?1 WHERE code = ?2 AND id = ?3').bind(JSON.stringify(data), req.code, req.id).run();
+      return { ok: true, id: req.id };
+    }
+    if (!(await takeW_(env, 'QUIZ_', LYREBIRD.QUIZ_CAP))) return { ok: false, error: 'limit', message: 'Please try again tomorrow.' };
+    const id = [...crypto.getRandomValues(new Uint8Array(8))].map(b => SHARE_LETTERS_[b % 32]).join(''), now = Date.now();
+    await env.DB.prepare('INSERT OR REPLACE INTO quizzes (code, id, data, at) VALUES (?1, ?2, ?3, ?4)').bind(req.code, id, JSON.stringify(req.quiz), now).run();
+    // Only the latest few are kept
+    await env.DB.prepare('DELETE FROM quizzes WHERE code = ?1 AND id NOT IN (SELECT id FROM quizzes WHERE code = ?1 ORDER BY at DESC LIMIT ?2)').bind(req.code, LYREBIRD.QUIZ_KEEP).run();
+    return { ok: true, id, at: now };
+  }
+  if (req.op === 'quizzes') {
+    const marks = req.codes.map((_, k) => '?' + (k + 1)).join(',');
+    const rows = (await env.DB.prepare('SELECT code, id, data, at FROM quizzes WHERE code IN (' + marks + ') ORDER BY at DESC').bind(...req.codes).all()).results || [];
+    return { ok: true, quizzes: rows.map(r => ({ code: r.code, id: r.id, at: r.at, quiz: JSON.parse(r.data) })) };
+  }
   if (req.op === 'follow') {
     // Only the owner of `from` (their edit key) can say they've added someone, and both lists must exist
     const me = await env.DB.prepare('SELECT keyhash FROM shares WHERE code = ?1').bind(req.from).first();
@@ -259,6 +307,11 @@ async function shareW_(req, env) {
         // Anyone waiting to be added back (or to add you back) follows you to the new code
         await env.DB.prepare('UPDATE OR IGNORE follows SET target = ?1 WHERE target = ?2').bind(code, req.code).run();
         await env.DB.prepare('UPDATE OR IGNORE follows SET follower = ?1 WHERE follower = ?2').bind(code, req.code).run();
+        // Your friends and settings come too, and other devices with the old code are pointed to the new one
+        await env.DB.prepare('UPDATE OR IGNORE kept SET code = ?1 WHERE code = ?2').bind(code, req.code).run();
+        await env.DB.prepare('UPDATE quizzes SET code = ?1 WHERE code = ?2').bind(code, req.code).run();
+        await env.DB.prepare('UPDATE moved SET code = ?1 WHERE code = ?2').bind(code, req.code).run();
+        await env.DB.prepare('INSERT OR REPLACE INTO moved (old, code, at) VALUES (?1, ?2, ?3)').bind(req.code, code, Date.now()).run();
         return { ok: true, code, was: req.code };
       }
     }
@@ -269,6 +322,9 @@ async function shareW_(req, env) {
     if (o.problem) return o.problem;
     await env.DB.prepare('DELETE FROM shares WHERE code = ?1').bind(req.code).run();
     await env.DB.prepare('DELETE FROM follows WHERE target = ?1 OR follower = ?1').bind(req.code).run();
+    await env.DB.prepare('DELETE FROM kept WHERE code = ?1').bind(req.code).run();
+    await env.DB.prepare('DELETE FROM quizzes WHERE code = ?1').bind(req.code).run();
+    await env.DB.prepare('DELETE FROM moved WHERE code = ?1').bind(req.code).run();
     return { ok: true, code: req.code, deleted: true };
   }
   // put

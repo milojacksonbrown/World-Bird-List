@@ -1919,6 +1919,55 @@ function soundInfo_(r) {
   };
 }
 
+// ---------- A quiz saved exactly, so a friend can play the same one ----------
+
+/**
+ * A quiz as it was played, to share: its settings, its birds in order, the names offered for each, the
+ * xeno-canto recording of each (by ear), and the score. Birds are eBird codes (or scientific names).
+ * @param {{by, mode, level, about, birds:Array, options:?Array<Array>, recordings:?Array, score:number}} q
+ */
+function quizRecord_(q, checklist) {
+  const key = sp => checklist.species[sp.i].code || checklist.species[sp.i].sci;
+  return { by: q.by, mode: q.mode, level: q.level, about: String(q.about || '').slice(0, 60), birds: q.birds.map(key), score: q.score,
+    ...(q.mode === 'choice' ? { options: q.options.map(o => o.map(key)) } : {}),
+    ...(q.by === 'sound' ? { sounds: q.recordings.map(r => String(r.id)) } : {}) };
+}
+
+/**
+ * A friend's quiz, ready to play exactly as they did: the same birds, names offered and recordings.
+ * @param {Object} sounds  sounds.json: scientific name -> recordings (each with its xeno-canto id)
+ * @return {{problem:string, birds?:Array, options?:?Array<Array>, recordings?:?Array}}
+ */
+function quizFromRecord_(rec, checklist, sounds) {
+  const sp = k => { const i = speciesFromKeys_([k], checklist).found[0]; return i === undefined ? null : checklist.species[i]; };
+  const birds = (rec.birds || []).map(sp);
+  if (birds.length < 4 || birds.some(b => !b)) return { problem: 'Some of the birds in this quiz aren\'t on AviList by those names.' };
+  let options = null, recordings = null;
+  if (rec.mode === 'choice') {
+    options = (rec.options || []).map(o => o.map(sp).filter(Boolean));
+    if (options.length !== birds.length || options.some((o, n) => !o.some(x => x.i === birds[n].i))) return { problem: 'This quiz\'s answers don\'t fit its birds.' };
+  }
+  if (rec.by === 'sound') {
+    recordings = birds.map((b, n) => { const rs = (sounds && sounds[b.sci]) || []; return rs.find(r => String(r.id) === String((rec.sounds || [])[n])) || rs[0] || null; });
+    if (recordings.some(r => !r)) return { problem: 'A recording in this quiz isn\'t available any more.' };
+  }
+  return { problem: '', birds, options, recordings };
+}
+
+/** How a quiz was asked, in words: "owls · by ear · four names" ("their own birds" if it wasn't about anything). */
+function quizTitle_(rec) {
+  return [rec.about ? rec.about : 'own lifers', rec.by === 'sound' ? 'by ear' : 'by picture',
+    rec.mode === 'typed' ? 'names typed' : rec.level === 'hard' ? 'lookalike names' : 'four names'].join(' · ');
+}
+
+/** Someone's best quiz: the highest share of birds named, the latest if tied. @return {?Object} the record */
+function bestQuiz_(records) {
+  return (records || []).filter(r => r && r.quiz && r.quiz.birds && r.quiz.birds.length).reduce((b, r) => {
+    const s = r.quiz.score / r.quiz.birds.length, bs = b ? b.quiz.score / b.quiz.birds.length : -1;
+    return s > bs || (s === bs && r.at > b.at) ? r : b;
+  }, null);
+}
+
 /**
  * A "Quiz me on…" request, answered as an Ask your list query, made into the quiz's list of birds:
  * it must be about species, and it's limited to ones you've seen (added if the AI left it out).

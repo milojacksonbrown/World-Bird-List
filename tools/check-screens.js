@@ -205,6 +205,11 @@ const routeTop = page => page.evaluate(() => {
       const ask = JSON.parse(route.request().postData() || '{}');
       // eBird near a pretend location: their bee-eater 3 km away, their hoopoe 9 km away
       const near = { ok: true, species: [{ code: 'hoopoe', loc: 'A park', date: '2026-11-20', lat: 51.58, lng: 0 }, { code: 'eubeat1', loc: 'A marsh', date: '2026-11-21', lat: 51.527, lng: 0 }] };
+      // A quiz of theirs to try: their four birds, two names offered for each
+      const fq = { code: FRIEND.code, id: 'ABCDEFGH', at: Date.now() - 3600000, quiz: { by: 'picture', mode: 'choice', level: 'easy', about: 'Spain', score: 3,
+        birds: ['Upupa epops', 'Merops apiaster', 'Erithacus rubecula', 'Otis tarda'],
+        options: [['Upupa epops', 'Otis tarda'], ['Merops apiaster', 'Upupa epops'], ['Erithacus rubecula', 'Otis tarda'], ['Otis tarda', 'Upupa epops']] } };
+      if (ask.op === 'quizzes') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, quizzes: [fq] }) });
       route.fulfill({ contentType: 'application/json', body: JSON.stringify(ask.action === 'recent' ? near : ask.op === 'many' ? { ok: true, lists: ask.codes.map(c => (c === FRIEND.code ? FRIEND : { code: c, error: 'not-found' })) } : Object.assign({ ok: true }, FRIEND)) });
     });
     await page.click('#section-nav a[href="#friends-plate"]');
@@ -228,6 +233,16 @@ const routeTop = page => page.evaluate(() => {
     check('the leaderboard ranks by other things too (best day)', await (async () => {
       await page.click('#friend-board [data-metric="day"]');
       return /species in a day/.test(await page.textContent('#friend-board'));
+    })());
+    check('a friend\'s quiz is there to try, in Friends and in Test yourself', await page.evaluate(() =>
+      !!document.querySelector('#friend-quizzes [data-quiz-try]') && !!document.querySelector('#quiz-friends [data-quiz-try]')));
+    check('trying it plays their quiz exactly: their birds and the names they were offered', await (async () => {
+      await page.click('#friend-quizzes [data-quiz-try]');
+      await page.waitForSelector('#quiz-game .quiz-option', { timeout: 10000 });
+      const names = await page.$$eval('#quiz-game .quiz-option', b => b.map(x => x.textContent));
+      const label = await page.textContent('#quiz-game .quiz-scope');
+      await page.click('#section-nav a[href="#friends-plate"]');
+      return names.join('|') === 'Common Hoopoe|Great Bustard' && /A test friend/.test(label);
     })());
     check('friends\' milestones are listed', (await page.locator('#friend-milestones .milestone').count()) >= 1);
     check('a friend\'s whole trip can be seen, new birds marked', await (async () => {
@@ -307,6 +322,21 @@ const routeTop = page => page.evaluate(() => {
     await page.goto(base + '/?friend=SWIFT-K7Q4-M2XD');
     await page.waitForSelector('#friend-invite:not([hidden])', { timeout: 10000 });
     check('on an iPhone, a friend\'s link offers their code to copy into the app', (await page.getAttribute('#friend-invite [data-copy-code]', 'data-copy-code')) === 'SWIFT-K7Q4-M2XD');
+    await page.context().close();
+    // Your code on another device: a device link brings your code, key, friends and settings, and leaves the address
+    page = await openPage(browser, base, 1100, 800);
+    await page.route('https://lyrebird.lifelist.workers.dev/**', route => {
+      const ask = JSON.parse(route.request().postData() || '{}');
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify(ask.op === 'mine'
+        ? { ok: true, code: 'OWL-0000-0000', mine: { friends: [{ code: 'SWIFT-K7Q4-M2XD', name: 'A test friend', seen: 0 }], settings: { name: 'Me', colour: 'plum' }, changed: 5 }, updated: 5 }
+        : { ok: true, code: 'OWL-0000-0000', updated: Date.now(), summary: { v: 1, name: 'Me', totals: { species: 1 }, birds: [['Erithacus rubecula', '', 'GB']] } }) });
+    });
+    await page.goto(base + '/?d=1#device=OWL-0000-0000.' + '0123456789abcdef'.repeat(2));
+    await page.waitForFunction(() => /now uses your code/.test(document.querySelector('#friend-invite').textContent), null, { timeout: 10000 });
+    check('a device link brings your code, friends and colour to this device, and leaves the address', await page.evaluate(() => {
+      const mine = JSON.parse(localStorage.getItem('lifelist.share')), friends = JSON.parse(localStorage.getItem('lifelist.friends'));
+      return mine.code === 'OWL-0000-0000' && mine.editKey.length === 32 && mine.colour === 'plum' && friends.length === 1 && !location.href.includes('device');
+    }));
     await page.context().close();
     // Once installed (opened from the home screen), there's nothing to offer
     page = await openPage(browser, base, 390, 844, { context: { userAgent: IPHONE, isMobile: true, hasTouch: true },

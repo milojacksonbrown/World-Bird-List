@@ -303,3 +303,49 @@ test('shared lists: when someone adds your code, you can add them back (each tol
   await post({ action: 'share', op: 'delete', code: b2.code, editKey: b.editKey });
   assert.deepEqual((await post({ action: 'share', op: 'followers', code: a.code, editKey: a.editKey })).codes, []);
 });
+
+test('your friends and settings: kept with your code, read back only with your edit key, and found after a change of code', async () => {
+  const { post, DB } = await setup();
+  const a = await post({ action: 'share', op: 'put', summary: { name: 'A', birds: [['eurrob1', '2025-01-02', 'GB']] } });
+  assert.equal((await post({ action: 'share', op: 'mine', code: a.code, editKey: a.editKey })).mine, null);       // nothing kept yet
+  const mine = { friends: [{ code: 'OWL-0000-0000', name: 'Ben <b>', seen: 5 }, { code: 'OWL-0000-0000', name: 'twice' }], settings: { name: 'Milo', colour: 'plum', trip: true, secret: 'x' }, changed: 7 };
+  assert.equal((await post({ action: 'share', op: 'keep', code: a.code, editKey: '0'.repeat(32), mine })).error, 'not-allowed');
+  assert.equal((await post({ action: 'share', op: 'keep', code: a.code, editKey: a.editKey, mine })).ok, true);
+  assert.equal((await post({ action: 'share', op: 'mine', code: a.code, editKey: '0'.repeat(32) })).error, 'not-allowed');
+  const got = await post({ action: 'share', op: 'mine', code: a.code, editKey: a.editKey });
+  assert.deepEqual(got.mine, { friends: [{ code: 'OWL-0000-0000', name: 'Ben b', seen: 5 }], settings: { name: 'Milo', trip: true, names: false, colour: 'plum' }, changed: 7 });
+  // Friends who have your code never see it
+  assert.ok(!JSON.stringify(await post({ action: 'share', op: 'get', code: a.code })).includes('OWL-0000-0000'));
+  assert.equal((await post({ action: 'share', op: 'keep', code: a.code, editKey: a.editKey, mine: { friends: [{ code: 'nope' }] } })).error, 'bad-request');
+  // A new code: another device asking with the old one is pointed to it, friends and all
+  const moved = await post({ action: 'share', op: 'recode', code: a.code, editKey: a.editKey, word: 'ROBIN' });
+  const later = await post({ action: 'share', op: 'mine', code: a.code, editKey: a.editKey });
+  assert.deepEqual([later.code, later.mine.friends.length], [moved.code, 1]);
+  assert.equal((await post({ action: 'share', op: 'mine', code: a.code, editKey: '0'.repeat(32) })).error, 'not-allowed');
+  // Deleting takes it all
+  await post({ action: 'share', op: 'delete', code: moved.code, editKey: a.editKey });
+  assert.equal(DB.db.prepare('SELECT COUNT(*) AS n FROM kept').get().n, 0);
+  assert.equal(DB.db.prepare('SELECT COUNT(*) AS n FROM moved').get().n, 0);
+});
+
+test('quizzes: played ones are kept so friends can play the same one; challenges set by their owner; the latest few kept', async () => {
+  const { post, DB } = await setup();
+  const a = await post({ action: 'share', op: 'put', summary: { name: 'A', birds: [['eurrob1', '2025-01-02', 'GB']] } });
+  const quiz = { by: 'sound', mode: 'choice', level: 'easy', about: 'owls <b>', birds: ['eurrob1', 'hoopoe', 'mutswa', 'eubeat1'],
+    options: [['eurrob1', 'hoopoe'], ['hoopoe', 'mutswa'], ['mutswa', 'eurrob1'], ['eubeat1', 'hoopoe']], sounds: ['1', '22', '333', '4444'], score: 3 };
+  assert.equal((await post({ action: 'share', op: 'quiz', code: a.code, editKey: '0'.repeat(32), quiz })).error, 'not-allowed');
+  assert.equal((await post({ action: 'share', op: 'quiz', code: a.code, editKey: a.editKey, quiz: { ...quiz, score: 9 } })).error, 'bad-request');
+  assert.equal((await post({ action: 'share', op: 'quiz', code: a.code, editKey: a.editKey, quiz: { ...quiz, sounds: ['x'] } })).error, 'bad-request');
+  const saved = await post({ action: 'share', op: 'quiz', code: a.code, editKey: a.editKey, quiz });
+  assert.match(saved.id, /^[0-9A-Z]{8}$/);
+  // A challenge to a friend, set afterwards
+  assert.equal((await post({ action: 'share', op: 'quiz', code: a.code, editKey: a.editKey, id: saved.id, quiz: { ...quiz, to: ['OWL-0000-0000'] } })).ok, true);
+  const got = await post({ action: 'share', op: 'quizzes', codes: [a.code, 'OWL-0000-0000'] });
+  assert.equal(got.quizzes.length, 1);
+  assert.deepEqual([got.quizzes[0].quiz.about, got.quizzes[0].quiz.to, got.quizzes[0].quiz.sounds[3]], ['owls b', ['OWL-0000-0000'], '4444']);
+  // Only the latest 20
+  for (let k = 0; k < 22; k++) await post({ action: 'share', op: 'quiz', code: a.code, editKey: a.editKey, quiz: { ...quiz, by: 'picture', sounds: undefined } });
+  assert.equal(DB.db.prepare('SELECT COUNT(*) AS n FROM quizzes').get().n, 20);
+  await post({ action: 'share', op: 'delete', code: a.code, editKey: a.editKey });
+  assert.equal(DB.db.prepare('SELECT COUNT(*) AS n FROM quizzes').get().n, 0);
+});

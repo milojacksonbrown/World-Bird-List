@@ -62,7 +62,10 @@ const LYREBIRD = {
   SHARE_DAYS: 365,         // a shared list not updated for a year is deleted
   SHARE_TRIP_BIRDS: 2000,
   SHARE_MANY: 50,
-  FOLLOW_CAP: 1000,        // "added you" notes per day, for everyone together          // most lists read in one request  // most species on a shared latest trip
+  FOLLOW_CAP: 1000,
+  SHARE_FRIENDS: 200,      // most friends kept for one code
+  QUIZ_KEEP: 20,           // recent quizzes kept for each code
+  QUIZ_CAP: 2000,          // quizzes saved per day, for everyone together        // "added you" notes per day, for everyone together          // most lists read in one request  // most species on a shared latest trip
   QUERY_CACHE_S: 21600,    // a question's checked answer is remembered for 6 hours (that day only)
 };
 
@@ -192,7 +195,27 @@ function checkRequest_(b) {
 
   if (b.action === 'share') {
     const op = b.op, codeOk = typeof b.code === 'string' && SHARE_CODE_.test(b.code), keyOk = typeof b.editKey === 'string' && /^[0-9a-f]{32}$/.test(b.editKey);
-    if (!['put', 'get', 'many', 'delete', 'recode', 'follow', 'followers'].includes(op)) return { problem: 'op must be put, get, many, delete, recode, follow or followers.' };
+    if (!['put', 'get', 'many', 'delete', 'recode', 'follow', 'followers', 'mine', 'keep', 'quiz', 'quizzes'].includes(op)) return { problem: 'That isn\'t a sharing job Lyrebird knows.' };
+    // quiz: a quiz you've played, saved so friends can play exactly the same one (or, with id, who it challenges);
+    // quizzes: your friends' recent quizzes, by their codes
+    if (op === 'quiz') {
+      if (!(codeOk && keyOk)) return { problem: 'A code and its edit key are needed.' };
+      const q = checkQuiz_(b.quiz);
+      if (q.problem) return { problem: q.problem };
+      if (b.id != null && !(typeof b.id === 'string' && /^[0-9A-Z]{8}$/.test(b.id))) return { problem: 'That isn\'t a quiz.' };
+      return { problem: '', action: 'share', op, code: b.code, editKey: b.editKey, id: b.id || '', quiz: q.quiz };
+    }
+    if (op === 'quizzes') {
+      const ok = Array.isArray(b.codes) && b.codes.length >= 1 && b.codes.length <= LYREBIRD.SHARE_MANY && b.codes.every(c => typeof c === 'string' && SHARE_CODE_.test(c));
+      return ok ? { problem: '', action: 'share', op, codes: [...new Set(b.codes)] } : { problem: 'Give 1 to ' + LYREBIRD.SHARE_MANY + ' sharing codes.' };
+    }
+    // mine: your own friends and settings, for another device (proved by your edit key); keep: save them
+    if (op === 'mine') return codeOk && keyOk ? { problem: '', action: 'share', op, code: b.code, editKey: b.editKey } : { problem: 'A code and its edit key are needed.' };
+    if (op === 'keep') {
+      if (!(codeOk && keyOk)) return { problem: 'A code and its edit key are needed.' };
+      const kept = checkKept_(b.mine);
+      return kept.problem ? { problem: kept.problem } : { problem: '', action: 'share', op, code: b.code, editKey: b.editKey, mine: kept.mine };
+    }
     // follow: "I (from, proved by my edit key) have added you (code)", so you can add me back;
     // followers: who has added me (proved by my edit key), each told once
     if (op === 'follow') {
@@ -603,6 +626,53 @@ function checkShareSummary_(s) {
     summary.bests = out;
   }
   return { problem: '', summary };
+}
+
+/**
+ * A quiz, as friends can replay it exactly: how it was asked (picture or sound, four names or typed, easy or
+ * hard, and what it was about), its birds in order, the four names offered for each, the xeno-canto recording
+ * of each (by ear), and the score. It may challenge some friends (their codes), or answer a friend's quiz.
+ */
+function checkQuiz_(q) {
+  const bad = { problem: 'The quiz isn\'t in the expected form.' };
+  if (!q || typeof q !== 'object' || Array.isArray(q)) return bad;
+  const key = v => typeof v === 'string' && (/^[a-z0-9]{3,12}$/.test(v) || /^[A-Z][a-z]+ [a-z][a-z-]{1,40}$/.test(v));
+  const n = q.birds && q.birds.length;
+  if (!['picture', 'sound'].includes(q.by) || !['choice', 'typed'].includes(q.mode) || !['easy', 'hard'].includes(q.level)) return bad;
+  if (!Array.isArray(q.birds) || n < 4 || n > 20 || !q.birds.every(key)) return bad;
+  if (q.mode === 'choice' && !(Array.isArray(q.options) && q.options.length === n && q.options.every(o => Array.isArray(o) && o.length >= 2 && o.length <= 6 && o.every(key)))) return bad;
+  if (q.by === 'sound' && !(Array.isArray(q.sounds) && q.sounds.length === n && q.sounds.every(s => typeof s === 'string' && /^\d{1,9}$/.test(s)))) return bad;
+  if (!Number.isInteger(q.score) || q.score < 0 || q.score > n) return bad;
+  if (q.to != null && !(Array.isArray(q.to) && q.to.length <= LYREBIRD.SHARE_MANY && q.to.every(c => typeof c === 'string' && SHARE_CODE_.test(c)))) return bad;
+  if (q.reply != null && !(q.reply && typeof q.reply.code === 'string' && SHARE_CODE_.test(q.reply.code) && typeof q.reply.id === 'string' && /^[0-9A-Z]{8}$/.test(q.reply.id))) return bad;
+  const about = typeof q.about === 'string' ? q.about.replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+  return { problem: '', quiz: { by: q.by, mode: q.mode, level: q.level, about, birds: q.birds, score: q.score,
+    ...(q.mode === 'choice' ? { options: q.options } : {}), ...(q.by === 'sound' ? { sounds: q.sounds } : {}),
+    ...(q.to && q.to.length ? { to: [...new Set(q.to)] } : {}), ...(q.reply ? { reply: { code: q.reply.code, id: q.reply.id } } : {}) } };
+}
+
+/**
+ * Your own friends list and sharing settings, kept so every device with your code has them (only ever
+ * read back with your edit key): each friend's code, name and the update you last looked at, and your
+ * display name, colour, picture and tick boxes. Anything else is dropped.
+ */
+function checkKept_(m) {
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return { problem: 'Your friends and settings are missing.' };
+  const text = v => (typeof v === 'string' ? v.replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40) : '');
+  const stamp = v => (Number.isFinite(v) && v >= 0 && v < 1e14 ? Math.floor(v) : 0);
+  if (!Array.isArray(m.friends) || m.friends.length > LYREBIRD.SHARE_FRIENDS) return { problem: 'Up to ' + LYREBIRD.SHARE_FRIENDS + ' friends can be kept.' };
+  const seen = new Set(), friends = [];
+  for (const f of m.friends) {
+    if (!f || typeof f.code !== 'string' || !SHARE_CODE_.test(f.code)) return { problem: 'A friend\'s code isn\'t in the expected form.' };
+    if (seen.has(f.code)) continue;
+    seen.add(f.code);
+    friends.push({ code: f.code, name: text(f.name) || 'A friend', seen: stamp(f.seen) });
+  }
+  const s = m.settings && typeof m.settings === 'object' && !Array.isArray(m.settings) ? m.settings : {};
+  const settings = { name: text(s.name), trip: s.trip === true, names: s.names === true };
+  if (SHARE_COLOURS_.includes(s.colour)) settings.colour = s.colour;
+  if (typeof s.bird === 'string' && (/^[a-z0-9]{3,12}$/.test(s.bird) || /^[A-Z][a-z]+ [a-z][a-z-]{1,40}$/.test(s.bird))) settings.bird = s.bird;
+  return { problem: '', mine: { friends, settings, changed: stamp(m.changed) } };
 }
 
 /**

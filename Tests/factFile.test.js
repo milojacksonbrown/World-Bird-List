@@ -587,3 +587,29 @@ test('Friends: how someone appears: the colour they chose, else a steady one fro
   const gs = fs.readFileSync(path.join(__dirname, '..', 'Lyrebird', 'Lyrebird.gs'), 'utf8');
   assert.deepEqual(JSON.parse(gs.match(/const SHARE_COLOURS_ = (\[[^\]]*\]);/)[1].replace(/'/g, '"')), plain(run('SHARE_COLOURS_.map(c => c[0])')));
 });
+
+test('Quizzes: saved exactly (birds, names offered, recordings), played again the same, described, and a best picked', () => {
+  ctx.AVILIST = data('avilist.json');
+  run('var CLF = loadChecklist_(AVILIST)');
+  const sp = sci => 'CLF.species[CLF.bySci.get("' + sci.toLowerCase() + '")]';
+  const four = ['Erithacus rubecula', 'Upupa epops', 'Merops apiaster', 'Cygnus olor'];
+  run('var QZ = { by: "sound", mode: "choice", level: "hard", about: "Spain", birds: [' + four.map(sp) + '], options: [' + four.map(x => '[' + sp(x) + ', ' + sp('Pica pica') + ']') + '],' +
+    ' recordings: [{ id: 11 }, { id: 22 }, { id: 33 }, { id: 44 }], score: 3 }');
+  const rec = plain(run('quizRecord_(QZ, CLF)'));
+  assert.deepEqual([rec.birds.length, rec.options[0].length, rec.sounds, rec.score, rec.level], [4, 2, ['11', '22', '33', '44'], 3, 'hard']);
+  // Played again: the same birds, names and recordings (found by their xeno-canto number)
+  ctx.REC = rec;
+  ctx.SOUNDS = Object.fromEntries(four.map((x, n) => [x, [{ id: 9 }, { id: (n + 1) * 11 }]]));
+  const again = run('quizFromRecord_(REC, CLF, SOUNDS)');
+  assert.equal(again.problem, '');
+  assert.deepEqual(plain(again.birds.map(b => b.sci)), four);
+  assert.deepEqual(plain(again.recordings.map(r => r.id)), [11, 22, 33, 44]);
+  assert.equal(again.options[2][1].sci, 'Pica pica');
+  assert.ok(run('quizFromRecord_(Object.assign({}, REC, { birds: ["nope1"].concat(REC.birds.slice(1)) }), CLF, SOUNDS)').problem);
+  assert.equal(run('quizTitle_(REC)'), 'Spain · by ear · lookalike names');
+  assert.equal(run('quizTitle_({ by: "picture", mode: "typed" })'), 'own lifers · by picture · names typed');
+  // The best: highest share named, the latest if tied
+  ctx.QS = [{ at: 1, quiz: { score: 7, birds: Array(10) } }, { at: 3, quiz: { score: 9, birds: Array(10) } }, { at: 2, quiz: { score: 9, birds: Array(10) } }];
+  assert.equal(run('bestQuiz_(QS).at'), 3);
+  assert.equal(run('bestQuiz_([])'), null);
+});

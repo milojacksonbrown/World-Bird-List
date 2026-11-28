@@ -73,7 +73,10 @@
     const birds = shuffled_(askable, Math.random).slice(0, QUIZ_LENGTH);
     // The four choices come from the same group as the question: "owls" gets four owls
     const choices = scope ? pool.filter(sp => scope.has(sp.sci)) : pool;
-    quiz = { mode: quizSetting('quiz-mode'), level: quizSetting('quiz-level'), by, pool: choices, birds,
+    const mode = quizSetting('quiz-mode'), level = quizSetting('quiz-level');
+    quiz = { mode, level, by, pool: choices, birds,
+      // the names offered for every bird, chosen now, so the quiz can be saved and played again exactly by a friend
+      allOptions: mode === 'choice' ? birds.map(sp => quizOptions_(sp, choices, level, Math.random, x => birdShape_(x.family, x.order))) : null,
       // one recording per bird, chosen at random from its song and call
       recordings: by === 'sound' ? birds.map(sp => { const rs = sounds[sp.sci]; return rs[Math.floor(Math.random() * rs.length)]; }) : null,
       i: 0, score: 0, missed: [], about, scopeText, scopeSize: askable.length };
@@ -85,8 +88,7 @@
   function quizQuestion() {
     const sp = quiz.birds[quiz.i], st = stickerFor_(sp, stickers);
     quiz.answered = false;
-    quiz.options = quiz.mode === 'choice'
-      ? quizOptions_(sp, quiz.pool, quiz.level, Math.random, x => birdShape_(x.family, x.order)) : null;
+    quiz.options = quiz.mode === 'choice' ? quiz.allOptions[quiz.i] : null;
     const next = quiz.birds[quiz.i + 1];
     if (next) new Image().src = stickerFor_(next, stickers).full;   // fetch the next picture while this one is answered
     const rec = quiz.by === 'sound' ? soundInfo_(quiz.recordings[quiz.i]) : null;
@@ -95,6 +97,8 @@
       // What was typed, and how many birds it matched; how it was read (the checked search) on hover
       (quiz.scopeText ? '<p class="quiz-scope" title="Read as: ' + esc(quiz.scopeText) + '">Quizzing you on “' + esc(quiz.about) + '”: ' +
         num(quiz.scopeSize) + ' of your lifers</p>' : '') +
+      // A friend's quiz: exactly as they played it
+      (quiz.replay ? '<p class="quiz-scope">' + esc(quiz.replay.label) + '</p>' : '') +
       (rec
         // By ear: the recording, and its credit (the XC number links to the species, so it's added after answering)
         ? '<div class="quiz-sound"><div class="quiz-sound-icon" aria-hidden="true">♪</div>' +
@@ -144,7 +148,7 @@
   }
 
   function quizEnd() {
-    const key = quizBestKey(quiz.mode, quiz.level, quiz.by), best = readBest(key), newBest = quiz.score > best;
+    const key = quizBestKey(quiz.mode, quiz.level, quiz.by), best = quiz.replay ? 0 : readBest(key), newBest = !quiz.replay && quiz.score > best;
     if (newBest) { try { localStorage.setItem(key, String(quiz.score)); } catch (e) { /* storage blocked: no record kept */ } }
     $('#quiz-game').innerHTML =
       '<div class="quiz-result"><p class="quiz-final">' + quiz.score + ' out of ' + quiz.birds.length + '</p>' +
@@ -153,8 +157,10 @@
         ? '<p class="quiz-missed-title">Birds to look at again:</p><ul class="quiz-missed">' + quiz.missed.map(sp =>
             '<li>' + birdIcon(sp.sci, sp.family, sp.order, 36) + birdButton(sp.sci, esc(sp.common)) + '</li>').join('') + '</ul>'
         : '<p>You named every one.</p>') +
-      '<p class="quiz-again"><button type="button" class="button primary quiz-replay">Play again</button> ' +
+      '<div class="quiz-friends-result" aria-live="polite"></div>' +
+      '<p class="quiz-again"><button type="button" class="button primary quiz-replay">' + (quiz.replay ? 'A quiz of my own' : 'Play again') + '</button> ' +
       '<button type="button" class="button quiz-change">Change the settings</button></p></div>';
+    quizShared(quiz);                                  // friends: shared with them, a challenge, or how you did on theirs
   }
 
   $('#quiz-game').addEventListener('click', e => {
@@ -170,7 +176,7 @@
       quiz.i++;
       if (quiz.i < quiz.birds.length) quizQuestion(); else quizEnd();
       $('#quiz-plate').scrollIntoView({ block: 'nearest' });
-    } else if (t.classList.contains('quiz-replay')) $('#quiz-start').click();
+    } else if (t.classList.contains('quiz-replay')) { quizReset(); $('#quiz-start').click(); }
     else if (t.classList.contains('quiz-change')) quizReset();
   });
   $('#quiz-game').addEventListener('submit', e => {

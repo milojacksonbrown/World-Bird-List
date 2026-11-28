@@ -5,7 +5,10 @@
   // ({code, name, seen}: seen is the update of theirs you last looked at, so a newer one can be flagged).
   const SHARE_KEY = 'lifelist.share', FRIENDS_KEY = 'lifelist.friends', COMPARING_KEY = 'lifelist.comparing';
   const readStore = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) || fallback; } catch (e) { return fallback; } };
-  const writeStore = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* not remembered */ } };
+  const SYNC_KEY = 'lifelist.synced';           // { changed: when your friends or settings last changed here }
+  const putStore = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* not remembered */ } };
+  // Your friends and settings, changed here, are kept on Lyrebird for your other devices (a moment later, once)
+  const writeStore = (k, v) => { putStore(k, v); if (k === FRIENDS_KEY || k === SHARE_KEY) changedHere(); };
   const FRIEND_CODE = /^[A-Z]{3,12}-[0-9ABCDEFGHJKMNPQRSTVWXYZ]{4}-[0-9ABCDEFGHJKMNPQRSTVWXYZ]{4}$/;   // as Lyrebird's SHARE_CODE_
   const tidyCode = c => String(c || '').toUpperCase().replace(/\s+/g, '').replace(/[^A-Z0-9-]/g, '');
   const shareLink = code => location.origin + location.pathname + '?friend=' + encodeURIComponent(code);
@@ -33,13 +36,14 @@
   const hasNew = f => { const r = readFriend(f.code); return !!(r && r.added.length && r.updated > (f.seen || 0)); };
 
   // ---------- Your list, shared ----------
+  const DEVICE_PASTE = '<p class="device-paste ai-note">Already sharing on another device (or in the app)? <button type="button" class="text-button" data-device-paste>Paste your device key</button> to use the same code and friends here.</p>';
   const TRIP_LABEL = 'Include my latest trip: its dates, countries and birds (no places)';
   const NAMES_LABEL = 'Name my best place and best checklist on the leaderboard (otherwise just their county; leave unticked if it\'s your home or garden)';
   function renderShareMine() {
     const box = $('#share-mine'), mine = readStore(SHARE_KEY, null);
     if (!mine) {
       box.innerHTML = '<h3>Share your list</h3>' + (isSample()
-        ? '<p class="ai-note">Load your own eBird file to share your list. (You can still add friends and compare them with the sample.)</p>'
+        ? '<p class="ai-note">Load your own eBird file to share your list. (You can still add friends and compare them with the sample.)</p>' + DEVICE_PASTE
         : '<p>Choose a name your friends will know you by. You\'ll get a code to send them.</p>' +
           '<form id="share-form" class="friend-form"><label for="share-name">Display name</label><div class="friend-form-row">' +
           '<input id="share-name" type="text" maxlength="40" autocomplete="nickname" placeholder="e.g. Milo">' +
@@ -47,21 +51,22 @@
           birdPicker() + colourPicker('green') +
           '<label class="friend-check"><input type="checkbox" id="share-trip" checked> ' + TRIP_LABEL + '</label>' +
           '<label class="friend-check"><input type="checkbox" id="share-names"> ' + NAMES_LABEL + '</label></form>' +
-          '<p id="share-note" class="ai-note" aria-live="polite"></p>');
+          '<p id="share-note" class="ai-note" aria-live="polite"></p>' + DEVICE_PASTE);
       return;
     }
     const stale = current && !isSample() && current.d.lifers.length !== mine.species;
     box.innerHTML = '<h3>Your shared list</h3>' +
-      '<p class="share-code-big">' + avatar(lookOf({ you: true }), 44, mine.name) + '<span>' + esc(mine.code) + '</span></p>' +
+      '<p class="share-code-big">' + avatar(lookOf({ you: true }), 44, mine.name) + '<span class="share-code">' + esc(mine.code) + '</span></p>' +
       '<p class="ai-note">Shared as <strong>' + esc(mine.name) + '</strong>, ' + num(mine.species) + ' species' +
         (mine.trip && mine.tripText ? ' and your latest trip (' + esc(mine.tripText) + ')' : '') + ', updated ' + esc(date(new Date(mine.updated))) + '.</p>' +
       '<div class="share-mine-actions">' +
         '<button type="button" class="button small" data-friends-act="copy">Copy link</button>' +
         (navigator.share ? '<button type="button" class="button small" data-friends-act="send">' + SHARE_ICON + 'Send…</button>' : '') +
         (!isSample() ? '<button type="button" class="button small' + (stale ? ' primary' : '') + '" data-friends-act="update">Update with this file</button>' : '') +
+        '<button type="button" class="text-button" data-friends-act="device">Use on another device</button>' +
         (!isSample() ? '<button type="button" class="text-button" data-friends-act="recode">Change my code</button>' : '') +
         '<button type="button" class="text-button" data-friends-act="stop">Stop sharing</button></div>' +
-      '<div id="recode-box" hidden></div>' +
+      '<div id="recode-box" hidden></div><div id="device-box" class="device-box" hidden></div>' +
       (!isSample() ? '<div class="share-look-now">' + colourPicker(mine.colour || lookOf({ you: true }).colour) + '</div>' +
         '<label class="friend-check"><input type="checkbox" id="share-trip"' + (mine.trip ? ' checked' : '') + '> ' + TRIP_LABEL + '</label>' +
         '<label class="friend-check"><input type="checkbox" id="share-names"' + (mine.names ? ' checked' : '') + '> ' + NAMES_LABEL + '</label>' : '') +
@@ -258,6 +263,16 @@
       note().textContent = 'Updating…';
       try { await sendMine(mine.code, mine.editKey, mine.name, mine.trip, '', mine.names); renderShareMine(); note().textContent = 'Updated: your friends now see your latest list.'; }
       catch (err) { note().textContent = 'Sorry, it couldn\'t be updated just now (' + err.message + ').'; }
+    } else if (what === 'device') {
+      // Your code on another device: a link (computers, Android) or a device key to paste (an iPhone's app)
+      const box = $('#device-box');
+      box.innerHTML = '<p><strong>Use your code on another device</strong>, with your friends, colour and settings.</p>' +
+        '<div class="share-mine-actions"><button type="button" class="button small" data-device-copy="link">Copy the device link</button>' +
+        '<button type="button" class="button small" data-device-copy="key">Copy the device key</button></div>' +
+        '<p class="ai-note">Open the link on your other device, or paste the key there (in Friends, press Paste). On an iPhone, copy the key in Safari, then paste it in the app. ' +
+        '<strong>Keep both private:</strong> they work like a password, letting whoever has them change or delete your shared list. Send them only to yourself, never to friends (they need just your code).</p>';
+      box.hidden = !box.hidden;
+      redrawTrail();
     } else if (what === 'recode') {
       // A new code: the same wall of your birds (or another surprise); the old code stops working
       const box = $('#recode-box');
@@ -330,10 +345,108 @@
     } catch (e) { return []; }
   }
 
+  // ---------- The same code and friends on every device: kept on Lyrebird, read back with your edit key ----------
+  let keepTimer = null;
+  function changedHere() {
+    putStore(SYNC_KEY, { changed: Date.now() });
+    clearTimeout(keepTimer);
+    keepTimer = setTimeout(keepMine, 1500);
+  }
+  const settingsOf = m => ({ name: m.name || '', trip: !!m.trip, names: !!m.names, ...(m.colour ? { colour: m.colour } : {}), ...(m.bird ? { bird: m.bird } : {}) });
+  /** Sends your friends and settings to Lyrebird (only once you share a list: it's kept with your code). */
+  async function keepMine() {
+    const mine = readStore(SHARE_KEY, null);
+    if (!mine) return;
+    const changed = readStore(SYNC_KEY, {}).changed || Date.now();
+    try {
+      await askLyrebird({ action: 'share', op: 'keep', code: mine.code, editKey: mine.editKey,
+        mine: { friends: readStore(FRIENDS_KEY, []).map(f => ({ code: f.code, name: f.name, seen: f.seen || 0 })), settings: settingsOf(mine), changed } });
+    } catch (e) { /* kept next time */ }
+  }
+  /**
+   * Brings this device up to date: whichever is newer, what's kept on Lyrebird or what changed here, wins.
+   * Follows your code if you changed it on another device; forgets it if you stopped sharing there.
+   */
+  async function syncMine() {
+    const mine = readStore(SHARE_KEY, null);
+    if (!mine) return;
+    let reply;
+    try { reply = await askLyrebird({ action: 'share', op: 'mine', code: mine.code, editKey: mine.editKey }); } catch (e) { return; }
+    if (!reply) return;
+    if (!reply.ok) {
+      if (reply.error === 'not-found') {
+        putStore(SHARE_KEY, null);
+        $('#friend-note').textContent = 'Your shared list was deleted on another device, so this one no longer shares it.';
+      }
+      return;
+    }
+    if (reply.code !== mine.code) { mine.code = reply.code; putStore(SHARE_KEY, mine); }      // you changed your code elsewhere
+    const here = readStore(SYNC_KEY, {}).changed || 0, there = reply.mine ? reply.mine.changed || 0 : -1;
+    if (reply.mine && there > here) {
+      putStore(FRIENDS_KEY, reply.mine.friends);
+      putStore(SHARE_KEY, Object.assign(mine, reply.mine.settings));
+      putStore(SYNC_KEY, { changed: there });
+    } else if (here > there || !reply.mine) keepMine();
+  }
+
+  // ---------- Using your code on another device: a link, or a device key to paste (an iPhone's app can't open links) ----------
+  const DEVICE_KEY = /([A-Z]{3,12}-[0-9A-Z]{4}-[0-9A-Z]{4})\.([0-9a-f]{32})/;
+  const deviceKeyOf = mine => mine.code + '.' + mine.editKey;
+  const deviceLink = mine => location.origin + location.pathname + '#device=' + deviceKeyOf(mine);
+  /** Shows a note where it can be seen: by the upload buttons before a list is loaded, and in Friends after. */
+  function deviceNote(html) {
+    const invite = $('#friend-invite');
+    invite.innerHTML = html;
+    invite.hidden = false;
+    if (current) $('#friend-note').innerHTML = html;
+  }
+  /** Takes on a code from another device (checked with its edit key), with its friends and settings. */
+  async function useDevice(code, editKey, sure) {
+    const mine = readStore(SHARE_KEY, null);
+    if (mine && mine.code === code) { deviceNote('This device already uses your code, ' + esc(code) + '.'); return; }
+    if (mine && !sure) {
+      pendingDevice = { code, editKey };
+      deviceNote('This device shares a different list (' + esc(mine.code) + '). Use ' + esc(code) + ' here instead? ' +
+        '<button type="button" class="button small" data-device-yes>Use ' + esc(code) + '</button> <button type="button" class="text-button" data-device-no>Keep ' + esc(mine.code) + '</button>');
+      return;
+    }
+    try {
+      const reply = await askLyrebird({ action: 'share', op: 'mine', code, editKey });
+      if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
+      const list = await askLyrebird({ action: 'share', op: 'get', code: reply.code });
+      const kept = reply.mine || { friends: [], settings: {} };
+      const summary = (list && list.summary) || {};
+      putStore(SHARE_KEY, Object.assign({ code: reply.code, editKey, name: summary.name || '', species: summary.totals ? summary.totals.species : 0,
+        updated: (list && list.updated) || Date.now(), trip: !!summary.trip }, kept.settings));
+      // Friends from both: the ones kept with your code, and any added on this device before
+      const have = new Map(kept.friends.map(f => [f.code, f]));
+      readStore(FRIENDS_KEY, []).forEach(f => { if (!have.has(f.code) && f.code !== reply.code) have.set(f.code, f); });
+      putStore(FRIENDS_KEY, [...have.values()]);
+      putStore(SYNC_KEY, { changed: kept.changed || 0 });
+      if (have.size > kept.friends.length) changedHere();                     // this device's own friends are kept too
+      deviceNote('This device now uses your code, ' + esc(reply.code) + (summary.name ? ', shared as ' + esc(summary.name) : '') + ', with your ' + num(have.size) + ' friend' + (have.size === 1 ? '' : 's') + '.');
+      if (current) { renderShareMine(); refreshFriends(); }
+    } catch (err) { deviceNote('Sorry, that device key couldn\'t be used (' + esc(err.message) + '). Copy it again from your other device.'); }
+  }
+  let pendingDevice = null;
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-device-yes]') && pendingDevice) { const p = pendingDevice; pendingDevice = null; useDevice(p.code, p.editKey, true); }
+    if (e.target.closest('[data-device-no]')) { pendingDevice = null; deviceNote('Kept this device\'s code.'); }
+  });
+  /** A device key copied from your other device: in the clipboard, or typed. */
+  async function pasteDevice() {
+    try {
+      const m = String(await navigator.clipboard.readText()).match(DEVICE_KEY);
+      if (!m) { deviceNote('There\'s no device key to paste: on your other device, open Friends, press Use on another device, then Copy the device key.'); return; }
+      useDevice(m[1], m[2]);
+    } catch (e) { deviceNote('Your browser didn\'t allow pasting. Open the device link on this device instead.'); }
+  }
+
   /** Every friend's list not yet fetched, in one request; then the leaderboard and their trips. */
   let refreshing = false;
   async function refreshFriends(force) {
     if (force) friendCache.clear();
+    await syncMine();                              // your friends and settings, as on your other devices
     const added = await addBack();
     const codes = readStore(FRIENDS_KEY, []).map(f => f.code).filter(c => !friendCache.has(c));
     const board = $('#friend-board');
@@ -351,6 +464,7 @@
       } catch (err) { problem = err.message; }
       refreshing = false;
     }
+    await fetchQuizzes();
     renderBoard();
     if (added.length) {
       const names = added.map(c => (readFriend(c) ? readFriend(c).friend.name : null)).filter(Boolean);
@@ -389,6 +503,7 @@
       $('#friend-code').value = '';
       renderBoard();
       renderTrips();
+      fetchQuizzes();                               // their quizzes, to try
       await compareWith(code);
     } catch (err) { note.textContent = 'Sorry, that list couldn\'t be found (' + err.message + ').'; }
   }
@@ -401,7 +516,9 @@
     $('#friend-form .friend-form-row').insertBefore(paste, $('#friend-form button[type="submit"]'));
     paste.addEventListener('click', async () => {
       try {
-        const text = await navigator.clipboard.readText(), m = String(text).toUpperCase().match(/[A-Z]{3,12}-[0-9A-Z]{4}-[0-9A-Z]{4}/);
+        const text = await navigator.clipboard.readText(), dev = String(text).match(DEVICE_KEY);
+        if (dev) { useDevice(dev[1], dev[2]); return; }                     // your own device key: your code, here
+        const m = String(text).toUpperCase().match(/[A-Z]{3,12}-[0-9A-Z]{4}-[0-9A-Z]{4}/);
         if (!m) { $('#friend-note').textContent = 'There\'s no code to paste: copy your friend\'s code (or link) first.'; return; }
         $('#friend-code').value = m[0];
         addFriend(m[0]);
@@ -430,7 +547,7 @@
   // person's shared list (a friend who shared before bests existed shows a dash until they update)
   const METRICS = [
     ['species', 'Species'], ['families', 'Families'], ['countries', 'Countries'],
-    ['day', 'Best day'], ['trip', 'Best trip'], ['place', 'Best place'], ['checklist', 'Best checklist'], ['logged', 'Most-logged bird'],
+    ['day', 'Best day'], ['trip', 'Best trip'], ['place', 'Best place'], ['checklist', 'Best checklist'], ['logged', 'Most-logged bird'], ['quiz', 'Best quiz'],
   ];
   let boardMetric = 'species';
   const where = cc => (cc ? esc(countryName(cc)) : '');
@@ -445,6 +562,10 @@
     if (m === 'trip') return b.trip ? { n: b.trip.species, label: 'species on one trip', of: esc(rangeText(b.trip.from, b.trip.to)) + (b.trip.countries.length ? ' · ' + countryList(b.trip.countries) : '') } : null;
     if (m === 'place') return b.place ? { n: b.place.species, label: 'species at one place', of: spot(b.place) } : null;
     if (m === 'checklist') return b.checklist ? { n: b.checklist.species, label: 'species on one checklist', of: esc(date(new Date(b.checklist.date + 'T12:00:00'))) + (spot(b.checklist) ? ' · ' + spot(b.checklist) : '') } : null;
+    if (m === 'quiz') {
+      const best = bestQuiz_(quizList.filter(q => q.code === r.code));
+      return best ? { n: best.quiz.score, label: 'out of ' + best.quiz.birds.length + ' in a quiz', of: esc(quizTitle_(best.quiz)) } : null;
+    }
     if (m === 'logged') {
       const i = b.logged && speciesFromKeys_([b.logged.key], checklist).found[0];
       if (i === undefined) return null;
@@ -459,7 +580,7 @@
     if (refreshing) return;                        // drawn when the lists arrive
     if (!friends.length || !current) { box.hidden = true; box.innerHTML = ''; renderMilestonesFeed(); return; }
     const mine = readStore(SHARE_KEY, null), t = current.d.totals;
-    const people = [{ you: true, name: (mine && mine.name) || 'You', totals: { species: current.d.lifers.length, families: t.families, countries: t.countries }, bests: myBests() }]
+    const people = [{ you: true, code: mine && mine.code, name: (mine && mine.name) || 'You', totals: { species: current.d.lifers.length, families: t.families, countries: t.countries }, bests: myBests() }]
       .concat(friends.map(f => { const r = readFriend(f.code); return r && { code: f.code, summary: r.summary, name: r.friend.name, totals: r.totals, bests: r.summary.bests || null, updated: r.updated, fresh: hasNew(f), added: r.added.length }; }).filter(Boolean));
     people.forEach(p => { p.m = metricOf(p, boardMetric); });
     const rows = people.sort((a, b) => (b.m ? b.m.n : -1) - (a.m ? a.m.n : -1) || (a.you ? -1 : b.you ? 1 : 0));
@@ -489,6 +610,139 @@
     if (!chip) return;
     boardMetric = chip.dataset.metric;
     renderBoard();
+  });
+
+  // ---------- Quizzes with friends: your results shared, challenges, and playing a friend's quiz exactly ----------
+  let quizList = [];                               // [{code, id, at, quiz}]: yours and your friends' recent quizzes
+  async function fetchQuizzes() {
+    const mine = readStore(SHARE_KEY, null), codes = readStore(FRIENDS_KEY, []).map(f => f.code).concat(mine ? [mine.code] : []);
+    if (!codes.length) { quizList = []; renderQuizzes(); return; }
+    try {
+      const reply = await askLyrebird({ action: 'share', op: 'quizzes', codes: codes.slice(0, 50) });
+      if (reply && reply.ok) quizList = Array.isArray(reply.quizzes) ? reply.quizzes : [];
+    } catch (e) { /* shown next time */ }
+    renderQuizzes();
+  }
+  /** Whose quiz: you, a friend (by their shared name), or someone not on your list. */
+  function quizWho(code) {
+    const mine = readStore(SHARE_KEY, null);
+    if (mine && code === mine.code) return { you: true, name: 'You', look: lookOf({ you: true }) };
+    const r = readFriend(code);
+    return r ? { name: r.friend.name, look: lookOf(r) } : { name: 'Someone', look: shareLook_({}, code, checklist, hasStickerI) };
+  }
+  const repliesTo = q => quizList.filter(x => x.quiz.reply && x.quiz.reply.code === q.code && x.quiz.reply.id === q.id);
+  const scoreOf = q => q.quiz.score + '/' + q.quiz.birds.length;
+  /** The quizzes to show: the ones people set themselves (not their answers to others'), newest first. */
+  const quizOriginals = () => quizList.filter(q => !q.quiz.reply).sort((a, b) => b.at - a.at);
+  function triedIt(q) { const mine = readStore(SHARE_KEY, null); return !!mine && repliesTo(q).some(x => x.code === mine.code); }
+
+  let quizzesAll = false;
+  function renderQuizzes() {
+    renderQuizInvites();
+    const box = $('#friend-quizzes'), mine = readStore(SHARE_KEY, null), all = quizOriginals();
+    box.hidden = !all.length || !current;
+    if (box.hidden) { box.innerHTML = ''; return; }
+    const shown = quizzesAll ? all : all.slice(0, 6);
+    box.innerHTML = '<h3>Quizzes</h3><p class="ai-note">Everyone\'s recent quizzes. Try a friend\'s and you get exactly the same birds, names and recordings.</p>' +
+      '<ul class="quiz-cards">' + shown.map(q => {
+        const who = quizWho(q.code), replies = repliesTo(q), forMe = mine && (q.quiz.to || []).includes(mine.code) && !triedIt(q);
+        return '<li class="quiz-card" style="--accent:' + who.look.hex + '">' + avatar(who.look, 30, who.name) +
+          '<span class="quiz-card-text"><span class="quiz-card-who">' + (who.you ? 'Your quiz' : esc(who.name) + '\u2019s quiz') +
+            (forMe ? ' <span class="friend-new">challenged you</span>' : '') + '</span>' +
+          '<span class="quiz-card-what">' + esc(quizTitle_(q.quiz)) + '</span>' +
+          '<span class="quiz-card-scores"><strong>' + scoreOf(q) + '</strong> · ' + esc(ago(q.at)) +
+            replies.map(x => ' · ' + esc(quizWho(x.code).name) + ' <strong>' + scoreOf(x) + '</strong>').join('') + '</span></span>' +
+          (!who.you && !triedIt(q) ? '<button type="button" class="button small primary" data-quiz-try="' + esc(q.code) + '|' + esc(q.id) + '">Try it</button>' : '') + '</li>';
+      }).join('') + '</ul>' +
+      (all.length > 6 ? '<button type="button" class="text-button" data-quizzes-more>' + (quizzesAll ? 'Show the latest only' : 'Show all ' + num(all.length)) + '</button>' : '');
+  }
+  /** In Test yourself: friends' quizzes you haven't tried, challenges first. */
+  function renderQuizInvites() {
+    const box = $('#quiz-friends'), mine = readStore(SHARE_KEY, null);
+    const untried = quizOriginals().filter(q => !(mine && q.code === mine.code) && !triedIt(q))
+      .sort((a, b) => ((b.quiz.to || []).includes(mine && mine.code) - (a.quiz.to || []).includes(mine && mine.code)) || b.at - a.at).slice(0, 3);
+    box.hidden = !untried.length || !current;
+    box.innerHTML = box.hidden ? '' : '<p class="quiz-friends-head">From your friends</p><ul class="quiz-cards">' + untried.map(q => {
+      const who = quizWho(q.code), forMe = mine && (q.quiz.to || []).includes(mine.code);
+      return '<li class="quiz-card" style="--accent:' + who.look.hex + '">' + avatar(who.look, 28, who.name) +
+        '<span class="quiz-card-text"><span class="quiz-card-who">' + esc(who.name) + (forMe ? ' challenged you' : ' tried a quiz') + '</span>' +
+        '<span class="quiz-card-what">' + esc(quizTitle_(q.quiz)) + ': <strong>' + scoreOf(q) + '</strong></span></span>' +
+        '<button type="button" class="button small primary" data-quiz-try="' + esc(q.code) + '|' + esc(q.id) + '">Try the same quiz</button></li>';
+    }).join('') + '</ul>';
+  }
+  document.addEventListener('click', e => {
+    const tryIt = e.target.closest('[data-quiz-try]');
+    if (tryIt) { const [code, id] = tryIt.dataset.quizTry.split('|'); playFriendQuiz(code, id); }
+    if (e.target.closest('[data-quizzes-more]')) { quizzesAll = !quizzesAll; renderQuizzes(); redrawTrail(); }
+  });
+
+  /** A friend's quiz, played exactly as they did. */
+  async function playFriendQuiz(code, id) {
+    const q = quizList.find(x => x.code === code && x.id === id);
+    if (!q || !current) return;
+    const sounds = q.quiz.by === 'sound' ? await loadSounds() : {};
+    const built = quizFromRecord_(q.quiz, checklist, sounds);
+    showSection('quiz-plate', { push: true, scroll: true });
+    if (built.problem) { $('#quiz-best').textContent = 'Sorry: ' + built.problem; return; }
+    const who = quizWho(code);
+    quizRun++;
+    quiz = { mode: q.quiz.mode, level: q.quiz.level, by: q.quiz.by, pool: built.birds, birds: built.birds, allOptions: built.options, recordings: built.recordings,
+      i: 0, score: 0, missed: [], about: q.quiz.about, scopeText: '', scopeSize: 0,
+      replay: { code, id, name: who.name, label: who.name + '\u2019s quiz: ' + quizTitle_(q.quiz) + '. They named ' + scoreOf(q) + '.' } };
+    $('#quiz-setup').hidden = true;
+    $('#quiz-game').hidden = false;
+    quizQuestion();
+  }
+
+  /** When a quiz ends: shared with your friends (if you share a list), then a challenge, or how you did on a friend's. */
+  async function quizShared(done) {
+    const box = $('#quiz-game .quiz-friends-result'), mine = readStore(SHARE_KEY, null);
+    if (!box) return;
+    if (!mine) { box.innerHTML = '<p class="ai-note">Share your list in Friends and your quizzes are shared with your friends too, to try and to be challenged with.</p>'; return; }
+    const rec = Object.assign(quizRecord_({ by: done.by, mode: done.mode, level: done.level, about: done.about, birds: done.birds, options: done.allOptions,
+      recordings: done.recordings, score: done.score }, checklist), done.replay ? { reply: { code: done.replay.code, id: done.replay.id } } : {});
+    box.innerHTML = '<p class="working">Sharing with your friends…</p>';
+    let saved;
+    try {
+      saved = await askLyrebird({ action: 'share', op: 'quiz', code: mine.code, editKey: mine.editKey, quiz: rec });
+      if (!saved || !saved.ok) throw new Error((saved && saved.message) || 'no answer');
+    } catch (err) { box.innerHTML = '<p class="ai-note">Sorry, this quiz couldn\'t be shared just now (' + esc(err.message) + ').</p>'; return; }
+    quizList.unshift({ code: mine.code, id: saved.id, at: saved.at || Date.now(), quiz: rec });
+    renderQuizzes();
+    if (done.replay) {
+      // How everyone did on this quiz
+      const orig = quizList.find(x => x.code === done.replay.code && x.id === done.replay.id);
+      const rows = [orig].concat(repliesTo(orig)).filter(Boolean);
+      box.innerHTML = '<p class="quiz-vs-head">' + esc(done.replay.name) + '\u2019s quiz</p><ul class="quiz-vs">' + rows.map(x => {
+        const who = quizWho(x.code);
+        return '<li>' + avatar(who.look, 26, who.name) + '<span>' + esc(who.you ? 'You' : who.name) + '</span><strong>' + scoreOf(x) + '</strong></li>';
+      }).join('') + '</ul>';
+      return;
+    }
+    const friends = readStore(FRIENDS_KEY, []).filter(f => readFriend(f.code));
+    box.innerHTML = '<p class="ai-note">Shared with your friends.</p>' + (friends.length ? '<div class="quiz-challenge" data-quiz-id="' + saved.id + '">' +
+      '<p class="quiz-friends-head">Challenge a friend to the same quiz</p><div class="milestone-filter">' +
+      friends.map(f => { const r = readFriend(f.code); return '<button type="button" class="milestone-chip" style="--accent:' + lookOf(r).hex + '" data-challenge="' + esc(f.code) + '" aria-pressed="false">' +
+        avatar(lookOf(r), 18, r.friend.name) + esc(r.friend.name) + '</button>'; }).join('') + '</div>' +
+      '<p><button type="button" class="button small primary" data-challenge-send>Send the challenge</button></p></div>' : '');
+    box.dataset.rec = JSON.stringify(rec);
+  }
+  document.addEventListener('click', async e => {
+    const chip = e.target.closest('[data-challenge]'), send = e.target.closest('[data-challenge-send]');
+    if (chip) chip.setAttribute('aria-pressed', String(chip.getAttribute('aria-pressed') !== 'true'));
+    if (!send) return;
+    const box = send.closest('.quiz-challenge'), mine = readStore(SHARE_KEY, null), rec = JSON.parse(send.closest('.quiz-friends-result').dataset.rec);
+    const to = [...box.querySelectorAll('[data-challenge][aria-pressed="true"]')].map(b => b.dataset.challenge);
+    if (!to.length) { box.insertAdjacentHTML('beforeend', '<p class="ai-note">Pick a friend (or a few) first.</p>'); return; }
+    send.disabled = true;
+    try {
+      const reply = await askLyrebird({ action: 'share', op: 'quiz', code: mine.code, editKey: mine.editKey, id: box.dataset.quizId, quiz: Object.assign({}, rec, { to }) });
+      if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
+      const names = to.map(c => quizWho(c).name);
+      box.innerHTML = '<p class="quiz-right">Challenge sent to ' + esc(names.join(', ').replace(/, ([^,]*)$/, ' and $1')) + '. They\'ll see it in Friends and in Test yourself.</p>';
+      const q = quizList.find(x => x.id === box.dataset.quizId);
+      if (q) q.quiz.to = to;
+    } catch (err) { send.disabled = false; box.insertAdjacentHTML('beforeend', '<p class="ai-note">Sorry, it couldn\'t be sent just now (' + esc(err.message) + ').</p>'); }
   });
 
   // ---------- Your friends' milestones: the latest across all of them ----------
@@ -766,11 +1020,32 @@
 
   // A friend's link (…?friend=SWIFT-K7Q4-M2XD): kept until a list is loaded, then they're added and compared.
   // The code is taken out of the address, so it isn't left in the history or shared on by accident.
+  // Copying your device link or key, and pasting a key on this device
+  document.addEventListener('click', async e => {
+    const copy = e.target.closest('[data-device-copy]'), paste = e.target.closest('[data-device-paste]'), mine = readStore(SHARE_KEY, null);
+    if (paste) { pasteDevice(); return; }
+    if (!copy || !mine) return;
+    const text = copy.dataset.deviceCopy === 'link' ? deviceLink(mine) : deviceKeyOf(mine);
+    try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied'; } catch (err) { $('#share-note').textContent = text; }
+  });
   document.addEventListener('click', async e => {
     const btn = e.target.closest('[data-copy-code]');
     if (!btn) return;
     try { await navigator.clipboard.writeText(btn.dataset.copyCode); btn.textContent = 'Copied'; } catch (err) { btn.textContent = btn.dataset.copyCode; }
   });
+  (function deviceLinkOpened() {
+    const m = location.hash.startsWith('#device=') && decodeURIComponent(location.hash.slice(8)).match(DEVICE_KEY);
+    if (!location.hash.startsWith('#device=')) return;
+    history.replaceState(null, '', location.pathname + location.search);        // out of the address and the history
+    if (!m) return;
+    const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const inApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    useDevice(m[1], m[2]).then(() => {
+      if (apple && !inApp) $('#friend-invite').insertAdjacentHTML('beforeend', ' <span class="invite-app">Using the Life List app too? <button type="button" class="button small" data-copy-code="' +
+        esc(m[1] + '.' + m[2]) + '">Copy the device key</button> then open the app, go to Friends and press Paste.</span>');
+    });
+  })();
+
   (function friendLink() {
     const code = tidyCode(new URLSearchParams(location.search).get('friend'));
     if (!FRIEND_CODE.test(code)) return;
