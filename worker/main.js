@@ -20,7 +20,7 @@
 
 const WORKER = {
   // Shown when the address is opened, so you can tell which code is live
-  VERSION: '2026-11-27d (Cloudflare Worker)',
+  VERSION: '2026-11-28a (Cloudflare Worker)',
   // Web pages allowed to use it (a browser always says which page is asking). A request from no
   // page at all, such as a test from the command line, is allowed: the daily caps protect the quota.
   ORIGINS: ['https://milojacksonbrown.github.io', 'http://localhost:8765', 'http://127.0.0.1:8765'],
@@ -49,7 +49,9 @@ export default {
       }
       if (request.method !== 'POST') return new Response('Use GET or POST.', { status: 405, headers: cors });
       let body;
-      try { body = JSON.parse(await request.text()); } catch (e) {
+      const text = await request.text();
+      if (text.length > 600000) return reply({ ok: false, error: 'bad-request', message: 'That request is too large.' });   // a whole life list is ~20 KB
+      try { body = JSON.parse(text); } catch (e) {
         return reply({ ok: false, error: 'bad-request', message: 'The request was not valid JSON.' });
       }
       return reply(await answer_(body, env));
@@ -64,6 +66,7 @@ async function answer_(body, env) {
   const req = checkRequest_(body);
   if (req.problem) return { ok: false, error: 'bad-request', message: req.problem };
   if (req.action === 'recent') return recentW_(req.region, req.species, req.near, req.notable, env);
+  if (req.action === 'share') return shareW_(req, env);
   if (req.action === 'hotspots') return ebirdW_(hotspotsMemoKey_(req.region, req.near), hotspotsUrl_(req.region, req.near), LYREBIRD.HOTSPOT_CACHE_S, list => hotspotsReply_(req.region, list), env);
 
   // A question asked already today: the same checked search, from memory, nothing counted
@@ -148,6 +151,9 @@ async function tables_(env) {
   if (tablesReady) return;
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS counts (name TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (name, day))').run();
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS memo (key TEXT PRIMARY KEY, value TEXT NOT NULL, expires INTEGER NOT NULL)').run();
+  // shares: life lists shared with friends: the checked summary, a fingerprint of its edit key (never the
+  // key itself), when it was last updated, and the version before (for "what's new" later)
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS shares (code TEXT PRIMARY KEY, data TEXT NOT NULL, keyhash TEXT NOT NULL, updated INTEGER NOT NULL, prev TEXT)').run();
   tablesReady = true;
 }
 
@@ -179,3 +185,58 @@ async function memoGet_(env, key) {
 async function memoPut_(env, key, value, seconds) {
   await env.DB.prepare('INSERT OR REPLACE INTO memo (key, value, expires) VALUES (?1, ?2, ?3)').bind(key, value, Date.now() + seconds * 1000).run();
 }
+
+// ---------- Lists shared with friends (the Worker only: Apps Script has nowhere to keep them) ----------
+
+/** The SHA-256 of an edit key, as hex: what's kept, so the key itself is never stored. */
+async function keyHash_(key) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Saves, fetches or deletes a shared list. A new list gets a code (to give to friends) and an edit key
+ * (kept in the sharer's browser, to update or delete it); anyone with the code can read it, only the edit
+ * key can change it. Saving counts towards a daily cap; lists not updated for a year are deleted.
+ */
+async function shareW_(req, env) {
+  if (req.op === 'get') {
+    const row = await env.DB.prepare('SELECT data, updated FROM shares WHERE code = ?1').bind(req.code).first();
+    return row ? { ok: true, code: req.code, summary: JSON.parse(row.data), updated: row.updated }
+      : { ok: false, error: 'not-found', message: 'No list is shared under that code (it may have been deleted).' };
+  }
+  const owned = async () => {
+    const row = await env.DB.prepare('SELECT keyhash, data FROM shares WHERE code = ?1').bind(req.code).first();
+    if (!row) return { problem: { ok: false, error: 'not-found', message: 'No list is shared under that code.' } };
+    if (row.keyhash !== await keyHash_(req.editKey)) return { problem: { ok: false, error: 'not-allowed', message: 'That edit key doesn\'t match this code.' } };
+    return { row };
+  };
+  if (req.op === 'delete') {
+    const o = await owned();
+    if (o.problem) return o.problem;
+    await env.DB.prepare('DELETE FROM shares WHERE code = ?1').bind(req.code).run();
+    return { ok: true, code: req.code, deleted: true };
+  }
+  // put
+  if (!(await takeW_(env, 'SHARE_', LYREBIRD.SHARE_CAP))) {
+    return { ok: false, error: 'limit', message: 'Sharing has reached its limit for today. Please try again tomorrow.' };
+  }
+  const now = Date.now(), data = JSON.stringify(req.summary);
+  await env.DB.prepare('DELETE FROM shares WHERE updated < ?1').bind(now - LYREBIRD.SHARE_DAYS * 86400000).run();
+  if (req.code) {
+    const o = await owned();
+    if (o.problem) return o.problem;
+    await env.DB.prepare('UPDATE shares SET data = ?1, updated = ?2, prev = ?3 WHERE code = ?4').bind(data, now, o.row.data, req.code).run();
+    return { ok: true, code: req.code, updated: now };
+  }
+  const editKey = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const keyhash = await keyHash_(editKey);
+  for (let tries = 0; tries < 5; tries++) {                    // a new code, retried in the (very) unlikely event it's taken
+    const code = shareCode_(crypto.getRandomValues(new Uint8Array(9)));
+    const made = await env.DB.prepare('INSERT OR IGNORE INTO shares (code, data, keyhash, updated) VALUES (?1, ?2, ?3, ?4) RETURNING code')
+      .bind(code, data, keyhash, now).first();
+    if (made) return { ok: true, code, editKey, updated: now };
+  }
+  return { ok: false, error: 'unavailable', message: 'A code couldn\'t be made just now. Please try again.' };
+}
+

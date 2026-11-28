@@ -55,7 +55,7 @@ function setup({ geminiReply = [200, { choice: 1, reason: 'Hooded Crow is part o
 test('opening the web address shows it is running, without revealing the key', () => {
   const { run } = setup();
   const text = run('doGet')().text;
-  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-11-27d (shared with the Worker)', actions: ['nameFix', 'query', 'recent', 'story', 'hotspots'], usedToday: 0, dailyCap: 200 });
+  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-11-28a (shared with the Worker)', actions: ['nameFix', 'query', 'recent', 'story', 'hotspots', 'share'], usedToday: 0, dailyCap: 200 });
   assert.ok(!text.includes(KEY));
 });
 
@@ -589,3 +589,42 @@ test('story: a missing or oversized summary is refused before the AI is asked', 
   }
   assert.equal(calls.length, 0);
 });
+
+// ---------- share: a life list shared with friends under a code (stored by the Worker only) ----------
+const SHARED = { name: '  Milo  ', made: '2026-11-28', totals: { species: 3, families: 2, countries: 1 },
+  birds: [['eurrob1', '2025-01-02', 'GB'], ['Corvus cornix', '2025-03-04', 'GB'], ['eurrob1', '2025-05-05', 'GB'], ['mutswa', '', '']] };
+
+test('share: a shared list is checked and tidied to just names, dates and countries', () => {
+  const { run } = setup();
+  const ok = run('checkShareSummary_(' + JSON.stringify(SHARED) + ')');
+  assert.equal(ok.problem, '');
+  assert.deepEqual(JSON.parse(JSON.stringify(ok.summary)), { v: 1, name: 'Milo', made: '2026-11-28', totals: { species: 3, families: 2, countries: 1 },
+    birds: [['eurrob1', '2025-01-02', 'GB'], ['Corvus cornix', '2025-03-04', 'GB'], ['mutswa', '', '']] });   // a repeat dropped; species counted
+  const bad = s => run('checkShareSummary_(' + JSON.stringify(s) + ')').problem;
+  assert.ok(bad(null));
+  assert.ok(bad({ ...SHARED, name: '' }));
+  assert.ok(bad({ ...SHARED, name: 'x'.repeat(41) }));
+  assert.ok(bad({ ...SHARED, birds: [] }));
+  assert.ok(bad({ ...SHARED, birds: [['<script>', '', '']] }));
+  assert.ok(bad({ ...SHARED, birds: [['eurrob1', 'yesterday', 'GB']] }));
+  assert.ok(bad({ ...SHARED, birds: [['eurrob1', '', 'Great Britain']] }));
+  assert.ok(bad({ ...SHARED, birds: [['eurrob1', '', 'GB', { home: '12 Acacia Avenue' }]] }) === '');   // extra fields simply aren't kept
+  assert.ok(!JSON.stringify(run('checkShareSummary_(' + JSON.stringify({ ...SHARED, birds: [['eurrob1', '', 'GB', 'Acacia']] }) + ')').summary).includes('Acacia'));
+  assert.equal(run('checkShareSummary_(' + JSON.stringify({ ...SHARED, name: '<b>Milo</b>' }) + ')').summary.name, 'bMilo/b');   // no markup in names
+});
+
+test('share: codes are a bird and eight characters; the Apps Script copy has nowhere to keep lists, and says so', () => {
+  const { run, post } = setup();
+  const code = run('shareCode_([3, 0, 1, 2, 31, 30, 10, 20, 9])');
+  assert.equal(code, 'OWL-012Z-YAM9');
+  assert.ok(run('SHARE_CODE_.test("' + code + '")'));
+  for (const c of ['owl-012Z-YAM9', 'OWL-012Z-YAMI', 'OWL012ZYAM9', 'X-0000-0000']) assert.ok(!run('SHARE_CODE_.test("' + c + '")'), c);
+  // Request checks: a get needs a code; a delete or an update needs its edit key too
+  assert.equal(post(JSON.stringify({ action: 'share', op: 'get', code: 'nope' })).error, 'bad-request');
+  assert.equal(post(JSON.stringify({ action: 'share', op: 'delete', code: code })).error, 'bad-request');
+  assert.equal(post(JSON.stringify({ action: 'share', op: 'put', code: code, summary: SHARED })).error, 'bad-request');
+  assert.equal(post(JSON.stringify({ action: 'share', op: 'steal', code: code })).error, 'bad-request');
+  // A good request reaches Apps Script, which can't store it
+  assert.equal(post(JSON.stringify({ action: 'share', op: 'get', code })).error, 'not-available');
+});
+

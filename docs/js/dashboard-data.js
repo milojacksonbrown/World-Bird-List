@@ -963,6 +963,75 @@ function latestOuting_(outings) {
   return day ? { from: day.date, to: day.date, trip: null, day } : null;
 }
 
+// ---------- Friends: a life list shared under a code, and two lists compared ----------
+
+/**
+ * What's shared with friends: your display name, the totals, and each species as
+ * [eBird code (or scientific name, where AviList has no eBird code), first date, first country].
+ * No checklists, places, times, coordinates or comments.
+ * @param {Object} d  buildDashboard_'s result
+ * @param {Object} checklist  loadChecklist_'s result
+ * @param {string} name  the display name
+ * @param {Date} [today]
+ */
+function shareSummary_(d, checklist, name, today) {
+  const ymd = x => (x && typeof x.getFullYear === 'function' && !isNaN(x) ? x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0') : '');
+  const stats = (d.stats && d.stats.species) || {};
+  const birds = (d.lifers || []).map(l => {
+    const sp = checklist.species[l.i];
+    return [sp.code || sp.sci, ymd(l.date), (stats[l.i] && stats[l.i].firstCountry) || ''];
+  });
+  return { v: 1, name: String(name || '').trim().slice(0, 40), made: ymd(today || new Date()),
+    totals: { species: birds.length, families: d.totals.families, countries: d.totals.countries }, birds };
+}
+
+/**
+ * A friend's shared list, read safely: each entry matched to a checklist species (by eBird code or
+ * scientific name), with its first date and country. Anything malformed is skipped; names the
+ * checklist doesn't know (a taxonomy difference) are counted, not shown.
+ * @return {{name:string, made:string, lifers:Map<number,{date:string, cc:string}>, unknown:number}}
+ */
+function friendLifers_(summary, checklist) {
+  const byCode = new Map();
+  checklist.species.forEach(sp => { if (sp.code) byCode.set(sp.code, sp.i); });
+  const lifers = new Map();
+  let unknown = 0;
+  ((summary && Array.isArray(summary.birds)) ? summary.birds : []).slice(0, 12000).forEach(b => {
+    if (!Array.isArray(b) || typeof b[0] !== 'string') return;
+    const i = byCode.has(b[0]) ? byCode.get(b[0]) : checklist.bySci.get(b[0].toLowerCase());
+    if (i === undefined) { unknown++; return; }
+    lifers.set(i, { date: /^\d{4}-\d{2}-\d{2}$/.test(b[1]) ? b[1] : '', cc: /^[A-Z]{2}$/.test(b[2]) ? b[2] : '' });
+  });
+  return { name: String((summary && summary.name) || 'A friend').slice(0, 40), made: String((summary && summary.made) || ''), lifers, unknown };
+}
+
+/**
+ * Two life lists compared: the species you share, the ones only one of you has (in checklist order),
+ * and the families where you differ most.
+ * @param {Array<number>} mine  your species (checklist indexes)
+ * @param {Map<number,Object>} theirs  friendLifers_'s lifers
+ * @return {{both:number, onlyMine:number[], onlyTheirs:number[], families:Array<{family, latin, mine, theirs}>}}
+ */
+function compareLists_(mine, theirs, checklist) {
+  const m = new Set(mine), t = new Set(theirs.keys());
+  const onlyMine = [...m].filter(i => !t.has(i)).sort((a, b) => a - b);
+  const onlyTheirs = [...t].filter(i => !m.has(i)).sort((a, b) => a - b);
+  const fam = new Map();
+  const add = (i, who) => {
+    const sp = checklist.species[i];
+    const f = fam.get(sp.family) || { family: sp.familyEn || sp.family, latin: sp.family, mine: 0, theirs: 0, first: i };
+    f[who]++;
+    f.first = Math.min(f.first, i);
+    fam.set(sp.family, f);
+  };
+  m.forEach(i => add(i, 'mine'));
+  t.forEach(i => add(i, 'theirs'));
+  const families = [...fam.values()].filter(f => f.mine !== f.theirs)
+    .sort((a, b) => Math.abs(b.mine - b.theirs) - Math.abs(a.mine - a.theirs) || a.first - b.first)
+    .map(({ family, latin, mine: a, theirs: b }) => ({ family, latin, mine: a, theirs: b }));
+  return { both: [...m].filter(i => t.has(i)).length, onlyMine, onlyTheirs, families };
+}
+
 // ---------- Milestones: your 500th lifer, your 100th family, a new country ----------
 
 // Lifers: the first, every 100th, and the 10th, 50th, 150th, 250th and 750th along the way

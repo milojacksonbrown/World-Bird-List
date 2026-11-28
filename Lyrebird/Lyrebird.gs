@@ -47,16 +47,19 @@
 const LYREBIRD = {
   // Shown when the web address is opened, so you can tell which code is live.
   // Change it whenever you publish a new version.
-  VERSION: '2026-11-27d (shared with the Worker)',
+  VERSION: '2026-11-28a (shared with the Worker)',
   DAILY_CAP: 200,          // Gemini calls per day, for everyone together
   MAX_TEXT: 120,           // longest name accepted, in characters
   MAX_SHORTLIST: 20,       // most candidates accepted
-  ACTIONS: ['nameFix', 'query', 'recent', 'story', 'hotspots'],
+  ACTIONS: ['nameFix', 'query', 'recent', 'story', 'hotspots', 'share'],
   RECENT_CAP: 500,         // eBird requests per day for Explore, for everyone together
   RECENT_DAYS: 30,         // "recent" = reported in the last 30 days
   RECENT_CACHE_S: 3600,    // each place's answer is remembered for an hour
   HOTSPOT_CACHE_S: 86400,  // a place's list of hotspots changes slowly: remembered for a day
   MAX_HOTSPOTS: 20000,     // most hotspots passed on for one place (the most-birded first)
+  SHARE_CAP: 300,          // shared lists saved per day, for everyone together (reading them isn't counted)
+  SHARE_MAX_BIRDS: 12000,  // most species in a shared list (every living bird is about 11,000)
+  SHARE_DAYS: 365,         // a shared list not updated for a year is deleted
   QUERY_CACHE_S: 21600,    // a question's checked answer is remembered for 6 hours (that day only)
 };
 
@@ -94,6 +97,12 @@ function doGet() {
  * or, instead of a region, around a point (for an area eBird files no sightings under; up to 50 km):
  *   { "action": "recent", "near": { "lat": 55.95, "lng": -2.75, "km": 25 } }   (and "species" too, if wanted)
  *
+ * or a life list shared with friends, under a code (Cloudflare Worker only: see shareSummary_ and the Worker):
+ *   { "action": "share", "op": "put", "summary": { … } }                      a new code: { ok, code, editKey }
+ *   { "action": "share", "op": "put", "code": "…", "editKey": "…", "summary": { … } }   an update
+ *   { "action": "share", "op": "get", "code": "…" }                           { ok, code, summary, updated }
+ *   { "action": "share", "op": "delete", "code": "…", "editKey": "…" }
+ *
  * or a few sentences about a day out (or a trip), from its summary (for "A day out"; see storyFacts_):
  *   { "action": "story", "outing": { "when": "9 May 2026", "places": ["Greater Bendigo", "Melbourne"], "species": 91,
  *     "stops": 18, "days": 1, "liferCount": 15, "lifers": ["Red-capped Robin", …], "birds": [], "kmOnFoot": 16.1,
@@ -113,6 +122,8 @@ function doPost(e) {
   if (req.problem) return json_({ ok: false, error: 'bad-request', message: req.problem });
   if (req.action === 'recent') return json_(recentSightings_(req.region, req.species, req.near, req.notable));
   if (req.action === 'hotspots') return json_(hotspotList_(req.region, req.near));
+  // Shared lists need a database to live in, which only the Cloudflare Worker has
+  if (req.action === 'share') return json_({ ok: false, error: 'not-available', message: 'Sharing works through the main Lyrebird only. Please try again later.' });
 
   // A question asked already today (the example questions, say): the same checked search,
   // straight from memory, without asking the AI again or using up the daily allowance
@@ -175,6 +186,17 @@ function checkRequest_(b) {
     const ok = typeof b.region === 'string' && (/^[A-Z]{2}(-[A-Z0-9]{1,4}){0,2}$/.test(b.region) || (hotspotsToo && /^L\d{1,12}$/.test(b.region)));
     return ok ? { near: null, region: b.region } : { problem: 'The region must be an eBird region code, e.g. GB or GB-ENG-SUF' + (hotspotsToo ? ', or a hotspot, e.g. L123456.' : '.') };
   };
+
+  if (b.action === 'share') {
+    const op = b.op, codeOk = typeof b.code === 'string' && SHARE_CODE_.test(b.code), keyOk = typeof b.editKey === 'string' && /^[0-9a-f]{32}$/.test(b.editKey);
+    if (!['put', 'get', 'delete'].includes(op)) return { problem: 'op must be put, get or delete.' };
+    if (op === 'get') return codeOk ? { problem: '', action: 'share', op, code: b.code } : { problem: 'That isn\'t a sharing code.' };
+    if (op === 'delete') return codeOk && keyOk ? { problem: '', action: 'share', op, code: b.code, editKey: b.editKey } : { problem: 'A code and its edit key are needed.' };
+    if (b.code != null && !(codeOk && keyOk)) return { problem: 'To update a shared list, give its code and edit key.' };
+    const checked = checkShareSummary_(b.summary);
+    if (checked.problem) return { problem: checked.problem };
+    return { problem: '', action: 'share', op, code: b.code || '', editKey: b.editKey || '', summary: checked.summary };
+  }
 
   if (b.action === 'hotspots') {
     const w = where(false);
@@ -407,6 +429,50 @@ function storyReply_(ai, o) {
       problem: 'it wrote "' + unknown[0] + '", which is not in the facts' });
   }
   return Object.assign(out, { status: 'story', story });
+}
+
+// ---------- Lists shared with friends ----------
+
+// A sharing code: a bird's name and eight letters or digits (no I, L, O or U, which look like others),
+// e.g. SWIFT-K7Q4-M2XD: about 45 bits, unguessable at Lyrebird's rate limits, and readable aloud
+const SHARE_CODE_ = /^[A-Z]{3,8}-[0-9ABCDEFGHJKMNPQRSTVWXYZ]{4}-[0-9ABCDEFGHJKMNPQRSTVWXYZ]{4}$/;
+const SHARE_WORDS_ = ['SWIFT', 'WREN', 'KITE', 'OWL', 'ROBIN', 'TERN', 'HERON', 'FINCH', 'RAVEN', 'EGRET', 'IBIS', 'PIPIT', 'SHRIKE', 'PLOVER',
+  'CRANE', 'EAGLE', 'FALCON', 'GANNET', 'GREBE', 'HOOPOE', 'JAY', 'KESTREL', 'LARK', 'MARTIN', 'ORIOLE', 'PETREL', 'QUAIL', 'RAIL', 'SISKIN',
+  'THRUSH', 'WAGTAIL', 'WARBLER'];
+const SHARE_LETTERS_ = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/** A new sharing code from 9 random bytes (one picks the word, the rest the eight characters). */
+function shareCode_(bytes) {
+  return SHARE_WORDS_[bytes[0] % SHARE_WORDS_.length] + '-' +
+    [...bytes.slice(1, 9)].map(b => SHARE_LETTERS_[b % 32]).join('').replace(/^(.{4})/, '$1-');
+}
+
+/**
+ * A shared life list, checked and tidied: a display name, when it was made, the totals, and each
+ * species as [eBird code or scientific name, first date, first country]. Nothing else is kept, and
+ * anything not of that shape is refused, so a shared list can't carry more than this.
+ * @return {{problem:string}|{problem:'', summary:Object}}
+ */
+function checkShareSummary_(s) {
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return { problem: 'The list to share is missing.' };
+  const name = typeof s.name === 'string' ? s.name.replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim() : '';
+  if (!name || name.length > 40) return { problem: 'A display name of up to 40 characters is needed.' };
+  if (!Array.isArray(s.birds) || !s.birds.length || s.birds.length > LYREBIRD.SHARE_MAX_BIRDS) return { problem: 'The list has no species, or too many.' };
+  const date = v => v === '' || (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v));
+  const key = v => typeof v === 'string' && (/^[a-z0-9]{3,12}$/.test(v) || /^[A-Z][a-z]+ [a-z][a-z-]{1,40}$/.test(v));
+  const seen = new Set(), birds = [];
+  for (const b of s.birds) {
+    if (!Array.isArray(b) || !key(b[0]) || !date(b[1] == null ? '' : b[1]) || !(b[2] == null || b[2] === '' || /^[A-Z]{2}$/.test(b[2]))) {
+      return { problem: 'A species in the list isn\'t in the expected form.' };
+    }
+    if (seen.has(b[0])) continue;
+    seen.add(b[0]);
+    birds.push([b[0], b[1] || '', b[2] || '']);
+  }
+  const int = v => (Number.isInteger(v) && v >= 0 && v <= 20000 ? v : 0);
+  const t = s.totals && typeof s.totals === 'object' ? s.totals : {};
+  return { problem: '', summary: { v: 1, name, made: date(s.made) && s.made ? s.made : '',
+    totals: { species: birds.length, families: int(t.families), countries: int(t.countries) }, birds } };
 }
 
 /**

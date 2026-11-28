@@ -81,7 +81,7 @@ const routeTop = page => page.evaluate(() => {
     // ---- Wide screen: the first screen, then the sample data, section by section ----
     console.log('Wide screen (1440 × 900)');
     let page = await openPage(browser, base, 1440, 900);
-    check('the first screen shows a tile per section', (await page.locator('[data-preview]').count()) === 9);
+    check('the first screen shows a tile per section', (await page.locator('[data-preview]').count()) === 10);
     check('the dotted route is drawn', (await page.evaluate(() => (document.querySelector('#trail path.route') || {}).getTotalLength?.() || 0)) > 1000);
     await page.screenshot({ path: path.join(SHOTS, '1440-first-screen.png') });
 
@@ -197,6 +197,23 @@ const routeTop = page => page.evaluate(() => {
     await page.waitForTimeout(1500);
     const fit = await page.evaluate(() => [document.documentElement.scrollHeight, Math.round(document.querySelector('.colophon').getBoundingClientRect().bottom + scrollY)]);
     check('the page shrinks back after a long list', fit[0] - fit[1] < 60, 'page ' + fit[0] + ' px, footer ends at ' + fit[1]);
+    // ---- Friends: a friend added by code and compared (Lyrebird is stood in for here, so nothing is sent) ----
+    await page.route('https://lyrebird.lifelist.workers.dev/**', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({
+      ok: true, code: 'SWIFT-K7Q4-M2XD', updated: Date.now() - 3 * 86400000,
+      summary: { v: 1, name: 'A test friend', birds: [['Erithacus rubecula', '2024-05-01', 'GB'], ['Upupa epops', '2025-04-10', 'ES'], ['Merops apiaster', '2025-04-11', 'ES']] } }) }));
+    await page.click('#section-nav a[href="#friends-plate"]');
+    check('sample data can\'t be shared', await page.evaluate(() => !document.querySelector('#share-form')));
+    await page.fill('#friend-code', 'swift-k7q4-m2xd');
+    await page.click('#friend-form button[type="submit"]');
+    await page.waitForSelector('#friend-compare .friend-stats', { timeout: 10000 });
+    check('a friend is added by their code, and compared', await page.evaluate(() => document.querySelectorAll('#friend-list li').length === 1 &&
+      document.querySelectorAll('#friend-compare .friend-birds li').length >= 1));
+    check('a code that isn\'t one is turned away', await (async () => {
+      await page.fill('#friend-code', 'not a code'); await page.click('#friend-form button[type="submit"]');
+      return /doesn't look like a code/.test(await page.textContent('#friend-note'));
+    })());
+    await page.screenshot({ path: path.join(SHOTS, '1440-friends.png') });
+    await page.evaluate(() => { localStorage.removeItem('lifelist.friends'); });
     check('no errors on the wide screen', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
 

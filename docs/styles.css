@@ -1136,6 +1136,48 @@ main:not(.single) .section-pager { display: none; }
 .explore-map.satellite .leaflet-interactive:hover { fill: #f4e6b0; fill-opacity: 0.25; }
 
 /* ---------- once a file is loaded: the title area folds down to the title, the file's name and the sticker switch ---------- */
-body.loaded .masthead :is(.lede, #controls, .howto, #saved-list, #keep-box, #install, #status:empty) { display: none !important; }
+body.loaded .masthead :is(.lede, #controls, .howto, #saved-list, #keep-box, #install, #status:empty, #friend-invite) { display: none !important; }
 body.loaded .masthead { padding-top: 32px; padding-bottom: 4px; }
 body.loaded .masthead .source-line { margin-top: 2px; }
+
+/* ---------- Friends: your shared list, friends added by code, and two lists compared ---------- */
+.friends-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20em), 1fr)); gap: 14px; margin: 12px 0 16px; }
+.friends-card { background: var(--card); border: 1px solid var(--rule); border-top: 3px solid var(--kind-place, #b23a28); padding: 14px 16px; min-width: 0; }
+.friends-card h3 { margin: 0 0 6px; font: 600 1.1rem var(--serif); color: var(--green); }
+.friends-card p { margin: 6px 0; }
+.friend-form label { display: block; font-size: 0.88rem; color: var(--ink-soft); margin-bottom: 4px; }
+.friend-form-row { display: flex; gap: 8px; }
+.friend-form-row input { flex: 1 1 auto; min-width: 0; font: 0.95rem var(--sans); padding: 7px 8px; border: 1px solid var(--rule); background: #fff; color: var(--ink); }
+#friend-code { text-transform: uppercase; letter-spacing: 0.04em; }
+.friend-form-row .button { flex: none; }
+.share-code-big { margin: 8px 0; }
+.share-code-big span { display: inline-block; padding: 6px 12px; border: 1px dashed var(--rule); background: #fff;
+  font: 600 1.25rem ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.06em; user-select: all; overflow-wrap: anywhere; }
+.share-mine-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 4px; }
+.share-mine-actions .share-icon { width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; }
+.friend-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.friend-list li { display: inline-flex; align-items: center; border: 1px solid var(--rule); border-radius: 999px; background: #fff; }
+.friend-chip { border: 0; background: none; padding: 5px 4px 5px 12px; font: 0.92rem var(--sans); color: var(--ink); cursor: pointer; }
+.friend-chip[aria-pressed="true"] { font-weight: 600; color: var(--rust); }
+.friend-remove { padding: 4px 10px 4px 4px; font-size: 1rem; line-height: 1; }
+.friend-head { margin: 4px 0 2px; font: 600 1.2rem var(--serif); color: var(--green); }
+.friend-stats { margin: 10px 0 14px; }
+.friend-block { margin: 14px 0; }
+.friend-block h4 { margin: 0 0 6px; font: 600 1rem var(--serif); color: var(--green); border-bottom: 1px solid var(--rule); padding-bottom: 2px; }
+.friend-block h4 span { font: 400 0.9rem var(--sans); color: var(--ink-soft); margin-left: 4px; }
+.friend-block summary { cursor: pointer; color: var(--ink-soft); font-size: 0.92rem; }
+.friend-birds { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16em), 1fr)); gap: 4px 18px; }
+.friend-birds li { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.friend-birds li > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.friend-birds .icon.sticker img { width: 32px; height: 32px; }
+.friend-families { list-style: none; margin: 6px 0 0; padding: 0; }
+.friend-families li { display: grid; grid-template-columns: minmax(6em, 14em) 1fr auto; align-items: center; gap: 10px; padding: 3px 0; font-size: 0.92rem; }
+.friend-families .ff-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friend-families .ff-bars { display: flex; flex-direction: column; gap: 2px; }
+.friend-families .bar, .friend-block .key { display: block; height: 7px; border-radius: 2px; }
+.friend-families .ff-figs { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.friend-families .mine, .friend-block .key.mine { background: var(--kind-species, #2f6b3a); }
+.friend-families .theirs, .friend-block .key.theirs { background: var(--kind-place, #b23a28); }
+.friend-block .key { display: inline-block; width: 14px; margin: 0 4px 0 8px; vertical-align: middle; }
+@media (max-width: 640px) { .friend-families li { grid-template-columns: 8em 1fr auto; } }
+.friend-invite { color: var(--rust); font-weight: 600; }

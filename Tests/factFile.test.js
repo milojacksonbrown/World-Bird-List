@@ -437,3 +437,29 @@ test('Next milestones: how close you are to your next lifer and family milestone
   assert.deepEqual(plain(run('nextMilestones_(NX)'))[0], { kind: 'lifers', next: 150, toGo: 50, have: 100, prev: 100, title: 'Your 150th lifer' });
 });
 
+test('Friends: what\'s shared is names, dates and countries only, and two lists compare by species and family', () => {
+  ctx.AVILIST = data('avilist.json');
+  run('var CLF = loadChecklist_(AVILIST)');
+  const idx = sci => run('CLF.bySci.get("' + sci.toLowerCase() + '")');
+  const robin = idx('Erithacus rubecula'), wren = idx('Pyrrhula pyrrhula'), crow = idx('Corvus corone'), swan = idx('Cygnus olor');
+  ctx.SH_D = { lifers: [{ i: robin, date: new Date(2025, 0, 2) }, { i: wren, date: new Date(2025, 2, 4) }],
+    stats: { species: { [robin]: { firstCountry: 'GB' }, [wren]: { firstCountry: 'FR' } } }, totals: { families: 2, countries: 2 } };
+  const sh = plain(run('shareSummary_(SH_D, CLF, " Milo ", new Date(2026, 10, 28))'));
+  assert.deepEqual(sh, { v: 1, name: 'Milo', made: '2026-11-28', totals: { species: 2, families: 2, countries: 2 },
+    birds: [[run('CLF.species[' + robin + '].code'), '2025-01-02', 'GB'], [run('CLF.species[' + wren + '].code'), '2025-03-04', 'FR']] });
+  // A friend's list, read safely: codes and scientific names both work; junk is skipped; unknown names are counted
+  ctx.FR_S = { name: 'James', made: '2026-11-20', birds: [[run('CLF.species[' + robin + '].code'), '2025-06-01', 'GB'], ['Corvus corone', '2024-01-01', 'GB'],
+    ['Cygnus olor', 'not a date', 'nowhere'], ['notabird9', '', ''], 'junk', [42]] };
+  run('var FR = friendLifers_(FR_S, CLF)');
+  assert.equal(run('FR.name'), 'James');
+  assert.equal(run('FR.lifers.size'), 3);
+  assert.equal(run('FR.unknown'), 1);
+  assert.deepEqual(plain(run('FR.lifers.get(' + swan + ')')), { date: '', cc: '' });       // a bad date or country isn't passed on
+  // Compared: one shared (the robin), one only mine (the wren), two only theirs (crow, swan)
+  const c = plain(run('compareLists_([' + robin + ', ' + wren + '], FR.lifers, CLF)'));
+  assert.equal(c.both, 1);
+  assert.deepEqual(c.onlyMine, [wren]);
+  assert.deepEqual(c.onlyTheirs, [swan, crow].sort((a, b) => a - b));
+  assert.ok(c.families.every(f => f.mine !== f.theirs) && c.families.length === 3);
+});
+

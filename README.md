@@ -29,6 +29,7 @@ Life lists are also full of questions that a spreadsheet makes awkward to answer
 - **Latest lifers and fact files:** an illustrated sticker of every bird, and a fact file with its range map, sounds, size beside a person, IUCN status and your own records.
 - **Trip generator:** a day, a trip or a whole year put back together from eBird's separate checklists, with a route map, the birds as stickers, an AI write-up that's checked against the facts, and a shareable card or print-size poster. [More →](documentation/trip-generator.md)
 - **Explore:** the birds reported in any place, any eBird hotspot, or around you in the last 30 days that you haven't seen, or the rarities there, with pins on a map. [More →](documentation/explore.md)
+- **Friends:** share your list under a code and compare it with a friend's: what you've both seen, and which of their birds would be new for you. [More →](documentation/friends.md)
 - **Names to check:** every eBird name that doesn't match AviList, with an AI-assisted suggestion you accept or ignore.
 - **Ask your list:** questions in plain English, answered from your own data.
 - **Test yourself:** a quiz on your own lifers, by picture or by ear, on any group you name.
@@ -73,6 +74,7 @@ npm install && npm run check:screens   # the screens, in a real browser
 | [Features](documentation/features.md) | Everything the dashboard does, in detail |
 | [Trip generator](documentation/trip-generator.md) | Stops, distance, the route, the AI write-up, the shareable card and poster |
 | [Explore](documentation/explore.md) | Live sightings from eBird, rarities, Around me, and how places are matched |
+| [Friends](documentation/friends.md) | Sharing your list under a code, comparing, and what's shared |
 | [Fact files](documentation/fact-files.md) | Stickers, range maps from GBIF, sounds from xeno-canto, and the trait datasets |
 | [The AI features](documentation/ai.md) | Name fixes, Ask your list, and Lyrebird on two hosts with two AI companies |
 | [Testing](documentation/testing.md) | The automated tests, the coverage check, and the model accuracy runs |

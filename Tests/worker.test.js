@@ -62,7 +62,7 @@ test('opening the address shows it is running, without revealing any key', async
   const { res, json } = await send('GET');
   assert.equal(json.ok, true);
   assert.equal(json.host, 'Cloudflare Worker');
-  assert.deepEqual(json.actions, ['nameFix', 'query', 'recent', 'story', 'hotspots']);
+  assert.deepEqual(json.actions, ['nameFix', 'query', 'recent', 'story', 'hotspots', 'share']);
   assert.equal(json.usedToday, 0);
   assert.equal(res.headers.get('Access-Control-Allow-Origin'), SITE);
   assert.ok(!JSON.stringify(json).includes('TEST-'));
@@ -207,3 +207,36 @@ test('Explore: no eBird key, and eBird errors, are explained', async () => {
   assert.equal((await (await setup({ env: { EBIRD_API_KEY: '' } })).post({ action: 'recent', region: 'GB' })).error, 'not-configured');
   assert.equal((await (await setup({ ebird: [503, []] })).post({ action: 'recent', region: 'GB' })).error, 'ebird-unavailable');
 });
+
+test('shared lists: a code to give friends and an edit key to keep; read by code, changed only with the key', async () => {
+  const { post, DB } = await setup();
+  const summary = { name: 'Milo', made: '2026-11-28', totals: { families: 2, countries: 1 }, birds: [['eurrob1', '2025-01-02', 'GB'], ['mutswa', '', '']] };
+  const made = await post({ action: 'share', op: 'put', summary });
+  assert.equal(made.ok, true);
+  assert.match(made.code, /^[A-Z]{3,8}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+  assert.match(made.editKey, /^[0-9a-f]{32}$/);
+  // Only a fingerprint of the edit key is stored, never the key
+  const row = DB.db.prepare('SELECT * FROM shares').get();
+  assert.ok(!JSON.stringify(row).includes(made.editKey));
+  // Anyone with the code can read it
+  const got = await post({ action: 'share', op: 'get', code: made.code });
+  assert.deepEqual([got.summary.name, got.summary.totals.species, got.summary.birds.length], ['Milo', 2, 2]);
+  // Only the edit key can change it: the old version is kept for "what's new"
+  assert.equal((await post({ action: 'share', op: 'put', code: made.code, editKey: '0'.repeat(32), summary })).error, 'not-allowed');
+  const newer = { ...summary, birds: summary.birds.concat([['hoocro1', '2026-11-25', 'GB']]) };
+  assert.equal((await post({ action: 'share', op: 'put', code: made.code, editKey: made.editKey, summary: newer })).ok, true);
+  assert.equal((await post({ action: 'share', op: 'get', code: made.code })).summary.birds.length, 3);
+  assert.equal(JSON.parse(DB.db.prepare('SELECT prev FROM shares').get().prev).birds.length, 2);
+  // Deleting needs the key too, and then it's gone
+  assert.equal((await post({ action: 'share', op: 'delete', code: made.code, editKey: '0'.repeat(32) })).error, 'not-allowed');
+  assert.equal((await post({ action: 'share', op: 'delete', code: made.code, editKey: made.editKey })).deleted, true);
+  assert.equal((await post({ action: 'share', op: 'get', code: made.code })).error, 'not-found');
+});
+
+test('shared lists: an oversized request is refused before it is read', async () => {
+  const { send } = await setup();
+  const { json } = await send('POST', { action: 'share', op: 'put', summary: { name: 'x', birds: Array(30000).fill(['eurrob1', '2025-01-02', 'GB']) } });
+  assert.equal(json.error, 'bad-request');
+  assert.match(json.message, /too large/);
+});
+

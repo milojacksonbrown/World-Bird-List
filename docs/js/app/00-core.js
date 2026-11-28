@@ -110,6 +110,7 @@
     setupDayOut(d);                            // Trip generator: its choices, nothing shown until one is picked
     renderGlance(d);                           // at a glance: latest lifer, this year, latest trip
     renderMilestones(d, label, keepPlace);     // milestones, and any that are new since the last visit
+    renderFriends();                           // Friends: your shared list, and the friend you're comparing with
     redrawTrail();                             // the page is taller now: redraw the decorative route
     warmUp();                                  // fetch what fact files and questions need, in the background
     // Then just one section: the one the address names (a link, or a preview tile), else the one that was open,
