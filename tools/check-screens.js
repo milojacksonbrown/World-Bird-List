@@ -203,7 +203,9 @@ const routeTop = page => page.evaluate(() => {
         trip: { from: '2026-10-20', to: '2026-10-25', countries: ['ES'], birds: ['Upupa epops', 'Merops apiaster', 'Otis tarda'] } } };
     await page.route('https://lyrebird.lifelist.workers.dev/**', route => {
       const ask = JSON.parse(route.request().postData() || '{}');
-      route.fulfill({ contentType: 'application/json', body: JSON.stringify(ask.op === 'many' ? { ok: true, lists: ask.codes.map(c => (c === FRIEND.code ? FRIEND : { code: c, error: 'not-found' })) } : Object.assign({ ok: true }, FRIEND)) });
+      // eBird near a pretend location: their bee-eater 3 km away, their hoopoe 9 km away
+      const near = { ok: true, species: [{ code: 'hoopoe', loc: 'A park', date: '2026-11-20', lat: 51.58, lng: 0 }, { code: 'eubeat1', loc: 'A marsh', date: '2026-11-21', lat: 51.527, lng: 0 }] };
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify(ask.action === 'recent' ? near : ask.op === 'many' ? { ok: true, lists: ask.codes.map(c => (c === FRIEND.code ? FRIEND : { code: c, error: 'not-found' })) } : Object.assign({ ok: true }, FRIEND)) });
     });
     await page.click('#section-nav a[href="#friends-plate"]');
     check('sample data can\'t be shared', await page.evaluate(() => !document.querySelector('#share-form')));
@@ -219,6 +221,25 @@ const routeTop = page => page.evaluate(() => {
     check('a code that isn\'t one is turned away', await (async () => {
       await page.fill('#friend-code', 'not a code'); await page.click('#friend-form button[type="submit"]');
       return /doesn't look like a code/.test(await page.textContent('#friend-note'));
+    })());
+    check('the leaderboard ranks by other things too (best day)', await (async () => {
+      await page.click('#friend-board [data-metric="day"]');
+      return /species in a day/.test(await page.textContent('#friend-board'));
+    })());
+    check('friends\' milestones are listed', (await page.locator('#friend-milestones .milestone').count()) >= 1);
+    check('a friend\'s whole trip can be seen, new birds marked', await (async () => {
+      await page.evaluate(() => { document.querySelector('#friend-trips details').open = true; });
+      await page.click('#friend-trips [data-trip-all]');
+      return page.evaluate(() => document.querySelectorAll('#friend-trips [data-trip-part="all"] li').length === 3 &&
+        document.querySelectorAll('#friend-trips [data-trip-part="all"] li.new-for-you').length >= 1);
+    })());
+    check('their birds near you are found, nearest first', await (async () => {
+      await page.context().grantPermissions(['geolocation']);
+      await page.context().setGeolocation({ latitude: 51.5, longitude: 0 });
+      await page.click('#friend-near [data-near-go]');
+      await page.waitForSelector('#friend-near .near-list li', { timeout: 10000 });
+      const names = await page.$$eval('#friend-near .near-list li .bird-link', b => b.map(x => x.textContent));
+      return names[0] === 'European Bee-eater' && names.length === 2;
     })());
     check('nothing in Friends makes the page scroll sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: path.join(SHOTS, '1440-friends.png'), fullPage: false });
@@ -275,6 +296,14 @@ const routeTop = page => page.evaluate(() => {
     await page.click('#install-button');
     check('on an iPhone it shows the Add to Home Screen steps', await page.isVisible('#install-ios'));
     await page.screenshot({ path: path.join(SHOTS, '390-install-iphone.png') });
+    await page.context().close();
+    // A friend's link opened in Safari on an iPhone: the code can be copied into the app (links never open home-screen apps there)
+    page = await openPage(browser, base, 390, 844, { context: { userAgent: IPHONE, isMobile: true, hasTouch: true } });
+    await page.route('https://lyrebird.lifelist.workers.dev/**', route => route.fulfill({ contentType: 'application/json',
+      body: JSON.stringify({ ok: true, code: 'SWIFT-K7Q4-M2XD', updated: Date.now(), summary: { v: 1, name: 'A test friend', birds: [['Erithacus rubecula', '', 'GB']] } }) }));
+    await page.goto(base + '/?friend=SWIFT-K7Q4-M2XD');
+    await page.waitForSelector('#friend-invite:not([hidden])', { timeout: 10000 });
+    check('on an iPhone, a friend\'s link offers their code to copy into the app', (await page.getAttribute('#friend-invite [data-copy-code]', 'data-copy-code')) === 'SWIFT-K7Q4-M2XD');
     await page.context().close();
     // Once installed (opened from the home screen), there's nothing to offer
     page = await openPage(browser, base, 390, 844, { context: { userAgent: IPHONE, isMobile: true, hasTouch: true },

@@ -1254,3 +1254,47 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .code-search { width: 100%; font: 0.95rem var(--sans); padding: 7px 10px; border: 1px solid var(--rule); border-radius: 10px; background: #fff; color: var(--ink); }
 .code-birds[hidden] { display: none; }
 .code-name { font-size: 0.68rem; color: var(--ink-soft); text-align: center; line-height: 1.2; max-width: 100%; overflow-wrap: anywhere; }
+/* Friends: the leaderboard's metrics, friends' milestones, birds near you, and a whole trip */
+.board-metrics { margin: 2px 0 10px; }
+.friend-rank .rank-bird { position: absolute; right: 12px; top: 10px; }
+.friend-rank .rank-bird .icon.sticker img { width: 40px; height: 40px; }
+.friend-rank.none { opacity: 0.75; }
+.friend-rank .none-yet { margin-top: 6px; }
+.friend-milestones, .friend-near { margin: 4px 0 18px; }
+.friend-milestones h3, .friend-near h3 { margin: 0 0 6px; font: 600 1.1rem var(--serif); color: var(--green); }
+.friend-milestones .milestone-list { margin-bottom: 6px; }
+.friend-near { padding: 12px 14px; background: var(--card-raised); border: 1px solid var(--rule); border-top: 3px solid var(--kind-place); border-radius: var(--card-radius); box-shadow: var(--card-shadow); }
+.near-go { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 6px 0; }
+.near-go label { display: flex; flex-direction: column; gap: 3px; font-size: 0.82rem; color: var(--ink-soft); }
+.near-go select { font: 0.92rem var(--sans); padding: 6px 8px; border: 1px solid var(--rule); border-radius: 10px; background: #fff; color: var(--ink); }
+.friend-wall li.new-for-you .bird-link { background: color-mix(in srgb, var(--kind-lifer) 16%, transparent); box-shadow: inset 0 0 0 2px var(--kind-lifer); }
+[data-trip-part][hidden] { display: none; }
+/* Friends: each person's colour and picture (their code's bird) */
+.avatar { --size: 30px; flex: none; display: inline-grid; place-items: center; width: var(--size); height: var(--size); border-radius: 50%; overflow: hidden;
+  background: color-mix(in srgb, var(--person) 14%, #fff); box-shadow: inset 0 0 0 2px var(--person); vertical-align: middle; margin-right: 6px; }
+.avatar .icon, .avatar .icon.sticker { display: grid; place-items: center; }
+.avatar .icon.sticker img { width: calc(var(--size) * 0.86); height: calc(var(--size) * 0.86); object-fit: contain; }
+.avatar .icon svg { width: calc(var(--size) * 0.7); height: calc(var(--size) * 0.7); color: var(--person); }
+.avatar-letter { font: 700 calc(var(--size) * 0.45) var(--sans); color: var(--person); }
+.friend-rank .who { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+.friend-chip { display: inline-flex; align-items: center; padding-left: 4px; }
+.friend-chip .avatar { margin-right: 6px; }
+.friend-head { display: flex; align-items: center; }
+.milestone-title .avatar { margin-right: 5px; vertical-align: -4px; }
+.friend-trip summary .avatar { vertical-align: -6px; }
+.share-code-big { display: flex; align-items: center; gap: 4px; }
+.colour-pick { margin: 10px 0 4px; padding: 0; border: 0; min-width: 0; }
+.colour-pick legend { padding: 0; font-size: 0.88rem; color: var(--ink-soft); margin-bottom: 4px; }
+.colour-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.colour-swatch { width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--swatch); cursor: pointer; box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--rule); }
+.colour-swatch[aria-checked="true"] { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--swatch); }
+.colour-swatch:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+.friend-rank .who .ai-note { margin: 0 0 0 4px; font-size: 0.8rem; }
+/* Friends' milestones: two labelled rows of filters, spaced apart */
+.feed-filters { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 10px; margin: 4px 0 14px; }
+.feed-label { font: 600 0.72rem var(--sans); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-soft); }
+.feed-filters .milestone-filter { gap: 6px; }
+.feed-people .milestone-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px 2px 3px; font-size: 0.88rem; }
+.feed-people .milestone-chip[data-fwho=""] { padding-left: 10px; }
+.feed-people .avatar { margin: 0; }
+@media (max-width: 520px) { .feed-filters { grid-template-columns: 1fr; gap: 4px; } .feed-filters .milestone-filter { margin-bottom: 6px; } }

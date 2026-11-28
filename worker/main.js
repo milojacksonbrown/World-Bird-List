@@ -154,6 +154,8 @@ async function tables_(env) {
   // shares: life lists shared with friends: the checked summary, a fingerprint of its edit key (never the
   // key itself), when it was last updated, and the version before (for "what's new" later)
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS shares (code TEXT PRIMARY KEY, data TEXT NOT NULL, keyhash TEXT NOT NULL, updated INTEGER NOT NULL, prev TEXT)').run();
+  // "follower has added target": kept until target next looks, so they can add follower back
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS follows (target TEXT NOT NULL, follower TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (target, follower))').run();
   tablesReady = true;
 }
 
@@ -224,6 +226,23 @@ async function shareW_(req, env) {
     if (row.keyhash !== await keyHash_(req.editKey)) return { problem: { ok: false, error: 'not-allowed', message: 'That edit key doesn\'t match this code.' } };
     return { row };
   };
+  if (req.op === 'follow') {
+    // Only the owner of `from` (their edit key) can say they've added someone, and both lists must exist
+    const me = await env.DB.prepare('SELECT keyhash FROM shares WHERE code = ?1').bind(req.from).first();
+    if (!me || me.keyhash !== await keyHash_(req.editKey)) return { ok: false, error: 'not-allowed', message: 'That edit key doesn\'t match your code.' };
+    if (!(await env.DB.prepare('SELECT code FROM shares WHERE code = ?1').bind(req.code).first())) return { ok: false, error: 'not-found', message: 'No list is shared under that code.' };
+    if (!(await takeW_(env, 'FOLLOW_', LYREBIRD.FOLLOW_CAP))) return { ok: false, error: 'limit', message: 'Please try again tomorrow.' };
+    await env.DB.prepare('INSERT OR IGNORE INTO follows (target, follower, at) VALUES (?1, ?2, ?3)').bind(req.code, req.from, Date.now()).run();
+    return { ok: true };
+  }
+  if (req.op === 'followers') {
+    const o = await owned();
+    if (o.problem) return o.problem;
+    // Who has added you (whose lists still exist), each told once; and notes older than a year go
+    const rows = (await env.DB.prepare('SELECT f.follower AS code FROM follows f JOIN shares s ON s.code = f.follower WHERE f.target = ?1 ORDER BY f.at').bind(req.code).all()).results || [];
+    await env.DB.prepare('DELETE FROM follows WHERE target = ?1 OR at < ?2').bind(req.code, Date.now() - LYREBIRD.SHARE_DAYS * 86400000).run();
+    return { ok: true, codes: rows.map(r => r.code) };
+  }
   if (req.op === 'recode') {
     const o = await owned();
     if (o.problem) return o.problem;
@@ -237,6 +256,9 @@ async function shareW_(req, env) {
         .bind(code, req.code).first();
       if (moved) {
         await env.DB.prepare('DELETE FROM shares WHERE code = ?1').bind(req.code).run();
+        // Anyone waiting to be added back (or to add you back) follows you to the new code
+        await env.DB.prepare('UPDATE OR IGNORE follows SET target = ?1 WHERE target = ?2').bind(code, req.code).run();
+        await env.DB.prepare('UPDATE OR IGNORE follows SET follower = ?1 WHERE follower = ?2').bind(code, req.code).run();
         return { ok: true, code, was: req.code };
       }
     }
@@ -246,6 +268,7 @@ async function shareW_(req, env) {
     const o = await owned();
     if (o.problem) return o.problem;
     await env.DB.prepare('DELETE FROM shares WHERE code = ?1').bind(req.code).run();
+    await env.DB.prepare('DELETE FROM follows WHERE target = ?1 OR follower = ?1').bind(req.code).run();
     return { ok: true, code: req.code, deleted: true };
   }
   // put

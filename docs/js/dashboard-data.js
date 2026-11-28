@@ -974,7 +974,7 @@ function latestOuting_(outings) {
  * @param {string} name  the display name
  * @param {Date} [today]
  */
-function shareSummary_(d, checklist, name, today, trip) {
+function shareSummary_(d, checklist, name, today, trip, bests, look) {
   const ymd = x => (x && typeof x.getFullYear === 'function' && !isNaN(x) ? x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0') : '');
   const stats = (d.stats && d.stats.species) || {};
   const birds = (d.lifers || []).map(l => {
@@ -982,7 +982,111 @@ function shareSummary_(d, checklist, name, today, trip) {
     return [sp.code || sp.sci, ymd(l.date), (stats[l.i] && stats[l.i].firstCountry) || ''];
   });
   return { v: 1, name: String(name || '').trim().slice(0, 40), made: ymd(today || new Date()),
-    totals: { species: birds.length, families: d.totals.families, countries: d.totals.countries }, birds, ...(trip ? { trip } : {}) };
+    totals: { species: birds.length, families: d.totals.families, countries: d.totals.countries }, birds, ...(trip ? { trip } : {}),
+    ...(look ? { look } : {}),
+    ...(bests ? { bests: { day: bests.day, trip: bests.trip, place: sharedSpot_(bests.place, bests.names), checklist: sharedSpot_(bests.checklist, bests.names),
+      logged: bests.logged && { key: bests.logged.key, lists: bests.logged.lists } } } : {}) };
+}
+
+/** A best place or checklist as shared: its area always, its location's name only if you chose to share names. */
+function sharedSpot_(x, names) {
+  if (!x) return null;
+  const out = Object.assign({}, x);
+  if (!names) delete out.name;
+  return out;
+}
+
+/**
+ * Your bests, for the friends' leaderboard: the most species in one day, in one trip, at one place (every
+ * checklist at the same location) and on one checklist, and the bird on the most checklists. A place and a
+ * checklist come with their area (county and state); their location's name is kept as `name`, which is only
+ * shared if you choose (a personal location is often someone's home).
+ * @param {Object} d  buildDashboard_'s result (outings and stats)
+ * @param {Array<Array>} rows  the eBird file's rows
+ * @param {Object} index  { bySci, byCommon, fixes }
+ * @return {{day:?{date, species, cc}, trip:?{from, to, species, countries}, place:?{species, cc, state, county, name},
+ *   checklist:?{date, species, cc, state, county, name}, logged:?{key, lists, i}}}
+ */
+function bests_(d, rows, index, checklist) {
+  const o = d.outings || {}, most = (list, f) => (list || []).reduce((b, x) => (!b || f(x) > f(b) ? x : b), null);
+  const day = most(o.days, x => x.species), trip = most(o.trips, x => x.species);
+  // One place: every checklist at the same location name (in the same state), all species together;
+  // one checklist: the species on a single list
+  let place = null, list = null;
+  if (rows && rows.length > 1) {
+    const col = outingColumns_(rows[0]), at = new Map(), lists = new Map();
+    const cell = (row, c) => (c >= 0 ? String(row[c] == null ? '' : row[c]).trim() : '');
+    if (col.loc >= 0 && col.sci >= 0) {
+      for (let r = 1; r < rows.length; r++) {
+        const row = rows[r], loc = cell(row, col.loc), state = cell(row, col.state), county = cell(row, col.county);
+        const res = resolveEbirdName_(cell(row, col.sci), cell(row, col.common), index);
+        if (res.skip || res.target === undefined || res.target === null) continue;
+        const where = { cc: /^[A-Z]{2}$/.test(state.slice(0, 2)) ? state.slice(0, 2) : '', state: /^[A-Z]{2}-[A-Z0-9]{1,4}$/.test(state) ? state : '', county: county.slice(0, 60), name: loc.slice(0, 60) };
+        if (loc) {
+          const k = loc + '|' + state, p = at.get(k) || Object.assign({ sp: new Set() }, where);
+          p.sp.add(res.target);
+          at.set(k, p);
+        }
+        const sub = cell(row, col.sub), d = parseEbirdDate_(row[col.date]);
+        if (sub && d) {
+          const l = lists.get(sub) || Object.assign({ sp: new Set(), date: isoDay_(d) }, where);
+          l.sp.add(res.target);
+          lists.set(sub, l);
+        }
+      }
+      const out = x => x && Object.assign({ species: x.sp.size }, x, { sp: undefined });
+      place = out(most([...at.values()], x => x.sp.size));
+      list = out(most([...lists.values()], x => x.sp.size));
+      [place, list].forEach(x => { if (x) delete x.sp; });
+    }
+  }
+  const st = (d.stats && d.stats.species) || {};
+  const top = most(Object.keys(st).map(Number).filter(i => checklist.species[i]), i => st[i].checklists);
+  return {
+    day: day && day.species ? { date: day.date, species: day.species, cc: /^[A-Z]{2}$/.test(day.country) ? day.country : '' } : null,
+    trip: trip && trip.species ? { from: trip.from, to: trip.to, species: trip.species, countries: /^[A-Z]{2}$/.test(trip.country) ? [trip.country] : [] } : null,
+    place,
+    checklist: list,
+    logged: top !== null && st[top].checklists ? { key: checklist.species[top].code || checklist.species[top].sci, lists: st[top].checklists, i: top } : null,
+  };
+}
+
+/**
+ * A friend's milestones, worked out from what they share (each species' first date and country):
+ * as milestones_ (lifers, families, countries), so nothing more is shared for them.
+ */
+function friendMilestones_(lifers, checklist) {
+  const list = [], countries = {};
+  lifers.forEach((v, i) => {
+    if (!v.date) return;
+    const when = new Date(v.date + 'T12:00:00'), sp = checklist.species[i];
+    list.push({ i, common: sp.common, familyLatin: sp.family, family: sp.familyEn || sp.family, date: when });
+    if (v.cc && (!countries[v.cc] || when < countries[v.cc].firstVisit)) countries[v.cc] = { firstVisit: when };
+  });
+  return milestones_(list, countries);
+}
+
+/**
+ * Birds reported near you (eBird's recent sightings, via Lyrebird) that are on a list you care about,
+ * e.g. a friend's birds you haven't seen: each species once, at its nearest place, nearest first.
+ * @param {Object} reply  {species: [{code, date, loc, lat, lng}]} from Lyrebird's "recent" with near
+ * @param {Set<number>} wanted  checklist species
+ * @param {{lat:number, lng:number}} here
+ * @return {Array<{i, loc, date, km:?number, lat:?number, lng:?number}>}
+ */
+function birdsNear_(reply, checklist, wanted, here) {
+  speciesFromKeys_([], checklist);
+  const best = new Map();
+  ((reply && reply.species) || []).forEach(o => {
+    const i = checklist._byCode.get(o && o.code);
+    if (i === undefined || !wanted.has(i)) return;
+    const has = isFinite(o.lat) && isFinite(o.lng) && o.lat !== null && o.lng !== null;
+    const km = has ? Math.round(kmBetween_(here, { lat: Number(o.lat), lng: Number(o.lng) }) * 10) / 10 : null;
+    const b = { i, loc: String(o.loc || ''), date: String(o.date || ''), km, lat: has ? Number(o.lat) : null, lng: has ? Number(o.lng) : null };
+    const had = best.get(i);
+    if (!had || (km !== null && (had.km === null || km < had.km))) best.set(i, b);
+  });
+  return [...best.values()].sort((a, b) => (a.km === null) - (b.km === null) || (a.km || 0) - (b.km || 0) || a.i - b.i);
 }
 
 /**
@@ -1082,6 +1186,34 @@ function compareLists_(mine, theirs, checklist) {
     .sort((a, b) => Math.abs(b.mine - b.theirs) - Math.abs(a.mine - a.theirs) || a.first - b.first)
     .map(({ family, latin, mine: a, theirs: b, members }) => ({ family, latin, mine: a, theirs: b, members: members.sort((x, y) => x - y) }));
   return { both: [...m].filter(i => t.has(i)).length, onlyMine, onlyTheirs, families };
+}
+
+// ---------- How a friend appears: their colour and their picture ----------
+
+// The colours a sharer can choose (as SHARE_COLOURS_ in Lyrebird.gs), each readable on the page's paper
+const SHARE_COLOURS_ = [['green', '#2f6b4f'], ['teal', '#1f7a7a'], ['blue', '#2d5fa8'], ['plum', '#7a3f8f'],
+  ['rose', '#c0466e'], ['rust', '#b4532a'], ['gold', '#a8801f'], ['slate', '#55606e']];
+
+/**
+ * How someone appears to friends: the colour they chose (or, if none, one worked out from their code, so it
+ * never changes), and their picture: the bird they chose, or else a bird whose name ends in their code's word.
+ * @return {{colour:string, hex:string, i:?number}}
+ */
+function shareLook_(summary, code, checklist, hasSticker) {
+  const look = (summary && summary.look) || {};
+  let colour = SHARE_COLOURS_.find(([id]) => id === look.colour);
+  if (!colour) {
+    let h = 0;
+    for (const ch of String(code || '')) h = (h * 31 + ch.charCodeAt(0)) % 9973;
+    colour = SHARE_COLOURS_[h % SHARE_COLOURS_.length];
+  }
+  let i = look.bird ? speciesFromKeys_([look.bird], checklist).found[0] : undefined;
+  if (i === undefined && code) {
+    const word = String(code).split('-')[0], matches = checklist.species.filter(sp => !sp.extinct && shareWord_(sp.common) === word);
+    const pick = matches.find(sp => !hasSticker || hasSticker(sp.i)) || matches[0];
+    if (pick) i = pick.i;
+  }
+  return { colour: colour[0], hex: colour[1], i: i === undefined ? null : i };
 }
 
 // ---------- The bird a sharing code starts with ----------

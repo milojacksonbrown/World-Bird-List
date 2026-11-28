@@ -282,12 +282,15 @@
             <div class="friend-form-row"><input id="friend-code" type="text" maxlength="26" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. SWIFT-K7Q4-M2XD">
               <button type="submit" class="button primary">Add</button></div>
           </form>
+          <p class="ai-note">When you add a friend, they're told, and you're added to their friends too (once you share your own list).</p>
           <p id="friend-note" class="ai-note" aria-live="polite"></p>
           <ul id="friend-list" class="friend-list"></ul>
         </section>
       </div>
       <!-- Once you have friends: a leaderboard, and the birds on their latest trips you haven't seen (app.js) -->
       <section id="friend-board" class="friend-board" aria-label="You and your friends" hidden></section>
+      <section id="friend-milestones" class="friend-milestones" aria-label="Your friends' milestones" hidden></section>
+      <section id="friend-near" class="friend-near" aria-label="Your friends' birds near you" hidden></section>
       <section id="friend-trips" class="friend-trips" aria-label="Your friends' latest trips" hidden></section>
       <div id="friend-compare" class="friend-compare" aria-live="polite"></div>
       <p class="ai-note">A shared list holds only your display name and, for each species, when and in which country you first saw it,

@@ -1402,7 +1402,8 @@ const LYREBIRD = {
   SHARE_MAX_BIRDS: 12000,  // most species in a shared list (every living bird is about 11,000)
   SHARE_DAYS: 365,         // a shared list not updated for a year is deleted
   SHARE_TRIP_BIRDS: 2000,
-  SHARE_MANY: 50,          // most lists read in one request  // most species on a shared latest trip
+  SHARE_MANY: 50,
+  FOLLOW_CAP: 1000,        // "added you" notes per day, for everyone together          // most lists read in one request  // most species on a shared latest trip
   QUERY_CACHE_S: 21600,    // a question's checked answer is remembered for 6 hours (that day only)
 };
 
@@ -1532,7 +1533,15 @@ function checkRequest_(b) {
 
   if (b.action === 'share') {
     const op = b.op, codeOk = typeof b.code === 'string' && SHARE_CODE_.test(b.code), keyOk = typeof b.editKey === 'string' && /^[0-9a-f]{32}$/.test(b.editKey);
-    if (!['put', 'get', 'many', 'delete', 'recode'].includes(op)) return { problem: 'op must be put, get, many, delete or recode.' };
+    if (!['put', 'get', 'many', 'delete', 'recode', 'follow', 'followers'].includes(op)) return { problem: 'op must be put, get, many, delete, recode, follow or followers.' };
+    // follow: "I (from, proved by my edit key) have added you (code)", so you can add me back;
+    // followers: who has added me (proved by my edit key), each told once
+    if (op === 'follow') {
+      const fromOk = typeof b.from === 'string' && SHARE_CODE_.test(b.from);
+      return codeOk && fromOk && keyOk && b.code !== b.from ? { problem: '', action: 'share', op, code: b.code, from: b.from, editKey: b.editKey }
+        : { problem: 'A friend\'s code, your own code and your edit key are needed.' };
+    }
+    if (op === 'followers') return codeOk && keyOk ? { problem: '', action: 'share', op, code: b.code, editKey: b.editKey } : { problem: 'A code and its edit key are needed.' };
     if (op === 'many') {   // several friends' lists in one request, for the leaderboard
       const ok = Array.isArray(b.codes) && b.codes.length >= 1 && b.codes.length <= LYREBIRD.SHARE_MANY && b.codes.every(c => typeof c === 'string' && SHARE_CODE_.test(c));
       return ok ? { problem: '', action: 'share', op, codes: [...new Set(b.codes)] } : { problem: 'Give 1 to ' + LYREBIRD.SHARE_MANY + ' sharing codes.' };
@@ -1852,6 +1861,8 @@ const SHARE_WORDS_ = (
 ).split(',');
 // ---- end of the words ----
 const SHARE_LETTERS_ = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+// The colours a sharer can choose (as SHARE_COLOURS_ in docs/js/dashboard-data.js)
+const SHARE_COLOURS_ = ['green', 'teal', 'blue', 'plum', 'rose', 'rust', 'gold', 'slate'];
 
 const SHARE_WORD_SET_ = new Set(SHARE_WORDS_);
 
@@ -1899,6 +1910,38 @@ function checkShareSummary_(s) {
       return { problem: 'The latest trip isn\'t in the expected form.' };
     }
     summary.trip = { from: tr.from, to: tr.to, countries: [...new Set(tr.countries)], birds: [...new Set(tr.birds)] };
+  }
+  // How its sharer appears to friends: a colour from the palette, and their picture (their code's bird)
+  if (s.look != null) {
+    const l = s.look;
+    if (typeof l !== 'object' || Array.isArray(l) || (l.colour != null && !SHARE_COLOURS_.includes(l.colour)) || (l.bird != null && !key(l.bird))) {
+      return { problem: 'The look isn\'t in the expected form.' };
+    }
+    summary.look = Object.assign({}, l.colour ? { colour: l.colour } : {}, l.bird ? { bird: l.bird } : {});
+  }
+  // Bests, for the leaderboard: counts, dates and areas (a place's name only if its sharer chose)
+  if (s.bests != null) {
+    const b = s.bests, n = v => Number.isInteger(v) && v > 0 && v <= 20000, cc = v => v === '' || (typeof v === 'string' && /^[A-Z]{2}$/.test(v));
+    const obj = v => v != null && typeof v === 'object' && !Array.isArray(v), day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+    const bad = () => ({ problem: 'The bests aren\'t in the expected form.' });
+    if (!obj(b)) return bad();
+    const out = {};
+    if (b.day != null) { if (!obj(b.day) || !day(b.day.date) || !n(b.day.species) || !cc(b.day.cc || '')) return bad(); out.day = { date: b.day.date, species: b.day.species, cc: b.day.cc || '' }; }
+    if (b.trip != null) {
+      const t = b.trip;
+      if (!obj(t) || !day(t.from) || !day(t.to) || t.from > t.to || !n(t.species) || !Array.isArray(t.countries) || t.countries.length > 10 || !t.countries.every(c => c && cc(c))) return bad();
+      out.trip = { from: t.from, to: t.to, species: t.species, countries: [...new Set(t.countries)] };
+    }
+    // A place or a checklist: its count and area, and its location's name if its sharer chose to share it
+    const text = v => (typeof v === 'string' ? v.replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60) : '');
+    const area = x => ({ cc: x.cc || '', state: typeof x.state === 'string' && /^[A-Z]{2}-[A-Z0-9]{1,4}$/.test(x.state) ? x.state : '', county: text(x.county), ...(text(x.name) ? { name: text(x.name) } : {}) });
+    if (b.place != null) { if (!obj(b.place) || !n(b.place.species) || !cc(b.place.cc || '')) return bad(); out.place = Object.assign({ species: b.place.species }, area(b.place)); }
+    if (b.checklist != null) {
+      if (!obj(b.checklist) || !day(b.checklist.date) || !n(b.checklist.species) || !cc(b.checklist.cc || '')) return bad();
+      out.checklist = Object.assign({ date: b.checklist.date, species: b.checklist.species }, area(b.checklist));
+    }
+    if (b.logged != null) { if (!obj(b.logged) || !key(b.logged.key) || !n(b.logged.lists)) return bad(); out.logged = { key: b.logged.key, lists: b.logged.lists }; }
+    summary.bests = out;
   }
   return { problem: '', summary };
 }
@@ -2242,6 +2285,8 @@ async function tables_(env) {
   // shares: life lists shared with friends: the checked summary, a fingerprint of its edit key (never the
   // key itself), when it was last updated, and the version before (for "what's new" later)
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS shares (code TEXT PRIMARY KEY, data TEXT NOT NULL, keyhash TEXT NOT NULL, updated INTEGER NOT NULL, prev TEXT)').run();
+  // "follower has added target": kept until target next looks, so they can add follower back
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS follows (target TEXT NOT NULL, follower TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (target, follower))').run();
   tablesReady = true;
 }
 
@@ -2312,6 +2357,23 @@ async function shareW_(req, env) {
     if (row.keyhash !== await keyHash_(req.editKey)) return { problem: { ok: false, error: 'not-allowed', message: 'That edit key doesn\'t match this code.' } };
     return { row };
   };
+  if (req.op === 'follow') {
+    // Only the owner of `from` (their edit key) can say they've added someone, and both lists must exist
+    const me = await env.DB.prepare('SELECT keyhash FROM shares WHERE code = ?1').bind(req.from).first();
+    if (!me || me.keyhash !== await keyHash_(req.editKey)) return { ok: false, error: 'not-allowed', message: 'That edit key doesn\'t match your code.' };
+    if (!(await env.DB.prepare('SELECT code FROM shares WHERE code = ?1').bind(req.code).first())) return { ok: false, error: 'not-found', message: 'No list is shared under that code.' };
+    if (!(await takeW_(env, 'FOLLOW_', LYREBIRD.FOLLOW_CAP))) return { ok: false, error: 'limit', message: 'Please try again tomorrow.' };
+    await env.DB.prepare('INSERT OR IGNORE INTO follows (target, follower, at) VALUES (?1, ?2, ?3)').bind(req.code, req.from, Date.now()).run();
+    return { ok: true };
+  }
+  if (req.op === 'followers') {
+    const o = await owned();
+    if (o.problem) return o.problem;
+    // Who has added you (whose lists still exist), each told once; and notes older than a year go
+    const rows = (await env.DB.prepare('SELECT f.follower AS code FROM follows f JOIN shares s ON s.code = f.follower WHERE f.target = ?1 ORDER BY f.at').bind(req.code).all()).results || [];
+    await env.DB.prepare('DELETE FROM follows WHERE target = ?1 OR at < ?2').bind(req.code, Date.now() - LYREBIRD.SHARE_DAYS * 86400000).run();
+    return { ok: true, codes: rows.map(r => r.code) };
+  }
   if (req.op === 'recode') {
     const o = await owned();
     if (o.problem) return o.problem;
@@ -2325,6 +2387,9 @@ async function shareW_(req, env) {
         .bind(code, req.code).first();
       if (moved) {
         await env.DB.prepare('DELETE FROM shares WHERE code = ?1').bind(req.code).run();
+        // Anyone waiting to be added back (or to add you back) follows you to the new code
+        await env.DB.prepare('UPDATE OR IGNORE follows SET target = ?1 WHERE target = ?2').bind(code, req.code).run();
+        await env.DB.prepare('UPDATE OR IGNORE follows SET follower = ?1 WHERE follower = ?2').bind(code, req.code).run();
         return { ok: true, code, was: req.code };
       }
     }
@@ -2334,6 +2399,7 @@ async function shareW_(req, env) {
     const o = await owned();
     if (o.problem) return o.problem;
     await env.DB.prepare('DELETE FROM shares WHERE code = ?1').bind(req.code).run();
+    await env.DB.prepare('DELETE FROM follows WHERE target = ?1 OR follower = ?1').bind(req.code).run();
     return { ok: true, code: req.code, deleted: true };
   }
   // put

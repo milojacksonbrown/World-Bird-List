@@ -529,3 +529,61 @@ test('Friends: a code\'s bird is chosen from your own birds, one per word, fille
   assert.ok(run('SHARE_FALLBACK_.every(s => CLF.bySci.has(s.toLowerCase()))'));
   assert.ok(plain(run('SHARE_FALLBACK_.map(s => shareWord_(CLF.species[CLF.bySci.get(s.toLowerCase())].common))')).every(w => accepted.has(w)));
 });
+
+test('Friends: your bests (day, trip, place, most-logged bird), a friend\'s milestones, and their birds near you', () => {
+  ctx.AVILIST = data('avilist.json');
+  run('var CLF = loadChecklist_(AVILIST)');
+  const idx = sci => run('CLF.bySci.get("' + sci.toLowerCase() + '")');
+  const robin = idx('Erithacus rubecula'), hoopoe = idx('Upupa epops'), beeEater = idx('Merops apiaster');
+  // Bests: the biggest day and trip from the outings, the place with most species (by name, not shared), the bird on most checklists
+  ctx.BD = { outings: { days: [{ date: '2025-04-11', species: 30, country: 'ES' }, { date: '2025-05-01', species: 12, country: 'GB' }],
+    trips: [{ from: '2025-04-10', to: '2025-04-14', species: 61, country: 'ES' }] },
+    stats: { species: { [robin]: { checklists: 40 }, [hoopoe]: { checklists: 3 } } } };
+  ctx.BR = [['Submission ID', 'Common Name', 'Scientific Name', 'Location', 'State/Province', 'County', 'Date'],
+    ['S1', 'European Robin', 'Erithacus rubecula', 'My garden', 'GB-ENG', 'Suffolk', '2025-05-01'],
+    ['S2', 'Eurasian Hoopoe', 'Upupa epops', 'Doñana', 'ES-AN', 'Huelva', '2025-04-11'],
+    ['S3', 'European Bee-eater', 'Merops apiaster', 'Doñana', 'ES-AN', 'Huelva', '2025-04-12'],
+    ['S1', 'Eurasian Hoopoe', 'Upupa epops', 'My garden', 'GB-ENG', 'Suffolk', '2025-05-01'],
+    ['S3', 'Greater Flamingo', 'Phoenicopterus roseus', 'Doñana', 'ES-AN', 'Huelva', '2025-04-12']];
+  const b = plain(run('bests_(BD, BR, { bySci: CLF.bySci, byCommon: CLF.byCommon, fixes: new Map() }, CLF)'));
+  assert.deepEqual(b.day, { date: '2025-04-11', species: 30, cc: 'ES' });
+  assert.deepEqual(b.trip, { from: '2025-04-10', to: '2025-04-14', species: 61, countries: ['ES'] });
+  assert.deepEqual(b.place, { species: 3, cc: 'ES', state: 'ES-AN', county: 'Huelva', name: 'Doñana' });     // two lists at one place
+  assert.deepEqual(b.checklist, { species: 2, date: '2025-05-01', cc: 'GB', state: 'GB-ENG', county: 'Suffolk', name: 'My garden' });
+  // A location's name is shared only if you choose
+  ctx.BB = b;
+  assert.ok(!('name' in plain(run('sharedSpot_(BB.place, false)'))));
+  assert.equal(plain(run('sharedSpot_(BB.place, true)')).name, 'Doñana');
+  assert.deepEqual([b.logged.i, b.logged.lists], [robin, 40]);
+  // A friend's milestones, from their first dates and countries
+  ctx.FL2 = new Map([[robin, { date: '2020-05-01', cc: 'GB' }], [hoopoe, { date: '2024-04-10', cc: 'ES' }], [beeEater, { date: '', cc: '' }]]);
+  const ms = plain(run('friendMilestones_(FL2, CLF)'));
+  assert.deepEqual(ms.map(m => m.key), ['country:ES', 'country:GB', 'families:1', 'lifers:1']);   // newest first; undated left out
+  // Their birds near you: once each, at the nearest place, nearest first
+  ctx.NR = { species: [{ code: run('CLF.species[' + hoopoe + '].code'), loc: 'Far', date: '2026-11-20', lat: 51.0, lng: 0 },
+    { code: run('CLF.species[' + hoopoe + '].code'), loc: 'Near', date: '2026-11-21', lat: 51.45, lng: 0 },
+    { code: run('CLF.species[' + beeEater + '].code'), loc: 'Somewhere', date: '2026-11-19', lat: 51.6, lng: 0 },
+    { code: run('CLF.species[' + robin + '].code'), loc: 'Garden', date: '2026-11-22', lat: 51.5, lng: 0 }] };
+  ctx.WANT = new Set([hoopoe, beeEater]);
+  const near = plain(run('birdsNear_(NR, CLF, WANT, { lat: 51.5, lng: 0 })'));
+  assert.deepEqual(near.map(x => [x.i, x.loc]), [[hoopoe, 'Near'], [beeEater, 'Somewhere']]);
+  assert.ok(near[0].km > 5 && near[0].km < 6);
+});
+
+test('Friends: how someone appears: the colour they chose, else a steady one from their code; their bird, else one from their code\'s word', () => {
+  ctx.AVILIST = data('avilist.json');
+  run('var CLF = loadChecklist_(AVILIST)');
+  const idx = sci => run('CLF.bySci.get("' + sci.toLowerCase() + '")');
+  const chosen = plain(run('shareLook_({ look: { colour: "plum", bird: "Erithacus rubecula" } }, "GODWIT-1234-5678", CLF)'));
+  assert.deepEqual(chosen, { colour: 'plum', hex: '#7a3f8f', i: idx('Erithacus rubecula') });
+  // Nothing chosen: a bird whose name ends in GODWIT, and the same colour every time for the same code
+  const a = plain(run('shareLook_({}, "GODWIT-1234-5678", CLF)')), b = plain(run('shareLook_({}, "GODWIT-1234-5678", CLF)'));
+  assert.deepEqual(a, b);
+  assert.equal(run('shareWord_(CLF.species[' + a.i + '].common)'), 'GODWIT');
+  assert.ok(plain(run('SHARE_COLOURS_.map(c => c[0])')).includes(a.colour));
+  // A colour Lyrebird doesn't know falls back to the steady one
+  assert.equal(plain(run('shareLook_({ look: { colour: "neon" } }, "GODWIT-1234-5678", CLF)')).colour, a.colour);
+  // The page's colours are the ones Lyrebird accepts
+  const gs = fs.readFileSync(path.join(__dirname, '..', 'Lyrebird', 'Lyrebird.gs'), 'utf8');
+  assert.deepEqual(JSON.parse(gs.match(/const SHARE_COLOURS_ = (\[[^\]]*\]);/)[1].replace(/'/g, '"')), plain(run('SHARE_COLOURS_.map(c => c[0])')));
+});

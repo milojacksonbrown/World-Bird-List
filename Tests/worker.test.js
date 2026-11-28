@@ -282,3 +282,24 @@ test('shared lists: a list can move to a new code (with its key and what\'s new)
   assert.equal((await post({ action: 'share', op: 'put', code: moved.code, editKey: made.editKey, summary })).ok, true);
   assert.equal((await post({ action: 'share', op: 'delete', code: moved.code, editKey: made.editKey })).deleted, true);
 });
+
+test('shared lists: when someone adds your code, you can add them back (each told once; follows a new code; gone when deleted)', async () => {
+  const { post } = await setup();
+  const summary = name => ({ name, birds: [['eurrob1', '2025-01-02', 'GB']] });
+  const a = await post({ action: 'share', op: 'put', summary: summary('A') }), b = await post({ action: 'share', op: 'put', summary: summary('B') });
+  // Only B's own key can say B added A
+  assert.equal((await post({ action: 'share', op: 'follow', code: a.code, from: b.code, editKey: a.editKey })).error, 'not-allowed');
+  assert.equal((await post({ action: 'share', op: 'follow', code: 'OWL-0000-0000', from: b.code, editKey: b.editKey })).error, 'not-found');
+  assert.equal((await post({ action: 'share', op: 'follow', code: a.code, from: b.code, editKey: b.editKey })).ok, true);
+  assert.equal((await post({ action: 'share', op: 'follow', code: a.code, from: b.code, editKey: b.editKey })).ok, true);   // twice is once
+  // Only A can see who added A
+  assert.equal((await post({ action: 'share', op: 'followers', code: a.code, editKey: b.editKey })).error, 'not-allowed');
+  // B changes code before A looks: A hears the new one
+  const b2 = await post({ action: 'share', op: 'recode', code: b.code, editKey: b.editKey, word: 'ROBIN' });
+  assert.deepEqual((await post({ action: 'share', op: 'followers', code: a.code, editKey: a.editKey })).codes, [b2.code]);
+  assert.deepEqual((await post({ action: 'share', op: 'followers', code: a.code, editKey: a.editKey })).codes, []);         // told once
+  // A deleted list leaves no notes behind
+  await post({ action: 'share', op: 'follow', code: a.code, from: b2.code, editKey: b.editKey });
+  await post({ action: 'share', op: 'delete', code: b2.code, editKey: b.editKey });
+  assert.deepEqual((await post({ action: 'share', op: 'followers', code: a.code, editKey: a.editKey })).codes, []);
+});

@@ -2,9 +2,12 @@
   "name": "Life List: a field guide to your birds",
   "short_name": "Life List",
   "description": "Your eBird life list as a field guide, matched to AviList. Your file stays on your device.",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "launch_handler": { "client_mode": ["navigate-existing", "auto"] },
+  "handle_links": "preferred",
   "background_color": "#f4eee1",
   "theme_color": "#1b4332",
   "icons": [

@@ -619,6 +619,21 @@ test('share: a shared list is checked and tidied to just names, dates and countr
   assert.ok(bad({ ...SHARED, trip: { ...trip, countries: ['Spain'] } }));
   assert.ok(bad({ ...SHARED, trip: { ...trip, birds: [] } }));
   assert.ok(bad({ ...SHARED, trip: 'Spain' }));
+  // A look: a palette colour and a bird
+  assert.deepEqual(JSON.parse(JSON.stringify(run('checkShareSummary_(' + JSON.stringify({ ...SHARED, look: { colour: 'plum', bird: 'eurrob1', extra: 1 } }) + ')').summary.look)), { colour: 'plum', bird: 'eurrob1' });
+  assert.ok(bad({ ...SHARED, look: { colour: '#ff0000' } }));
+  assert.ok(bad({ ...SHARED, look: { bird: '<img>' } }));
+  // Bests: counts, dates and areas
+  const bests = { day: { date: '2025-04-12', species: 88, cc: 'ES' }, trip: { from: '2025-04-10', to: '2025-04-14', species: 140, countries: ['ES'] },
+    place: { species: 210, cc: 'GB', state: 'GB-ENG', county: 'Suffolk', name: 'Minsmere <RSPB>', extra: 'x' }, logged: { key: 'eurrob1', lists: 312 },
+    checklist: { date: '2025-05-10', species: 94, cc: 'GB', state: 'GB-ENG', county: 'Norfolk' } };
+  assert.deepEqual(JSON.parse(JSON.stringify(run('checkShareSummary_(' + JSON.stringify({ ...SHARED, bests }) + ')').summary.bests)),
+    { day: bests.day, trip: bests.trip, place: { species: 210, cc: 'GB', state: 'GB-ENG', county: 'Suffolk', name: 'Minsmere RSPB' }, logged: bests.logged,
+      checklist: { date: '2025-05-10', species: 94, cc: 'GB', state: 'GB-ENG', county: 'Norfolk' } });   // a name only if given, without markup
+  assert.ok(bad({ ...SHARED, bests: { day: { date: 'today', species: 5 } } }));
+  assert.ok(bad({ ...SHARED, bests: { logged: { key: '<b>', lists: 3 } } }));
+  assert.ok(bad({ ...SHARED, bests: { place: { species: -1 } } }));
+  assert.ok(bad({ ...SHARED, bests: [] }));
 });
 
 test('share: what\'s new since a list\'s update before', () => {
@@ -649,6 +664,9 @@ test('share: codes are a bird and eight characters; the Apps Script copy has now
   assert.equal(post(JSON.stringify({ action: 'share', op: 'put', word: 'BADGER', summary: SHARED })).error, 'bad-request');
   assert.equal(post(JSON.stringify({ action: 'share', op: 'put', word: 'robin', summary: SHARED })).error, 'bad-request');
   assert.equal(post(JSON.stringify({ action: 'share', op: 'recode', code: code })).error, 'bad-request');                 // needs the edit key
+  assert.equal(post(JSON.stringify({ action: 'share', op: 'follow', code: code, from: code, editKey: '0'.repeat(32) })).error, 'bad-request');   // not yourself
+  assert.equal(post(JSON.stringify({ action: 'share', op: 'follow', code: code, editKey: '0'.repeat(32) })).error, 'bad-request');               // whose
+  assert.equal(post(JSON.stringify({ action: 'share', op: 'followers', code: code })).error, 'bad-request');                                     // needs the key
   // A good request reaches Apps Script, which can't store it
   assert.equal(post(JSON.stringify({ action: 'share', op: 'get', code })).error, 'not-available');
 });
