@@ -349,3 +349,16 @@ test('quizzes: played ones are kept so friends can play the same one; challenges
   await post({ action: 'share', op: 'delete', code: a.code, editKey: a.editKey });
   assert.equal(DB.db.prepare('SELECT COUNT(*) AS n FROM quizzes').get().n, 0);
 });
+
+test('wants and look: changed on a shared list on their own, by its owner, without sending the list again', async () => {
+  const { post } = await setup();
+  const a = await post({ action: 'share', op: 'put', summary: { name: 'A', birds: [['eurrob1', '2025-01-02', 'GB']] } });
+  const wants = { bogey: 'Tichodroma muraria', list: ['snoowl1', 'Tichodroma muraria', 'puffin'] };
+  assert.equal((await post({ action: 'share', op: 'patch', code: a.code, editKey: '0'.repeat(32), wants })).error, 'not-allowed');
+  assert.equal((await post({ action: 'share', op: 'patch', code: a.code, editKey: a.editKey, wants: { list: Array(6).fill('puffin') } })).error, 'bad-request');
+  assert.equal((await post({ action: 'share', op: 'patch', code: a.code, editKey: a.editKey, wants, look: { colour: 'teal' } })).ok, true);
+  const got = await post({ action: 'share', op: 'get', code: a.code });
+  assert.deepEqual(got.summary.wants, { bogey: 'Tichodroma muraria', list: ['snoowl1', 'puffin'] });     // the bogey bird isn't listed twice
+  assert.equal(got.summary.look.colour, 'teal');
+  assert.equal(got.summary.birds.length, 1);                                                          // the list itself unchanged
+});

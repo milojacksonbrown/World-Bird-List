@@ -610,6 +610,11 @@ test('share: a shared list is checked and tidied to just names, dates and countr
   assert.ok(bad({ ...SHARED, birds: [['eurrob1', '', 'Great Britain']] }));
   assert.ok(bad({ ...SHARED, birds: [['eurrob1', '', 'GB', { home: '12 Acacia Avenue' }]] }) === '');   // extra fields simply aren't kept
   assert.ok(!JSON.stringify(run('checkShareSummary_(' + JSON.stringify({ ...SHARED, birds: [['eurrob1', '', 'GB', 'Acacia']] }) + ')').summary).includes('Acacia'));
+  // Birding together: only scrambled fingerprints (10 hex characters), at most 5,000, repeats dropped
+  assert.deepEqual(JSON.parse(JSON.stringify(run('checkShareSummary_(' + JSON.stringify({ ...SHARED, together: ['0123456789', 'abcdef0123', '0123456789'] }) + ')').summary.together)), ['0123456789', 'abcdef0123']);
+  assert.ok(bad({ ...SHARED, together: ['2026-05-09|2612|81'] }));                  // never a day and place in the clear
+  assert.ok(bad({ ...SHARED, together: Array(5001).fill('0123456789') }));
+  assert.ok(bad({ ...SHARED, together: 'abcdef0123' }));
   assert.equal(run('checkShareSummary_(' + JSON.stringify({ ...SHARED, name: '<b>Milo</b>' }) + ')').summary.name, 'bMilo/b');   // no markup in names
   // The latest trip: dates, countries and species only
   const trip = { from: '2026-04-10', to: '2026-04-14', countries: ['ES', 'ES'], birds: ['hoopoe', 'Merops apiaster', 'hoopoe'] };

@@ -38,6 +38,7 @@
   // ---------- Your list, shared ----------
   const DEVICE_PASTE = '<p class="device-paste ai-note">Already sharing on another device (or in the app)? <button type="button" class="text-button" data-device-paste>Paste your device key</button> to use the same code and friends here.</p>';
   const TRIP_LABEL = 'Include my latest trip: its dates, countries and birds (no places)';
+  const TOGETHER_LABEL = 'Find the days my friends and I birded together (shares a scrambled fingerprint of each outing\'s day and place, never the place itself; it works with friends who tick this too)';
   const NAMES_LABEL = 'Name my best place and best checklist on the leaderboard (otherwise just their county; leave unticked if it\'s your home or garden)';
   function renderShareMine() {
     const box = $('#share-mine'), mine = readStore(SHARE_KEY, null);
@@ -50,7 +51,8 @@
           '<button type="submit" class="button primary">Create my code</button></div>' +
           birdPicker() + colourPicker('green') +
           '<label class="friend-check"><input type="checkbox" id="share-trip" checked> ' + TRIP_LABEL + '</label>' +
-          '<label class="friend-check"><input type="checkbox" id="share-names"> ' + NAMES_LABEL + '</label></form>' +
+          '<label class="friend-check"><input type="checkbox" id="share-names"> ' + NAMES_LABEL + '</label>' +
+          '<label class="friend-check"><input type="checkbox" id="share-together"> ' + TOGETHER_LABEL + '</label></form>' +
           '<p id="share-note" class="ai-note" aria-live="polite"></p>' + DEVICE_PASTE);
       return;
     }
@@ -69,7 +71,8 @@
       '<div id="recode-box" hidden></div><div id="device-box" class="device-box" hidden></div>' +
       (!isSample() ? '<div class="share-look-now">' + colourPicker(mine.colour || lookOf({ you: true }).colour) + '</div>' +
         '<label class="friend-check"><input type="checkbox" id="share-trip"' + (mine.trip ? ' checked' : '') + '> ' + TRIP_LABEL + '</label>' +
-        '<label class="friend-check"><input type="checkbox" id="share-names"' + (mine.names ? ' checked' : '') + '> ' + NAMES_LABEL + '</label>' : '') +
+        '<label class="friend-check"><input type="checkbox" id="share-names"' + (mine.names ? ' checked' : '') + '> ' + NAMES_LABEL + '</label>' +
+        '<label class="friend-check"><input type="checkbox" id="share-together"' + (mine.together ? ' checked' : '') + '> ' + TOGETHER_LABEL + '</label>' : '') +
       (stale ? '<p class="ai-note">This file has ' + num(current.d.lifers.length) + ' species; your shared list has ' + num(mine.species) + '. Update it so your friends see your latest.</p>' : '') +
       '<p id="share-note" class="ai-note" aria-live="polite"></p>';
   }
@@ -210,16 +213,49 @@
     return shareTrip_(dayReport_(current.rows, index, o.from, o.to, new Map()), checklist);
   }
 
-  async function sendMine(code, editKey, name, withTrip, word, names, look) {
+  // ---------- Birding together: your outings as scrambled fingerprints (a day and a square about 2 km across) ----------
+  let spotsFor = null, spotsCache = null, hashCache = null;
+  function mySpots() {
+    if (spotsFor !== current) {
+      spotsFor = current; hashCache = null;
+      spotsCache = outingSpots_(current.rows, { bySci: checklist.bySci, byCommon: checklist.byCommon, fixes: getFixes() });
+    }
+    return spotsCache;
+  }
+  /** SHA-256 of a fingerprint, cut to 10 hex characters: enough that two outings never match by chance. */
+  async function togetherHash(key) {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('lifelist-together|' + key));
+    return [...new Uint8Array(b).slice(0, 5)].map(x => x.toString(16).padStart(2, '0')).join('');
+  }
+  /** Every key your outings look for (each square and the 8 around it), scrambled once per file. */
+  async function myHashes() {
+    const spots = mySpots();
+    if (!hashCache) {
+      const keys = [...new Set(spots.flatMap(togetherNear_))], map = new Map();
+      for (let k = 0; k < keys.length; k += 2000) {
+        const part = keys.slice(k, k + 2000), hs = await Promise.all(part.map(togetherHash));
+        part.forEach((key, j) => map.set(key, hs[j]));
+      }
+      hashCache = map;
+    }
+    return hashCache;
+  }
+  async function myTogether() { const map = await myHashes(); return mySpots().map(s => map.get(s.key)); }
+
+  async function sendMine(code, editKey, name, withTrip, word, names, look, together) {
     const trip = withTrip ? myTrip() : null, was = readStore(SHARE_KEY, null) || {};
+    const withTogether = together === undefined ? !!was.together : !!together;
     const lk = look || { colour: was.colour, bird: was.bird };
     const summary = shareSummary_(current.d, checklist, name, undefined, trip, Object.assign({}, myBests(), { names: !!names }),
       lk.colour || lk.bird ? Object.assign({}, lk.colour ? { colour: lk.colour } : {}, lk.bird ? { bird: lk.bird } : {}) : null);
+    if (was.wants) summary.wants = was.wants;                       // your most-wanted birds stay on your list
+    if (withTogether) summary.together = await myTogether();
     const reply = await askLyrebird(Object.assign({ action: 'share', op: 'put', summary }, code ? { code, editKey } : word ? { word } : {}));
     if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
     writeStore(SHARE_KEY, { code: reply.code, editKey: editKey || reply.editKey, name: summary.name, species: summary.totals.species,
-      trip: !!withTrip, names: !!names, colour: lk.colour, bird: lk.bird, tripText: trip ? rangeText(trip.from, trip.to) : '', updated: reply.updated || Date.now() });
+      trip: !!withTrip, names: !!names, together: withTogether, colour: lk.colour, bird: lk.bird, tripText: trip ? rangeText(trip.from, trip.to) : '', updated: reply.updated || Date.now() });
     renderBoard();                                 // your name on the leaderboard
+    renderWants();                                 // and you can choose your most-wanted birds
   }
 
   $('#share-mine').addEventListener('submit', async e => {
@@ -230,7 +266,7 @@
     note.textContent = 'Making your code…';
     const word = chosenWord();
     try {
-      await sendMine('', '', name, $('#share-trip').checked, word, $('#share-names').checked, { colour: codeColour, bird: keyOf(codeBirdI) });
+      await sendMine('', '', name, $('#share-trip').checked, word, $('#share-names').checked, { colour: codeColour, bird: keyOf(codeBirdI) }, $('#share-together').checked);
       renderShareMine();
       tellAdded(readStore(FRIENDS_KEY, []).map(f => f.code));          // friends you'd already added can now add you back
     }
@@ -240,12 +276,18 @@
   // Ticking or unticking "Include my latest trip" or "Name my best place" on a list already shared updates it straight away
   $('#share-mine').addEventListener('change', async e => {
     const mine = readStore(SHARE_KEY, null), id = e.target.id;
-    if (!['share-trip', 'share-names'].includes(id) || !mine || isSample()) return;
+    if (!['share-trip', 'share-names', 'share-together'].includes(id) || !mine || isSample()) return;
     const on = e.target.checked, trip = id === 'share-trip' ? on : mine.trip, names = id === 'share-names' ? on : mine.names;
+    const together = id === 'share-together' ? on : !!mine.together;
     const say = id === 'share-trip' ? (on ? ['Adding your latest trip…', 'Your latest trip is shared.'] : ['Taking your latest trip off…', 'Your latest trip is no longer shared.'])
+      : id === 'share-together' ? (on ? ['Adding your outings\' fingerprints…', 'Friends who tick it too can now find the days you birded together.'] : ['Taking the fingerprints off…', 'Your outings are no longer matched with friends\'.'])
       : (on ? ['Adding the names…', 'Your best place and checklist are named.'] : ['Taking the names off…', 'Your best place and checklist show just their area.']);
     $('#share-note').textContent = say[0];
-    try { await sendMine(mine.code, mine.editKey, mine.name, trip, '', names); renderShareMine(); $('#share-note').textContent = say[1]; }
+    try {
+      await sendMine(mine.code, mine.editKey, mine.name, trip, '', names, undefined, together);
+      renderShareMine(); $('#share-note').textContent = say[1];
+      if (id === 'share-together' && comparing) renderTogether(comparing);
+    }
     catch (err) { e.target.checked = !on; $('#share-note').textContent = 'Sorry, that couldn\'t be changed just now (' + err.message + ').'; }
   });
 
@@ -352,7 +394,7 @@
     clearTimeout(keepTimer);
     keepTimer = setTimeout(keepMine, 1500);
   }
-  const settingsOf = m => ({ name: m.name || '', trip: !!m.trip, names: !!m.names, ...(m.colour ? { colour: m.colour } : {}), ...(m.bird ? { bird: m.bird } : {}) });
+  const settingsOf = m => ({ name: m.name || '', trip: !!m.trip, names: !!m.names, ...(m.together ? { together: true } : {}), ...(m.colour ? { colour: m.colour } : {}), ...(m.bird ? { bird: m.bird } : {}), ...(m.wants ? { wants: m.wants } : {}) });
   /** Sends your friends and settings to Lyrebird (only once you share a list: it's kept with your code). */
   async function keepMine() {
     const mine = readStore(SHARE_KEY, null);
@@ -473,6 +515,7 @@
     if (problem) board.insertAdjacentHTML('beforeend', '<p class="ai-note">Sorry, some of your friends\' lists couldn\'t be fetched just now (' + esc(problem) + ').</p>');
     renderTrips();
     renderFriendList();
+    renderBoxes();
   }
 
   function renderFriendList() {
@@ -504,6 +547,7 @@
       renderBoard();
       renderTrips();
       fetchQuizzes();                               // their quizzes, to try
+      showBox('compare');
       await compareWith(code);
     } catch (err) { note.textContent = 'Sorry, that list couldn\'t be found (' + err.message + ').'; }
   }
@@ -529,7 +573,7 @@
     const pick = e.target.closest('[data-friend]'), drop = e.target.closest('[data-remove]'), again = e.target.closest('[data-friends-refresh]');
     if (pick) {
       compareWith(pick.dataset.friend);
-      if (!pick.closest('#friend-list')) $('#friend-compare').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      showBox('compare', !pick.closest('#friend-list'));
     }
     if (again) refreshFriends(true);
     if (drop) {
@@ -538,6 +582,7 @@
       renderFriendList();
       renderBoard();
       renderTrips();
+      renderBoxes();
       redrawTrail();
     }
   });
@@ -546,7 +591,7 @@
   // What the leaderboard ranks by. Each gives a number, a label, and a line about it; bests come from each
   // person's shared list (a friend who shared before bests existed shows a dash until they update)
   const METRICS = [
-    ['species', 'Species'], ['families', 'Families'], ['countries', 'Countries'],
+    ['species', 'Species'], ['year', 'Lifers this year'], ['month', 'Lifers this month'], ['rare-year', 'Rarest this year'], ['rare-month', 'Rarest this month'], ['families', 'Families'], ['countries', 'Countries'],
     ['day', 'Best day'], ['trip', 'Best trip'], ['place', 'Best place'], ['checklist', 'Best checklist'], ['logged', 'Most-logged bird'], ['quiz', 'Best quiz'],
   ];
   let boardMetric = 'species';
@@ -562,6 +607,22 @@
     if (m === 'trip') return b.trip ? { n: b.trip.species, label: 'species on one trip', of: esc(rangeText(b.trip.from, b.trip.to)) + (b.trip.countries.length ? ' · ' + countryList(b.trip.countries) : '') } : null;
     if (m === 'place') return b.place ? { n: b.place.species, label: 'species at one place', of: spot(b.place) } : null;
     if (m === 'checklist') return b.checklist ? { n: b.checklist.species, label: 'species on one checklist', of: esc(date(new Date(b.checklist.date + 'T12:00:00'))) + (spot(b.checklist) ? ' · ' + spot(b.checklist) : '') } : null;
+    if (m === 'rare-year' || m === 'rare-month') {
+      const now = new Date(), period = now.getFullYear() + (m === 'rare-month' ? '-' + String(now.getMonth() + 1).padStart(2, '0') : '');
+      const firsts = r.you ? current.d.lifers.map(l => ({ i: l.i, date: l.date ? isoDay_(l.date) : '' })) : [...readFriend(r.code).friend.lifers].map(([i, v]) => ({ i, date: v.date }));
+      const best = rarestLifer_(firsts, period, checklist);
+      if (!best) return { n: 0, big: 'None yet', label: 'no lifers ' + (m === 'rare-year' ? 'this year' : 'this month') + ' so far' };
+      const sp = checklist.species[best.i], status = IUCN_NAMES_[best.status] || 'Not assessed';
+      return { n: rarity_(sp), big: esc(sp.common), label: status + (best.regions ? ' · lives in ' + best.regions + ' world region' + (best.regions === 1 ? '' : 's') : ''),
+        of: esc(date(new Date(best.date + 'T12:00:00'))) + ' · ' + birdButton(sp.sci, 'fact file'), icon: birdIcon(sp.sci, sp.family, sp.order, 40) };
+    }
+    if (m === 'year' || m === 'month') {
+      const now = new Date(), period = now.getFullYear() + (m === 'month' ? '-' + String(now.getMonth() + 1).padStart(2, '0') : '');
+      const firsts = r.you ? current.d.lifers.map(l => ({ i: l.i, date: l.date ? isoDay_(l.date) : '' })) : [...readFriend(r.code).friend.lifers].map(([i, v]) => ({ i, date: v.date }));
+      const p = periodLifers_(firsts, period), sp = p.newest && checklist.species[p.newest.i];
+      return { n: p.n, label: 'lifer' + (p.n === 1 ? '' : 's') + ' ' + (m === 'year' ? 'in ' + now.getFullYear() : 'in ' + now.toLocaleDateString('en-GB', { month: 'long' })),
+        of: sp ? 'Latest: ' + birdButton(sp.sci, esc(sp.common)) : 'None yet', icon: sp ? birdIcon(sp.sci, sp.family, sp.order, 40) : '' };
+    }
     if (m === 'quiz') {
       const best = bestQuiz_(quizList.filter(q => q.code === r.code));
       return best ? { n: best.quiz.score, label: 'out of ' + best.quiz.birds.length + ' in a quiz', of: esc(quizTitle_(best.quiz)) } : null;
@@ -597,7 +658,7 @@
           '<span class="who">' + avatar(lk, 30, r.name) + (r.you ? esc(r.name) + (r.name !== 'You' ? ' <span class="ai-note">(you)</span>' : '') :
             '<button type="button" class="bird-link" data-friend="' + esc(r.code) + '">' + esc(r.name) + '</button>') +
             (r.fresh ? ' <span class="friend-new">+' + num(r.added) + ' new</span>' : '') + '</span>' +
-          (m ? (m.icon ? '<span class="rank-bird">' + m.icon + '</span>' : '') + '<span class="n">' + num(m.n) + '</span><span class="label">' + m.label + '</span>' +
+          (m ? (m.icon ? '<span class="rank-bird">' + m.icon + '</span>' : '') + (m.big ? '<span class="n big-text">' + m.big + '</span>' : '<span class="n">' + num(m.n) + '</span>') + '<span class="label">' + m.label + '</span>' +
             (m.of ? '<span class="of">' + m.of + '</span>' : '')
             : '<span class="of none-yet">Not shared yet: they\'ll show here once they update their list.</span>') +
           '<span class="of when">' + (r.you ? 'From this file' : 'Updated ' + esc(ago(r.updated))) + '</span></li>';
@@ -610,6 +671,155 @@
     if (!chip) return;
     boardMetric = chip.dataset.metric;
     renderBoard();
+  });
+
+  // ---------- Four boxes, one open at a time: The count, Compare, Explore together, Challenges ----------
+  const BOX_KEY = 'lifelist.friendsBox', BOXES = ['count', 'compare', 'explore', 'challenges'];
+  let openBox = BOXES.includes(readStore(BOX_KEY, 'count')) ? readStore(BOX_KEY, 'count') : 'count';
+  function showBox(name, scroll) {
+    openBox = name;
+    putStore(BOX_KEY, name);
+    renderBoxes();
+    if (scroll) $('#friend-boxes').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    redrawTrail();
+  }
+  /** The tiles (with a badge where there's something new) and the open box; none until you have a friend. */
+  function renderBoxes() {
+    const friends = readStore(FRIENDS_KEY, []), has = !!current && friends.length > 0, mine = readStore(SHARE_KEY, null);
+    $('#friend-boxes').hidden = !has;
+    BOXES.forEach(b => {
+      $('#fbox-' + b).hidden = !has || b !== openBox;
+      $('#fbox-tab-' + b).setAttribute('aria-selected', String(b === openBox));
+    });
+    if (!has) return;
+    const badge = (b, text) => { const el = $('#fbox-tab-' + b + ' .fbox-badge'); el.textContent = text || ''; el.hidden = !text; };
+    const fresh = friends.filter(hasNew).length;
+    badge('count', fresh ? fresh + ' new' : '');
+    const mineSet = mySpecies(), trips = friends.filter(f => { const r = readFriend(f.code), t = r && friendTrip_(r.summary, checklist, mineSet); return t && t.newForMe.length; }).length;
+    badge('explore', trips ? trips + (trips === 1 ? ' trip' : ' trips') : '');
+    const forMe = mine ? quizOriginals().filter(q => (q.quiz.to || []).includes(mine.code) && !triedIt(q)).length : 0;
+    badge('challenges', forMe ? forMe + ' for you' : '');
+  }
+  $('#friend-boxes').addEventListener('click', e => { const t = e.target.closest('[data-fbox]'); if (t) showBox(t.dataset.fbox); });
+  // Arrow keys move between the tiles, as tabs do
+  $('#friend-boxes').addEventListener('keydown', e => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    const k = (BOXES.indexOf(openBox) + (e.key === 'ArrowRight' ? 1 : BOXES.length - 1)) % BOXES.length;
+    showBox(BOXES[k]);
+    $('#fbox-tab-' + BOXES[k]).focus();
+  });
+
+  // ---------- Planning a trip together: Explore with a friend ----------
+  /** The friend chosen in Explore's "With", for its list: their name and the species they've seen (null for just you). */
+  function exploreFriend() {
+    const code = $('#explore-with').value, r = code && readFriend(code);
+    return r ? { name: r.friend.name, lifers: r.friend.lifers } : null;
+  }
+  /** Explore's "With" menu: your friends (shown once you have one). */
+  function exploreWithMenu() {
+    const sel = $('#explore-with'), had = sel.value, friends = readStore(FRIENDS_KEY, []).filter(f => readFriend(f.code));
+    sel.innerHTML = '<option value="">Just me</option>' + friends.map(f => '<option value="' + esc(f.code) + '">' + esc(readFriend(f.code).friend.name) + '</option>').join('');
+    sel.value = friends.some(f => f.code === had) ? had : '';
+    $('.explore-with').hidden = !friends.length;
+  }
+  /** From Friends: plan a trip with a friend, in Explore. */
+  document.addEventListener('click', e => {
+    const plan = e.target.closest('[data-plan-with]');
+    if (!plan) return;
+    exploreWithMenu();
+    $('#explore-with').value = plan.dataset.planWith;
+    showSection('explore-plate', { push: true, scroll: true });
+    if (typeof exploreAgain === 'function') exploreAgain();
+  });
+  function renderPlan() {
+    const box = $('#friend-plan'), friends = readStore(FRIENDS_KEY, []).filter(f => readFriend(f.code));
+    box.hidden = !current || !friends.length;
+    box.innerHTML = box.hidden ? '' : '<h3>Plan a trip together</h3><p class="ai-note">Pick a friend, then any place in Explore (or Around me): it marks the birds reported there lately that would be new for you both, just for you, or just for them.</p>' +
+      '<div class="milestone-filter">' + friends.map(f => { const r = readFriend(f.code); return '<button type="button" class="milestone-chip" style="--accent:' + lookOf(r).hex + '" data-plan-with="' + esc(f.code) + '">' +
+        avatar(lookOf(r), 18, r.friend.name) + 'With ' + esc(r.friend.name) + '</button>'; }).join('') + '</div>';
+  }
+
+  // ---------- Most wanted: your bogey bird and the birds you most want to see, and your friends' ----------
+  let wantsEditing = false, wantsTarget = 'bogey';
+  const wantsOf = summary => { const w = (summary && summary.wants) || {}; return { bogey: w.bogey || '', list: Array.isArray(w.list) ? w.list : [] }; };
+  const keyI = k => (k ? speciesFromKeys_([k], checklist).found[0] : undefined);
+  function wantTile(k, tags) {
+    const i = keyI(k);
+    if (i === undefined) return '';
+    const sp = checklist.species[i];
+    return '<li class="want">' + birdIcon(sp.sci, sp.family, sp.order, 48) + '<span class="want-text">' + birdButton(sp.sci, esc(sp.common)) +
+      (tags || []).map(t => '<span class="want-tag ' + t[0] + '">' + t[1] + '</span>').join('') + '</span></li>';
+  }
+  function renderWants() {
+    const box = $('#friend-wants'), mine = readStore(SHARE_KEY, null), friends = readStore(FRIENDS_KEY, []);
+    box.hidden = !current || !friends.length;
+    if (box.hidden) { box.innerHTML = ''; return; }
+    const seen = mySpecies(), my = mine ? wantsOf({ wants: mine.wants }) : { bogey: '', list: [] }, myAll = new Set([my.bogey, ...my.list].filter(Boolean));
+    // Each friend's wants, marked where you can help (you've seen it) or you're after it too
+    const theirs = friends.map(f => { const r = readFriend(f.code); return r && { r, w: wantsOf(r.summary) }; }).filter(x => x && (x.w.bogey || x.w.list.length));
+    const myAllI = new Set([...myAll].map(keyI));          // compared as birds, however each list names them
+    const tags = k => { const i = keyI(k), t = []; if (i !== undefined && seen.has(i)) t.push(['seen', 'you\'ve seen it']); if (i !== undefined && myAllI.has(i)) t.push(['both', 'you want it too']); return t; };
+    const helped = theirs.reduce((n, x) => n + [x.w.bogey, ...x.w.list].filter(k => k && seen.has(keyI(k))).length, 0);
+    box.innerHTML = '<h3>Most wanted</h3>' +
+      '<div class="wants-mine">' + (mine
+        ? '<p class="wants-head">Yours ' + (wantsEditing ? '' : '<button type="button" class="text-button" data-wants-edit>' + (myAll.size ? 'Change' : 'Choose them') + '</button>') + '</p>' +
+          (myAll.size ? '<ul class="wants-list">' + (my.bogey ? wantTile(my.bogey, [['bogey', 'bogey bird']]) : '') + my.list.map(k => wantTile(k)).join('') + '</ul>'
+            : '<p class="ai-note">Your bogey bird (the one that keeps getting away) and up to five more you\'d love to see. Your friends see them, and you see theirs.</p>') +
+          (wantsEditing ? wantsEditor(my) : '')
+        : '<p class="ai-note">Share your list (at the top of Friends) to tell your friends the birds you most want to see.</p>') + '</div>' +
+      (theirs.length ? (helped ? '<p class="ai-note">You\'ve seen ' + num(helped) + ' of the birds your friends most want: worth telling them where.</p>' : '') +
+        theirs.map(({ r, w }) => '<div class="wants-friend" style="--accent:' + lookOf(r).hex + '"><p class="wants-head">' + avatar(lookOf(r), 24, r.friend.name) + esc(r.friend.name) + '</p><ul class="wants-list">' +
+          (w.bogey ? wantTile(w.bogey, [['bogey', 'bogey bird']].concat(tags(w.bogey))) : '') + w.list.map(k => wantTile(k, tags(k))).join('') + '</ul></div>').join('')
+        : '<p class="ai-note">None of your friends has chosen theirs yet.</p>');
+  }
+  function wantsEditor(my) {
+    return '<div class="wants-editor"><div class="milestone-filter" role="group" aria-label="Choosing">' +
+      '<button type="button" class="milestone-chip kind-lifer" data-wants-target="bogey" aria-pressed="' + (wantsTarget === 'bogey') + '">Bogey bird</button>' +
+      '<button type="button" class="milestone-chip kind-species" data-wants-target="list" aria-pressed="' + (wantsTarget === 'list') + '">Most wanted (' + my.list.length + ' of 5)</button></div>' +
+      '<input type="search" class="code-search wants-search" placeholder="Search for a bird, e.g. Wallcreeper" autocomplete="off" aria-label="Search for a bird">' +
+      '<div class="code-birds wants-results"></div>' +
+      (my.bogey || my.list.length ? '<p class="ai-note">Tap one of yours above to take it off. </p>' : '') +
+      '<p><button type="button" class="button small primary" data-wants-done>Done</button></p></div>';
+  }
+  async function saveWants(w) {
+    const mine = readStore(SHARE_KEY, null);
+    if (!mine) return;
+    writeStore(SHARE_KEY, Object.assign(mine, { wants: w }));            // kept for your other devices too
+    renderWants();
+    try {
+      const reply = await askLyrebird({ action: 'share', op: 'patch', code: mine.code, editKey: mine.editKey, wants: w });
+      if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
+    } catch (err) { $('#friend-wants .wants-mine').insertAdjacentHTML('beforeend', '<p class="ai-note">Sorry, your friends couldn\'t be told just now (' + esc(err.message) + ').</p>'); }
+  }
+  $('#friend-wants').addEventListener('click', e => {
+    const mine = readStore(SHARE_KEY, null), my = mine ? wantsOf({ wants: mine.wants }) : null;
+    const t = e.target.closest('[data-wants-target]'), pick = e.target.closest('.wants-results [data-word]');
+    if (e.target.closest('[data-wants-edit]')) { wantsEditing = true; renderWants(); return; }
+    if (e.target.closest('[data-wants-done]')) { wantsEditing = false; renderWants(); return; }
+    if (t) { wantsTarget = t.dataset.wantsTarget; renderWants(); return; }
+    if (pick && my) {
+      const k = keyOf(Number(pick.dataset.i));
+      if (wantsTarget === 'bogey') my.bogey = k;
+      else if (!my.list.includes(k) && my.list.length < 5) my.list.push(k);
+      saveWants({ bogey: my.bogey, list: my.list.filter(x => x !== my.bogey) });
+      return;
+    }
+    // While choosing, tapping one of yours takes it off
+    const yours = wantsEditing && e.target.closest('.wants-mine .want');
+    if (yours && my && !e.target.closest('.bird-link')) {
+      const k = keyOf(checklist.bySci.get(yours.querySelector('.bird-link').dataset.sci.toLowerCase()));
+      saveWants({ bogey: my.bogey === k ? '' : my.bogey, list: my.list.filter(x => x !== k) });
+    }
+  });
+  $('#friend-wants').addEventListener('input', e => {
+    if (!e.target.classList.contains('wants-search')) return;
+    const q = plainName(e.target.value), out = $('#friend-wants .wants-results'), seen = mySpecies();
+    if (q.length < 2) { out.innerHTML = ''; return; }
+    // Birds you haven't seen first (what you want to see), then ones you have
+    const found = checklist.species.filter(sp => !sp.extinct && plainName(sp.common).includes(q))
+      .sort((a, b) => seen.has(a.i) - seen.has(b.i) || plainName(a.common).indexOf(q) - plainName(b.common).indexOf(q)).slice(0, 18);
+    out.innerHTML = found.length ? found.map(sp => '<button type="button" class="code-bird' + (seen.has(sp.i) ? ' extra' : '') + '" data-word="x" data-i="' + sp.i + '" title="' + esc(sp.common) + '">' +
+      birdIcon(sp.sci, sp.family, sp.order, 48) + '<span class="code-name">' + esc(sp.common) + '</span></button>').join('') : '<p class="ai-note">No bird by that name.</p>';
   });
 
   // ---------- Quizzes with friends: your results shared, challenges, and playing a friend's quiz exactly ----------
@@ -641,6 +851,8 @@
     renderQuizInvites();
     const box = $('#friend-quizzes'), mine = readStore(SHARE_KEY, null), all = quizOriginals();
     box.hidden = !all.length || !current;
+    $('#fbox-challenges-empty').hidden = !!all.length;
+    renderBoxes();
     if (box.hidden) { box.innerHTML = ''; return; }
     const shown = quizzesAll ? all : all.slice(0, 6);
     box.innerHTML = '<h3>Quizzes</h3><p class="ai-note">Everyone\'s recent quizzes. Try a friend\'s and you get exactly the same birds, names and recordings.</p>' +
@@ -864,6 +1076,9 @@
     const box = $('#friend-trips');
     if (refreshing) return;
     renderNear();
+    renderWants();
+    renderPlan();
+    exploreWithMenu();
     const mine = mySpecies();
     const trips = !current ? [] : readStore(FRIENDS_KEY, []).map(f => { const r = readFriend(f.code), trip = r && friendTrip_(r.summary, checklist, mine); return trip && { r, trip }; })
       .filter(Boolean).sort((a, b) => (a.trip.to < b.trip.to ? 1 : -1));
@@ -975,6 +1190,7 @@
         '<div class="stat kind-place"><span class="n">' + num(friend.lifers.size) + '</span><span class="label">' + who + '</span></div>' +
         '<div class="stat kind-other"><span class="n">' + num(c.both) + '</span><span class="label">Seen by both</span></div>' +
         '<div class="stat kind-lifer"><span class="n">' + num(c.onlyTheirs.length) + '</span><span class="label">New for you</span><span class="of">seen by ' + who + ', not you</span></div></div>' +
+      '<div id="friend-together"></div>' +
       (r.added.length ? '<section class="friend-block kind-lifer' + (wasNew ? ' fresh' : '') + '"><h4>New on ' + who + '\'s list <span>' + num(r.added.length) + ' at their latest update' +
         (r.since && r.since.updated ? ' (the one before was ' + esc(date(new Date(r.since.updated))) + ')' : '') + '</span></h4>' +
         birdList(r.added, i => [theirWhen(i), mine.has(i) ? '' : 'new for you too'].filter(Boolean).join(' · ')) + '</section>' : '') +
@@ -993,9 +1209,34 @@
         }).join('') + '</ul></section>' : '') +
       '';
     drawWalls();
+    renderTogether(code);
     renderFriendList();
     if (wasNew) renderBoard();
     redrawTrail();
+  }
+
+  /** The days you birded with the friend you're comparing: your outings that match theirs, when you've both ticked it. */
+  async function renderTogether(code) {
+    const box = $('#friend-together'), r = readFriend(code);
+    if (!box || !r || !current) return;
+    const who = esc(r.friend.name), mine = readStore(SHARE_KEY, null), theirs = Array.isArray(r.summary.together) ? r.summary.together : null;
+    const tick = '“Find the days my friends and I birded together”';
+    if (!mine || !mine.together) {
+      box.innerHTML = theirs && mine && !isSample() ? '<p class="ai-note friend-together-ask">' + who + ' is matching outings with friends. Tick ' + tick + ' on your card to see the days you birded together.</p>' : '';
+      return;
+    }
+    if (!theirs) { box.innerHTML = '<p class="ai-note friend-together-ask">When ' + who + ' ticks ' + tick + ' too, the days you birded together show here.</p>'; return; }
+    box.innerHTML = '<p class="working">Looking for the days you birded together…</p>';
+    const map = await myHashes(), set = new Set(theirs);
+    if (comparing !== code) return;
+    const t = togetherWith_(mySpots(), key => set.has(map.get(key)), current.d.lifers.map(l => ({ i: l.i, date: l.date ? isoDay_(l.date) : '' })));
+    const day = d => esc(date(new Date(d + 'T12:00:00')));
+    box.innerHTML = !t ? '<p class="ai-note friend-together-ask">No days birding together found yet. An outing counts when you were both within about 2 km of each other on the same day.</p>'
+      : '<section class="friend-block kind-species friend-together"><h4>Birding together <span>' + num(t.days) + ' day' + (t.days === 1 ? '' : 's') + ' · ' + num(t.species.length) + ' species</span></h4>' +
+        '<p class="ai-note">Your first day out together: ' + day(t.first.date) + (t.first.loc ? ' at ' + esc(t.first.loc) : '') +
+          (t.days > 1 ? '. The most recent: ' + day(t.last.date) + (t.last.loc ? ' at ' + esc(t.last.loc) : '') : '') + '. The species are from your own lists on those days.</p>' +
+        (t.lifers.length ? '<p class="ai-note">' + num(t.lifers.length) + ' of your lifers came on a day out with ' + who + ':</p>' +
+          birdList(t.lifers, i => { const l = current.d.lifers.find(x => x.i === i); return l && l.date ? esc(date(l.date)) : ''; }) : '') + '</section>';
   }
 
   // ---------- When a list is drawn, and a friend's link ----------
@@ -1007,7 +1248,7 @@
       if (pendingFriend) {
         const code = pendingFriend;
         pendingFriend = null;
-        addFriend(code).then(() => showSection('friends-plate', { push: true, scroll: true }));
+        addFriend(code).then(() => { showBox('compare'); showSection('friends-plate', { push: true, scroll: true }); });
       } else {
         // A comparison is always open: the friend you looked at last, else one with new birds, else your first friend
         const friends = readStore(FRIENDS_KEY, []).filter(f => readFriend(f.code));

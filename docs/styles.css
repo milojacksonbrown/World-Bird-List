@@ -1325,3 +1325,60 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .quiz-vs li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--card-raised); border: 1px solid var(--rule); border-radius: 12px; }
 .quiz-vs li span { flex: 1; }
 .quiz-vs .avatar { margin: 0; }
+/* Test yourself: a wrong answer beside the right one */
+.quiz-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 6px; max-width: 30em; }
+.quiz-compare-bird { margin: 0; padding: 10px; background: var(--card-raised); border: 1px solid var(--rule); border-radius: var(--card-radius); text-align: center; }
+.quiz-compare-bird:first-child { border-top: 3px solid var(--rust); }
+.quiz-compare-bird:last-child { border-top: 3px solid var(--green-soft); }
+.quiz-compare-bird img { width: 100%; max-width: 160px; height: auto; aspect-ratio: 1; object-fit: contain; }
+.quiz-compare-bird figcaption { display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; }
+.quiz-compare-label { font: 600 0.72rem var(--sans); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-soft); }
+.quiz-compare-bird .sci { font-style: italic; color: var(--ink-soft); font-size: 0.8rem; }
+/* Friends: four boxes you open (The count, Compare, Explore together, Challenges), one at a time */
+.fbox-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 4px 0 14px; }
+.fbox-tiles button { position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center;
+  padding: 10px 12px; text-align: left; font: inherit; color: var(--ink); cursor: pointer; background: var(--card-raised);
+  border: 1px solid var(--rule); border-top: 3px solid var(--accent, var(--rule)); border-radius: var(--card-radius); box-shadow: var(--card-shadow);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease; }
+.fbox-tiles button:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(42, 39, 33, 0.1); }
+.fbox-tiles button[aria-selected="true"] { background: #fff; border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.fbox-icon { grid-row: 1 / 3; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 16%, #fff); }
+.fbox-icon svg { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fbox-tiles strong { font: 600 0.98rem var(--serif); color: var(--green); align-self: end; }
+.fbox-desc { font-size: 0.78rem; color: var(--ink-soft); line-height: 1.3; align-self: start; }
+.fbox-badge { position: absolute; top: -8px; right: 8px; padding: 1px 8px; border-radius: 999px; background: var(--kind-lifer); color: #fff; font: 600 0.72rem var(--sans); }
+.fbox[hidden], .fbox-badge[hidden] { display: none; }
+.fbox { animation: section-in 0.25s ease; }
+@media (max-width: 760px) { .fbox-tiles { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 420px) { .fbox-desc { display: none; } .fbox-tiles button { padding: 8px 10px; } }
+@media (prefers-reduced-motion: reduce) { .fbox-tiles button { transition: none; } .fbox { animation: none; } }
+/* Friends: most wanted (bogey birds) */
+.friend-wants { margin: 4px 0 18px; padding: 12px 14px; background: var(--card-raised); border: 1px solid var(--rule); border-top: 3px solid var(--kind-lifer); border-radius: var(--card-radius); box-shadow: var(--card-shadow); }
+.friend-wants h3 { margin: 0 0 6px; font: 600 1.1rem var(--serif); color: var(--green); }
+.wants-head { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font: 600 0.95rem var(--serif); }
+.wants-head .avatar { margin: 0; }
+.wants-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14em), 1fr)); gap: 6px 14px; }
+.want { display: flex; align-items: center; gap: 8px; }
+.want .icon.sticker img { width: 48px; height: 48px; }
+.want-text { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.want-tag { font: 600 0.68rem var(--sans); letter-spacing: 0.03em; padding: 1px 7px; border-radius: 999px; background: var(--paper); color: var(--ink-soft); }
+.want-tag.bogey { background: var(--kind-lifer); color: #fff; }
+.want-tag.seen { background: color-mix(in srgb, var(--kind-species) 18%, #fff); color: var(--green); }
+.want-tag.both { background: color-mix(in srgb, var(--kind-place) 14%, #fff); color: var(--rust); }
+.wants-friend { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--rule); }
+.wants-editor { margin: 8px 0; padding: 10px 12px; border: 1px dashed var(--rule); border-radius: 12px; background: #fff; }
+.wants-editor .milestone-filter { margin-bottom: 8px; }
+.wants-results { margin-top: 8px; }
+.wants-mine .want { cursor: default; }
+/* Planning a trip together: Explore with a friend */
+.explore-with { display: inline-flex; align-items: center; gap: 6px; font-size: 0.88rem; color: var(--ink-soft); }
+.explore-with[hidden] { display: none; }
+.explore-with select { font: 0.92rem var(--sans); padding: 6px 8px; border: 1px solid var(--rule); border-radius: 10px; background: #fff; color: var(--ink); }
+.explore-new.both { background: var(--kind-lifer); color: #fff; }
+.explore-new.them { background: color-mix(in srgb, var(--kind-place) 14%, #fff); color: var(--rust); }
+.explore-joint { margin-top: -4px; }
+.friend-plan { margin: 4px 0 18px; padding: 12px 14px; background: var(--card-raised); border: 1px solid var(--rule); border-top: 3px solid var(--kind-place); border-radius: var(--card-radius); box-shadow: var(--card-shadow); }
+.friend-plan h3 { margin: 0 0 4px; font: 600 1.1rem var(--serif); color: var(--green); }
+.friend-plan .milestone-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px 2px 3px; }
+.friend-plan .avatar { margin: 0; }
+.friend-rank .n.big-text { font: 600 1.1rem var(--serif); line-height: 1.25; padding-right: 44px; }

@@ -613,3 +613,32 @@ test('Quizzes: saved exactly (birds, names offered, recordings), played again th
   assert.equal(run('bestQuiz_(QS).at'), 3);
   assert.equal(run('bestQuiz_([])'), null);
 });
+
+test('Quiz: a typed wrong answer is matched to the bird it names, to show beside the right one', () => {
+  ctx.AVILIST = data('avilist.json');
+  run('var CLF = loadChecklist_(AVILIST)');
+  const idx = sci => run('CLF.bySci.get("' + sci.toLowerCase() + '")');
+  assert.equal(run('quizNamed_("  eurasian blackcap ", CLF)'), idx('Sylvia atricapilla'));
+  assert.equal(run('quizNamed_("Blackcap", CLF)'), null);                  // Eurasian or Bush Blackcap: no guessing
+  assert.equal(run('quizNamed_("Thrush Nightingale", CLF)'), idx('Luscinia luscinia'));
+  assert.equal(run('quizNamed_("Grey Heron", CLF)'), idx('Ardea cinerea'));
+  assert.equal(run('quizNamed_("Gray Heron", CLF)'), idx('Ardea cinerea'));
+  assert.equal(run('quizNamed_("sylvia borin", CLF)'), idx('Sylvia borin'));
+  assert.equal(run('quizNamed_("a small brown bird", CLF)'), null);
+});
+
+test('Friends: lifers this year and this month, from first dates, with the newest', () => {
+  ctx.FS = [{ i: 1, date: '2026-11-03' }, { i: 2, date: '2026-11-20' }, { i: 3, date: '2026-02-01' }, { i: 4, date: '2025-11-30' }, { i: 5, date: '' }];
+  assert.deepEqual(plain(run('periodLifers_(FS, "2026")')), { n: 3, newest: { i: 2, date: '2026-11-20' } });
+  assert.deepEqual(plain(run('periodLifers_(FS, "2026-11")')), { n: 2, newest: { i: 2, date: '2026-11-20' } });
+  assert.deepEqual(plain(run('periodLifers_(FS, "2024")')), { n: 0, newest: null });
+});
+
+test('Friends: the rarest lifer in a period: IUCN status first, then the fewest world regions', () => {
+  ctx.RCL = { species: [{ iucn: 'LC', regions: ['EU', 'AS', 'AF'] }, { iucn: 'LC', regions: ['AU'] }, { iucn: 'VU', regions: ['EU', 'AS'] }, { iucn: 'EN (PE)', regions: ['SA'] }] };
+  ctx.RF = [{ i: 0, date: '2026-11-02' }, { i: 1, date: '2026-11-05' }, { i: 2, date: '2026-03-01' }, { i: 3, date: '2025-01-01' }];
+  assert.deepEqual(plain(run('rarestLifer_(RF, "2026-11", RCL)')), { i: 1, date: '2026-11-05', status: 'LC', regions: 1 });   // one region beats three
+  assert.equal(run('rarestLifer_(RF, "2026", RCL)').i, 2);                                                                   // Vulnerable beats both
+  assert.equal(run('rarestLifer_(RF, "2025", RCL)').status, 'EN');
+  assert.equal(run('rarestLifer_(RF, "2024", RCL)'), null);
+});

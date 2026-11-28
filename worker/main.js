@@ -251,6 +251,15 @@ async function shareW_(req, env) {
     await env.DB.prepare('INSERT INTO kept (code, data, updated) VALUES (?1, ?2, ?3) ON CONFLICT(code) DO UPDATE SET data = ?2, updated = ?3').bind(req.code, JSON.stringify(req.mine), now).run();
     return { ok: true, updated: now };
   }
+  if (req.op === 'patch') {
+    const o = await owned();
+    if (o.problem) return o.problem;
+    const data = JSON.parse(o.row.data);
+    if (req.wants) data.wants = req.wants;
+    if (req.look) data.look = req.look;
+    await env.DB.prepare('UPDATE shares SET data = ?1 WHERE code = ?2').bind(JSON.stringify(data), req.code).run();
+    return { ok: true };
+  }
   if (req.op === 'quiz') {
     const o = await owned();
     if (o.problem) return o.problem;

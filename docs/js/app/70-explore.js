@@ -632,10 +632,13 @@
   }
 
   /** One bird in the list: its picture, name, latest sighting (with its pin), and "See other places". */
-  function exploreBirdLi(b, pinOf, rare) {
+  function exploreBirdLi(b, pinOf, rare, fr) {
     const sp = checklist.species[b.i];
+    // Planning with a friend: whose lifer it would be
+    const joint = fr ? (b.seen ? '<span class="explore-new them">New for ' + esc(fr.name) + '</span>' : !fr.lifers.has(b.i) ? '<span class="explore-new both">New for you both</span>'
+      : '<span class="explore-new">New for you</span>') : '';
     return '<li data-sci="' + esc(b.sci) + '">' + birdIcon(b.sci, sp.family, sp.order, 32) + '<div class="explore-bird">' + birdButton(b.sci, esc(b.common)) +
-      (rare && !b.seen ? '<span class="explore-new">New for you</span>' : '') + localNameHtml(b.i) +
+      (rare && !b.seen && !fr ? '<span class="explore-new">New for you</span>' : '') + joint + localNameHtml(b.i) +
       '<span class="explore-when">Last reported ' + esc(exploreDay(b.date)) + (b.loc ? ' · ' + esc(b.loc) : '') + '</span>' +
       // The links on a row of their own, always in the same order, so they line up from card to card
       '<span class="explore-actions">' +
@@ -709,8 +712,19 @@
       // (around you, everything eBird found within the circle counts)
       const all = reply.species || [];
       const inside = nearMe || spot ? all : all.filter(insideHere), outside = exploreSource.near || spot ? [] : all.filter(o => !insideHere(o));
-      const seen = new Set(current.d.lifers.map(l => l.i)), opts = { all: rare };
+      // With a friend: the birds new for either of you (your seen ones are kept, marked, if they'd be new for them)
+      const fr = exploreFriend();
+      const seen = new Set(current.d.lifers.map(l => l.i)), opts = { all: rare || !!fr };
       const r = exploreList_({ species: inside }, checklist, seen, opts), away = exploreList_({ species: outside }, checklist, seen, opts);
+      let joint = null;
+      if (fr) {
+        const keep = l => { l.families.forEach(f => { f.birds = f.birds.filter(b => !b.seen || !fr.lifers.has(b.i) || rare); }); l.families = l.families.filter(f => f.birds.length); };
+        keep(r); keep(away);
+        const birds = r.families.flatMap(f => f.birds);
+        joint = { both: birds.filter(b => !b.seen && !fr.lifers.has(b.i)).length, me: birds.filter(b => !b.seen && fr.lifers.has(b.i)).length, them: birds.filter(b => b.seen && !fr.lifers.has(b.i)).length };
+        // New for you both first in each family
+        r.families.forEach(f => f.birds.sort((a, b) => ((a.seen || fr.lifers.has(a.i)) - (b.seen || fr.lifers.has(b.i))) || a.i - b.i));
+      }
       const pins = explorePins_(r.families);
       const pinOf = new Map();                       // which pin each bird is on
       pins.forEach(p => p.birds.forEach(b => pinOf.set(b.sci, p.key)));
@@ -723,6 +737,8 @@
         : '<strong>' + num(r.newCount) + ' of the ' + num(r.total) + ' species</strong> reported ' + esc(where) + ' in the last ' + reply.days + ' days ' +
           (r.newCount === 1 ? 'is' : 'are') + ' new for you.' + pinsLine;
       out.innerHTML = '<p class="explore-summary">' + summary + '</p>' +
+        (joint ? '<p class="explore-summary explore-joint">With ' + esc(fr.name) + ': <strong>' + num(joint.both) + ' new for you both</strong>, ' +
+          num(joint.me) + ' just for you, ' + num(joint.them) + ' just for ' + esc(fr.name) + '.</p>' : '') +
         (spot ? '<p class="ai-note">' + (spot.species ? num(spot.species) + ' species have been recorded here altogether. ' : '') +
           '<a href="' + esc(hotspotLink({ hotspot: spot.id })) + '" target="_blank" rel="noopener">' + esc(spot.name) + ' on eBird</a> · ' +
           '<a href="' + esc(mapsLink(spot)) + '" target="_blank" rel="noopener">Google Maps</a></p>' : '') +
@@ -730,11 +746,11 @@
         (exploreSource.near && !nearMe && !spot ? '<p class="ai-note">eBird doesn\'t file any sightings under ' + esc(name) + ' (it counts them as part of a neighbouring area), so these are the sightings within ' + esc(name) + '\'s boundary.</p>' : '') +
         (r.families.length ? r.families.map(f =>
           '<section class="explore-family kind-' + (rare ? 'species' : 'lifer') + '"><h3>' + esc(f.family) + ' <span class="sci">' + esc(f.familyLatin) + '</span></h3><ul>' +
-          f.birds.map(b => exploreBirdLi(b, pinOf, rare)).join('') + '</ul></section>').join('')
+          f.birds.map(b => exploreBirdLi(b, pinOf, rare, fr)).join('') + '</ul></section>').join('')
           : '<p class="ai-note">' + (rare ? 'No rarities reported ' + esc(where) + ' lately.' : r.total ? 'You\'ve seen every species reported here lately. Impressive!' : 'Nothing reported ' + esc(where) + ' in the last ' + reply.days + ' days.') + '</p>') +
         (awayBirds.length ? '<details class="explore-away"><summary>' + num(awayBirds.length) + ' more ' + (rare ? rarities(awayBirds.length) : 'new bird' + (awayBirds.length === 1 ? '' : 's')) +
             ' last reported just outside ' + esc(name) + '</summary><p class="ai-note">eBird counts these as ' + esc(name) + ' birds, but their latest sighting was just over the boundary. ' +
-            'Use "See other places" to check whether they\'ve also been seen inside ' + esc(name) + '.</p><ul>' + awayBirds.map(b => exploreBirdLi(b, null, rare)).join('') + '</ul></details>' : '');
+            'Use "See other places" to check whether they\'ve also been seen inside ' + esc(name) + '.</p><ul>' + awayBirds.map(b => exploreBirdLi(b, null, rare, fr)).join('') + '</ul></details>' : '');
       drawPins(pins, rare);
       if (nearMe) showNearMe(nearMe);
       if (spot && xMap) xMap.setView([spot.lat, spot.lng], 13);
@@ -748,6 +764,12 @@
   }
 
   // The switch: list the same area again, the other way
+  function exploreAgain() {
+    if (exploreLast && exploreLast.nearMe) exploreSearch(null, null, { nearMe: exploreLast.nearMe });
+    else if (exploreLast && exploreLast.spot) exploreSearch(null, null, { spot: exploreLast.spot, scope: exploreLast.scope });
+    else if (exploreLast && exploreLast.region) exploreSearch(exploreLast.region, exploreLast.shapeP);
+  }
+  $('#explore-with').addEventListener('change', exploreAgain);
   function setExploreMode(mode) {
     exploreMode = mode;
     const sw = $('.explore-mode');

@@ -122,7 +122,18 @@
     if (input) input.focus({ preventScroll: true });
   }
 
-  function quizAnswer(correct, note) {
+  /** A wrong answer: the bird you picked beside the right one, each with its fact file, to see how they differ. */
+  function quizCompare(picked, right) {
+    const fig = (sp, label) => {
+      const st = stickerFor_(sp, stickers);
+      return '<figure class="quiz-compare-bird">' + (st ? '<img src="' + esc(st.full) + '" alt="' + esc(sp.common) + '" width="160" height="160" loading="lazy">' : birdIcon(sp.sci, sp.family, sp.order, 120)) +
+        '<figcaption><span class="quiz-compare-label">' + label + '</span>' + birdButton(sp.sci, esc(sp.common)) + '<span class="sci">' + esc(sp.sci) + '</span></figcaption></figure>';
+    };
+    return '<div class="quiz-compare">' + fig(picked, 'You picked') + fig(right, 'The answer') + '</div>' +
+      '<p class="quiz-more">Open their fact files to compare: ' + birdButton(picked.sci, esc(picked.common)) + ' · ' + birdButton(right.sci, esc(right.common)) + '</p>';
+  }
+
+  function quizAnswer(correct, note, picked) {
     if (quiz.answered) return;
     quiz.answered = true;
     const sp = quiz.birds[quiz.i];
@@ -136,8 +147,10 @@
     }
     $('#quiz-game .quiz-feedback').innerHTML = (correct
       ? '<p class="quiz-right">Correct' + (note ? ' (' + esc(note) + ')' : '') + '!</p>'
-      : '<p class="quiz-wrong">Not this time. It\'s ' + (/^[aeiou]/i.test(sp.common) ? 'an' : 'a') + ' <strong>' + esc(sp.common) + '</strong>.</p>') +
-      '<p class="quiz-more">' + birdButton(sp.sci, 'Open the ' + esc(sp.common) + ' fact file') + '</p>';
+      : '<p class="quiz-wrong">Not this time. It\'s ' + (/^[aeiou]/i.test(sp.common) ? 'an' : 'a') + ' <strong>' + esc(sp.common) + '</strong>' +
+        (picked && picked.sci !== sp.sci ? ', not ' + (/^[aeiou]/i.test(picked.common) ? 'an' : 'a') + ' ' + esc(picked.common) : '') + '.</p>') +
+      (!correct && picked && picked.sci !== sp.sci ? quizCompare(picked, sp)
+        : '<p class="quiz-more">' + birdButton(sp.sci, 'Open the ' + esc(sp.common) + ' fact file') + '</p>');
     $('#quiz-game').querySelectorAll('.quiz-option, .quiz-typed input, .quiz-typed button').forEach(b => { b.disabled = true; });
     if (quiz.options) quiz.options.forEach((o, n) => {
       const b = $('#quiz-game .quiz-option[data-n="' + n + '"]');
@@ -170,7 +183,7 @@
     if (t.classList.contains('quiz-option')) {
       const pick = quiz.options[Number(t.dataset.n)], sp = quiz.birds[quiz.i];
       if (pick.sci !== sp.sci) t.classList.add('wrong');
-      quizAnswer(pick.sci === sp.sci, '');
+      quizAnswer(pick.sci === sp.sci, '', checklist.species[pick.i]);
     } else if (t.classList.contains('quiz-giveup')) quizAnswer(false, '');
     else if (t.classList.contains('quiz-next')) {
       quiz.i++;
@@ -185,6 +198,7 @@
     const typed = $('#quiz-input').value;
     if (!typed.trim()) return;
     const res = quizCheck_(typed, quiz.birds[quiz.i], checklist, localName(quiz.birds[quiz.i].i) ? [localName(quiz.birds[quiz.i].i)] : []);
-    quizAnswer(res.correct, res.note);
+    const named = res.correct ? null : quizNamed_(typed, checklist);              // a real bird, just not this one?
+    quizAnswer(res.correct, res.note, named === null ? null : checklist.species[named]);
   });
 

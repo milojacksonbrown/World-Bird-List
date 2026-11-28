@@ -216,3 +216,25 @@ test('order seen: the birds by the first stop each was seen at; birds from the s
   assert.deepEqual(plain(run('seenOrder_(null)')), []);
 });
 
+
+test('Birding together: outings as a day and a 2 km square, matched with a friend\'s on the same day nearby', () => {
+  const spots = plain(run('outingSpots_(ROWS, INDEX)'));
+  assert.equal(spots.length, 6);                                                     // one per day and square
+  assert.equal(spots[0].date, '2026-05-13');                                         // newest first
+  const minsmere = spots.find(s => s.loc === 'Minsmere');
+  assert.equal(minsmere.key, '2026-05-09|2612|81');
+  assert.deepEqual(minsmere.species.sort(), [0, 2]);
+  assert.equal(plain(run('togetherNear_(' + JSON.stringify(minsmere) + ')')).length, 9);   // its square and the 8 around it
+  // A friend's list from the square between Minsmere and Dunwich that day: both of your lists that day match
+  ctx.THEIRS = new Set(['2026-05-09|2612|82']);
+  ctx.MYLIFERS = [{ i: 2, date: '2026-05-09' }, { i: 3, date: '2026-05-09' }, { i: 0, date: '2020-01-01' }];
+  const t = plain(run('togetherWith_(outingSpots_(ROWS, INDEX), k => THEIRS.has(k), MYLIFERS)'));
+  assert.equal(t.days, 1);
+  assert.equal(t.outings, 2);
+  assert.deepEqual(t.species.sort(), [0, 1, 2]);                                     // yours, from your lists there
+  assert.deepEqual(t.lifers, [2]);                                                   // the bittern: the harrier was elsewhere
+  assert.equal(t.first.date, '2026-05-09');
+  // The same place on another day, or another place that day, isn't together
+  ctx.THEIRS = new Set(['2026-05-08|2612|81', '2026-05-09|2700|81']);
+  assert.equal(run('togetherWith_(outingSpots_(ROWS, INDEX), k => THEIRS.has(k), MYLIFERS)'), null);
+});

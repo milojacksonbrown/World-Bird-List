@@ -61,6 +61,7 @@ const LYREBIRD = {
   SHARE_MAX_BIRDS: 12000,  // most species in a shared list (every living bird is about 11,000)
   SHARE_DAYS: 365,         // a shared list not updated for a year is deleted
   SHARE_TRIP_BIRDS: 2000,
+  SHARE_TOGETHER: 5000,    // most outing fingerprints shared (for "birded together")
   SHARE_MANY: 50,
   FOLLOW_CAP: 1000,
   SHARE_FRIENDS: 200,      // most friends kept for one code
@@ -195,6 +196,15 @@ function checkRequest_(b) {
 
   if (b.action === 'share') {
     const op = b.op, codeOk = typeof b.code === 'string' && SHARE_CODE_.test(b.code), keyOk = typeof b.editKey === 'string' && /^[0-9a-f]{32}$/.test(b.editKey);
+    // patch: change just your look or wants on your shared list, without sending the list again
+    if (op === 'patch') {
+      if (!(codeOk && keyOk)) return { problem: 'A code and its edit key are needed.' };
+      const w = b.wants == null ? { problem: '' } : checkWants_(b.wants);
+      if (w.problem) return { problem: w.problem };
+      const l = b.look == null ? { problem: '' } : checkShareSummary_({ name: 'x', birds: [['eurrob1', '', '']], look: b.look });
+      if (l.problem) return { problem: l.problem };
+      return { problem: '', action: 'share', op, code: b.code, editKey: b.editKey, ...(b.wants != null ? { wants: w.wants } : {}), ...(b.look != null ? { look: l.summary.look } : {}) };
+    }
     if (!['put', 'get', 'many', 'delete', 'recode', 'follow', 'followers', 'mine', 'keep', 'quiz', 'quizzes'].includes(op)) return { problem: 'That isn\'t a sharing job Lyrebird knows.' };
     // quiz: a quiz you've played, saved so friends can play exactly the same one (or, with id, who it challenges);
     // quizzes: your friends' recent quizzes, by their codes
@@ -601,6 +611,20 @@ function checkShareSummary_(s) {
     }
     summary.look = Object.assign({}, l.colour ? { colour: l.colour } : {}, l.bird ? { bird: l.bird } : {});
   }
+  // The birds you most want to see: your bogey bird, and a few more
+  if (s.wants != null) {
+    const w = checkWants_(s.wants);
+    if (w.problem) return { problem: w.problem };
+    summary.wants = w.wants;
+  }
+  // Birding together, if its sharer ticked it: a scrambled fingerprint of each outing (its day and a square about
+  // 2 km across, hashed), so two lists can find the days they were at the same place. No dates or places in the clear
+  if (s.together != null) {
+    if (!Array.isArray(s.together) || s.together.length > LYREBIRD.SHARE_TOGETHER || !s.together.every(h => typeof h === 'string' && /^[0-9a-f]{10}$/.test(h))) {
+      return { problem: 'The outings to match aren\'t in the expected form.' };
+    }
+    summary.together = [...new Set(s.together)];
+  }
   // Bests, for the leaderboard: counts, dates and areas (a place's name only if its sharer chose)
   if (s.bests != null) {
     const b = s.bests, n = v => Number.isInteger(v) && v > 0 && v <= 20000, cc = v => v === '' || (typeof v === 'string' && /^[A-Z]{2}$/.test(v));
@@ -626,6 +650,15 @@ function checkShareSummary_(s) {
     summary.bests = out;
   }
   return { problem: '', summary };
+}
+
+/** The birds you most want to see: a bogey bird (the one that keeps getting away) and up to five more. */
+function checkWants_(w) {
+  const key = v => typeof v === 'string' && (/^[a-z0-9]{3,12}$/.test(v) || /^[A-Z][a-z]+ [a-z][a-z-]{1,40}$/.test(v));
+  if (!w || typeof w !== 'object' || Array.isArray(w) || (w.bogey != null && w.bogey !== '' && !key(w.bogey)) ||
+    !(w.list == null || (Array.isArray(w.list) && w.list.length <= 5 && w.list.every(key)))) return { problem: 'The birds you want aren\'t in the expected form.' };
+  const list = [...new Set(w.list || [])].filter(k => k !== w.bogey);
+  return { problem: '', wants: Object.assign({}, w.bogey ? { bogey: w.bogey } : {}, { list }) };
 }
 
 /**
@@ -669,9 +702,10 @@ function checkKept_(m) {
     friends.push({ code: f.code, name: text(f.name) || 'A friend', seen: stamp(f.seen) });
   }
   const s = m.settings && typeof m.settings === 'object' && !Array.isArray(m.settings) ? m.settings : {};
-  const settings = { name: text(s.name), trip: s.trip === true, names: s.names === true };
+  const settings = { name: text(s.name), trip: s.trip === true, names: s.names === true, ...(s.together === true ? { together: true } : {}) };
   if (SHARE_COLOURS_.includes(s.colour)) settings.colour = s.colour;
   if (typeof s.bird === 'string' && (/^[a-z0-9]{3,12}$/.test(s.bird) || /^[A-Z][a-z]+ [a-z][a-z-]{1,40}$/.test(s.bird))) settings.bird = s.bird;
+  if (s.wants != null && !checkWants_(s.wants).problem) settings.wants = checkWants_(s.wants).wants;
   return { problem: '', mine: { friends, settings, changed: stamp(m.changed) } };
 }
 

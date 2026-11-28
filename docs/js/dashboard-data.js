@@ -988,6 +988,97 @@ function shareSummary_(d, checklist, name, today, trip, bests, look) {
       logged: bests.logged && { key: bests.logged.key, lists: bests.logged.lists } } } : {}) };
 }
 
+/**
+ * Lifers in a period, from first-sighting dates ("2026-11-03"): this year ("2026") or this month ("2026-11"),
+ * with the newest of them. Works for your list and a friend's alike, since both have first dates.
+ * @param {Array<{i:number, date:string}>} firsts
+ * @return {{n:number, newest:?{i:number, date:string}}}
+ */
+function periodLifers_(firsts, period) {
+  const inIt = firsts.filter(f => f.date && f.date.startsWith(period));
+  return { n: inIt.length, newest: inIt.reduce((b, f) => (!b || f.date > b.date ? f : b), null) };
+}
+
+// How rare a bird is, worldwide: its IUCN Red List status first, then how few of AviList's world regions it lives in
+const RARITY_RANK_ = { CR: 5, EN: 4, VU: 3, NT: 2 };
+function rarity_(sp) {
+  const status = String(sp.iucn || '').split(' ')[0], regions = (sp.regions || []).length + (sp.visits || []).length;
+  return (RARITY_RANK_[status] || 1) * 100 + Math.max(0, 50 - regions);
+}
+/**
+ * The rarest lifer in a period (by rarity_), from first-sighting dates: this year ("2026") or month ("2026-11").
+ * @return {?{i:number, date:string, status:string, regions:number}}
+ */
+function rarestLifer_(firsts, period, checklist) {
+  let best = null, score = -1;
+  firsts.forEach(f => {
+    if (!f.date || !f.date.startsWith(period)) return;
+    const sp = checklist.species[f.i], r = rarity_(sp);
+    if (r > score || (r === score && f.date > best.date)) { best = f; score = r; }
+  });
+  if (!best) return null;
+  const sp = checklist.species[best.i];
+  return { i: best.i, date: best.date, status: String(sp.iucn || '').split(' ')[0], regions: (sp.regions || []).length };
+}
+
+// ---------- Birding together ----------
+// Each outing is a day and a square of the map about 2 km across (0.02 degrees of latitude and longitude).
+// Two friends' lists from the same morning at the same reserve land in the same square, or one next to it,
+// so each list shares a scrambled fingerprint of its own squares and checks a friend's against its own and the 8 around them.
+const TOGETHER_GRID_ = 0.02, TOGETHER_MAX_ = 5000;
+/** The fingerprint before scrambling: "2026-05-09|2575|-71". */
+const togetherKey_ = (date, a, b) => date + '|' + a + '|' + b;
+
+/**
+ * Every outing in a file as a day and a square: the species you logged there that day and its first location's name.
+ * Lists with no position are left out. Newest first, at most TOGETHER_MAX_.
+ * @return {Array<{key:string, date:string, a:number, b:number, loc:string, species:number[]}>}
+ */
+function outingSpots_(rows, index) {
+  if (!rows || rows.length < 2) return [];
+  const col = outingColumns_(rows[0]);
+  if (col.date < 0 || col.sci < 0 || col.lat < 0 || col.lng < 0) return [];
+  const cell = (row, c) => (c >= 0 ? String(row[c] == null ? '' : row[c]).trim() : '');
+  const spots = new Map();
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r], d = parseEbirdDate_(row[col.date]);
+    const lat = parseFloat(cell(row, col.lat)), lng = parseFloat(cell(row, col.lng));
+    if (!d || !isFinite(lat) || !isFinite(lng)) continue;
+    const date = isoDay_(d), a = Math.floor(lat / TOGETHER_GRID_ + 1e-9), b = Math.floor(lng / TOGETHER_GRID_ + 1e-9), key = togetherKey_(date, a, b);
+    let spot = spots.get(key);
+    if (!spot) { spot = { key, date, a, b, loc: cell(row, col.loc), species: [] }; spots.set(key, spot); }
+    const res = resolveEbirdName_(cell(row, col.sci), cell(row, col.common), index);
+    if (!res.skip && res.target !== undefined && res.target !== null && !spot.species.includes(res.target)) spot.species.push(res.target);
+  }
+  return [...spots.values()].sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : 0)).slice(0, TOGETHER_MAX_);
+}
+
+/** The keys to look for in a friend's fingerprints: this outing's square and the 8 around it, on the same day. */
+function togetherNear_(spot) {
+  const keys = [];
+  for (let da = -1; da <= 1; da++) for (let db = -1; db <= 1; db++) keys.push(togetherKey_(spot.date, spot.a + da, spot.b + db));
+  return keys;
+}
+
+/**
+ * The days you birded with a friend: your outings that match one of theirs (has(key) says if a key matches).
+ * The species are yours, from your own lists on those outings; lifers are birds you first saw on one of them.
+ * @param {Array<{i:number, date:string}>} lifers  your lifers, with their first dates ("2026-05-09")
+ * @return {?{days:number, outings:number, species:number[], lifers:number[], first:{date, loc}, last:{date, loc}}}
+ */
+function togetherWith_(spots, has, lifers) {
+  const met = spots.filter(s => togetherNear_(s).some(has));
+  if (!met.length) return null;
+  const species = new Set(), days = new Set();
+  met.forEach(s => { days.add(s.date); s.species.forEach(i => species.add(i)); });
+  const onDay = new Map();
+  met.forEach(s => { const set = onDay.get(s.date) || new Set(); s.species.forEach(i => set.add(i)); onDay.set(s.date, set); });
+  const together = (lifers || []).filter(l => l.date && onDay.has(l.date) && onDay.get(l.date).has(l.i)).map(l => l.i);
+  const byDate = met.slice().sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
+  const at = s => ({ date: s.date, loc: s.loc });
+  return { days: days.size, outings: met.length, species: [...species], lifers: together, first: at(byDate[0]), last: at(byDate[byDate.length - 1]) };
+}
+
 /** A best place or checklist as shared: its area always, its location's name only if you chose to share names. */
 function sharedSpot_(x, names) {
   if (!x) return null;
@@ -1831,6 +1922,17 @@ function searchGroups_(items, typed, perGroup) {
 /** A name made comparable: no capitals, accents, hyphens or apostrophes, and "grey" as "gray". */
 function quizName_(s) {
   return normCommon_(s).replace(/\bgrey/g, 'gray');
+}
+
+/** The bird a typed answer names (English or scientific name, either spelling of grey), or null: to show it beside the right one. */
+function quizNamed_(typed, checklist) {
+  const k = normCommon_(typed), sci = String(typed || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  for (const key of [k, k.replace(/\bgray/g, 'grey'), k.replace(/\bgrey/g, 'gray')]) if (checklist.byCommon.has(key)) return checklist.byCommon.get(key);
+  if (checklist.bySci.has(sci)) return checklist.bySci.get(sci);
+  // A short name ("Blackcap" for Eurasian Blackcap): if exactly one living bird's name ends with it
+  if (k.length < 3) return null;
+  const ends = checklist.species.filter(sp => !sp.extinct && (' ' + quizName_(sp.common)).endsWith(' ' + quizName_(typed)));
+  return ends.length === 1 ? ends[0].i : null;
 }
 
 /** How many single-letter changes turn one word into another (Levenshtein distance). */

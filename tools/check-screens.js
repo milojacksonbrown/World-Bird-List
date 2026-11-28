@@ -209,8 +209,17 @@ const routeTop = page => page.evaluate(() => {
       const fq = { code: FRIEND.code, id: 'ABCDEFGH', at: Date.now() - 3600000, quiz: { by: 'picture', mode: 'choice', level: 'easy', about: 'Spain', score: 3,
         birds: ['Upupa epops', 'Merops apiaster', 'Erithacus rubecula', 'Otis tarda'],
         options: [['Upupa epops', 'Otis tarda'], ['Merops apiaster', 'Upupa epops'], ['Erithacus rubecula', 'Otis tarda'], ['Otis tarda', 'Upupa epops']] } };
+      if (ask.op === 'mine') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, code: ask.code }) });
       if (ask.op === 'quizzes') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, quizzes: [fq] }) });
       route.fulfill({ contentType: 'application/json', body: JSON.stringify(ask.action === 'recent' ? near : ask.op === 'many' ? { ok: true, lists: ask.codes.map(c => (c === FRIEND.code ? FRIEND : { code: c, error: 'not-found' })) } : Object.assign({ ok: true }, FRIEND)) });
+    });
+    // Birding together: the friend's fingerprints: three of the sample's outings, scrambled as the page scrambles them
+    FRIEND.summary.together = await page.evaluate(async () => {
+      const rows = parseCsvText_(await (await fetch('data/sample-ebird.csv')).text());
+      const spots = outingSpots_(rows, { bySci: new Map(), byCommon: new Map(), fixes: new Map() }).slice(0, 3);
+      const hash = async k => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('lifelist-together|' + k))).slice(0, 5)]
+        .map(x => x.toString(16).padStart(2, '0')).join('');
+      return Promise.all(spots.map(s => hash(s.key)));
     });
     await page.click('#section-nav a[href="#friends-plate"]');
     check('sample data can\'t be shared', await page.evaluate(() => !document.querySelector('#share-form')));
@@ -222,8 +231,12 @@ const routeTop = page => page.evaluate(() => {
     check('the birds only one of you has seen show as sticker walls', await page.evaluate(() =>
       document.querySelectorAll('#friend-compare .friend-walls [data-fw-list="theirs"] .friend-wall li').length >= 1 &&
       document.querySelectorAll('#friend-compare .friend-walls [data-fw-list="mine"] .friend-wall li').length >= 1));
+    check('Friends is four boxes, with Compare open after adding a friend', await page.evaluate(() =>
+      document.querySelectorAll('#friend-boxes [role="tab"]').length === 4 && !document.querySelector('#fbox-compare').hidden && document.querySelector('#fbox-count').hidden));
+    await page.click('#fbox-tab-count');
     check('the leaderboard lists you and them', (await page.locator('#friend-board .friend-rank').count()) === 2);
     check('what\'s new at their latest update is shown', /New on A test friend/.test(await page.textContent('#friend-compare')));
+    await page.click('#fbox-tab-explore');
     check('their latest trip shows the birds new for you', await page.evaluate(() => !document.querySelector('#friend-trips').hidden &&
       document.querySelectorAll('#friend-trips .friend-birds li').length >= 1));
     check('a code that isn\'t one is turned away', await (async () => {
@@ -231,20 +244,36 @@ const routeTop = page => page.evaluate(() => {
       return /doesn't look like a code/.test(await page.textContent('#friend-note'));
     })());
     check('the leaderboard ranks by other things too (best day)', await (async () => {
+      await page.click('#fbox-tab-count');
       await page.click('#friend-board [data-metric="day"]');
       return /species in a day/.test(await page.textContent('#friend-board'));
     })());
+    check('and by lifers this year, and the rarest this year', await (async () => {
+      await page.click('#friend-board [data-metric="year"]');
+      const year = await page.textContent('#friend-board');
+      await page.click('#friend-board [data-metric="rare-year"]');
+      return /lifers in \d{4}/.test(year) && /world region|None yet/.test(await page.textContent('#friend-board'));
+    })());
     check('a friend\'s quiz is there to try, in Friends and in Test yourself', await page.evaluate(() =>
       !!document.querySelector('#friend-quizzes [data-quiz-try]') && !!document.querySelector('#quiz-friends [data-quiz-try]')));
+    let compared = [];
     check('trying it plays their quiz exactly: their birds and the names they were offered', await (async () => {
+      await page.click('#fbox-tab-challenges');
       await page.click('#friend-quizzes [data-quiz-try]');
       await page.waitForSelector('#quiz-game .quiz-option', { timeout: 10000 });
       const names = await page.$$eval('#quiz-game .quiz-option', b => b.map(x => x.textContent));
       const label = await page.textContent('#quiz-game .quiz-scope');
+      // A wrong answer: the bird picked beside the right one
+      await page.click('#quiz-game .quiz-option[data-n="1"]');
+      await page.waitForSelector('#quiz-game .quiz-compare', { timeout: 5000 });
+      compared = await page.$$eval('#quiz-game .quiz-compare-bird .bird-link', b => b.map(x => x.textContent));
       await page.click('#section-nav a[href="#friends-plate"]');
       return names.join('|') === 'Common Hoopoe|Great Bustard' && /A test friend/.test(label);
     })());
+    check('a wrong answer shows the bird you picked beside the right one', compared.join('|') === 'Great Bustard|Common Hoopoe', compared.join('|'));
+    await page.click('#fbox-tab-count');
     check('friends\' milestones are listed', (await page.locator('#friend-milestones .milestone').count()) >= 1);
+    await page.click('#fbox-tab-explore');
     check('a friend\'s whole trip can be seen, new birds marked', await (async () => {
       await page.evaluate(() => { document.querySelector('#friend-trips details').open = true; });
       await page.click('#friend-trips [data-trip-all]');
@@ -258,6 +287,26 @@ const routeTop = page => page.evaluate(() => {
       await page.waitForSelector('#friend-near .near-list li', { timeout: 10000 });
       const names = await page.$$eval('#friend-near .near-list li .bird-link', b => b.map(x => x.textContent));
       return names[0] === 'European Bee-eater' && names.length === 2;
+    })());
+    check('Explore together has Most wanted and Plan a trip together', await page.evaluate(() =>
+      !document.querySelector('#friend-wants').hidden && !!document.querySelector('#friend-plan [data-plan-with]')));
+    check('planning with a friend marks Explore\'s birds new for you both', await (async () => {
+      await page.click('#friend-plan [data-plan-with]');
+      await page.selectOption('#explore-country', 'GB');
+      await page.waitForSelector('#explore-result .explore-joint', { timeout: 15000 });
+      const ok = /new for you both/.test(await page.textContent('#explore-result .explore-joint'));
+      await page.selectOption('#explore-with', '');
+      await page.click('#section-nav a[href="#friends-plate"]');
+      return ok;
+    })());
+    check('birding together: matching outings show the days you birded together', await (async () => {
+      await page.evaluate(() => localStorage.setItem('lifelist.share', JSON.stringify({ code: 'ROBIN-TEST-0001', editKey: '0'.repeat(32), name: 'Me', species: 1, together: true, updated: Date.now() })));
+      await page.click('#fbox-tab-count');
+      await page.click('#fbox-tab-compare'); await page.click('#friend-list [data-friend]');
+      await page.waitForSelector('#friend-together .friend-together', { timeout: 10000 });
+      const text = await page.textContent('#friend-together');
+      await page.evaluate(() => localStorage.removeItem('lifelist.share'));
+      return /Birding together/.test(text) && /\d+ days?/.test(text) && /first day out together/.test(text);
     })());
     check('nothing in Friends makes the page scroll sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: path.join(SHOTS, '1440-friends.png'), fullPage: false });

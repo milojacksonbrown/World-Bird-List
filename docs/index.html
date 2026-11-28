@@ -243,6 +243,7 @@
             <button type="button" role="radio" data-xmode="rare" aria-checked="false" tabindex="-1">Rarities</button>
           </div>
           <button id="explore-near" type="button" class="button">📍 Around me</button>
+          <label class="explore-with" hidden>With <select id="explore-with"><option value="">Just me</option></select></label>
         </div>
         <p id="explore-loading" class="explore-loading" hidden>Asking eBird…</p>
         <nav id="explore-trail" class="explore-trail" aria-label="Where you're exploring"></nav>
@@ -287,13 +288,38 @@
           <ul id="friend-list" class="friend-list"></ul>
         </section>
       </div>
-      <!-- Once you have friends: a leaderboard, and the birds on their latest trips you haven't seen (app.js) -->
-      <section id="friend-board" class="friend-board" aria-label="You and your friends" hidden></section>
-      <section id="friend-milestones" class="friend-milestones" aria-label="Your friends' milestones" hidden></section>
-      <section id="friend-quizzes" class="friend-quizzes" aria-label="Your friends' quizzes" hidden></section>
-      <section id="friend-near" class="friend-near" aria-label="Your friends' birds near you" hidden></section>
-      <section id="friend-trips" class="friend-trips" aria-label="Your friends' latest trips" hidden></section>
-      <div id="friend-compare" class="friend-compare" aria-live="polite"></div>
+      <!-- Once you have friends: four boxes, one open at a time (app.js) -->
+      <div id="friend-boxes" class="fbox-tiles" role="tablist" aria-label="Friends" hidden>
+        <button type="button" role="tab" id="fbox-tab-count" aria-controls="fbox-count" aria-selected="true" data-fbox="count" class="kind-lifer">
+          <span class="fbox-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 13v4M8 20h8M9 17h6"/></svg></span>
+          <strong>The count</strong><span class="fbox-desc">Leaderboards and milestones</span><span class="fbox-badge" hidden></span></button>
+        <button type="button" role="tab" id="fbox-tab-compare" aria-controls="fbox-compare" aria-selected="false" data-fbox="compare" class="kind-species">
+          <span class="fbox-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg></span>
+          <strong>Compare</strong><span class="fbox-desc">You and one friend, bird by bird</span><span class="fbox-badge" hidden></span></button>
+        <button type="button" role="tab" id="fbox-tab-explore" aria-controls="fbox-explore" aria-selected="false" data-fbox="explore" class="kind-place">
+          <span class="fbox-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg></span>
+          <strong>Explore together</strong><span class="fbox-desc">Trips, birds near you, what you want to see</span><span class="fbox-badge" hidden></span></button>
+        <button type="button" role="tab" id="fbox-tab-challenges" aria-controls="fbox-challenges" aria-selected="false" data-fbox="challenges" class="kind-time">
+          <span class="fbox-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg></span>
+          <strong>Challenges</strong><span class="fbox-desc">Quizzes to try and to set</span><span class="fbox-badge" hidden></span></button>
+      </div>
+      <div id="fbox-count" class="fbox" role="tabpanel" aria-labelledby="fbox-tab-count" hidden>
+        <section id="friend-board" class="friend-board" aria-label="You and your friends" hidden></section>
+        <section id="friend-milestones" class="friend-milestones" aria-label="Your friends' milestones" hidden></section>
+      </div>
+      <div id="fbox-compare" class="fbox" role="tabpanel" aria-labelledby="fbox-tab-compare" hidden>
+        <div id="friend-compare" class="friend-compare" aria-live="polite"></div>
+      </div>
+      <div id="fbox-explore" class="fbox" role="tabpanel" aria-labelledby="fbox-tab-explore" hidden>
+        <section id="friend-plan" class="friend-plan" aria-label="Plan a trip together" hidden></section>
+        <section id="friend-wants" class="friend-wants" aria-label="The birds you all most want to see" hidden></section>
+        <section id="friend-trips" class="friend-trips" aria-label="Your friends' latest trips" hidden></section>
+        <section id="friend-near" class="friend-near" aria-label="Your friends' birds near you" hidden></section>
+      </div>
+      <div id="fbox-challenges" class="fbox" role="tabpanel" aria-labelledby="fbox-tab-challenges" hidden>
+        <section id="friend-quizzes" class="friend-quizzes" aria-label="Your friends' quizzes" hidden></section>
+        <p id="fbox-challenges-empty" class="ai-note">No quizzes yet. Play one in Test yourself and it's shared with your friends, to try and to be challenged with.</p>
+      </div>
       <p class="ai-note">A shared list holds only your display name and, for each species, when and in which country you first saw it,
         and, if you choose, your latest trip's dates, countries and birds: no checklists, places, times or comments. It's kept by Lyrebird under a long random code that can't be searched for; only
         people you give the code to can see it, and you can delete it at any time. A list not updated for a year deletes itself.</p>
