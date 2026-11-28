@@ -112,7 +112,7 @@
   <div class="drop-overlay" aria-hidden="true"><p>Drop your <strong>MyEBirdData.csv</strong> here<span>It's read in your browser and never uploaded.</span></p></div>
 
   <!-- Before a file is chosen: what you'll get, one tile per section; each opens the sample data there (app.js) -->
-  <section id="preview" class="preview" aria-labelledby="preview-title">
+  <section id="preview" class="preview" role="main" aria-labelledby="preview-title">
     <h2 id="preview-title">What you'll see</h2>
     <ul class="preview-tiles">
       <li><button type="button" data-preview="count-plate"><strong>The count</strong><span>Species, families and countries, as a share of the world's birds</span></button></li>
@@ -166,7 +166,7 @@
       <p class="caption">The bars show, for each region of the world, how many of the birds that live there or pass through you've seen, wherever you saw them. Rare vagrants are left out.</p>
       <div class="world">
         <div class="map-wrap">
-          <div id="map" class="map" role="img" aria-label="World map of the countries birded in, shaded by the number of species recorded in each. Region figures are listed beside it."></div>
+          <div id="map" class="map" role="region" aria-label="World map of the countries birded in, shaded by the number of species recorded in each. Region figures are listed beside it."></div>
           <div id="map-legend" class="map-legend"></div>
           <div id="map-countries" class="map-countries"></div>
           <p class="map-note">In the region bars, each country counts towards one region. Russia, Egypt and Indonesia, which span two, are placed by continent.</p>
@@ -261,14 +261,14 @@
             <button type="button" class="text-button" data-xbase="map" aria-pressed="true">Map</button>
             <button type="button" class="text-button" data-xbase="satellite" aria-pressed="false">Satellite</button>
           </div>
-          <div id="explore-map" class="explore-map" role="img" aria-label="World map for choosing a place to explore. The place menus above do the same."></div>
+          <div id="explore-map" class="explore-map" role="region" aria-label="World map for choosing a place to explore. The place menus above do the same."></div>
           <p class="map-hint">To zoom with a mouse wheel, click the map first or hold ⌘/Ctrl.</p>
         </div>
         <div id="explore-result" class="explore-result" aria-live="polite"></div>
       </div>
       <p class="ai-note">Sightings from <a href="https://ebird.org">eBird</a>, at most an hour old. Pins show hotspots and birders'
         own places, as on eBird's public checklists; eBird hides sensitive species itself. "Around me" sends only a position
-        rounded to about a kilometre, and only when you click it.</p>
+        rounded to about a kilometre, and only when you click it. <button type="button" class="text-button" data-fold="privacy">Privacy and your data</button></p>
     </section>
 
     <section id="friends-plate" class="plate" aria-labelledby="friends-title">
@@ -494,9 +494,11 @@
   </dialog>
 
   <footer class="colophon">
-    <p>Your eBird file is read in your browser and is never uploaded. Not affiliated with eBird or AviList.</p>
-    <!-- The sources and credits, folded away until wanted (app.js redraws the route when it opens or closes) -->
-    <details class="about" id="about">
+    <p>Your eBird file is read in your browser and is never uploaded. Not affiliated with eBird or AviList.
+      <button type="button" class="text-button" data-fold="privacy">Privacy and your data</button></p>
+    <!-- About, Privacy and Accessibility, folded away until wanted, one open at a time (app.js redraws the route when one opens or closes) -->
+    <div class="colophon-folds">
+    <details class="about" id="about" name="colophon">
       <summary>About Life List and its sources</summary>
       <div class="about-body">
         <p class="about-intro">Life List matches your eBird sightings to AviList, the global checklist of the world's birds, and
@@ -518,6 +520,62 @@
         <p>AI: OpenAI's GPT-OSS 120B on <a href="https://groq.com">Groq</a>, with Google Gemini as the backup.</p>
       </div>
     </details>
+    <details class="about" id="privacy" name="colophon">
+      <summary>Privacy and your data</summary>
+      <div class="about-body">
+        <p class="about-intro">Life List has no accounts, no adverts and no tracking. Most of it runs entirely in your browser;
+          this is everything that ever leaves it, and why.</p>
+        <h3>Kept in your browser only</h3>
+        <p><strong>Your eBird file</strong> is read here and never uploaded. If you tick "Keep my list on this device", a copy is kept in
+          this browser's own storage so the site opens without signal; untick it to remove it.</p>
+        <p><strong>Your settings</strong> (name fixes, your friends list, which boxes are open, map styles) are kept in this browser's local
+          storage. They're needed for the site to work as you left it, so there's no cookie banner: the site sets no cookies and uses no
+          analytics. Clearing this site's data in your browser removes all of it.</p>
+        <h3>Sent to other services, only when you use a feature</h3>
+        <p><strong>Ask your list, name fixes and trip write-ups:</strong> your question, bird names, or a short summary of a trip go to
+          Lyrebird, this site's own helper, and on to an AI model (OpenAI's GPT-OSS on Groq, or Google Gemini). Never your sightings or
+          your file. A checked answer is remembered for up to 6 hours, so the same question isn't asked twice.</p>
+        <p><strong>Explore and "Around me":</strong> the place you pick goes through Lyrebird to eBird. "Around me" asks your browser for
+          your position first, and sends it rounded to about a kilometre; eBird's answer is remembered for an hour, the position isn't kept.</p>
+        <p><strong>Fact files:</strong> the bird's name goes to Wikipedia, GBIF and xeno-canto to fetch its description, range map and
+          sounds. Nothing about you is sent.</p>
+        <h3>Friends: only if you share your list</h3>
+        <p>Sharing is your choice, and only someone with your code can see what you share. What's kept, on Lyrebird's database at
+          Cloudflare: the display name you choose, each species' first date and country, your bests (counts and areas), your colour,
+          picture and most-wanted birds, your recent quizzes (the latest 20), and your friends list and settings (readable only with
+          your own edit key). Each tick box adds a little more, and says what: your latest trip's dates, countries and birds; your best
+          place's name; a scrambled fingerprint of each outing, to find days you birded together.</p>
+        <p><strong>Never shared:</strong> your file, places, times, counts, comments or checklists.</p>
+        <p><strong>Deleting it:</strong> press Stop sharing on your card in Friends, and your list, friends, quizzes and settings are
+          deleted from Lyrebird straight away. A list that isn't updated for a year is deleted automatically.</p>
+        <h3>Who runs it</h3>
+        <p>Life List is a personal project, not a company. Lyrebird runs on Cloudflare (and, as a backup that keeps
+          nothing, on Google Apps Script); like any web host they handle the requests, but Lyrebird doesn't record who asked.
+          Questions, or a request to delete something: <a href="https://github.com/milojacksonbrown/World-Bird-List/issues">open an issue on GitHub</a>.</p>
+      </div>
+    </details>
+    <details class="about" id="accessibility" name="colophon">
+      <summary>Accessibility</summary>
+      <div class="about-body" id="accessibility-body">
+        <p class="about-intro">Life List aims to meet the Web Content Accessibility Guidelines (WCAG) 2.2 at level AA, so that it works with a
+          keyboard, a screen reader, zoom and larger text.</p>
+        <h3>How it's checked</h3>
+        <p>Every change is checked automatically in a real browser at three screen sizes with axe, an open-source accessibility checker,
+          alongside the site's other screen checks; anything axe flags at "serious" or "critical" fails the check. Automatic checks find
+          only some problems, so the site is also tried by hand with a keyboard and a screen reader as features are added.</p>
+        <h3>What works</h3>
+        <p>Every section, button and menu can be reached and used with a keyboard, with a visible focus ring. Pictures of birds have their
+          names, charts and maps have the same information as text or lists nearby, and results that appear (an answer, a search, a quiz
+          score) are read out by screen readers. The site follows your device's "reduce motion" setting.</p>
+        <h3>Known gaps</h3>
+        <p>The maps (Explore, the trip route, range maps) can't be explored with a screen reader: each has the same places in a list or
+          menu beside it. The stickers scattered in the margins are decoration and are hidden from screen readers. Some bird names in
+          other languages may be read with English pronunciation.</p>
+        <p>Found something that's hard to use? <a href="https://github.com/milojacksonbrown/World-Bird-List/issues">Open an issue on GitHub</a>,
+          and say what you were trying to do and with what (browser, screen reader).</p>
+      </div>
+    </details>
+    </div>
   </footer>
 
   <!-- Libraries, at fixed versions: charts and the map -->

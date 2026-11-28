@@ -63,6 +63,23 @@ async function loadSample(page) {
   await page.waitForTimeout(500);
 }
 
+// Accessibility: axe (an open-source checker) looks at what's on screen against WCAG 2.2 A and AA.
+// Problems it rates serious or critical are collected, and each screen size fails if there are any.
+const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+let axeProblems = [];
+async function a11y(page, where) {
+  if (!(await page.evaluate(() => !!window.axe))) await page.evaluate(AXE);
+  const found = await page.evaluate(() => axe.run(document, { elementRef: true, runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
+    .then(r => r.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => {
+      // Map pins can sit on top of each other where places are close; WCAG 2.5.8 allows that when the same thing can be done
+      // another way on the page, and every pin has a button in the list beside the map. Their size is still checked
+      const nodes = v.nodes.filter(n => !(v.id === 'target-size' && n.element && n.element.closest('.leaflet-marker-icon') && /overlap|obscured|spacing/i.test(n.failureSummary || '') ));
+      return nodes.length ? v.id + ' (' + nodes.slice(0, 2).map(n => n.target.join(' ') + ': ' + (n.failureSummary || '').split('\n')[1]).join(', ') + ')' : '';
+    }).filter(Boolean)));
+  found.forEach(f => axeProblems.push(where + ': ' + f));
+}
+const a11yCheck = name => { check('no serious accessibility problems (axe, WCAG 2.2 AA) ' + name, axeProblems.length === 0, axeProblems.slice(0, 40).join(' | ')); axeProblems = []; };
+
 // The route's shape across the title: the same however long the page below it is
 const routeTop = page => page.evaluate(() => {
   const p = document.querySelector('#trail path.route'), L = p.getTotalLength();
@@ -84,6 +101,7 @@ const routeTop = page => page.evaluate(() => {
     check('the first screen shows a tile per section', (await page.locator('[data-preview]').count()) === 10);
     check('the dotted route is drawn', (await page.evaluate(() => (document.querySelector('#trail path.route') || {}).getTotalLength?.() || 0)) > 1000);
     await page.screenshot({ path: path.join(SHOTS, '1440-first-screen.png') });
+    await a11y(page, 'first screen');
 
     await page.click('#sample');
     await page.waitForFunction(() => !document.querySelector('#dashboard').hidden, null, { timeout: 30000 });
@@ -129,6 +147,7 @@ const routeTop = page => page.evaluate(() => {
       const shown = await page.evaluate(() => [...document.querySelectorAll('main > .plate, main > .top-pair')].filter(e => e.offsetParent).map(e => e.id || 'count-plate'));
       check('the ' + id.replace('-plate', '') + ' section opens on its own', shown.length === 1 && shown[0] === id && (await page.evaluate(() => location.hash)) === '#' + id, shown.join(', '));
       await page.screenshot({ path: path.join(SHOTS, '1440-' + id + '.png') });
+      await a11y(page, id);
     }
     await page.goBack();
     await page.waitForTimeout(600);
@@ -184,6 +203,7 @@ const routeTop = page => page.evaluate(() => {
     await page.click('#lifers .bird-link');
     await page.waitForSelector('#factfile[open] .ff-about .ff-habits', { timeout: 20000 });
     check('a fact file opens, with its habits paragraph', true);
+    await a11y(page, 'fact file');
     await page.screenshot({ path: path.join(SHOTS, '1440-fact-file.png') });
     await page.click('#factfile .ff-close');
 
@@ -267,6 +287,7 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#quiz-game .quiz-option[data-n="1"]');
       await page.waitForSelector('#quiz-game .quiz-compare', { timeout: 5000 });
       compared = await page.$$eval('#quiz-game .quiz-compare-bird .bird-link', b => b.map(x => x.textContent));
+      await a11y(page, 'a quiz, after a wrong answer');
       await page.click('#section-nav a[href="#friends-plate"]');
       return names.join('|') === 'Common Hoopoe|Great Bustard' && /A test friend/.test(label);
     })());
@@ -295,6 +316,7 @@ const routeTop = page => page.evaluate(() => {
       await page.selectOption('#explore-country', 'GB');
       await page.waitForSelector('#explore-result .explore-joint', { timeout: 15000 });
       const ok = /new for you both/.test(await page.textContent('#explore-result .explore-joint'));
+      await a11y(page, 'Explore with a friend');
       await page.selectOption('#explore-with', '');
       await page.click('#section-nav a[href="#friends-plate"]');
       return ok;
@@ -305,12 +327,23 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#fbox-tab-compare'); await page.click('#friend-list [data-friend]');
       await page.waitForSelector('#friend-together .friend-together', { timeout: 10000 });
       const text = await page.textContent('#friend-together');
+      await a11y(page, 'comparing with a friend');
+      for (const box of ['count', 'explore', 'challenges']) { await page.click('#fbox-tab-' + box); await a11y(page, 'Friends: ' + box); }
       await page.evaluate(() => localStorage.removeItem('lifelist.share'));
       return /Birding together/.test(text) && /\d+ days?/.test(text) && /first day out together/.test(text);
     })());
     check('nothing in Friends makes the page scroll sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: path.join(SHOTS, '1440-friends.png'), fullPage: false });
     await page.evaluate(() => { localStorage.removeItem('lifelist.friends'); });
+    check('the footer\'s Privacy and Accessibility open from their buttons, one at a time', await (async () => {
+      await page.click('footer [data-fold="privacy"]');
+      const privacy = await page.evaluate(() => document.querySelector('#privacy').open && !document.querySelector('#about').open);
+      await a11y(page, 'Privacy');
+      await page.click('#accessibility summary');
+      await a11y(page, 'Accessibility');
+      return privacy && await page.evaluate(() => document.querySelector('#accessibility').open && !document.querySelector('#privacy').open);
+    })());
+    a11yCheck('on the wide screen');
     check('no errors on the wide screen', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
 
@@ -346,12 +379,14 @@ const routeTop = page => page.evaluate(() => {
       await page.waitForTimeout(700);
       check('the ' + id.replace('-plate', '') + ' section fits a phone', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({ path: path.join(SHOTS, '375-' + id + '.png'), fullPage: false });
+      await a11y(page, id);
     }
     await page.evaluate(() => { location.hash = 'lifers-plate'; });             // a long section, to scroll past the buttons
     await page.waitForTimeout(700);
     await page.evaluate(() => scrollTo(0, document.querySelector('#section-nav').getBoundingClientRect().bottom + scrollY + 300));
     await page.waitForTimeout(600);
     check('the strip of section pictures slides in on a phone', await page.evaluate(() => document.querySelector('.mini-nav').classList.contains('show')));
+    a11yCheck('on a phone');
     check('no errors on a phone', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
 

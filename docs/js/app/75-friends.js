@@ -45,7 +45,7 @@
     if (!mine) {
       box.innerHTML = '<h3>Share your list</h3>' + (isSample()
         ? '<p class="ai-note">Load your own eBird file to share your list. (You can still add friends and compare them with the sample.)</p>' + DEVICE_PASTE
-        : '<p>Choose a name your friends will know you by. You\'ll get a code to send them.</p>' +
+        : '<p>Choose a name your friends will know you by. You\'ll get a code to send them. <button type="button" class="text-button" data-fold="privacy">What\'s shared, and how to delete it</button></p>' +
           '<form id="share-form" class="friend-form"><label for="share-name">Display name</label><div class="friend-form-row">' +
           '<input id="share-name" type="text" maxlength="40" autocomplete="nickname" placeholder="e.g. Milo">' +
           '<button type="submit" class="button primary">Create my code</button></div>' +
@@ -73,6 +73,7 @@
         '<label class="friend-check"><input type="checkbox" id="share-trip"' + (mine.trip ? ' checked' : '') + '> ' + TRIP_LABEL + '</label>' +
         '<label class="friend-check"><input type="checkbox" id="share-names"' + (mine.names ? ' checked' : '') + '> ' + NAMES_LABEL + '</label>' +
         '<label class="friend-check"><input type="checkbox" id="share-together"' + (mine.together ? ' checked' : '') + '> ' + TOGETHER_LABEL + '</label>' : '') +
+      '<p class="ai-note"><button type="button" class="text-button" data-fold="privacy">What\'s shared, and how to delete it</button></p>' +
       (stale ? '<p class="ai-note">This file has ' + num(current.d.lifers.length) + ' species; your shared list has ' + num(mine.species) + '. Update it so your friends see your latest.</p>' : '') +
       '<p id="share-note" class="ai-note" aria-live="polite"></p>';
   }

@@ -304,8 +304,10 @@ body:not(.loaded) .change-file { display: none; }
 /* ---------- footer ---------- */
 .colophon { padding-top: 8px; padding-bottom: 48px; text-align: center; color: var(--ink-soft); font-size: 0.85rem; }
 .colophon p { margin: 6px auto; max-width: 52em; }
-/* About: the sources and credits, folded away */
-.colophon .about { max-width: 46em; margin: 14px auto 0; text-align: left; }
+/* About, Privacy and Accessibility: folded away, their buttons in a row; the one open drops below them, full width */
+.colophon-folds { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 46em; margin: 14px auto 0; }
+.colophon .about { text-align: left; }
+.colophon .about[open] { order: 1; flex-basis: 100%; }
 .colophon .about summary {
   display: table; margin: 0 auto; padding: 6px 16px; border: 1px solid var(--rule); border-radius: 999px;
   background: var(--card); color: var(--green); font-weight: 600; cursor: pointer; list-style: none;
@@ -1159,7 +1161,7 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .friend-list li { display: inline-flex; align-items: center; border: 1px solid var(--rule); border-radius: 999px; background: var(--card-raised); box-shadow: var(--card-shadow); }
 .friend-chip { border: 0; background: none; padding: 5px 4px 5px 12px; font: 0.92rem var(--sans); color: var(--ink); cursor: pointer; }
 .friend-chip[aria-pressed="true"] { font-weight: 600; color: var(--rust); }
-.friend-remove { padding: 4px 10px 4px 4px; font-size: 1rem; line-height: 1; }
+.friend-remove { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; padding: 4px 10px 4px 4px; font-size: 1rem; line-height: 1; }
 .friend-head { margin: 4px 0 2px; font: 600 1.2rem var(--serif); color: var(--green); }
 .friend-stats { margin: 10px 0 14px; grid-template-columns: repeat(4, minmax(0, 1fr)); }   /* four numbers: one row, or two by two */
 @media (max-width: 900px) { .friend-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -1346,7 +1348,7 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .fbox-icon svg { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .fbox-tiles strong { font: 600 0.98rem var(--serif); color: var(--green); align-self: end; }
 .fbox-desc { font-size: 0.78rem; color: var(--ink-soft); line-height: 1.3; align-self: start; }
-.fbox-badge { position: absolute; top: -8px; right: 8px; padding: 1px 8px; border-radius: 999px; background: var(--kind-lifer); color: #fff; font: 600 0.72rem var(--sans); }
+.fbox-badge { position: absolute; top: -8px; right: 8px; padding: 1px 8px; border-radius: 999px; background: var(--kind-lifer); color: var(--ink); font: 600 0.72rem var(--sans); }   /* dark on gold: white on gold is too faint to read */
 .fbox[hidden], .fbox-badge[hidden] { display: none; }
 .fbox { animation: section-in 0.25s ease; }
 @media (max-width: 760px) { .fbox-tiles { grid-template-columns: 1fr 1fr; } }

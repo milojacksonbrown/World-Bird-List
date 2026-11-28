@@ -211,11 +211,13 @@
   const PIN_PATH = 'M12 0.5C5.6 0.5 0.5 5.6 0.5 12c0 8.6 11.5 19.5 11.5 19.5S23.5 20.6 23.5 12C23.5 5.6 18.4 0.5 12 0.5z';   // tip at (12, 31.5)
   function pinIcon(width, fill, ring, label, ringWidth) {
     const w = Math.round(width), h = Math.round(width * 4 / 3);
+    // Something to press at least 24 px square (WCAG 2.2's smallest target), however small the pin is drawn
+    const W = Math.max(24, w), H = Math.max(24, h);
     const text = label === undefined || label === '' ? '' : '<text x="12" y="13.2" text-anchor="middle" dominant-baseline="middle" ' +
       'font-family="' + esc(css('--sans')) + '" font-weight="700" font-size="' + (String(label).length > 2 ? 7.5 : 9.5) + '" fill="#fff">' + esc(String(label)) + '</text>';
     return L.divIcon({
-      className: 'map-pin', iconSize: [w, h], iconAnchor: [w / 2, h], popupAnchor: [0, -h + 4], tooltipAnchor: [0, -h + 4],
-      html: '<svg viewBox="-1 -1 26 34" width="' + w + '" height="' + h + '" aria-hidden="true">' +
+      className: 'map-pin', iconSize: [W, H], iconAnchor: [W / 2, H], popupAnchor: [0, -h + 4], tooltipAnchor: [0, -h + 4],
+      html: '<svg viewBox="-1 -1 26 34" width="' + w + '" height="' + h + '" style="margin:' + (H - h) + 'px auto 0" aria-hidden="true">' +
         '<path d="' + PIN_PATH + '" fill="' + fill +
         '" stroke="' + ring + '" stroke-width="' + (ringWidth || 1.6) + '"/>' + text + '</svg>',
     });
@@ -3232,7 +3234,7 @@
     if (!mine) {
       box.innerHTML = '<h3>Share your list</h3>' + (isSample()
         ? '<p class="ai-note">Load your own eBird file to share your list. (You can still add friends and compare them with the sample.)</p>' + DEVICE_PASTE
-        : '<p>Choose a name your friends will know you by. You\'ll get a code to send them.</p>' +
+        : '<p>Choose a name your friends will know you by. You\'ll get a code to send them. <button type="button" class="text-button" data-fold="privacy">What\'s shared, and how to delete it</button></p>' +
           '<form id="share-form" class="friend-form"><label for="share-name">Display name</label><div class="friend-form-row">' +
           '<input id="share-name" type="text" maxlength="40" autocomplete="nickname" placeholder="e.g. Milo">' +
           '<button type="submit" class="button primary">Create my code</button></div>' +
@@ -3260,6 +3262,7 @@
         '<label class="friend-check"><input type="checkbox" id="share-trip"' + (mine.trip ? ' checked' : '') + '> ' + TRIP_LABEL + '</label>' +
         '<label class="friend-check"><input type="checkbox" id="share-names"' + (mine.names ? ' checked' : '') + '> ' + NAMES_LABEL + '</label>' +
         '<label class="friend-check"><input type="checkbox" id="share-together"' + (mine.together ? ' checked' : '') + '> ' + TOGETHER_LABEL + '</label>' : '') +
+      '<p class="ai-note"><button type="button" class="text-button" data-fold="privacy">What\'s shared, and how to delete it</button></p>' +
       (stale ? '<p class="ai-note">This file has ' + num(current.d.lifers.length) + ' species; your shared list has ' + num(mine.species) + '. Update it so your friends see your latest.</p>' : '') +
       '<p id="share-note" class="ai-note" aria-live="polite"></p>';
   }
@@ -5299,7 +5302,22 @@
   // Redraw whenever the layout can change: first load, fonts arriving, new data, resizing
   let trailFrame = 0;
   const redrawTrail = () => { cancelAnimationFrame(trailFrame); trailFrame = requestAnimationFrame(() => { drawTrail(); drawScatter(); }); };
-  $('#about').addEventListener('toggle', redrawTrail);   // the footer grew or shrank: the route and stickers move to fit
+  // The footer's folds: one open at a time (the name attribute does this in newer browsers), and the route moves to fit
+  const folds = [...document.querySelectorAll('.colophon-folds > details')];
+  folds.forEach(d => d.addEventListener('toggle', () => {
+    if (d.open) folds.forEach(o => { if (o !== d) o.open = false; });
+    redrawTrail();
+  }));
+  // "Privacy and your data" (and "What's shared?") buttons anywhere open that fold and bring it into view
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-fold]');
+    if (!b) return;
+    const d = document.getElementById(b.dataset.fold);
+    if (!d) return;
+    d.open = true;
+    d.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    d.querySelector('summary').focus({ preventScroll: true });
+  });
 
   // ---------- Decoration: your latest lifers' stickers, scattered in the margins ----------
   // Like stickers in a field notebook: the newest lifers, tilted, in the empty space either side

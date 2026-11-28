@@ -8,6 +8,7 @@
     "check:screens": "node tools/check-screens.js"
   },
   "devDependencies": {
+    "axe-core": "^4.10.2",
     "playwright-core": "1.49.1"
   }
 }

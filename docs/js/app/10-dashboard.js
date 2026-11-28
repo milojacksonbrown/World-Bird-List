@@ -82,11 +82,13 @@
   const PIN_PATH = 'M12 0.5C5.6 0.5 0.5 5.6 0.5 12c0 8.6 11.5 19.5 11.5 19.5S23.5 20.6 23.5 12C23.5 5.6 18.4 0.5 12 0.5z';   // tip at (12, 31.5)
   function pinIcon(width, fill, ring, label, ringWidth) {
     const w = Math.round(width), h = Math.round(width * 4 / 3);
+    // Something to press at least 24 px square (WCAG 2.2's smallest target), however small the pin is drawn
+    const W = Math.max(24, w), H = Math.max(24, h);
     const text = label === undefined || label === '' ? '' : '<text x="12" y="13.2" text-anchor="middle" dominant-baseline="middle" ' +
       'font-family="' + esc(css('--sans')) + '" font-weight="700" font-size="' + (String(label).length > 2 ? 7.5 : 9.5) + '" fill="#fff">' + esc(String(label)) + '</text>';
     return L.divIcon({
-      className: 'map-pin', iconSize: [w, h], iconAnchor: [w / 2, h], popupAnchor: [0, -h + 4], tooltipAnchor: [0, -h + 4],
-      html: '<svg viewBox="-1 -1 26 34" width="' + w + '" height="' + h + '" aria-hidden="true">' +
+      className: 'map-pin', iconSize: [W, H], iconAnchor: [W / 2, H], popupAnchor: [0, -h + 4], tooltipAnchor: [0, -h + 4],
+      html: '<svg viewBox="-1 -1 26 34" width="' + w + '" height="' + h + '" style="margin:' + (H - h) + 'px auto 0" aria-hidden="true">' +
         '<path d="' + PIN_PATH + '" fill="' + fill +
         '" stroke="' + ring + '" stroke-width="' + (ringWidth || 1.6) + '"/>' + text + '</svg>',
     });

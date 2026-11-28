@@ -56,6 +56,7 @@ How it works, and what testing found: [documentation/ai.md](documentation/ai.md)
 - The AI is sent only bird names, your question, or a short summary of a trip, never your sightings.
 - Explore's "Around me" sends only a position rounded to about a kilometre, and only when you click it.
 - The sample data is my own list, with comments, counts and observer details removed and exact addresses blurred.
+- Everything that leaves your browser, what Friends keeps and how to delete it is set out on the site itself, under **Privacy and your data** at the foot of the page. Beside it, **Accessibility** says which standard the site aims for (WCAG 2.2 AA), how it's checked, and the known gaps.
 
 ## How I built this
 

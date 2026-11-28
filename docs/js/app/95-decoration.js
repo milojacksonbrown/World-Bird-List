@@ -162,7 +162,22 @@
   // Redraw whenever the layout can change: first load, fonts arriving, new data, resizing
   let trailFrame = 0;
   const redrawTrail = () => { cancelAnimationFrame(trailFrame); trailFrame = requestAnimationFrame(() => { drawTrail(); drawScatter(); }); };
-  $('#about').addEventListener('toggle', redrawTrail);   // the footer grew or shrank: the route and stickers move to fit
+  // The footer's folds: one open at a time (the name attribute does this in newer browsers), and the route moves to fit
+  const folds = [...document.querySelectorAll('.colophon-folds > details')];
+  folds.forEach(d => d.addEventListener('toggle', () => {
+    if (d.open) folds.forEach(o => { if (o !== d) o.open = false; });
+    redrawTrail();
+  }));
+  // "Privacy and your data" (and "What's shared?") buttons anywhere open that fold and bring it into view
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-fold]');
+    if (!b) return;
+    const d = document.getElementById(b.dataset.fold);
+    if (!d) return;
+    d.open = true;
+    d.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    d.querySelector('summary').focus({ preventScroll: true });
+  });
 
   // ---------- Decoration: your latest lifers' stickers, scattered in the margins ----------
   // Like stickers in a field notebook: the newest lifers, tilted, in the empty space either side
