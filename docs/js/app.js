@@ -64,7 +64,7 @@
   }
 
   function show(text, label, keepPlace) {
-    if (!keepPlace) { $('#lifer-search').value = ''; lifersShown = LIFERS_FIRST; lastAsk = null; zoomed = null; }   // a new file starts fresh
+    if (!keepPlace) { $('#lifer-search').value = ''; lifersShown = LIFERS_FIRST; lastAsk = null; followOn = null; zoomed = null; }   // a new file starts fresh
     try {
       const rows = parseCsvText_(text);
       const tidy = tidyEbirdRows_(rows);         // any eBird download, or one a spreadsheet has saved, reads the same
@@ -135,7 +135,7 @@
       // Each card's top edge says what kind of number it is (styles.css: kind-species, kind-place…).
       // Some are a way in: to a section, or to a list just below the cards
       ['Species', num(t.species), 'of ' + num(t.worldSpecies) + ' living species · ' + pct(t.worldPct), 'species', 'go:lifers-plate', 'See them in Latest lifers'],
-      ['Families', num(t.families), 'of ' + num(t.worldFamilies), 'species', 'list:families', 'See the ones you haven\'t seen'],
+      ['Families', num(t.families), 'of ' + num(t.worldFamilies), 'species', 'list:families', 'Your collections, and the ones to find'],
       ['Orders', num(t.orders), 'of ' + num(t.worldOrders), 'species'],
       ['Countries', num(t.countries), 'where you\'ve recorded a species', 'place', 'go:world-plate', 'See them on the map'],
       ['Threatened', num(t.threatened), 'species listed Vulnerable or worse (IUCN)', 'species', t.threatened ? 'list:threatened' : '', 'See which they are'],
@@ -169,6 +169,8 @@
     renderGlance(d);                           // at a glance: latest lifer, this year, latest trip
     renderOnThisDay(d);                        // Through the years: this date in earlier years
     yibYear = null; renderYearInBirds(d);       // and a year's highlights, the latest year first
+    renderCalendar(d);                         // and its days out as a calendar
+    restoreSubTab($('#years-tabs'));           // on the tab you were last on
     renderMilestones(d, label, keepPlace);     // milestones, and any that are new since the last visit
     renderFriends();                           // Friends: your shared list, and the friend you're comparing with
     redrawTrail();                             // the page is taller now: redraw the decorative route
@@ -272,8 +274,7 @@
   let yibYear = null;
   function renderYearInBirds(d) {
     const box = $('#year-in-birds'), years = ((d.outings && d.outings.years) || []).map(y => y.year);
-    box.hidden = !years.length;
-    if (!years.length) { box.innerHTML = ''; return; }
+    if (!years.length) { box.innerHTML = '<p class="ai-note">No dated days out in this file yet.</p>'; return; }
     if (!years.includes(yibYear)) yibYear = years[0];
     const y = yearInBirds_(d, yibYear, checklist), MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     const bird = l => { const sp = checklist.species[l.i]; return birdButton(sp.sci, esc(sp.common)); };
@@ -297,7 +298,33 @@
       '<p><button type="button" class="button small" data-yib-card="' + yibYear + '-01-01|' + yibYear + '-12-31">Make a card of ' + yibYear + '</button> ' +
         '<span class="ai-note">Opens the year in the Trip generator: its route, sticker wall and a card to save or share.</span></p>';
   }
-  $('#year-in-birds').addEventListener('change', e => { if (e.target.matches('[data-yib-year]')) { yibYear = Number(e.target.value); renderYearInBirds(current.d); } });
+  $('#year-in-birds').addEventListener('change', e => { if (e.target.matches('[data-yib-year]')) { yibYear = Number(e.target.value); renderYearInBirds(current.d); renderCalendar(current.d); } });
+
+  // ---------- A year of days out as a calendar: a row per month, a square per day, darker for more species ----------
+  // The same year as Year in birds. A square opens that day in the Trip generator; the busiest days are buttons too
+  // (for keyboards and screen readers, which get the calendar as one described picture).
+  const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function renderCalendar(d) {
+    const box = $('#years-calendar'), years = ((d.outings && d.outings.years) || []).map(y => y.year);
+    if (!years.length) { box.innerHTML = '<p class="ai-note">No dated days out in this file yet.</p>'; return; }
+    if (!years.includes(yibYear)) yibYear = years[0];
+    const c = calendarOf_((d.outings && d.outings.days) || [], yibYear), day = s => date(new Date(s + 'T12:00:00'));
+    box.innerHTML = '<div class="yib-head"><h3>Days out in ' + yibYear + '</h3>' +
+      '<label class="yib-pick"><span class="visually-hidden">Year</span><select data-cal-year>' + years.map(v => '<option' + (v === yibYear ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></label></div>' +
+      '<p class="yib-totals"><strong>' + num(c.daysOut) + '</strong> days out' + (c.max ? ' · the most species in a day: <strong>' + num(c.max) + '</strong>' : '') + '</p>' +
+      '<div class="cal-wrap"><div class="cal" role="img" aria-label="Calendar of ' + yibYear + ': ' + num(c.daysOut) + ' days out' + (c.top[0] ? ', the busiest ' + esc(day(c.top[0].date)) + ' with ' + num(c.top[0].species) + ' species' : '') + '.">' +
+        c.months.map((m, k) => '<div class="cal-row"><span class="cal-m">' + MONTH_ABBR[k] + '</span>' + m.map(x =>
+          '<span class="cal-d l' + x.level + '"' + (x.level ? ' data-cal-day="' + x.date + '" title="' + esc(day(x.date)) + ': ' + num(x.species) + ' species"' : ' title="' + esc(day(x.date)) + '"') + '></span>').join('') + '</div>').join('') +
+      '</div></div>' +
+      '<p class="cal-key" aria-hidden="true">Fewer <span class="cal-d l1"></span><span class="cal-d l2"></span><span class="cal-d l3"></span><span class="cal-d l4"></span> more species</p>' +
+      (c.top.length ? '<p class="cal-top">Busiest days: ' + c.top.map(x => '<button type="button" class="text-button" data-cal-day="' + x.date + '">' + esc(day(x.date)) + '</button> (' + num(x.species) + ')').join(', ') + '</p>' : '') +
+      '<p class="ai-note">Each square is a day; a coloured one opens that day in the Trip generator.</p>';
+  }
+  $('#years-calendar').addEventListener('change', e => { if (e.target.matches('[data-cal-year]')) { yibYear = Number(e.target.value); renderCalendar(current.d); renderYearInBirds(current.d); } });
+  $('#years-calendar').addEventListener('click', e => {
+    const c = e.target.closest('[data-cal-day]');
+    if (c) { showDayOut(c.dataset.calDay, c.dataset.calDay); goToSection($('#day-plate')); }
+  });
   $('#year-in-birds').addEventListener('click', e => {
     const b = e.target.closest('[data-yib-day], [data-yib-trip], [data-yib-card]');
     if (!b) return;
@@ -308,7 +335,7 @@
 
   // ---------- The count's cards: a way into a section, or a list just below them ----------
   const GAPS_FIRST = 24;
-  let countList = '', gapsAll = false;
+  let countList = '', gapsAll = false, famsAll = false;
   function renderCountDetail() {
     const box = $('#count-detail');
     document.querySelectorAll('#stats [data-stat^="list:"]').forEach(b => b.setAttribute('aria-expanded', String(b.dataset.stat === 'list:' + countList)));
@@ -323,17 +350,29 @@
         '<ul class="threat-list">' + list.map(({ l, sp }) => '<li>' + birdIcon(sp.sci, sp.family, sp.order, 40) + '<span>' + birdButton(sp.sci, esc(sp.common)) +
           '<span class="threat-status">' + esc(IUCN_NAMES_[sp.iucn.slice(0, 2)] || sp.iucn) + ' · first seen ' + esc(date(l.date)) + '</span></span></li>').join('') + '</ul>';
     } else {
+      // Families: two tabs, the ones you've seen (how complete each collection is) and the ones you haven't
       const mine = new Set(Object.keys((d.stats && d.stats.countries) || {}).map(cc => countries && countries.byCode[cc] && countries.byCode[cc].region).filter(Boolean));
       const gaps = familyGaps_(d.lifers, checklist, mine), near = gaps.filter(g => g.near.length).length;
-      const shown = gapsAll ? gaps : gaps.slice(0, GAPS_FIRST);
-      box.innerHTML = '<h3>Families you haven\'t seen yet <span class="ai-note">' + num(gaps.length) + ' of ' + num(d.totals.worldFamilies) + '</span></h3>' +
+      const have = familyProgress_(d.lifers, checklist), complete = have.filter(f => f.seen === f.total).length;
+      const shown = gapsAll ? gaps : gaps.slice(0, GAPS_FIRST), shownHave = famsAll ? have : have.slice(0, GAPS_FIRST);
+      box.innerHTML = '<div class="sub-tabs" role="tablist" aria-label="Families" data-remember="lifelist.tab.families">' +
+          '<button type="button" role="tab" id="fam-tab-have" data-tab="have" aria-controls="fam-have">Your families <span class="tab-count">' + num(have.length) + '</span></button>' +
+          '<button type="button" role="tab" id="fam-tab-gaps" data-tab="gaps" aria-controls="fam-gaps">Not seen yet <span class="tab-count">' + num(gaps.length) + '</span></button></div>' +
+        '<div id="fam-have" role="tabpanel" aria-labelledby="fam-tab-have"><h3>Your family collections</h3>' +
+          '<p class="ai-note">How much of each family you\'ve seen, the closest to complete first' + (complete ? ': ' + num(complete) + ' complete' : '') + '. Open one for the birds you\'re missing.</p>' +
+          '<ul class="fam-list">' + shownHave.map(f => '<li><details data-fam="' + esc(f.family) + '"><summary><span class="fam-name">' + esc(f.familyEn) + ' <i>' + esc(f.family) + '</i></span>' +
+            '<span class="fam-bar" role="img" aria-label="' + num(f.seen) + ' of ' + num(f.total) + '"><span style="width:' + (f.seen / f.total * 100).toFixed(1) + '%"></span></span>' +
+            '<span class="fam-n">' + num(f.seen) + ' of ' + num(f.total) + (f.seen === f.total ? ' ✓' : '') + '</span></summary><div class="fam-missing"></div></details></li>').join('') + '</ul>' +
+          (have.length > GAPS_FIRST ? '<p class="count-detail-more"><button type="button" class="text-button" data-fams-all>' + (famsAll ? 'Show fewer' : 'Show all ' + num(have.length)) + '</button></p>' : '') + '</div>' +
+        '<div id="fam-gaps" role="tabpanel" aria-labelledby="fam-tab-gaps"><h3>Families you haven\'t seen yet <span class="ai-note">' + num(gaps.length) + ' of ' + num(d.totals.worldFamilies) + '</span></h3>' +
         '<p class="ai-note">' + (near ? num(near) + ' of them live in parts of the world you\'ve already birded (marked), so they\'re the nearest to find; they come first, biggest families first. ' : '') +
         'Each has an example: its most widespread bird.</p>' +
         '<ul class="gap-list">' + shown.map(g => { const sp = checklist.species[g.example];
           return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 40) + '<span><span class="gap-name">' + esc(g.familyEn) + ' <i>' + esc(g.family) + '</i>' +
             (g.near.length ? '<span class="gap-near">Where you\'ve birded</span>' : '') + '</span>' +
             '<span class="gap-where">' + num(g.species) + ' species · ' + esc(g.regions.join(', ') || 'Worldwide') + ' · e.g. ' + birdButton(sp.sci, esc(sp.common)) + '</span></span></li>'; }).join('') + '</ul>' +
-        (gaps.length > GAPS_FIRST ? '<p class="count-detail-more"><button type="button" class="text-button" data-gaps-all>' + (gapsAll ? 'Show fewer' : 'Show all ' + num(gaps.length)) + '</button></p>' : '');
+        (gaps.length > GAPS_FIRST ? '<p class="count-detail-more"><button type="button" class="text-button" data-gaps-all>' + (gapsAll ? 'Show fewer' : 'Show all ' + num(gaps.length)) + '</button></p>' : '') + '</div>';
+      restoreSubTab(box.querySelector('.sub-tabs'));
     }
     redrawTrail();
   }
@@ -346,7 +385,23 @@
     gapsAll = false;
     renderCountDetail();
   });
-  $('#count-detail').addEventListener('click', e => { if (e.target.closest('[data-gaps-all]')) { gapsAll = !gapsAll; renderCountDetail(); } });
+  $('#count-detail').addEventListener('click', e => {
+    if (e.target.closest('[data-gaps-all]')) { gapsAll = !gapsAll; renderCountDetail(); }
+    if (e.target.closest('[data-fams-all]')) { famsAll = !famsAll; renderCountDetail(); }
+  });
+  // A family opened: the birds in it you haven't seen, drawn only then (the biggest families have hundreds)
+  $('#count-detail').addEventListener('toggle', e => {
+    const det = e.target;
+    if (!det.matches || !det.matches('details[data-fam]') || !det.open || det.dataset.drawn) return;
+    det.dataset.drawn = '1';
+    const f = familyProgress_(current.d.lifers, checklist).find(x => x.family === det.dataset.fam);
+    const MAX = 60, list = f ? f.missing : [];
+    det.querySelector('.fam-missing').innerHTML = list.length
+      ? '<p class="ai-note">Not seen yet:</p><ul class="fam-missing-list">' + list.slice(0, MAX).map(i => { const sp = checklist.species[i]; return '<li>' + birdButton(sp.sci, esc(sp.common)) + '</li>'; }).join('') + '</ul>' +
+        (list.length > MAX ? '<p class="ai-note">And ' + num(list.length - MAX) + ' more.</p>' : '')
+      : '<p class="ai-note">You\'ve seen every one. A complete family!</p>';
+    redrawTrail();
+  }, true);
 
   // ---------- Latest lifers: the newest few, Show all / Show fewer, and a search ----------
   const LIFERS_FIRST = 10, LIFERS_STEPS = [50, 100];   // shown at first; then these, or all
@@ -2183,12 +2238,41 @@
       nearBlock(f) +
       '<div class="ff-grid"><div>' + list('Size', f.size) + splitSizeNote(f, splitFrom) + sizeComparison(f, row) + '</div>' + list('Life', f.life) + '</div>' +
       '<div id="ff-sounds-slot">' + soundsBlock(recordings || []) + '</div>' +
-      records +
+      records + mediaBlock(f) +
       (f.links.length ? '<p class="ff-links">More: ' + f.links.map(l => '<a href="' + esc(l.url) + '">' + esc(l.label) + '</a>').join(' · ') + '</p>' : '') +
       '<p class="ff-share"><button type="button" class="button small" data-bird-link="' + esc(f.common) + '">Copy a link to this bird</button>' +
         (navigator.share ? ' <button type="button" class="button small" data-bird-send="' + esc(f.common) + '">' + SHARE_ICON + 'Send…</button>' : '') +
         ' <span class="ff-share-note ai-note" aria-live="polite"></span></p>';
   }
+
+  // ---------- Your own photos and recordings, from the Macaulay Library numbers in your eBird file ----------
+  // The pictures load from the Macaulay Library itself (Cornell); a recording (or anything without a picture) shows as a link.
+  const ML_SHOW = 6;
+  let mediaFile = null, mediaCache = new Map();
+  function mediaBlock(f) {
+    if (!current) return '';
+    if (mediaFile !== current) { mediaFile = current; mediaCache = new Map(); }
+    const i = checklist.bySci.get(String(f.sci || '').toLowerCase());
+    if (i === undefined) return '';
+    if (!mediaCache.has(i)) mediaCache.set(i, mediaFor_(current.rows, { bySci: checklist.bySci, byCommon: checklist.byCommon, fixes: getFixes() }, i));
+    const list = mediaCache.get(i);
+    if (!list.length) return '';
+    return '<section class="ff-block ff-media"><h3>Your photos and sounds</h3><ul class="ff-media-list">' + list.slice(0, ML_SHOW).map(m =>
+      '<li><a href="https://macaulaylibrary.org/asset/' + m.id + '" target="_blank" rel="noopener">' +
+        '<img class="ff-ml" src="https://cdn.download.ams.birds.cornell.edu/api/v2/asset/' + m.id + '/320" alt="Your ' + esc(f.common) + (m.date ? ', ' + esc(date(new Date(m.date + 'T12:00:00'))) : '') + '" loading="lazy" width="160" height="120">' +
+        '<span class="ff-ml-cap">' + (m.date ? esc(date(new Date(m.date + 'T12:00:00'))) : 'ML' + m.id) + '</span></a></li>').join('') + '</ul>' +
+      (list.length > ML_SHOW ? '<p class="ai-note">And ' + num(list.length - ML_SHOW) + ' more on the <a href="https://macaulaylibrary.org" target="_blank" rel="noopener">Macaulay Library</a>.</p>' : '') +
+      '<p class="ff-credit">Your own uploads to eBird, from the Macaulay Library (Cornell Lab of Ornithology). A recording opens there to play.</p></section>';
+  }
+  // A recording (or a picture that won't load): the box says what it is and still links to it
+  document.addEventListener('error', e => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement) || !img.classList.contains('ff-ml')) return;
+    const span = document.createElement('span');
+    span.className = 'ff-ml-sound';
+    span.textContent = '♪ Recording or video';
+    img.replaceWith(span);
+  }, true);
 
   // ---------- Where to see it near you: eBird's recent sightings of this bird within 50 km, nearest first ----------
   // Asked only when you press the button; your position is rounded to about a kilometre and goes only to eBird
@@ -2421,6 +2505,43 @@
     new IntersectionObserver(([e]) => miniNav.classList.toggle('show', !e.isIntersecting && e.boundingClientRect.top < 0)).observe(nav);
   }
 
+
+  // ---------- Tabs inside a section (Explore, Through the years, Families): one panel at a time, remembered ----------
+  // <div class="sub-tabs" role="tablist" data-remember="lifelist.tab.x"><button role="tab" data-tab="a" aria-controls="panel-a">…
+  // A panel's tab says when it's chosen (a "subtab" event on the tab list), so it can be drawn only when it's looked at.
+  function chooseSubTab(list, name, focus) {
+    const tabs = [...list.querySelectorAll('[role="tab"]')];
+    const tab = tabs.find(t => t.dataset.tab === name) || tabs[0];
+    tabs.forEach(t => {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+      const panel = document.getElementById(t.getAttribute('aria-controls'));
+      if (panel) panel.hidden = !on;
+    });
+    if (focus) tab.focus();
+    if (list.dataset.remember) { try { localStorage.setItem(list.dataset.remember, tab.dataset.tab); } catch (e) { /* not remembered */ } }
+    list.dispatchEvent(new CustomEvent('subtab', { detail: tab.dataset.tab }));
+    redrawTrail();
+  }
+  /** The tab a list was left on (or its first), chosen again: called as a section is drawn. */
+  function restoreSubTab(list) {
+    let name = '';
+    try { name = list.dataset.remember ? localStorage.getItem(list.dataset.remember) || '' : ''; } catch (e) { name = ''; }
+    chooseSubTab(list, name);
+  }
+  document.addEventListener('click', e => {
+    const t = e.target.closest('.sub-tabs [role="tab"]');
+    if (t) chooseSubTab(t.closest('.sub-tabs'), t.dataset.tab);
+  });
+  document.addEventListener('keydown', e => {
+    const t = e.target.closest && e.target.closest('.sub-tabs [role="tab"]');
+    if (!t || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const tabs = [...t.closest('.sub-tabs').querySelectorAll('[role="tab"]')], k = tabs.indexOf(t);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (k + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+    chooseSubTab(t.closest('.sub-tabs'), tabs[next].dataset.tab, true);
+  });
   // ===== Part: Test yourself: the quiz. (docs/js/app/60-quiz.js) =====
   // ---------- Test yourself: name your lifers from their stickers ----------
   const QUIZ_LENGTH = 10;
@@ -2676,6 +2797,7 @@
     const R = await exploreLoading;
     if (!R || !current) { $('#explore-plate').hidden = !R; return; }
     renderSaved();                                   // your saved places, one press away
+    restoreSubTab($('#explore-tabs'));               // Find birds, or Plan my trip, as you left it
     // Start on the country of your most recent lifer
     const recent = current.d.lifers.find(l => l.place);
     const st = recent && current.d.stats && current.d.stats.species[recent.i];
@@ -3598,6 +3720,115 @@
     }, { maximumAge: 10 * 60 * 1000, timeout: 15000 });
   });
 
+
+  // Back to Find birds: its map was hidden, so it's told its size again
+  $('#explore-tabs').addEventListener('subtab', e => { if (e.detail === 'find' && xMap) setTimeout(() => xMap.invalidateSize(), 0); });
+  // ===== Part: Plan my trip, in Explore: the AI suggests an outing, this page checks it. (docs/js/app/72-plan.js) =====
+  // 1. Where you are (rounded to about a kilometre), and eBird's recent sightings near you, through Lyrebird.
+  // 2. The birds new for you, gathered into places (planCandidates_).
+  // 3. The AI is sent the places (names, distances, birds; never your position) and suggests stops, an order and a reason for each.
+  // 4. checkPlan_ checks it against the same places and your time. If it doesn't pass, or the AI is unavailable, greedyPlan_.
+  const PLAN_KM = { foot: 5, car: 25 }, PLAN_PLACES = 12;
+  let planMap = null, planLayer = null, planRun = 0;
+  const codeIndex = () => { if (!codeIndex.map) codeIndex.map = new Map(checklist.species.filter(s => s.code).map(s => [s.code, s.i])); return codeIndex.map; };
+  const commonOf = i => checklist.species[i].common;
+  const planMins = m => m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
+  const planKm = k => (k < 10 ? (Math.round(k * 10) / 10).toFixed(1) : Math.round(k)) + ' km';
+
+  $('#plan-form').addEventListener('submit', e => {
+    e.preventDefault();
+    if (!current) return;
+    const out = $('#plan-result'), run = ++planRun;
+    const opts = { hours: Number(document.querySelector('input[name="plan-hours"]:checked').value), travel: document.querySelector('input[name="plan-travel"]:checked').value };
+    if (!navigator.geolocation) { out.innerHTML = '<p class="ai-note">This browser can\'t tell where you are, so a trip can\'t be planned from here.</p>'; return; }
+    out.innerHTML = '<p class="working">Finding where you are (your browser will ask first)…</p>';
+    navigator.geolocation.getCurrentPosition(pos => {
+      const round = x => Math.round(x * 100) / 100;
+      planFrom({ lat: round(pos.coords.latitude), lng: round(pos.coords.longitude) }, opts, run);
+    }, err => {
+      if (run !== planRun) return;
+      out.innerHTML = '<p class="ai-note">' + (err.code === 1 ? 'No problem: your location stays private. A trip needs a starting point, though.' : 'Your location couldn\'t be found just now.') + '</p>';
+    }, { maximumAge: 10 * 60 * 1000, timeout: 15000 });
+  });
+
+  async function planFrom(start, opts, run) {
+    const out = $('#plan-result');
+    out.innerHTML = '<p class="working">Asking eBird what\'s been seen near you…</p>' + skeleton('rows', 3);
+    let reply;
+    try {
+      reply = await askLyrebird({ action: 'recent', near: { lat: start.lat, lng: start.lng, km: PLAN_KM[opts.travel] } });
+      if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
+    } catch (err) {
+      if (run === planRun) out.innerHTML = '<p class="ai-note">Sorry, eBird couldn\'t be asked just now (' + esc(err.message) + ').</p>';
+      return;
+    }
+    if (run !== planRun) return;
+    const mine = new Set(current.d.lifers.map(l => l.i)), idx = codeIndex();
+    const sightings = (reply.species || []).map(o => Object.assign({ i: idx.get(o.code) }, o)).filter(o => o.i !== undefined && !mine.has(o.i) && !checklist.species[o.i].extinct);
+    const { places, between } = planCandidates_(sightings, start, PLAN_PLACES);
+    if (!places.length) {
+      out.innerHTML = '<p class="ai-note">Nothing new for you has been reported within ' + PLAN_KM[opts.travel] + ' km in the last ' + (reply.days || 30) + ' days. Try by car, or Find birds for further afield.</p>';
+      return;
+    }
+    out.innerHTML = '<p class="working">Planning a route between ' + num(places.length) + ' places…</p>' + skeleton('rows', 3);
+    let route = null, by = 'ai', why = '', notes = [], summary = '';
+    try {
+      const trip = { travel: opts.travel, hours: opts.hours, between,
+        places: places.map(p => ({ id: p.id, name: p.name, km: p.km, birds: p.birds.slice(0, 15).map(commonOf) })) };
+      const ai = await askLyrebird({ action: 'plan', trip });
+      if (!ai || !ai.ok) throw new Error((ai && ai.message) || 'no answer');
+      if (ai.status !== 'plan') throw new Error(ai.reason || 'no plan');
+      const checked = checkPlan_(ai, places, between, opts, commonOf);
+      if (!checked.ok) throw new Error('its plan didn\'t pass the checks: ' + checked.reason);
+      route = checked.route; notes = checked.notes;
+      if (ai.summary && !/\d/.test(ai.summary)) summary = ai.summary;          // numbers come from this page, not the AI
+    } catch (err) {
+      by = 'code'; why = err.message;
+      route = greedyPlan_(places, between, opts);
+    }
+    if (run !== planRun) return;
+    if (!route) { out.innerHTML = '<p class="ai-note">No place near you fits in ' + esc(planMins(opts.hours * 60)) + '. Try a longer time.</p>'; return; }
+    drawTripPlan(route, start, opts, { by, why, notes, summary });
+  }
+
+  function drawTripPlan(route, start, opts, how) {
+    const out = $('#plan-result');
+    const going = opts.travel === 'car' ? 'drive' : 'walk';
+    out.innerHTML = '<p class="plan-badge ' + (how.by === 'ai' ? 'by-ai' : 'by-code') + '">' + (how.by === 'ai'
+        ? 'Suggested by the AI, checked by this page'
+        : 'Planned by this page alone (the AI ' + esc(how.why.replace(/^the AI /, '')) + ')') + '</p>' +
+      '<p class="explore-summary"><strong>' + num(route.lifers) + ' possible lifer' + (route.lifers === 1 ? '' : 's') + '</strong> at ' + num(route.stops.length) + ' stop' + (route.stops.length === 1 ? '' : 's') +
+        ', about <strong>' + esc(planMins(route.minutes)) + '</strong> with the way back (' + esc(planKm(route.km)) + ' as the crow flies).</p>' +
+      (how.summary ? '<p class="plan-summary">' + esc(how.summary) + '</p>' : '') +
+      (how.notes.includes('shortened') ? '<p class="ai-note">The AI\'s plan was longer than your time, so its last stops were left off.</p>' : '') +
+      (how.notes.includes('wrongbird') ? '<p class="ai-note">A reason that named a bird not reported at that stop was left out.</p>' : '') +
+      '<div class="plan-split"><div id="plan-map" class="plan-map" role="region" aria-label="Map of the planned stops, numbered in order, from where you are"></div>' +
+      '<ol class="plan-stops">' + route.stops.map(s => '<li><div class="plan-stop-head"><strong>' + esc(s.name) + '</strong>' +
+          '<span class="explore-when">' + esc(planMins(s.legMinutes)) + ' ' + going + ' (' + esc(planKm(s.legKm)) + ') · ' + esc(planMins(s.minutes)) + ' there</span></div>' +
+        (s.why ? '<p class="plan-why">' + esc(s.why) + '</p>' : '') +
+        (s.birds.length ? '<p class="plan-birds">' + num(s.birds.length) + ' new: ' + s.birds.map(i => birdButton(checklist.species[i].sci, esc(commonOf(i)))).join(', ') + '</p>' : '') +
+        (s.alsoHere.length ? '<p class="explore-when">Also here: ' + s.alsoHere.map(i => esc(commonOf(i))).join(', ') + '</p>' : '') +
+        '<a class="text-button" href="https://www.google.com/maps/dir/?api=1&amp;destination=' + s.lat + ',' + s.lng + '&amp;travelmode=' + (opts.travel === 'car' ? 'driving' : 'walking') + '" target="_blank" rel="noopener">Directions</a></li>').join('') + '</ol></div>' +
+      '<p class="ai-note">Birds are reported, not promised: eBird\'s latest sighting at each place in the last 30 days.</p>';
+    drawPlanMap(route, start);
+    redrawTrail();
+  }
+
+  function drawPlanMap(route, start) {
+    if (!window.L) return;
+    if (planMap) { planMap.remove(); planMap = null; }
+    planMap = L.map('plan-map', { scrollWheelZoom: false, zoomSnap: 0.25 });
+    planMap.attributionControl.setPrefix(false);
+    L.tileLayer(DAY_BASES.map.url, { attribution: DAY_BASES.map.credit, maxZoom: 18 }).addTo(planMap);
+    const pts = [[start.lat, start.lng]].concat(route.stops.map(s => [s.lat, s.lng]), [[start.lat, start.lng]]);
+    planLayer = L.featureGroup([
+      L.polyline(pts, { color: css('--trail') || '#b5523b', weight: 3, dashArray: '6 6', interactive: false }),
+      L.marker([start.lat, start.lng], { icon: L.divIcon({ className: 'you-here', html: '<span class="you-dot"></span>', iconSize: [24, 24], iconAnchor: [12, 12] }), title: 'You are here', alt: 'You are here', keyboard: true })
+        .bindTooltip('You are here (to about a kilometre)'),
+    ].concat(route.stops.map((s, k) => L.marker([s.lat, s.lng], { icon: pinIcon(26, css('--rust') || '#9a4a26', '#fff', k + 1), title: (k + 1) + '. ' + s.name, keyboard: true })
+      .bindTooltip((k + 1) + '. ' + esc(s.name))))).addTo(planMap);
+    planMap.fitBounds(planLayer.getBounds(), { padding: [24, 24] });
+  }
   // ===== Part: Friends: your list shared under a code, friends added by theirs, a leaderboard, what's new, their latest trips (docs/js/app/75-friends.js) =====
 
   // What this browser remembers: your shared list's code and edit key (the key is what lets you update or
@@ -5267,7 +5498,7 @@
     const noun = ASK_TABLES_[q.table].noun[res.total === 1 ? 0 : 1];
     const sciCol = q.table === 'species' ? res.columns.findIndex(c => c.field === 'scientific') : -1;   // species rows open fact files
     $('#ask-result').innerHTML =
-      '<div class="understood"><span class="label">Understood as</span>' + esc(describeQuery_(q)) +
+      '<div class="understood"><span class="label">Understood as</span>' + (lastAsk.followed ? '<span class="followed">Following on from “' + esc(lastAsk.followed) + '”: </span>' : '') + esc(describeQuery_(q)) +
         (lastAsk.backup ? backupNote(lastAsk.backup) : '') +
         '<span class="total">' + (!res.total ? 'None found'
           : res.total > res.rows.length ? 'Showing ' + num(res.rows.length) + ' of ' + num(res.total) + ' ' + ASK_TABLES_[q.table].noun[1] + ' found'
@@ -5282,47 +5513,77 @@
         : '') +
       // Only when the question didn't say how many: a hint that more can be asked for
       (res.total > res.rows.length && q.limit === ASK.DEFAULT_LIMIT
-        ? '<p class="ask-more">To see more, add how many to your question, e.g. “… show 100”.</p>' : '');
+        ? '<p class="ask-more">To see more, add how many to your question, e.g. “… show 100”.</p>' : '') +
+      followBox();
     redrawTrail();
   }
 
-  async function ask(question) {
+  // ---------- Follow-ups: a box of their own under each answer ("and which of those were in Spain?") ----------
+  // Lyrebird is given the question before and the checked query it became, and the new query is checked like any other.
+  // The main box above always starts a new question.
+  let followOn = null;                             // { question, query } of the answer shown
+  let followProblem = '';                          // why a follow-up couldn't be answered (the answer before stays)
+  const followBox = () => '<form class="ask-followup" data-ask-followup>' +
+    '<label for="ask-followup-input">Ask a follow-up about these results</label>' +
+    '<div class="ask-followup-row"><input id="ask-followup-input" type="text" maxlength="300" autocomplete="off" placeholder="e.g. and which of those were in Spain?">' +
+    '<button type="submit" class="button">Ask</button></div>' + (followProblem ? '<p class="ask-problem">' + followProblem + '</p>' : '') + '</form>';
+  $('#ask-result').addEventListener('submit', e => {
+    if (!e.target.matches('[data-ask-followup]')) return;
+    e.preventDefault();
+    ask($('#ask-followup-input').value, false);
+  });
+
+  async function ask(question, fresh) {
     const text = String(question || '').trim();
     if (!text || !current) return;
+    const previous = !fresh && followOn ? followOn : null;
     const btn = $('#ask-button'), out = $('#ask-result');
     btn.disabled = true;
-    out.innerHTML = '<p class="working">Asking Lyrebird…</p>' + skeleton('rows', 4);
+    followProblem = '';
+    if (previous) {                                  // a follow-up: the answer stays in view while the next one comes
+      const f = out.querySelector('[data-ask-followup]');
+      f.querySelectorAll('input, button').forEach(x => { x.disabled = true; });
+      f.insertAdjacentHTML('beforeend', '<p class="working">Asking Lyrebird…</p>');
+    } else out.innerHTML = '<p class="working">Asking Lyrebird…</p>' + skeleton('rows', 4);
     let ans;
     try {
-      const reply = await askLyrebird({ action: 'query', question: text.slice(0, ASK.MAX_QUESTION) });
+      const reply = await askLyrebird(Object.assign({ action: 'query', question: text.slice(0, ASK.MAX_QUESTION) }, previous ? { previous } : {}));
       ans = queryFromLyrebird_(reply);
       ans.backup = reply.backup ? reply.model : null;
+      ans.followed = previous ? previous.question : '';
     } catch (e) {
       ans = { status: 'error', reason: e.message };
     }
     btn.disabled = false;
     if (ans.status === 'query') {
       lastAsk = ans;
+      followOn = { question: text, query: ans.query };
       renderAsk();
       return;
     }
-    lastAsk = null;
     const why = {
       cannot: 'That question can\'t be answered from your list yet.',
       invalid: 'The AI\'s answer didn\'t pass the checks, so it wasn\'t run.',
       error: 'Lyrebird couldn\'t answer just now.',
     }[ans.status];
+    if (previous && lastAsk) {                       // a follow-up that couldn't be answered: the answer before stays, with why
+      followProblem = '<strong>' + esc(why) + '</strong> ' + esc(ans.reason);
+      renderAsk();
+      return;
+    }
+    lastAsk = null;
+    followOn = null;
     out.innerHTML = '<p class="ask-problem"><strong>' + esc(why) + '</strong> ' + esc(ans.reason) +
       (ans.status === 'error' ? '' : '<br>Try asking about species, families, orders, countries, states and counties, years or months.') + '</p>';
     redrawTrail();
   }
 
-  $('#ask-form').addEventListener('submit', e => { e.preventDefault(); ask($('#ask-input').value); });
+  $('#ask-form').addEventListener('submit', e => { e.preventDefault(); ask($('#ask-input').value, true); });   // always a new question
   document.querySelector('.ask-examples').addEventListener('click', e => {
     const chip = e.target.closest('.chip');
     if (!chip) return;
     $('#ask-input').value = chip.textContent;
-    ask(chip.textContent);
+    ask(chip.textContent, true);                     // an example is always a question of its own
   });
 
   // ===== Part: Where in the world (region bars, the map, zooming into a country) and the year charts. (docs/js/app/90-world-and-years.js) =====

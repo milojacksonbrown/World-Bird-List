@@ -396,3 +396,69 @@ test('yearInBirds_: a year\'s totals, best day, rarest lifer, first and last lif
   assert.deepEqual(y.busiest, { month: 6, n: 2 });                       // July
   assert.equal(run('yearInBirds_(D, 1999, CL2)'), null);
 });
+
+// ---- Your photos, family collections, the calendar, and Plan my trip ----
+test('mediaFor_: your Macaulay Library numbers for one species, newest first, each once', () => {
+  ctx.CL = run('loadChecklist_(DATA)');
+  ctx.MR = [['Scientific Name', 'Common Name', 'Date', 'Location', 'ML Catalog Numbers'],
+    ['Ardea cinerea', 'Grey Heron', '2024-01-02', 'Hyde Park', 'ML111111 ML222222'],
+    ['Ardea cinerea', 'Grey Heron', '2025-06-01', 'Doñana', '333333'],
+    ['Ardea cinerea', 'Grey Heron', '2025-07-01', 'Doñana', ''],
+    ['Pandion haliaetus', 'Osprey', '2025-07-01', 'Doñana', 'ML444444'],
+    ['Ardea cinerea', 'Grey Heron', '2025-08-01', 'Doñana', 'ML111111']];
+  ctx.MI = { bySci: run('CL').bySci, byCommon: run('CL').byCommon, fixes: new Map() };
+  const m = plain(run('mediaFor_(MR, MI, 0)'));
+  assert.deepEqual(m.map(x => x.id), ['333333', '111111', '222222']);        // newest first; a number repeated later is kept once, with its first date
+  assert.deepEqual(m[0], { id: '333333', date: '2025-06-01', loc: 'Doñana' });
+  assert.deepEqual(plain(run('mediaFor_([["Scientific Name"], ["Ardea cinerea"]], MI, 0)')), []);   // no media column
+});
+
+test('familyProgress_: each family seen, how much of it, the closest to complete first, with what\'s missing', () => {
+  ctx.CL = run('loadChecklist_(DATA)');
+  const f = plain(run('familyProgress_([{ i: 0 }, { i: 4 }, { i: 2 }], CL)'));
+  assert.deepEqual(f.map(x => [x.family, x.seen, x.total]), [['Pandionidae', 1, 1], ['Corvidae', 1, 2], ['Ardeidae', 1, 2]]);   // a tie: by English name
+  assert.deepEqual(f[2].missing, [1]);                                       // the Great Egret
+});
+
+test('calendarOf_: a row per month and a square per day, shaded against the best day, with the busiest days', () => {
+  ctx.CD = [{ date: '2026-02-03', species: 40 }, { date: '2026-02-04', species: 10 }, { date: '2025-02-03', species: 99 }];
+  const c = plain(run('calendarOf_(CD, 2026)'));
+  assert.equal(c.months.length, 12);
+  assert.equal(c.months[1].length, 28);
+  assert.deepEqual([c.months[1][2].level, c.months[1][3].level, c.months[1][4].level], [4, 1, 0]);
+  assert.deepEqual([c.max, c.daysOut, c.top[0].date], [40, 2, '2026-02-03']);
+  assert.equal(plain(run('calendarOf_(CD, 2028)')).months[1].length, 29);    // a leap year
+});
+
+test('Plan my trip: places gathered from sightings, the AI\'s plan checked, and a plan by code alone', () => {
+  ctx.START = { lat: 51.5, lng: 0 };
+  ctx.SIGHT = [{ i: 1, lat: 51.52, lng: 0, loc: 'Marsh', hotspot: 'L1' }, { i: 2, lat: 51.52, lng: 0, loc: 'Marsh', hotspot: 'L1' },
+    { i: 3, lat: 51.6, lng: 0.1, loc: 'Wood', hotspot: 'L2' }, { i: 2, lat: 51.6, lng: 0.1, loc: 'Wood', hotspot: 'L2' }, { i: 4, lat: 52.5, lng: 0, loc: 'Far away' }];
+  const c = plain(run('planCandidates_(SIGHT, START, 12)'));
+  ctx.C = c;
+  assert.deepEqual(c.places.map(p => [p.id, p.name, p.birds.length]), [['P1', 'Marsh', 2], ['P2', 'Wood', 2], ['P3', 'Far away', 1]]);
+  assert.equal(c.places[0].km, 2.2);
+  assert.equal(c.between[0][0], 0);
+  assert.equal(run('legMinutes_(10, "car")'), 30);                          // 13 km of road at 40 km/h, and 10 minutes to park
+  assert.equal(run('legMinutes_(4, "foot")'), 78);
+  ctx.NAMES = i => ({ 1: 'Bittern', 2: 'Bearded Reedling', 3: 'Hawfinch', 4: 'Dotterel' })[i];
+  // A good plan: kept, with a reason naming only birds at that stop
+  const ok = plain(run('checkPlan_({ stops: [{ id: "P1", minutes: 60, why: "Bittern in the reeds." }, { id: "P2", minutes: 60, why: "Hawfinch in the hornbeams." }] }, C.places, C.between, { hours: 4, travel: "car" }, NAMES)'));
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.route.stops.map(s => s.birds.length), [2, 1]);          // the reedling counted once, at the first stop
+  assert.deepEqual(ok.route.stops[1].alsoHere, [2]);
+  assert.equal(ok.route.lifers, 3);
+  // A made-up place and a repeat are dropped; a reason naming a bird from somewhere else is left out
+  const fix = plain(run('checkPlan_({ stops: [{ id: "P9", minutes: 60 }, { id: "P2", minutes: 60, why: "Bittern here!" }, { id: "P2", minutes: 30 }] }, C.places, C.between, { hours: 4, travel: "car" }, NAMES)'));
+  assert.deepEqual([fix.route.stops.length, fix.route.stops[0].why, fix.notes], [1, '', ['wrongbird']]);
+  // Too long for the time: the last stops go
+  const long = plain(run('checkPlan_({ stops: [{ id: "P1", minutes: 90 }, { id: "P2", minutes: 90 }, { id: "P3", minutes: 90 }] }, C.places, C.between, { hours: 4, travel: "car" }, NAMES)'));
+  assert.deepEqual([long.route.stops.map(s => s.id), long.notes], [['P1', 'P2'], ['shortened']]);
+  assert.equal(run('checkPlan_({ stops: [] }, C.places, C.between, { hours: 4, travel: "car" }, NAMES)').ok, false);
+  // By code alone: the most new birds for the time, within the time
+  const g = plain(run('greedyPlan_(C.places, C.between, { hours: 2, travel: "foot" })'));
+  assert.deepEqual(g.stops.map(s => [s.id, s.minutes]), [['P1', 34]]);    // the stop shortened to fit two hours' walking
+  assert.ok(g.minutes <= 120);
+  assert.deepEqual(plain(run('greedyPlan_(C.places, C.between, { hours: 4, travel: "car" })')).stops.map(s => s.id), ['P1', 'P2']);
+  assert.equal(run('greedyPlan_(C.places, C.between, { hours: 0.1, travel: "foot" })'), null);
+});

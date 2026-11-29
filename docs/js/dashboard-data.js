@@ -1172,6 +1172,148 @@ function yearInBirds_(d, year, checklist) {
     busiest: months[top] ? { month: top, n: months[top] } : null };
 }
 
+/**
+ * Family collections: each family you've seen, how many of its living species you have, and the ones you don't;
+ * the closest to complete first (then the smaller family first, as it's nearer to done).
+ * @return {Array<{family, familyEn, seen:number, total:number, missing:number[]}>}
+ */
+function familyProgress_(lifers, checklist) {
+  const mine = new Set(lifers.map(l => l.i)), fams = new Map();
+  checklist.species.forEach(sp => {
+    if (sp.extinct) return;
+    const f = fams.get(sp.family) || { family: sp.family, familyEn: sp.familyEn, seen: 0, total: 0, missing: [] };
+    f.total++;
+    if (mine.has(sp.i)) f.seen++; else f.missing.push(sp.i);
+    fams.set(sp.family, f);
+  });
+  return [...fams.values()].filter(f => f.seen).sort((a, b) => b.seen / b.total - a.seen / a.total || a.total - b.total || a.familyEn.localeCompare(b.familyEn));
+}
+
+/**
+ * A year of days out as a calendar: a row per month, a cell per day, each with the species seen that day (0 if
+ * you didn't go out) and a shade from 0 to 4 against the year's best day; and the year's five busiest days.
+ * @return {{months: Array<Array<{date:string, species:number, level:number}>>, max:number, top:Array, daysOut:number}}
+ */
+function calendarOf_(days, year) {
+  const by = new Map((days || []).filter(d => d.date.slice(0, 4) === String(year)).map(d => [d.date, d]));
+  const max = Math.max(0, ...[...by.values()].map(d => d.species));
+  const months = Array.from({ length: 12 }, (_, m) => {
+    const n = new Date(year, m + 1, 0).getDate();
+    return Array.from({ length: n }, (_, k) => {
+      const date = year + '-' + String(m + 1).padStart(2, '0') + '-' + String(k + 1).padStart(2, '0'), d = by.get(date), sp = d ? d.species : 0;
+      return { date, species: sp, level: !d ? 0 : Math.max(1, Math.ceil(4 * sp / (max || 1))) };
+    });
+  });
+  const top = [...by.values()].sort((a, b) => b.species - a.species || (a.date < b.date ? -1 : 1)).slice(0, 5);
+  return { months, max, top, daysOut: by.size };
+}
+
+// ---------- Plan my trip: places near you with new birds, and a plan the AI proposes and this code checks ----------
+// Straight lines are about a third shorter than real paths and roads; a car also needs parking at each stop.
+const PLAN_SPEED_ = { foot: { kmh: 4, wiggle: 1.3, park: 0 }, car: { kmh: 40, wiggle: 1.3, park: 10 } };
+
+/**
+ * The places to choose from: recent sightings of birds new for you, gathered by place (an eBird hotspot, or a
+ * named spot), the most new birds first (then the nearest), at most max of them, with each one's distance from
+ * the start and from each other (straight lines, km, one decimal).
+ * @param {Array<{i:number, lat:number, lng:number, loc:string, hotspot?:string}>} sightings
+ * @return {{places: Array<{id, key, name, lat, lng, km, birds:number[]}>, between: number[][]}}
+ */
+function planCandidates_(sightings, start, max) {
+  const one = v => Math.round(v * 10) / 10, by = new Map();
+  (sightings || []).forEach(s => {
+    if (!isFinite(s.lat) || !isFinite(s.lng)) return;
+    const key = s.hotspot || (String(s.loc || '') + '@' + Number(s.lat).toFixed(3) + ',' + Number(s.lng).toFixed(3));
+    const p = by.get(key) || { key, name: String(s.loc || 'A reported sighting').slice(0, 80), lat: Number(s.lat), lng: Number(s.lng), birds: [] };
+    if (!p.birds.includes(s.i)) p.birds.push(s.i);
+    by.set(key, p);
+  });
+  const places = [...by.values()].map(p => Object.assign(p, { km: one(kmBetween_(start, p)) }))
+    .sort((a, b) => b.birds.length - a.birds.length || a.km - b.km).slice(0, max || 12)
+    .map((p, k) => Object.assign({ id: 'P' + (k + 1) }, p));
+  return { places, between: places.map(a => places.map(b => one(kmBetween_(a, b)))) };
+}
+
+/** Minutes to cover a straight-line distance, on foot or by car (with parking at the end). */
+function legMinutes_(km, travel) {
+  const s = PLAN_SPEED_[travel] || PLAN_SPEED_.foot;
+  return Math.round(km * s.wiggle / s.kmh * 60 + (km > 0.3 ? s.park : 0));
+}
+
+/** A plan's stops in order, with each leg, the birds new at each stop (not already at an earlier one), and the totals (with the way back). */
+function planRoute_(order, places, between, travel) {
+  let km = 0, minutes = 0;
+  const covered = new Set();
+  const stops = order.map((o, k) => {
+    const p = places[o.at], leg = k === 0 ? p.km : between[order[k - 1].at][o.at];
+    km += leg; minutes += legMinutes_(leg, travel) + o.minutes;
+    const fresh = p.birds.filter(i => !covered.has(i));
+    fresh.forEach(i => covered.add(i));
+    return { id: p.id, name: p.name, lat: p.lat, lng: p.lng, legKm: leg, legMinutes: legMinutes_(leg, travel), minutes: o.minutes, why: o.why || '', birds: fresh, alsoHere: p.birds.filter(i => !fresh.includes(i)) };
+  });
+  const back = order.length ? places[order[order.length - 1].at].km : 0;
+  km += back; minutes += legMinutes_(back, travel);
+  return { stops, km: Math.round(km * 10) / 10, minutes, backKm: back, lifers: covered.size };
+}
+
+/**
+ * Checks the AI's plan against the places it was given: each stop a real place, once; a reason that names a bird
+ * not reported at that stop is left out; and if it takes longer than the time you have (with the way back, and a
+ * little leeway), the last stops are dropped until it fits. names: species number -> English name.
+ * @return {{ok:boolean, reason?:string, route?:Object, notes:string[]}}
+ */
+function checkPlan_(ai, places, between, opts, names) {
+  const notes = [], seen = new Set(), at = new Map(places.map((p, k) => [p.id, k]));
+  const allBirds = [...new Set(places.flatMap(p => p.birds))];
+  let order = [];
+  (ai && Array.isArray(ai.stops) ? ai.stops : []).forEach(s => {
+    if (!s || !at.has(s.id) || seen.has(s.id)) return;
+    seen.add(s.id);
+    const k = at.get(s.id), mins = Math.round(Number(s.minutes));
+    let why = String(s.why || '').trim();
+    const said = allBirds.filter(i => why.toLowerCase().includes(String(names(i)).toLowerCase()));
+    if (said.some(i => !places[k].birds.includes(i))) { why = ''; if (!notes.includes('wrongbird')) notes.push('wrongbird'); }
+    order.push({ at: k, minutes: mins >= 15 && mins <= 240 ? mins : 60, why });
+  });
+  if (!order.length) return { ok: false, reason: 'it didn\'t choose any of the places', notes };
+  const budget = opts.hours * 60 * 1.1;
+  let route = planRoute_(order, places, between, opts.travel);
+  while (route.minutes > budget && order.length > 1) { order = order.slice(0, -1); route = planRoute_(order, places, between, opts.travel); if (!notes.includes('shortened')) notes.push('shortened'); }
+  if (route.minutes > budget) return { ok: false, reason: 'even its first stop takes longer than the time you have', notes };
+  return { ok: true, route, notes };
+}
+
+/**
+ * A plan made by code alone (when the AI's doesn't pass, or isn't available): from the start, the place with the
+ * most birds not yet covered for the time it costs, again and again, while it still fits with the way back.
+ * Longer at places with more birds: 30 minutes, and 10 more for each new bird, up to two hours (shorter, but never
+ * under half an hour, if that's what fits).
+ */
+function greedyPlan_(places, between, opts) {
+  const budget = opts.hours * 60, covered = new Set(), order = [];
+  let here = -1;
+  for (;;) {
+    let best = null;
+    places.forEach((p, k) => {
+      if (order.some(o => o.at === k)) return;
+      const fresh = p.birds.filter(i => !covered.has(i)).length;
+      if (!fresh) return;
+      const leg = here < 0 ? p.km : between[here][k];
+      let stay = Math.min(120, 30 + 10 * fresh);
+      const trial = planRoute_(order.concat([{ at: k, minutes: stay }]), places, between, opts.travel);
+      if (trial.minutes > budget) stay -= trial.minutes - budget;          // a shorter stop, if that's what fits
+      if (stay < 30) return;                                               // under half an hour isn't worth the trip
+      const score = fresh / (legMinutes_(leg, opts.travel) + stay);
+      if (!best || score > best.score) best = { k, stay, score };
+    });
+    if (!best) break;
+    order.push({ at: best.k, minutes: best.stay });
+    places[best.k].birds.forEach(i => covered.add(i));
+    here = best.k;
+  }
+  return order.length ? planRoute_(order, places, between, opts.travel) : null;
+}
+
 /** The daily quiz's record after a round on a day ("2026-11-29"): a streak of days in a row, and the best one. */
 function dailyAfter_(rec, day, score) {
   rec = rec || { last: '', streak: 0, best: 0, scores: {} };
@@ -1223,6 +1365,28 @@ function birdByName_(name, checklist) {
   const sp = checklist.species.find(s => !s.extinct && (plainName_(s.common) === q || plainName_(s.alt) === q || plainName_(s.sci) === q)) ||
     checklist.species.find(s => plainName_(s.common) === q || plainName_(s.sci) === q);
   return sp ? sp.i : -1;
+}
+
+/**
+ * Your own photos and recordings of a species: the Macaulay Library catalogue numbers in eBird's export
+ * ("ML Catalog Numbers", several to a sighting), newest first, each with its date and place.
+ * @return {Array<{id:string, date:string, loc:string}>}
+ */
+function mediaFor_(rows, index, target) {
+  if (!rows || rows.length < 2) return [];
+  const H = rows[0].map(h => String(h).trim().toLowerCase()), c = n => H.indexOf(n);
+  const col = { ml: c('ml catalog numbers'), sci: c('scientific name'), common: c('common name'), date: c('date'), loc: c('location') };
+  if (col.ml < 0 || col.sci < 0) return [];
+  const out = [], seen = new Set();
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r], ids = String(row[col.ml] || '').match(/\d{4,12}/g);
+    if (!ids) continue;
+    const res = resolveEbirdName_(String(row[col.sci] || '').trim(), col.common >= 0 ? String(row[col.common] || '').trim() : '', index);
+    if (res.skip || res.target !== target) continue;
+    const d = col.date >= 0 ? parseEbirdDate_(row[col.date]) : null;
+    ids.forEach(id => { if (!seen.has(id)) { seen.add(id); out.push({ id, date: d ? isoDay_(d) : '', loc: col.loc >= 0 ? String(row[col.loc] || '').trim() : '' }); } });
+  }
+  return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
 
 /**

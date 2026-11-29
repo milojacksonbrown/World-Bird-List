@@ -212,7 +212,7 @@ function describeTablesForPrompt_() {
  * @param {string} question
  * @param {Date} today  so "this year" and "last year" can be worked out
  */
-function buildQueryPrompt_(question, today) {
+function buildQueryPrompt_(question, today, previous) {
   const ops = Object.keys(ASK_OPS_).map(k => '  - ' + k + ': ' + ASK_OPS_[k].join(', ')).join('\n');
   return [
     'You translate a birdwatcher\'s question about their own life list into a query.',
@@ -284,8 +284,18 @@ function buildQueryPrompt_(question, today) {
     'Q: How many birds did I see on my trip last weekend?',
     'A: {"status":"cannot","reason":"Trips and individual days aren\'t in the tables; try asking about a year or a month.","table":"species","region":"","filters":[],"sortField":"","sortDir":"desc","limit":0,"columns":[]}',
     '',
+  ].concat(previous ? [
+    // A follow-up ("and which of those were in Spain?"): the question before and its checked query, to build on
+    'The question before this one, and the query it became:',
+    'Earlier question: ' + JSON.stringify(String(previous.question)),
+    'Its query: ' + JSON.stringify(previous.query),
+    'The new question may follow on from it ("and which of those…", "only in Spain", "what about owls?", "show 20").',
+    'If it does, reply with a complete new query: keep what still applies from the earlier one and add or change',
+    'what the new question says. If it is about something else entirely, ignore the earlier question.',
+    '',
+  ] : []).concat([
     'Question: ' + JSON.stringify(String(question)),
-  ].join('\n');
+  ]).join('\n');
 }
 
 /**

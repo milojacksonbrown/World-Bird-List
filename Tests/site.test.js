@@ -30,3 +30,12 @@ test('the page scripts have no syntax errors (they aren\'t loaded by any other t
     execFileSync(process.execPath, ['--check', path.join(__dirname, '..', f)]);      // throws on a syntax error
   }
 });
+
+test('no two functions in the page code share a name (the later one would silently replace the earlier)', () => {
+  // All the parts share one closure, so "function renderPlan" in two parts isn't an error: the second wins everywhere.
+  // Found when Plan my trip's renderPlan was quietly replaced by Friends' one.
+  const text = fs.readFileSync(path.join(__dirname, '..', 'docs/js/app.js'), 'utf8');
+  const names = [...text.matchAll(/^ {2}(?:async )?function (\w+)\s*\(/gm)].map(m => m[1]);
+  const twice = names.filter((n, k) => names.indexOf(n) !== k);
+  assert.deepEqual([...new Set(twice)], []);
+});

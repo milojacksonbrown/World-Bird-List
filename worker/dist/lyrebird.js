@@ -960,7 +960,7 @@ function describeTablesForPrompt_() {
  * @param {string} question
  * @param {Date} today  so "this year" and "last year" can be worked out
  */
-function buildQueryPrompt_(question, today) {
+function buildQueryPrompt_(question, today, previous) {
   const ops = Object.keys(ASK_OPS_).map(k => '  - ' + k + ': ' + ASK_OPS_[k].join(', ')).join('\n');
   return [
     'You translate a birdwatcher\'s question about their own life list into a query.',
@@ -1032,8 +1032,18 @@ function buildQueryPrompt_(question, today) {
     'Q: How many birds did I see on my trip last weekend?',
     'A: {"status":"cannot","reason":"Trips and individual days aren\'t in the tables; try asking about a year or a month.","table":"species","region":"","filters":[],"sortField":"","sortDir":"desc","limit":0,"columns":[]}',
     '',
+  ].concat(previous ? [
+    // A follow-up ("and which of those were in Spain?"): the question before and its checked query, to build on
+    'The question before this one, and the query it became:',
+    'Earlier question: ' + JSON.stringify(String(previous.question)),
+    'Its query: ' + JSON.stringify(previous.query),
+    'The new question may follow on from it ("and which of those…", "only in Spain", "what about owls?", "show 20").',
+    'If it does, reply with a complete new query: keep what still applies from the earlier one and add or change',
+    'what the new question says. If it is about something else entirely, ignore the earlier question.',
+    '',
+  ] : []).concat([
     'Question: ' + JSON.stringify(String(question)),
-  ].join('\n');
+  ]).join('\n');
 }
 
 /**
@@ -1388,11 +1398,11 @@ function runQuery_(q, data) {
 const LYREBIRD = {
   // Shown when the web address is opened, so you can tell which code is live.
   // Change it whenever you publish a new version.
-  VERSION: '2026-11-28b (shared with the Worker)',
+  VERSION: '2026-11-29a (shared with the Worker)',
   DAILY_CAP: 200,          // Gemini calls per day, for everyone together
   MAX_TEXT: 120,           // longest name accepted, in characters
   MAX_SHORTLIST: 20,       // most candidates accepted
-  ACTIONS: ['nameFix', 'query', 'recent', 'story', 'hotspots', 'share'],
+  ACTIONS: ['nameFix', 'query', 'recent', 'story', 'hotspots', 'share', 'plan'],
   RECENT_CAP: 500,         // eBird requests per day for Explore, for everyone together
   RECENT_DAYS: 30,         // "recent" = reported in the last 30 days
   RECENT_CACHE_S: 3600,    // each place's answer is remembered for an hour
@@ -1402,7 +1412,8 @@ const LYREBIRD = {
   SHARE_MAX_BIRDS: 12000,  // most species in a shared list (every living bird is about 11,000)
   SHARE_DAYS: 365,         // a shared list not updated for a year is deleted
   SHARE_TRIP_BIRDS: 2000,
-  SHARE_TOGETHER: 5000,    // most outing fingerprints shared (for "birded together")
+  SHARE_TOGETHER: 5000,
+  PLAN_PLACES: 12,         // most places offered to the AI for a plan    // most outing fingerprints shared (for "birded together")
   SHARE_MANY: 50,
   FOLLOW_CAP: 1000,
   SHARE_FRIENDS: 200,      // most friends kept for one code
@@ -1457,6 +1468,12 @@ function doGet() {
  *     "kmBetween": 353, "best": { "place": "Crusoe Reservoir", "species": 46 } } }
  * Reply: { "ok": true, "status": "story", "story": "…" }  or  { "ok": true, "status": "invalid", "reason": "…" }
  *
+ * or a plan for an outing: places near the birder with the new-for-them birds reported at each, and how far
+ * apart they are (never the birder's position); the AI chooses an order, and the page checks it (checkPlan_):
+ *   { "action": "plan", "trip": { "travel": "car", "hours": 4, "places": [{ "id": "P1", "name": "Rainham Marshes", "km": 6,
+ *     "birds": ["Bearded Reedling", …] }, …], "between": [[0, 4.1, …], …] } }
+ * Reply: { "ok": true, "status": "plan", "stops": [{ "id": "P1", "minutes": 60, "why": "…" }], "summary": "…" }
+ *
  * Any may fail with: { "ok": false, "error": "bad-request" | "limit" | "not-configured" | "ai-unavailable" | "ebird-unavailable", "message": "…" }
  */
 function doPost(e) {
@@ -1475,7 +1492,7 @@ function doPost(e) {
 
   // A question asked already today (the example questions, say): the same checked search,
   // straight from memory, without asking the AI again or using up the daily allowance
-  const memoText = req.action === 'query' ? req.question : req.action === 'story' ? storyMemoText_(req.outing) : '';
+  const memoText = memoTextOf_(req);
   const remembered = memoText ? rememberedQuery_(memoText, new Date()) : null;
   if (remembered) return json_(remembered);
 
@@ -1490,8 +1507,8 @@ function doPost(e) {
     // Both jobs say which model answered: the main one, or the backup (Gemma)
     // if the main one was out of quota or busy. See askAi_.
     if (req.action === 'query') {
-      const reply = queryReply_(askAi_(buildQueryPrompt_(req.question, new Date()), key, queryResponseSchema_()));
-      if (reply.status === 'query') rememberQuery_(req.question, new Date(), reply);
+      const reply = queryReply_(askAi_(buildQueryPrompt_(req.question, new Date(), req.previous), key, queryResponseSchema_()));
+      if (reply.status === 'query') rememberQuery_(memoText, new Date(), reply);
       return json_(reply);
     }
     if (req.action === 'story') {
@@ -1503,6 +1520,11 @@ function doPost(e) {
       }
       reply = storyOut_(reply);
       if (reply.status === 'story') rememberQuery_(memoText, new Date(), reply);
+      return json_(reply);
+    }
+    if (req.action === 'plan') {
+      const reply = planReply_(askAi_(buildPlanPrompt_(req.trip), key, planResponseSchema_()), req.trip);
+      if (reply.status === 'plan') rememberQuery_(memoText, new Date(), reply);
       return json_(reply);
     }
     return json_(nameFixReply_(askAi_(buildAiPrompt_(req.ebird, req.shortlist), key), req));
@@ -1636,7 +1658,35 @@ function checkRequest_(b) {
   if (b.action === 'query') {
     if (typeof b.question !== 'string' || !b.question.trim()) return { problem: 'The question is missing.' };
     if (b.question.length > ASK.MAX_QUESTION) return { problem: 'The question is too long (at most ' + ASK.MAX_QUESTION + ' characters).' };
-    return { problem: '', action: 'query', question: clean(b.question) };      // only the question goes on
+    // A follow-up: the question before and the query it became, checked again here like any query
+    let previous = null;
+    if (b.previous != null) {
+      const p = b.previous;
+      if (typeof p !== 'object' || Array.isArray(p) || typeof p.question !== 'string' || !p.question.trim() || p.question.length > ASK.MAX_QUESTION) {
+        return { problem: 'The earlier question is missing or too long.' };
+      }
+      const q = checkQuery_(p.query);
+      if (q.problem) return { problem: 'The earlier query isn\'t valid: ' + q.problem };
+      previous = { question: clean(p.question), query: q.query };
+    }
+    return Object.assign({ problem: '', action: 'query', question: clean(b.question) }, previous ? { previous } : {});      // only the questions go on
+  }
+
+  if (b.action === 'plan') {
+    const t = b.trip;
+    if (!t || typeof t !== 'object' || Array.isArray(t)) return { problem: 'The trip is missing.' };
+    const str = (v, max) => typeof v === 'string' && v.trim() !== '' && v.length <= max;
+    const km = v => typeof v === 'number' && isFinite(v) && v >= 0 && v <= 300;
+    const places = Array.isArray(t.places) ? t.places : [];
+    if (!['foot', 'car'].includes(t.travel) || !(typeof t.hours === 'number' && t.hours >= 1 && t.hours <= 12) ||
+        !places.length || places.length > LYREBIRD.PLAN_PLACES ||
+        !places.every((p, k) => p && p.id === 'P' + (k + 1) && str(p.name, 80) && km(p.km) && Array.isArray(p.birds) && p.birds.length >= 1 && p.birds.length <= 15 && p.birds.every(n => str(n, 60))) ||
+        !Array.isArray(t.between) || t.between.length !== places.length || !t.between.every(r => Array.isArray(r) && r.length === places.length && r.every(km))) {
+      return { problem: 'The trip has missing, wrong or too-long details.' };
+    }
+    const one = v => Math.round(v * 10) / 10;
+    return { problem: '', action: 'plan', trip: { travel: t.travel, hours: t.hours,
+      places: places.map(p => ({ id: p.id, name: clean(p.name), km: one(p.km), birds: p.birds.map(clean) })), between: t.between.map(r => r.map(one)) } };
   }
 
   // nameFix
@@ -1765,6 +1815,59 @@ function storyRetryPrompt_(o, problem) {
 }
 
 /** The reply as the website gets it: the note for a second try stays here. */
+/** What a request is remembered by (a question, with the one before if it's a follow-up; a day out; a plan), or '' for none. */
+function memoTextOf_(req) {
+  if (req.action === 'query') return req.previous ? 'follow ' + JSON.stringify(req.previous) + ' ' + req.question : req.question;
+  if (req.action === 'story') return storyMemoText_(req.outing);
+  if (req.action === 'plan') return 'plan ' + JSON.stringify(req.trip);
+  return '';
+}
+
+/**
+ * Plan my trip: the AI chooses which places to visit, in what order and for how long, from the places it's given.
+ * The page checks the answer against the same places (checkPlan_ in dashboard-data.js): the time it takes, the birds,
+ * and that every place is one of these.
+ */
+function buildPlanPrompt_(t) {
+  return [
+    'You plan a birdwatching outing for a birder who wants to see birds new to their life list (lifers).',
+    'They have ' + t.hours + ' hours, travelling ' + (t.travel === 'car' ? 'by car (about 40 km/h on average, with parking)' : 'on foot (about 4 km/h)') + '.',
+    'Below are places near them, with the lifers reported at each in the last 30 days, and distances in km',
+    '(straight lines: real routes are about a third longer).',
+    '',
+    t.places.map(p => p.id + ': ' + p.name + ' (' + p.km + ' km from the start): ' + p.birds.join(', ')).join('\n'),
+    '',
+    'Distances between places, in the order above:',
+    t.between.map((r, k) => t.places[k].id + ': ' + r.join(', ')).join('\n'),
+    '',
+    'Choose the stops (one or more of these places, each once) and their order, to give the best chance of the most',
+    'lifers in the time, counting travel. Allow 30 to 120 minutes at a stop: more where there are more birds.',
+    'Use only these places, by their ids. For each stop write "why": one short sentence that names only birds',
+    'listed at that place. "summary": one or two sentences about the plan, with no numbers.',
+    'Reply as JSON: {"stops": [{"id": "P1", "minutes": 60, "why": "..."}], "summary": "..."}',
+  ].join('\n');
+}
+function planResponseSchema_() {
+  return { type: 'OBJECT', properties: {
+    stops: { type: 'ARRAY', items: { type: 'OBJECT', properties: { id: { type: 'STRING' }, minutes: { type: 'INTEGER' }, why: { type: 'STRING' } }, required: ['id', 'minutes', 'why'] } },
+    summary: { type: 'STRING' } }, required: ['stops', 'summary'] };
+}
+/** Reads the AI's plan: its stops must be places it was given, each once; the rest is checked by the page. */
+function planReply_(ai, t) {
+  let raw = null;
+  try { raw = JSON.parse(ai.text); } catch (e) { raw = null; }
+  const ids = new Set(t.places.map(p => p.id)), seen = new Set(), stops = [];
+  (raw && Array.isArray(raw.stops) ? raw.stops : []).forEach(s => {
+    if (!s || !ids.has(s.id) || seen.has(s.id)) return;
+    seen.add(s.id);
+    const minutes = Math.round(Number(s.minutes));
+    stops.push({ id: s.id, minutes: minutes >= 15 && minutes <= 240 ? minutes : 60, why: String(s.why || '').replace(/\s+/g, ' ').trim().slice(0, 240) });
+  });
+  const out = { ok: true, model: ai.model || '', backup: !!ai.backup };
+  if (!stops.length) return Object.assign(out, { status: 'invalid', reason: 'The AI didn\'t choose any of the places.' });
+  return Object.assign(out, { status: 'plan', stops: stops.slice(0, t.places.length), summary: String((raw && raw.summary) || '').replace(/\s+/g, ' ').trim().slice(0, 400) });
+}
+
 const storyOut_ = reply => { const out = Object.assign({}, reply); delete out.problem; return out; };
 
 function storyResponseSchema_() {
@@ -2258,7 +2361,7 @@ function json_(obj) {
 
 const WORKER = {
   // Shown when the address is opened, so you can tell which code is live
-  VERSION: '2026-11-28b (Cloudflare Worker)',
+  VERSION: '2026-11-29a (Cloudflare Worker)',
   // Web pages allowed to use it (a browser always says which page is asking). A request from no
   // page at all, such as a test from the command line, is allowed: the daily caps protect the quota.
   ORIGINS: ['https://milojacksonbrown.github.io', 'http://localhost:8765', 'http://127.0.0.1:8765'],
@@ -2308,7 +2411,7 @@ async function answer_(body, env) {
   if (req.action === 'hotspots') return ebirdW_(hotspotsMemoKey_(req.region, req.near), hotspotsUrl_(req.region, req.near), LYREBIRD.HOTSPOT_CACHE_S, list => hotspotsReply_(req.region, list), env);
 
   // A question asked already today: the same checked search, from memory, nothing counted
-  const memoText = req.action === 'query' ? req.question : req.action === 'story' ? storyMemoText_(req.outing) : '';
+  const memoText = memoTextOf_(req);
   const memoKey = memoText ? queryCacheKey_(memoText, new Date()) : '';
   if (memoKey) {
     const hit = await memoGet_(env, memoKey);
@@ -2320,7 +2423,7 @@ async function answer_(body, env) {
   }
   try {
     if (req.action === 'query') {
-      const out = queryReply_(await askAiW_(buildQueryPrompt_(req.question, new Date()), queryResponseSchema_(), env));
+      const out = queryReply_(await askAiW_(buildQueryPrompt_(req.question, new Date(), req.previous), queryResponseSchema_(), env));
       if (out.status === 'query') await memoPut_(env, memoKey, JSON.stringify(out), LYREBIRD.QUERY_CACHE_S);
       return out;
     }
@@ -2332,6 +2435,11 @@ async function answer_(body, env) {
       }
       out = storyOut_(out);
       if (out.status === 'story') await memoPut_(env, memoKey, JSON.stringify(out), LYREBIRD.QUERY_CACHE_S);
+      return out;
+    }
+    if (req.action === 'plan') {
+      const out = planReply_(await askAiW_(buildPlanPrompt_(req.trip), planResponseSchema_(), env), req.trip);
+      if (out.status === 'plan') await memoPut_(env, memoKey, JSON.stringify(out), LYREBIRD.QUERY_CACHE_S);
       return out;
     }
     return nameFixReply_(await askAiW_(buildAiPrompt_(req.ebird, req.shortlist), undefined, env), req);

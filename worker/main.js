@@ -20,7 +20,7 @@
 
 const WORKER = {
   // Shown when the address is opened, so you can tell which code is live
-  VERSION: '2026-11-28b (Cloudflare Worker)',
+  VERSION: '2026-11-29a (Cloudflare Worker)',
   // Web pages allowed to use it (a browser always says which page is asking). A request from no
   // page at all, such as a test from the command line, is allowed: the daily caps protect the quota.
   ORIGINS: ['https://milojacksonbrown.github.io', 'http://localhost:8765', 'http://127.0.0.1:8765'],
@@ -70,7 +70,7 @@ async function answer_(body, env) {
   if (req.action === 'hotspots') return ebirdW_(hotspotsMemoKey_(req.region, req.near), hotspotsUrl_(req.region, req.near), LYREBIRD.HOTSPOT_CACHE_S, list => hotspotsReply_(req.region, list), env);
 
   // A question asked already today: the same checked search, from memory, nothing counted
-  const memoText = req.action === 'query' ? req.question : req.action === 'story' ? storyMemoText_(req.outing) : '';
+  const memoText = memoTextOf_(req);
   const memoKey = memoText ? queryCacheKey_(memoText, new Date()) : '';
   if (memoKey) {
     const hit = await memoGet_(env, memoKey);
@@ -82,7 +82,7 @@ async function answer_(body, env) {
   }
   try {
     if (req.action === 'query') {
-      const out = queryReply_(await askAiW_(buildQueryPrompt_(req.question, new Date()), queryResponseSchema_(), env));
+      const out = queryReply_(await askAiW_(buildQueryPrompt_(req.question, new Date(), req.previous), queryResponseSchema_(), env));
       if (out.status === 'query') await memoPut_(env, memoKey, JSON.stringify(out), LYREBIRD.QUERY_CACHE_S);
       return out;
     }
@@ -94,6 +94,11 @@ async function answer_(body, env) {
       }
       out = storyOut_(out);
       if (out.status === 'story') await memoPut_(env, memoKey, JSON.stringify(out), LYREBIRD.QUERY_CACHE_S);
+      return out;
+    }
+    if (req.action === 'plan') {
+      const out = planReply_(await askAiW_(buildPlanPrompt_(req.trip), planResponseSchema_(), env), req.trip);
+      if (out.status === 'plan') await memoPut_(env, memoKey, JSON.stringify(out), LYREBIRD.QUERY_CACHE_S);
       return out;
     }
     return nameFixReply_(await askAiW_(buildAiPrompt_(req.ebird, req.shortlist), undefined, env), req);

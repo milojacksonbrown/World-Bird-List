@@ -57,7 +57,7 @@
     const noun = ASK_TABLES_[q.table].noun[res.total === 1 ? 0 : 1];
     const sciCol = q.table === 'species' ? res.columns.findIndex(c => c.field === 'scientific') : -1;   // species rows open fact files
     $('#ask-result').innerHTML =
-      '<div class="understood"><span class="label">Understood as</span>' + esc(describeQuery_(q)) +
+      '<div class="understood"><span class="label">Understood as</span>' + (lastAsk.followed ? '<span class="followed">Following on from “' + esc(lastAsk.followed) + '”: </span>' : '') + esc(describeQuery_(q)) +
         (lastAsk.backup ? backupNote(lastAsk.backup) : '') +
         '<span class="total">' + (!res.total ? 'None found'
           : res.total > res.rows.length ? 'Showing ' + num(res.rows.length) + ' of ' + num(res.total) + ' ' + ASK_TABLES_[q.table].noun[1] + ' found'
@@ -72,46 +72,76 @@
         : '') +
       // Only when the question didn't say how many: a hint that more can be asked for
       (res.total > res.rows.length && q.limit === ASK.DEFAULT_LIMIT
-        ? '<p class="ask-more">To see more, add how many to your question, e.g. “… show 100”.</p>' : '');
+        ? '<p class="ask-more">To see more, add how many to your question, e.g. “… show 100”.</p>' : '') +
+      followBox();
     redrawTrail();
   }
 
-  async function ask(question) {
+  // ---------- Follow-ups: a box of their own under each answer ("and which of those were in Spain?") ----------
+  // Lyrebird is given the question before and the checked query it became, and the new query is checked like any other.
+  // The main box above always starts a new question.
+  let followOn = null;                             // { question, query } of the answer shown
+  let followProblem = '';                          // why a follow-up couldn't be answered (the answer before stays)
+  const followBox = () => '<form class="ask-followup" data-ask-followup>' +
+    '<label for="ask-followup-input">Ask a follow-up about these results</label>' +
+    '<div class="ask-followup-row"><input id="ask-followup-input" type="text" maxlength="300" autocomplete="off" placeholder="e.g. and which of those were in Spain?">' +
+    '<button type="submit" class="button">Ask</button></div>' + (followProblem ? '<p class="ask-problem">' + followProblem + '</p>' : '') + '</form>';
+  $('#ask-result').addEventListener('submit', e => {
+    if (!e.target.matches('[data-ask-followup]')) return;
+    e.preventDefault();
+    ask($('#ask-followup-input').value, false);
+  });
+
+  async function ask(question, fresh) {
     const text = String(question || '').trim();
     if (!text || !current) return;
+    const previous = !fresh && followOn ? followOn : null;
     const btn = $('#ask-button'), out = $('#ask-result');
     btn.disabled = true;
-    out.innerHTML = '<p class="working">Asking Lyrebird…</p>' + skeleton('rows', 4);
+    followProblem = '';
+    if (previous) {                                  // a follow-up: the answer stays in view while the next one comes
+      const f = out.querySelector('[data-ask-followup]');
+      f.querySelectorAll('input, button').forEach(x => { x.disabled = true; });
+      f.insertAdjacentHTML('beforeend', '<p class="working">Asking Lyrebird…</p>');
+    } else out.innerHTML = '<p class="working">Asking Lyrebird…</p>' + skeleton('rows', 4);
     let ans;
     try {
-      const reply = await askLyrebird({ action: 'query', question: text.slice(0, ASK.MAX_QUESTION) });
+      const reply = await askLyrebird(Object.assign({ action: 'query', question: text.slice(0, ASK.MAX_QUESTION) }, previous ? { previous } : {}));
       ans = queryFromLyrebird_(reply);
       ans.backup = reply.backup ? reply.model : null;
+      ans.followed = previous ? previous.question : '';
     } catch (e) {
       ans = { status: 'error', reason: e.message };
     }
     btn.disabled = false;
     if (ans.status === 'query') {
       lastAsk = ans;
+      followOn = { question: text, query: ans.query };
       renderAsk();
       return;
     }
-    lastAsk = null;
     const why = {
       cannot: 'That question can\'t be answered from your list yet.',
       invalid: 'The AI\'s answer didn\'t pass the checks, so it wasn\'t run.',
       error: 'Lyrebird couldn\'t answer just now.',
     }[ans.status];
+    if (previous && lastAsk) {                       // a follow-up that couldn't be answered: the answer before stays, with why
+      followProblem = '<strong>' + esc(why) + '</strong> ' + esc(ans.reason);
+      renderAsk();
+      return;
+    }
+    lastAsk = null;
+    followOn = null;
     out.innerHTML = '<p class="ask-problem"><strong>' + esc(why) + '</strong> ' + esc(ans.reason) +
       (ans.status === 'error' ? '' : '<br>Try asking about species, families, orders, countries, states and counties, years or months.') + '</p>';
     redrawTrail();
   }
 
-  $('#ask-form').addEventListener('submit', e => { e.preventDefault(); ask($('#ask-input').value); });
+  $('#ask-form').addEventListener('submit', e => { e.preventDefault(); ask($('#ask-input').value, true); });   // always a new question
   document.querySelector('.ask-examples').addEventListener('click', e => {
     const chip = e.target.closest('.chip');
     if (!chip) return;
     $('#ask-input').value = chip.textContent;
-    ask(chip.textContent);
+    ask(chip.textContent, true);                     // an example is always a question of its own
   });
 

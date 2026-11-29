@@ -63,7 +63,7 @@
   }
 
   function show(text, label, keepPlace) {
-    if (!keepPlace) { $('#lifer-search').value = ''; lifersShown = LIFERS_FIRST; lastAsk = null; zoomed = null; }   // a new file starts fresh
+    if (!keepPlace) { $('#lifer-search').value = ''; lifersShown = LIFERS_FIRST; lastAsk = null; followOn = null; zoomed = null; }   // a new file starts fresh
     try {
       const rows = parseCsvText_(text);
       const tidy = tidyEbirdRows_(rows);         // any eBird download, or one a spreadsheet has saved, reads the same
@@ -134,7 +134,7 @@
       // Each card's top edge says what kind of number it is (styles.css: kind-species, kind-place…).
       // Some are a way in: to a section, or to a list just below the cards
       ['Species', num(t.species), 'of ' + num(t.worldSpecies) + ' living species · ' + pct(t.worldPct), 'species', 'go:lifers-plate', 'See them in Latest lifers'],
-      ['Families', num(t.families), 'of ' + num(t.worldFamilies), 'species', 'list:families', 'See the ones you haven\'t seen'],
+      ['Families', num(t.families), 'of ' + num(t.worldFamilies), 'species', 'list:families', 'Your collections, and the ones to find'],
       ['Orders', num(t.orders), 'of ' + num(t.worldOrders), 'species'],
       ['Countries', num(t.countries), 'where you\'ve recorded a species', 'place', 'go:world-plate', 'See them on the map'],
       ['Threatened', num(t.threatened), 'species listed Vulnerable or worse (IUCN)', 'species', t.threatened ? 'list:threatened' : '', 'See which they are'],
@@ -168,6 +168,8 @@
     renderGlance(d);                           // at a glance: latest lifer, this year, latest trip
     renderOnThisDay(d);                        // Through the years: this date in earlier years
     yibYear = null; renderYearInBirds(d);       // and a year's highlights, the latest year first
+    renderCalendar(d);                         // and its days out as a calendar
+    restoreSubTab($('#years-tabs'));           // on the tab you were last on
     renderMilestones(d, label, keepPlace);     // milestones, and any that are new since the last visit
     renderFriends();                           // Friends: your shared list, and the friend you're comparing with
     redrawTrail();                             // the page is taller now: redraw the decorative route

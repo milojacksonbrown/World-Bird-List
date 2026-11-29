@@ -144,3 +144,40 @@
     new IntersectionObserver(([e]) => miniNav.classList.toggle('show', !e.isIntersecting && e.boundingClientRect.top < 0)).observe(nav);
   }
 
+
+  // ---------- Tabs inside a section (Explore, Through the years, Families): one panel at a time, remembered ----------
+  // <div class="sub-tabs" role="tablist" data-remember="lifelist.tab.x"><button role="tab" data-tab="a" aria-controls="panel-a">…
+  // A panel's tab says when it's chosen (a "subtab" event on the tab list), so it can be drawn only when it's looked at.
+  function chooseSubTab(list, name, focus) {
+    const tabs = [...list.querySelectorAll('[role="tab"]')];
+    const tab = tabs.find(t => t.dataset.tab === name) || tabs[0];
+    tabs.forEach(t => {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+      const panel = document.getElementById(t.getAttribute('aria-controls'));
+      if (panel) panel.hidden = !on;
+    });
+    if (focus) tab.focus();
+    if (list.dataset.remember) { try { localStorage.setItem(list.dataset.remember, tab.dataset.tab); } catch (e) { /* not remembered */ } }
+    list.dispatchEvent(new CustomEvent('subtab', { detail: tab.dataset.tab }));
+    redrawTrail();
+  }
+  /** The tab a list was left on (or its first), chosen again: called as a section is drawn. */
+  function restoreSubTab(list) {
+    let name = '';
+    try { name = list.dataset.remember ? localStorage.getItem(list.dataset.remember) || '' : ''; } catch (e) { name = ''; }
+    chooseSubTab(list, name);
+  }
+  document.addEventListener('click', e => {
+    const t = e.target.closest('.sub-tabs [role="tab"]');
+    if (t) chooseSubTab(t.closest('.sub-tabs'), t.dataset.tab);
+  });
+  document.addEventListener('keydown', e => {
+    const t = e.target.closest && e.target.closest('.sub-tabs [role="tab"]');
+    if (!t || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const tabs = [...t.closest('.sub-tabs').querySelectorAll('[role="tab"]')], k = tabs.indexOf(t);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (k + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+    chooseSubTab(t.closest('.sub-tabs'), tabs[next].dataset.tab, true);
+  });

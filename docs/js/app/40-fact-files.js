@@ -383,12 +383,41 @@
       nearBlock(f) +
       '<div class="ff-grid"><div>' + list('Size', f.size) + splitSizeNote(f, splitFrom) + sizeComparison(f, row) + '</div>' + list('Life', f.life) + '</div>' +
       '<div id="ff-sounds-slot">' + soundsBlock(recordings || []) + '</div>' +
-      records +
+      records + mediaBlock(f) +
       (f.links.length ? '<p class="ff-links">More: ' + f.links.map(l => '<a href="' + esc(l.url) + '">' + esc(l.label) + '</a>').join(' · ') + '</p>' : '') +
       '<p class="ff-share"><button type="button" class="button small" data-bird-link="' + esc(f.common) + '">Copy a link to this bird</button>' +
         (navigator.share ? ' <button type="button" class="button small" data-bird-send="' + esc(f.common) + '">' + SHARE_ICON + 'Send…</button>' : '') +
         ' <span class="ff-share-note ai-note" aria-live="polite"></span></p>';
   }
+
+  // ---------- Your own photos and recordings, from the Macaulay Library numbers in your eBird file ----------
+  // The pictures load from the Macaulay Library itself (Cornell); a recording (or anything without a picture) shows as a link.
+  const ML_SHOW = 6;
+  let mediaFile = null, mediaCache = new Map();
+  function mediaBlock(f) {
+    if (!current) return '';
+    if (mediaFile !== current) { mediaFile = current; mediaCache = new Map(); }
+    const i = checklist.bySci.get(String(f.sci || '').toLowerCase());
+    if (i === undefined) return '';
+    if (!mediaCache.has(i)) mediaCache.set(i, mediaFor_(current.rows, { bySci: checklist.bySci, byCommon: checklist.byCommon, fixes: getFixes() }, i));
+    const list = mediaCache.get(i);
+    if (!list.length) return '';
+    return '<section class="ff-block ff-media"><h3>Your photos and sounds</h3><ul class="ff-media-list">' + list.slice(0, ML_SHOW).map(m =>
+      '<li><a href="https://macaulaylibrary.org/asset/' + m.id + '" target="_blank" rel="noopener">' +
+        '<img class="ff-ml" src="https://cdn.download.ams.birds.cornell.edu/api/v2/asset/' + m.id + '/320" alt="Your ' + esc(f.common) + (m.date ? ', ' + esc(date(new Date(m.date + 'T12:00:00'))) : '') + '" loading="lazy" width="160" height="120">' +
+        '<span class="ff-ml-cap">' + (m.date ? esc(date(new Date(m.date + 'T12:00:00'))) : 'ML' + m.id) + '</span></a></li>').join('') + '</ul>' +
+      (list.length > ML_SHOW ? '<p class="ai-note">And ' + num(list.length - ML_SHOW) + ' more on the <a href="https://macaulaylibrary.org" target="_blank" rel="noopener">Macaulay Library</a>.</p>' : '') +
+      '<p class="ff-credit">Your own uploads to eBird, from the Macaulay Library (Cornell Lab of Ornithology). A recording opens there to play.</p></section>';
+  }
+  // A recording (or a picture that won't load): the box says what it is and still links to it
+  document.addEventListener('error', e => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement) || !img.classList.contains('ff-ml')) return;
+    const span = document.createElement('span');
+    span.className = 'ff-ml-sound';
+    span.textContent = '♪ Recording or video';
+    img.replaceWith(span);
+  }, true);
 
   // ---------- Where to see it near you: eBird's recent sightings of this bird within 50 km, nearest first ----------
   // Asked only when you press the button; your position is rounded to about a kilometre and goes only to eBird

@@ -55,7 +55,7 @@ function setup({ geminiReply = [200, { choice: 1, reason: 'Hooded Crow is part o
 test('opening the web address shows it is running, without revealing the key', () => {
   const { run } = setup();
   const text = run('doGet')().text;
-  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-11-28b (shared with the Worker)', actions: ['nameFix', 'query', 'recent', 'story', 'hotspots', 'share'], usedToday: 0, dailyCap: 200 });
+  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-11-29a (shared with the Worker)', actions: ['nameFix', 'query', 'recent', 'story', 'hotspots', 'share', 'plan'], usedToday: 0, dailyCap: 200 });
   assert.ok(!text.includes(KEY));
 });
 
@@ -685,4 +685,37 @@ test('share: the birds a code may start with are up to date with AviList (else r
   const avilist = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'data', 'avilist.json'), 'utf8'));
   assert.deepEqual(JSON.parse(run('JSON.stringify(SHARE_WORDS_)')), shareWords(avilist));
   for (const w of ['ROBIN', 'KINGFISHER', 'BEEEATER', 'HUMMINGBIRD', 'SWIFT', 'OWL']) assert.ok(run('SHARE_WORD_SET_.has("' + w + '")'), w);
+});
+
+test('query: a follow-up sends the question before and its checked query, and is remembered apart from the same words alone', () => {
+  const { post, calls } = setup({ geminiReply: [200, { status: 'query', reason: 'Woodpeckers seen in Spain', table: 'species',
+    filters: [{ field: 'family', op: 'contains', value: 'Woodpeckers' }, { field: 'countries', op: 'has', value: 'Spain' }], sortField: '', sortDir: 'desc' }] });
+  const before = { question: 'Which woodpeckers have I seen?', query: { table: 'species', region: '', filters: [{ field: 'family', op: 'contains', value: 'Woodpeckers' }, { field: 'seen', op: 'eq', value: true }],
+    sortField: '', sortDir: 'desc', limit: 25, columns: [] } };
+  const r = post(JSON.stringify({ action: 'query', question: 'and which of those were in Spain?', previous: before }));
+  assert.equal(r.status, 'query');
+  const prompt = JSON.parse(calls[0].opts.payload).contents[0].parts[0].text;
+  assert.match(prompt, /Earlier question: "Which woodpeckers have I seen\?"/);
+  assert.match(prompt, /Its query: \{"table":"species"/);
+  assert.match(prompt, /Question: "and which of those were in Spain\?"$/);
+  // The earlier query is checked again: one that isn't allowed is turned away
+  const bad = post(JSON.stringify({ action: 'query', question: 'and in Spain?', previous: { question: 'x', query: { table: 'secrets' } } }));
+  assert.equal(bad.error, 'bad-request');
+});
+
+test('plan: places and distances checked, only they go to the AI, and the AI\'s stops kept only if they\'re given places', () => {
+  const trip = { travel: 'car', hours: 4, places: [{ id: 'P1', name: 'Rainham Marshes', km: 6.04, birds: ['Bearded Reedling', 'Water Pipit'] },
+    { id: 'P2', name: 'Wanstead Flats', km: 3, birds: ['Common Redstart'] }], between: [[0, 9.17], [9.17, 0]] };
+  const { post, calls } = setup({ geminiReply: [200, { stops: [{ id: 'P2', minutes: 45, why: 'Common Redstart on the flats.' }, { id: 'P9', minutes: 60, why: 'Made up.' },
+    { id: 'P1', minutes: 999, why: 'Bearded Reedling in the reeds.' }, { id: 'P2', minutes: 30, why: 'Again.' }], summary: 'Flats first, then the marshes.' }] });
+  const r = post(JSON.stringify({ action: 'plan', trip: Object.assign({ start: { lat: 51.5, lng: 0 } }, trip) }));
+  assert.equal(r.status, 'plan');
+  assert.deepEqual(r.stops.map(s => [s.id, s.minutes]), [['P2', 45], ['P1', 60]]);     // made-up and repeated stops dropped; 999 minutes isn't believed
+  const prompt = JSON.parse(calls[0].opts.payload).contents[0].parts[0].text;
+  assert.match(prompt, /P1: Rainham Marshes \(6 km from the start\): Bearded Reedling, Water Pipit/);
+  assert.ok(!/51\.5/.test(prompt), 'never the birder\'s position');
+  const bad = t => post(JSON.stringify({ action: 'plan', trip: t })).error;
+  assert.equal(bad(Object.assign({}, trip, { travel: 'jet' })), 'bad-request');
+  assert.equal(bad(Object.assign({}, trip, { places: [Object.assign({}, trip.places[0], { id: 'X' }), trip.places[1]] })), 'bad-request');
+  assert.equal(bad(Object.assign({}, trip, { between: [[0, 1]] })), 'bad-request');
 });

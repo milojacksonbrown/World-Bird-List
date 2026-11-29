@@ -190,6 +190,15 @@
 
     <section id="years-plate" class="plate" aria-labelledby="years-title">
       <h2 id="years-title">Through the years</h2>
+      <!-- On this day in earlier years: days out and lifers on today's date (app.js: renderOnThisDay) -->
+      <section id="on-this-day" class="on-this-day kind-time" aria-labelledby="on-this-day-title" hidden></section>
+      <!-- Three tabs, one shown at a time (app.js: 50-navigation, sub-tabs) -->
+      <div id="years-tabs" class="sub-tabs" role="tablist" aria-label="Through the years" data-remember="lifelist.tab.years">
+        <button type="button" role="tab" id="years-tab-charts" data-tab="charts" aria-controls="years-charts">Charts</button>
+        <button type="button" role="tab" id="years-tab-calendar" data-tab="calendar" aria-controls="years-calendar">Calendar</button>
+        <button type="button" role="tab" id="years-tab-year" data-tab="year" aria-controls="year-in-birds">Year in birds</button>
+      </div>
+      <div id="years-charts" role="tabpanel" aria-labelledby="years-tab-charts">
       <div class="years-tools">
         <p class="caption">Your lifers each year, and in each month (all years together), so the seasons stand out. All species counts every
           species you recorded, lifer or not, with a line for your checklists as a guide to how much birding you did.</p>
@@ -198,16 +207,17 @@
           <button type="button" role="radio" data-ymode="all" aria-checked="false" tabindex="-1">All species</button>
         </div>
       </div>
-      <!-- On this day in earlier years: days out and lifers on today's date (app.js: renderOnThisDay) -->
-      <section id="on-this-day" class="on-this-day kind-time" aria-labelledby="on-this-day-title" hidden></section>
-      <!-- Your year in birds: a year's highlights, and its card from the Trip generator (app.js: renderYearInBirds) -->
-      <section id="year-in-birds" class="year-in-birds kind-lifer" aria-labelledby="year-in-birds-title" hidden></section>
       <div class="charts" data-show="lifers">
         <figure class="chart lifer-charts kind-lifer"><figcaption>Lifers per year</figcaption><div class="chart-box"><canvas id="chart-years" role="img" aria-label="Bar chart of lifers per year"></canvas></div></figure>
         <figure class="chart lifer-charts kind-lifer"><figcaption>Lifers per month</figcaption><div class="chart-box"><canvas id="chart-months" role="img" aria-label="Bar chart of lifers per month of the year"></canvas></div></figure>
         <figure class="chart all-species kind-species"><figcaption>Species recorded per year</figcaption><div class="chart-box"><canvas id="chart-sp-years" role="img" aria-label="Bar chart of species recorded per year, with a line for checklists per year"></canvas></div></figure>
         <figure class="chart all-species kind-species"><figcaption>Species recorded per month</figcaption><div class="chart-box"><canvas id="chart-sp-months" role="img" aria-label="Bar chart of species recorded per month of the year, with a line for checklists per month"></canvas></div></figure>
       </div>
+      </div>
+      <!-- Your days out as a calendar, one square a day (app.js: renderCalendar) -->
+      <section id="years-calendar" class="years-calendar" role="tabpanel" aria-labelledby="years-tab-calendar" hidden></section>
+      <!-- Your year in birds: a year's highlights, and its card from the Trip generator (app.js: renderYearInBirds) -->
+      <section id="year-in-birds" class="year-in-birds kind-lifer" role="tabpanel" aria-labelledby="years-tab-year" hidden></section>
     </section>
 
     <section id="lifers-plate" class="plate" aria-labelledby="lifers-title">
@@ -246,6 +256,12 @@
         <button id="explore-reset" type="button" class="button small plate-reset"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M15.5 10a5.5 5.5 0 1 1-1.8-4.1"/><path d="M14.2 2.6v3.6h-3.6"/></svg>Reset</button></div>
       <p class="caption">What could you add to your list right now? Find a place, a hotspot or a bird, or look around you,
         for the birds reported in the last 30 days that you haven't seen yet. Rarities shows the unusual ones.</p>
+      <!-- Two tabs: finding birds anywhere, and planning an outing near you (app.js: 50-navigation, sub-tabs) -->
+      <div id="explore-tabs" class="sub-tabs" role="tablist" aria-label="Explore" data-remember="lifelist.tab.explore">
+        <button type="button" role="tab" id="explore-tab-find" data-tab="find" aria-controls="explore-find">Find birds</button>
+        <button type="button" role="tab" id="explore-tab-plan" data-tab="plan" aria-controls="explore-plan">Plan my trip</button>
+      </div>
+      <div id="explore-find" role="tabpanel" aria-labelledby="explore-tab-find">
       <div class="explore-where">
         <div class="explore-search">
           <label for="explore-search">Search</label>
@@ -284,6 +300,29 @@
           <p class="map-hint">To zoom with a mouse wheel, click the map first or hold ⌘/Ctrl.</p>
         </div>
         <div id="explore-result" class="explore-result" aria-live="polite"></div>
+      </div>
+      </div>
+      <!-- Plan my trip: the AI suggests an order of nearby places for the most new birds; this page checks it (app.js: 72-plan) -->
+      <div id="explore-plan" class="explore-plan" role="tabpanel" aria-labelledby="explore-tab-plan" hidden>
+        <form id="plan-form" class="plan-form">
+          <p class="caption">Where could you go, from where you are now, for the most new birds in the time you have?</p>
+          <fieldset class="quiz-choice"><legend>Time</legend>
+            <label><input type="radio" name="plan-hours" value="2"> 2 hours</label>
+            <label><input type="radio" name="plan-hours" value="4" checked> Half a day</label>
+            <label><input type="radio" name="plan-hours" value="8"> A whole day</label>
+          </fieldset>
+          <fieldset class="quiz-choice"><legend>Getting around</legend>
+            <label><input type="radio" name="plan-travel" value="foot"> On foot (places within 5 km)</label>
+            <label><input type="radio" name="plan-travel" value="car" checked> By car (within 25 km)</label>
+          </fieldset>
+          <button type="submit" class="button primary">📍 Plan my trip from here</button>
+        </form>
+        <div id="plan-result" class="plan-result" aria-live="polite"></div>
+        <p class="ai-note">How it works: your browser asks where you are (it asks you first) and eBird, through Lyrebird, for the birds
+          new for you reported nearby in the last 30 days, using a position rounded to about a kilometre. The AI is then sent only those places:
+          their names, how far apart they are and their birds (never your position) and suggests an order. This page checks the plan
+          against the same places before showing it: real places only, no bird where it wasn't reported, and within your time. If it doesn't pass,
+          a plan worked out by this page alone is shown instead.</p>
       </div>
       <p class="ai-note">Sightings from <a href="https://ebird.org">eBird</a>, at most an hour old. Pins show hotspots and birders'
         own places, as on eBird's public checklists; eBird hides sensitive species itself. "Around me" sends only a position
@@ -565,7 +604,11 @@
         <p><strong>Explore and "Around me":</strong> the place you pick goes through Lyrebird to eBird. "Around me" asks your browser for
           your position first, and sends it rounded to about a kilometre; eBird's answer is remembered for an hour, the position isn't kept.</p>
         <p><strong>Fact files:</strong> the bird's name goes to Wikipedia, GBIF and xeno-canto to fetch its description, range map and
-          sounds. Nothing about you is sent.</p>
+          sounds. Nothing about you is sent. If your eBird file lists photos or recordings you uploaded, they load from the Macaulay Library
+          (Cornell Lab of Ornithology) by their catalogue numbers. "Find it near me" works like Around me: a position rounded to about a kilometre, to eBird.</p>
+        <p><strong>Plan my trip:</strong> as Around me, then the names of the nearby places, how far apart they are and their birds (never your
+          position) go to the AI model to suggest an order. <strong>Follow-up questions</strong> in Ask your list also send the question before
+          and the search it became.</p>
         <h3>Friends: only if you share your list</h3>
         <p>Sharing is your choice, and only someone with your code can see what you share. What's kept, on Lyrebird's database at
           Cloudflare: the display name you choose, each species' first date and country, your bests (counts and areas), your colour,

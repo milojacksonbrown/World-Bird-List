@@ -36,6 +36,26 @@ A table of families, plus: "Understood as: Families where % seen is under 10%, l
 - **"Understood as…"** shows how the question was read, so a misreading is visible instead of hidden behind a confident-looking answer.
 - **One source of truth.** The allowed tables live in one place (`ASK_TABLES_`). The prompt, the checker and the plain-English description are all generated from it, so they can't drift apart.
 - **It says when it can't answer.** A question it can't handle ("What did I see at Hyde Park last weekend?") gets a reason instead of a guess.
+- **Follow-ups.** After an answer, the next question can build on it ("and which of those were in Spain?"). Lyrebird sends the AI the question before and the checked query it became, and asks for a complete new query; that query is checked like any other, and Lyrebird checks the earlier one again too, so a tampered "previous" can't smuggle anything in. The answer says what it followed on from.
+
+### 3. Plan my trip
+
+The same pattern, with more for the code to check: **the AI suggests, ordinary code decides.**
+
+```
+your position (rounded to ~1 km) → eBird, through Lyrebird: recent sightings near you
+      ↓  in the browser: just the birds new for you, gathered into places (planCandidates_)
+places: names, km from the start and between each other, their new birds (never your position)
+      ↓  the AI model: which stops, in what order, how long at each, and a one-line reason for each
+      ↓  checkPlan_: real places only, each once; a reason naming a bird not reported there is dropped;
+         journey times worked out here (on foot or by car, with the way back), last stops dropped to fit your time
+the plan, labelled "Suggested by the AI, checked by this page"
+```
+
+- **The numbers are the code's.** Distances, times and how many lifers come from the browser, never from the AI's words; an AI summary with numbers in it isn't shown.
+- **If the AI's plan fails the checks, or the AI is unavailable,** a plan worked out by code alone (greedyPlan_: the most new birds for the time, again and again, while it fits) is shown, and labelled as such. The feature never depends on the AI being right.
+- **Tested both ways:** the screen checks run it with a good AI plan and with one naming a made-up place, and the unit tests feed checkPlan_ made-up places, repeats, wrong birds and plans too long for the time.
+
 
 ### Lyrebird: keeping the API key secret
 

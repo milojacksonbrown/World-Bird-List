@@ -167,9 +167,15 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#stats [data-stat="list:threatened"]');
       const threats = await page.locator('#count-detail .threat-list li').count();
       await page.click('#stats [data-stat="list:families"]');
-      const gaps = await page.locator('#count-detail .gap-list li').count(), head = await page.textContent('#count-detail h3');
+      await page.click('#fam-tab-have');
+      const have = await page.locator('#count-detail .fam-list li').count();
+      await page.click('#count-detail .fam-list summary');
+      await page.waitForSelector('#count-detail .fam-missing p', { timeout: 5000 });       // drawn as the family opens
+      const missing = await page.locator('#count-detail .fam-missing').first().textContent();
+      await page.click('#fam-tab-gaps');
+      const gaps = await page.locator('#count-detail .gap-list li').count(), head = await page.textContent('#count-detail #fam-gaps h3');
       await page.click('#stats [data-stat="list:families"]');                       // and closes again
-      return threats >= 1 && gaps >= 10 && /Families you haven't seen yet/.test(head) && await page.evaluate(() => document.querySelector('#count-detail').hidden);
+      return threats >= 1 && have >= 20 && /Not seen yet|every one/.test(missing) && gaps >= 10 && /Families you haven't seen yet/.test(head) && await page.evaluate(() => document.querySelector('#count-detail').hidden);
     })());
     check('the year card says what its numbers are', /species seen this year/.test(await page.textContent('#glance')));
     check('a goal for the year: set it, and see how far there is to go', await (async () => {
@@ -179,14 +185,20 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#milestones [data-goal-clear]');
       return /Your \d{4} goal/.test(t) && /to go/.test(t) && /an even pace/.test(t);
     })());
-    check('your year in birds: its highlights, and a card from the Trip generator', await (async () => {
+    check('the calendar, and your year in birds: its highlights, and a card from the Trip generator', await (async () => {
       await page.click('#section-nav a[href="#years-plate"]');
+      await page.click('#years-tab-calendar');
+      const days = await page.locator('#years-calendar .cal-d[data-cal-day]').count();
+      await page.click('#years-tab-year');
       const t = await page.textContent('#year-in-birds');
       await page.click('#year-in-birds [data-yib-card]');
       await page.waitForTimeout(800);
       const there = await page.evaluate(() => location.hash);
       await page.click('#section-nav a[href="#count-plate"]');
-      return /Your year in birds/.test(t) && /Best day/.test(t) && /Rarest lifer/.test(t) && there === '#day-plate';
+      await page.click('#section-nav a[href="#years-plate"]');
+      await page.click('#years-tab-charts');
+      await page.click('#section-nav a[href="#count-plate"]');
+      return days >= 50 && /Your year in birds/.test(t) && /Best day/.test(t) && /Rarest lifer/.test(t) && there === '#day-plate';
     })());
     check('Today\'s quiz: five birds, then a streak', await (async () => {
       await page.click('#section-nav a[href="#quiz-plate"]');
@@ -221,11 +233,13 @@ const routeTop = page => page.evaluate(() => {
     check('Load another file brings back the upload buttons', await page.evaluate(() => !!document.querySelector('#controls').offsetParent));
     // A file a Thai spreadsheet has saved (29/11/2569: day first, Buddhist years), with eBird's short "S/P" column name:
     // read the same as eBird's own, and the page says what it did
-    let since = '';
+    let since = '', photos = 0;
     check('a spreadsheet-saved file from Thailand reads the same, and says so', await (async () => {
       const lines = fs.readFileSync(path.join(ROOT, 'data/sample-ebird.csv'), 'utf8').trim().split(/\r?\n/);
       const di = lines[0].split(',').indexOf('Date');
-      const thai = [lines[0].replace('State/Province', 'S/P')].concat(lines.slice(1).map(l => l.replace(/(^|,)(\d{4})-(\d{2})-(\d{2})(?=,)/, (m, c, y, mo, d) => c + (+d) + '/' + (+mo) + '/' + (+y + 543)))).join('\n');
+      // (and a Macaulay Library number on the Emu's sightings, as if photographed)
+      const thai = [lines[0].replace('State/Province', 'S/P') + ',ML Catalog Numbers'].concat(lines.slice(1).map(l => l.replace(/(^|,)(\d{4})-(\d{2})-(\d{2})(?=,)/, (m, c, y, mo, d) => c + (+d) + '/' + (+mo) + '/' + (+y + 543)) +
+        (/,Emu,/.test(l) ? ',ML123456789' : ','))).join('\n');
       // Last time this list was loaded here it had just the Emu: everything else is new since
       await page.evaluate(() => localStorage.setItem('lifelist.lastList', JSON.stringify({ at: Date.now() - 30 * 86400000, keys: ['Dromaius novaehollandiae'] })));
       await page.setInputFiles('#file', { name: 'MyEBirdData.csv', mimeType: 'text/csv', buffer: Buffer.from(thai) });
@@ -234,9 +248,16 @@ const routeTop = page => page.evaluate(() => {
       const countries = await page.evaluate(() => [...document.querySelectorAll('#stats .stat')].find(s => /Countries/.test(s.textContent)).querySelector('.n').textContent);
       const note = await page.textContent('#file-note');
       since = await page.evaluate(() => !document.querySelector('#since-note').hidden && document.querySelector('#since-note').textContent);
+      await page.fill('#bird-find-input', 'emu');
+      await page.press('#bird-find-input', 'Enter');
+      await page.waitForSelector('#factfile[open] .ff-media-list li', { timeout: 20000 });
+      photos = await page.locator('#factfile .ff-media-list li').count();
+      await page.click('#factfile .ff-close');
+      await page.fill('#bird-find-input', '');
       await page.click('#change-file');
       return di > 0 && countries === '9' && /day\/month\/year/.test(note) && /Thai/.test(note);
     })());
+    check('your own photos and sounds show in a fact file, from the file\'s Macaulay Library numbers', photos === 1, photos + ' shown');
     check('new lifers since the list was last loaded here are shown', /648 new lifers since you last loaded/.test(since || ''), String(since).slice(0, 60));
     await loadSample(page);
     check('eBird\'s own file needs no note', await page.evaluate(() => document.querySelector('#file-note').hidden));
@@ -315,6 +336,8 @@ const routeTop = page => page.evaluate(() => {
     const FRIEND = { code: 'SWIFT-K7Q4-M2XD', updated: Date.now() - 3 * 86400000, since: { updated: Date.now() - 40 * 86400000, added: ['Merops apiaster'] },
       summary: { v: 1, name: 'A test friend', birds: [['Erithacus rubecula', '2024-05-01', 'GB'], ['Upupa epops', '2025-04-10', 'ES'], ['Merops apiaster', '2025-04-11', 'ES']],
         trip: { from: '2026-10-20', to: '2026-10-25', countries: ['ES'], birds: ['Upupa epops', 'Merops apiaster', 'Otis tarda'] } } };
+    const asked = [];
+    let planFails = false;
     await page.route('https://lyrebird.lifelist.workers.dev/**', route => {
       const ask = JSON.parse(route.request().postData() || '{}');
       // eBird near a pretend location: their bee-eater 3 km away, their hoopoe 9 km away
@@ -326,6 +349,13 @@ const routeTop = page => page.evaluate(() => {
       // One bird near a point (a fact file's "Find it near me"): two places, the nearer one second
       if (ask.action === 'recent' && ask.species) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, days: 30,
         places: [{ loc: 'A park', date: '2026-11-20', lat: 51.58, lng: 0 }, { loc: 'A marsh', date: '2026-11-21', lat: 51.527, lng: 0 }] }) });
+      // Ask your list: a checked query (and what was sent, to see a follow-up carries the question before)
+      if (ask.action === 'query') { asked.push(ask); return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, status: 'query', reason: 'Species I have seen.',
+        query: { table: 'species', region: '', filters: [{ field: 'seen', op: 'eq', value: 'true' }], sortField: '', sortDir: 'desc', limit: 5, columns: [] } }) }); }
+      // Plan my trip: the AI's plan (or, when planFails, one that names a made-up place)
+      if (ask.action === 'plan') return route.fulfill({ contentType: 'application/json', body: JSON.stringify(planFails
+        ? { ok: true, status: 'plan', stops: [{ id: 'P7', minutes: 60, why: 'Nowhere.' }], summary: '' }
+        : { ok: true, status: 'plan', stops: [{ id: 'P1', minutes: 60, why: 'European Bee-eater over the marsh.' }], summary: 'A short morning at the marsh.' }) });
       if (ask.op === 'mine') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, code: ask.code }) });
       if (ask.op === 'quizzes') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, quizzes: [fq] }) });
       route.fulfill({ contentType: 'application/json', body: JSON.stringify(ask.action === 'recent' ? near : ask.op === 'many' ? { ok: true, lists: ask.codes.map(c => (c === FRIEND.code ? FRIEND : { code: c, error: 'not-found' })) } : Object.assign({ ok: true }, FRIEND)) });
@@ -429,6 +459,39 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#factfile .ff-close');
       await page.click('#section-nav a[href="#friends-plate"]');
       return items.length === 2 && /^3\.0 km · A marsh/.test(items[0].trim());
+    })());
+    check('Ask your list: a follow-up, in its own box under the answer, carries the question before; the main box starts afresh', await (async () => {
+      await page.click('#section-nav a[href="#ask-plate"]');
+      await page.fill('#ask-input', 'Which birds have I seen?');
+      await page.click('#ask-button');
+      await page.waitForSelector('#ask-result .understood', { timeout: 10000 });
+      const offered = await page.locator('#ask-result [data-ask-followup] input').count() === 1;
+      await page.fill('#ask-followup-input', 'and which of those were in Spain?');
+      await page.press('#ask-followup-input', 'Enter');
+      await page.waitForFunction(() => /Following on from/.test(document.querySelector('#ask-result').textContent), null, { timeout: 10000 });
+      const second = asked[asked.length - 1];
+      // The main box always starts afresh
+      await page.click('#ask-button');
+      await page.waitForFunction(() => !/Following on from/.test(document.querySelector('#ask-result').textContent), null, { timeout: 10000 });
+      const third = asked[asked.length - 1];
+      await page.click('#section-nav a[href="#friends-plate"]');
+      return offered && second.previous && second.previous.question === 'Which birds have I seen?' && second.previous.query.table === 'species' && !third.previous;
+    })());
+    check('Plan my trip: the AI\'s plan, checked, on its own map; and a plan by the page when the AI\'s fails', await (async () => {
+      await page.click('#section-nav a[href="#explore-plate"]');
+      await page.click('#explore-tab-plan');
+      await page.click('#plan-form button[type="submit"]');
+      await page.waitForSelector('#plan-result .plan-stops li', { timeout: 15000 });
+      const byAi = await page.textContent('#plan-result');
+      const pins = await page.locator('#plan-map .leaflet-marker-icon').count();
+      planFails = true;
+      await page.click('#plan-form button[type="submit"]');
+      await page.waitForSelector('#plan-result .plan-badge.by-code', { timeout: 15000 });
+      const byCode = await page.textContent('#plan-result .plan-badge');
+      planFails = false;
+      await page.click('#explore-tab-find');
+      await page.click('#section-nav a[href="#friends-plate"]');
+      return /Suggested by the AI, checked by this page/.test(byAi) && /European Bee-eater over the marsh/.test(byAi) && pins >= 2 && /Planned by this page alone/.test(byCode);
     })());
     check('Explore together has Most wanted and Plan a trip together', await page.evaluate(() =>
       !document.querySelector('#friend-wants').hidden && !!document.querySelector('#friend-plan [data-plan-with]')));
@@ -588,7 +651,7 @@ const routeTop = page => page.evaluate(() => {
     check('no errors while installing', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
   } catch (err) {
-    check('the checks ran to the end', false, err.message.split('\n')[0]);
+    check('the checks ran to the end', false, err.message.split('\n')[0] + (err.stack ? ' @ ' + (err.stack.split('\n').find(l => /check-screens\.js:\d+/.test(l)) || '').trim() : ''));
   } finally {
     await browser.close();
     server.close();

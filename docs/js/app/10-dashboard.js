@@ -84,8 +84,7 @@
   let yibYear = null;
   function renderYearInBirds(d) {
     const box = $('#year-in-birds'), years = ((d.outings && d.outings.years) || []).map(y => y.year);
-    box.hidden = !years.length;
-    if (!years.length) { box.innerHTML = ''; return; }
+    if (!years.length) { box.innerHTML = '<p class="ai-note">No dated days out in this file yet.</p>'; return; }
     if (!years.includes(yibYear)) yibYear = years[0];
     const y = yearInBirds_(d, yibYear, checklist), MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     const bird = l => { const sp = checklist.species[l.i]; return birdButton(sp.sci, esc(sp.common)); };
@@ -109,7 +108,33 @@
       '<p><button type="button" class="button small" data-yib-card="' + yibYear + '-01-01|' + yibYear + '-12-31">Make a card of ' + yibYear + '</button> ' +
         '<span class="ai-note">Opens the year in the Trip generator: its route, sticker wall and a card to save or share.</span></p>';
   }
-  $('#year-in-birds').addEventListener('change', e => { if (e.target.matches('[data-yib-year]')) { yibYear = Number(e.target.value); renderYearInBirds(current.d); } });
+  $('#year-in-birds').addEventListener('change', e => { if (e.target.matches('[data-yib-year]')) { yibYear = Number(e.target.value); renderYearInBirds(current.d); renderCalendar(current.d); } });
+
+  // ---------- A year of days out as a calendar: a row per month, a square per day, darker for more species ----------
+  // The same year as Year in birds. A square opens that day in the Trip generator; the busiest days are buttons too
+  // (for keyboards and screen readers, which get the calendar as one described picture).
+  const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function renderCalendar(d) {
+    const box = $('#years-calendar'), years = ((d.outings && d.outings.years) || []).map(y => y.year);
+    if (!years.length) { box.innerHTML = '<p class="ai-note">No dated days out in this file yet.</p>'; return; }
+    if (!years.includes(yibYear)) yibYear = years[0];
+    const c = calendarOf_((d.outings && d.outings.days) || [], yibYear), day = s => date(new Date(s + 'T12:00:00'));
+    box.innerHTML = '<div class="yib-head"><h3>Days out in ' + yibYear + '</h3>' +
+      '<label class="yib-pick"><span class="visually-hidden">Year</span><select data-cal-year>' + years.map(v => '<option' + (v === yibYear ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></label></div>' +
+      '<p class="yib-totals"><strong>' + num(c.daysOut) + '</strong> days out' + (c.max ? ' · the most species in a day: <strong>' + num(c.max) + '</strong>' : '') + '</p>' +
+      '<div class="cal-wrap"><div class="cal" role="img" aria-label="Calendar of ' + yibYear + ': ' + num(c.daysOut) + ' days out' + (c.top[0] ? ', the busiest ' + esc(day(c.top[0].date)) + ' with ' + num(c.top[0].species) + ' species' : '') + '.">' +
+        c.months.map((m, k) => '<div class="cal-row"><span class="cal-m">' + MONTH_ABBR[k] + '</span>' + m.map(x =>
+          '<span class="cal-d l' + x.level + '"' + (x.level ? ' data-cal-day="' + x.date + '" title="' + esc(day(x.date)) + ': ' + num(x.species) + ' species"' : ' title="' + esc(day(x.date)) + '"') + '></span>').join('') + '</div>').join('') +
+      '</div></div>' +
+      '<p class="cal-key" aria-hidden="true">Fewer <span class="cal-d l1"></span><span class="cal-d l2"></span><span class="cal-d l3"></span><span class="cal-d l4"></span> more species</p>' +
+      (c.top.length ? '<p class="cal-top">Busiest days: ' + c.top.map(x => '<button type="button" class="text-button" data-cal-day="' + x.date + '">' + esc(day(x.date)) + '</button> (' + num(x.species) + ')').join(', ') + '</p>' : '') +
+      '<p class="ai-note">Each square is a day; a coloured one opens that day in the Trip generator.</p>';
+  }
+  $('#years-calendar').addEventListener('change', e => { if (e.target.matches('[data-cal-year]')) { yibYear = Number(e.target.value); renderCalendar(current.d); renderYearInBirds(current.d); } });
+  $('#years-calendar').addEventListener('click', e => {
+    const c = e.target.closest('[data-cal-day]');
+    if (c) { showDayOut(c.dataset.calDay, c.dataset.calDay); goToSection($('#day-plate')); }
+  });
   $('#year-in-birds').addEventListener('click', e => {
     const b = e.target.closest('[data-yib-day], [data-yib-trip], [data-yib-card]');
     if (!b) return;
@@ -120,7 +145,7 @@
 
   // ---------- The count's cards: a way into a section, or a list just below them ----------
   const GAPS_FIRST = 24;
-  let countList = '', gapsAll = false;
+  let countList = '', gapsAll = false, famsAll = false;
   function renderCountDetail() {
     const box = $('#count-detail');
     document.querySelectorAll('#stats [data-stat^="list:"]').forEach(b => b.setAttribute('aria-expanded', String(b.dataset.stat === 'list:' + countList)));
@@ -135,17 +160,29 @@
         '<ul class="threat-list">' + list.map(({ l, sp }) => '<li>' + birdIcon(sp.sci, sp.family, sp.order, 40) + '<span>' + birdButton(sp.sci, esc(sp.common)) +
           '<span class="threat-status">' + esc(IUCN_NAMES_[sp.iucn.slice(0, 2)] || sp.iucn) + ' · first seen ' + esc(date(l.date)) + '</span></span></li>').join('') + '</ul>';
     } else {
+      // Families: two tabs, the ones you've seen (how complete each collection is) and the ones you haven't
       const mine = new Set(Object.keys((d.stats && d.stats.countries) || {}).map(cc => countries && countries.byCode[cc] && countries.byCode[cc].region).filter(Boolean));
       const gaps = familyGaps_(d.lifers, checklist, mine), near = gaps.filter(g => g.near.length).length;
-      const shown = gapsAll ? gaps : gaps.slice(0, GAPS_FIRST);
-      box.innerHTML = '<h3>Families you haven\'t seen yet <span class="ai-note">' + num(gaps.length) + ' of ' + num(d.totals.worldFamilies) + '</span></h3>' +
+      const have = familyProgress_(d.lifers, checklist), complete = have.filter(f => f.seen === f.total).length;
+      const shown = gapsAll ? gaps : gaps.slice(0, GAPS_FIRST), shownHave = famsAll ? have : have.slice(0, GAPS_FIRST);
+      box.innerHTML = '<div class="sub-tabs" role="tablist" aria-label="Families" data-remember="lifelist.tab.families">' +
+          '<button type="button" role="tab" id="fam-tab-have" data-tab="have" aria-controls="fam-have">Your families <span class="tab-count">' + num(have.length) + '</span></button>' +
+          '<button type="button" role="tab" id="fam-tab-gaps" data-tab="gaps" aria-controls="fam-gaps">Not seen yet <span class="tab-count">' + num(gaps.length) + '</span></button></div>' +
+        '<div id="fam-have" role="tabpanel" aria-labelledby="fam-tab-have"><h3>Your family collections</h3>' +
+          '<p class="ai-note">How much of each family you\'ve seen, the closest to complete first' + (complete ? ': ' + num(complete) + ' complete' : '') + '. Open one for the birds you\'re missing.</p>' +
+          '<ul class="fam-list">' + shownHave.map(f => '<li><details data-fam="' + esc(f.family) + '"><summary><span class="fam-name">' + esc(f.familyEn) + ' <i>' + esc(f.family) + '</i></span>' +
+            '<span class="fam-bar" role="img" aria-label="' + num(f.seen) + ' of ' + num(f.total) + '"><span style="width:' + (f.seen / f.total * 100).toFixed(1) + '%"></span></span>' +
+            '<span class="fam-n">' + num(f.seen) + ' of ' + num(f.total) + (f.seen === f.total ? ' ✓' : '') + '</span></summary><div class="fam-missing"></div></details></li>').join('') + '</ul>' +
+          (have.length > GAPS_FIRST ? '<p class="count-detail-more"><button type="button" class="text-button" data-fams-all>' + (famsAll ? 'Show fewer' : 'Show all ' + num(have.length)) + '</button></p>' : '') + '</div>' +
+        '<div id="fam-gaps" role="tabpanel" aria-labelledby="fam-tab-gaps"><h3>Families you haven\'t seen yet <span class="ai-note">' + num(gaps.length) + ' of ' + num(d.totals.worldFamilies) + '</span></h3>' +
         '<p class="ai-note">' + (near ? num(near) + ' of them live in parts of the world you\'ve already birded (marked), so they\'re the nearest to find; they come first, biggest families first. ' : '') +
         'Each has an example: its most widespread bird.</p>' +
         '<ul class="gap-list">' + shown.map(g => { const sp = checklist.species[g.example];
           return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 40) + '<span><span class="gap-name">' + esc(g.familyEn) + ' <i>' + esc(g.family) + '</i>' +
             (g.near.length ? '<span class="gap-near">Where you\'ve birded</span>' : '') + '</span>' +
             '<span class="gap-where">' + num(g.species) + ' species · ' + esc(g.regions.join(', ') || 'Worldwide') + ' · e.g. ' + birdButton(sp.sci, esc(sp.common)) + '</span></span></li>'; }).join('') + '</ul>' +
-        (gaps.length > GAPS_FIRST ? '<p class="count-detail-more"><button type="button" class="text-button" data-gaps-all>' + (gapsAll ? 'Show fewer' : 'Show all ' + num(gaps.length)) + '</button></p>' : '');
+        (gaps.length > GAPS_FIRST ? '<p class="count-detail-more"><button type="button" class="text-button" data-gaps-all>' + (gapsAll ? 'Show fewer' : 'Show all ' + num(gaps.length)) + '</button></p>' : '') + '</div>';
+      restoreSubTab(box.querySelector('.sub-tabs'));
     }
     redrawTrail();
   }
@@ -158,7 +195,23 @@
     gapsAll = false;
     renderCountDetail();
   });
-  $('#count-detail').addEventListener('click', e => { if (e.target.closest('[data-gaps-all]')) { gapsAll = !gapsAll; renderCountDetail(); } });
+  $('#count-detail').addEventListener('click', e => {
+    if (e.target.closest('[data-gaps-all]')) { gapsAll = !gapsAll; renderCountDetail(); }
+    if (e.target.closest('[data-fams-all]')) { famsAll = !famsAll; renderCountDetail(); }
+  });
+  // A family opened: the birds in it you haven't seen, drawn only then (the biggest families have hundreds)
+  $('#count-detail').addEventListener('toggle', e => {
+    const det = e.target;
+    if (!det.matches || !det.matches('details[data-fam]') || !det.open || det.dataset.drawn) return;
+    det.dataset.drawn = '1';
+    const f = familyProgress_(current.d.lifers, checklist).find(x => x.family === det.dataset.fam);
+    const MAX = 60, list = f ? f.missing : [];
+    det.querySelector('.fam-missing').innerHTML = list.length
+      ? '<p class="ai-note">Not seen yet:</p><ul class="fam-missing-list">' + list.slice(0, MAX).map(i => { const sp = checklist.species[i]; return '<li>' + birdButton(sp.sci, esc(sp.common)) + '</li>'; }).join('') + '</ul>' +
+        (list.length > MAX ? '<p class="ai-note">And ' + num(list.length - MAX) + ' more.</p>' : '')
+      : '<p class="ai-note">You\'ve seen every one. A complete family!</p>';
+    redrawTrail();
+  }, true);
 
   // ---------- Latest lifers: the newest few, Show all / Show fewer, and a search ----------
   const LIFERS_FIRST = 10, LIFERS_STEPS = [50, 100];   // shown at first; then these, or all
