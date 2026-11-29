@@ -1457,3 +1457,41 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .quiz-daily > div { flex: 1 1 100%; }
 .quiz-daily-state { margin: 0; flex: 1 1 auto; font-size: 0.92rem; }
 .quiz-daily:empty { display: none; }
+
+/* Around me: you are here, and nearest first or by family */
+.you-here { background: none; border: 0; }
+.you-dot { position: absolute; left: 4px; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: #2b6cb0; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 1px 4px rgba(0, 0, 0, 0.35); box-sizing: border-box; }
+.you-dot::after { content: ''; position: absolute; inset: -9px; border-radius: 50%; border: 2px solid #2b6cb0; opacity: 0; animation: you-pulse 2s ease-out infinite; }
+@keyframes you-pulse { from { transform: scale(0.5); opacity: 0.8; } to { transform: scale(1.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .you-dot::after { animation: none; } }
+.explore-nearsort { margin: 6px 0 10px; }
+#explore-result[data-nearsort="near"] .explore-byfamily, #explore-result[data-nearsort="family"] .explore-nearest { display: none; }
+/* Saved places in Explore */
+.explore-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0 0; font-size: 0.9rem; }
+.explore-saved-label { color: var(--ink-soft); }
+.explore-saved-place { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 10px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); }
+.explore-saved-place.here { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
+.explore-saved-drop { width: 24px; height: 24px; border: 0; border-radius: 50%; background: none; color: var(--ink-soft); cursor: pointer; font-size: 1rem; line-height: 1; }
+.explore-saved-drop:hover { background: var(--paper); color: var(--ink); }
+.explore-save { margin: 4px 0 10px; }
+.explore-new.since { background: var(--green); color: var(--paper); }
+.ff-near-list { margin: 8px 0 0; padding-left: 1.4em; }
+.ff-near-list li { margin: 3px 0; }
+/* A goal for the year, with the next milestones */
+.goal-card { margin: 0; }
+.goal-set { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.goal-set input { width: 6em; padding: 5px 8px; border: 1px solid var(--rule); border-radius: 6px; font: inherit; background: #fff; color: var(--ink); }
+.goal-set select { padding: 5px 6px; border: 1px solid var(--rule); border-radius: 6px; font: inherit; background: #fff; color: var(--ink); }
+.goal-buttons { display: flex; align-items: center; gap: 8px; }
+/* Your year in birds, in Through the years */
+.year-in-birds { margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--rule); border-top: 3px solid var(--accent, var(--rule)); border-radius: var(--card-radius); background: var(--card-raised); box-shadow: var(--card-shadow); }
+.yib-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.yib-head h3 { margin: 0; font: 600 1.15rem var(--serif); color: var(--green); }
+.yib-pick select { padding: 4px 8px; border: 1px solid var(--rule); border-radius: 6px; font: inherit; background: #fff; color: var(--ink); }
+.yib-totals { margin: 8px 0; }
+.yib-list { margin: 0 0 10px; }
+.yib-list > div { display: grid; grid-template-columns: 8em 1fr; gap: 10px; padding: 4px 0; border-bottom: 1px dotted var(--rule); }
+.yib-list > div:last-child { border-bottom: 0; }
+.yib-list dt { color: var(--ink-soft); }
+.yib-list dd { margin: 0; }
+.yib-list .text-button, .otd-days .text-button { font-size: inherit; padding: 0; }

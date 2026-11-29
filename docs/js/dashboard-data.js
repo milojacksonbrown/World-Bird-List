@@ -1136,6 +1136,42 @@ function familyGaps_(lifers, checklist, myRegions) {
   }).sort((a, b) => (b.near.length > 0) - (a.near.length > 0) || b.species - a.species || a.familyEn.localeCompare(b.familyEn));
 }
 
+/**
+ * How a goal for the year is going: how many to go, the days left, the pace needed, and whether you're ahead of an
+ * even pace through the year (the goal shared out day by day).
+ * @return {{toGo:number, daysLeft:number, perWeek:number, expected:number, ahead:number, done:boolean}}
+ */
+function goalProgress_(have, goal, today) {
+  const y = today.getFullYear(), start = new Date(y, 0, 1), end = new Date(y + 1, 0, 1), day = 86400000;
+  const yearDays = Math.round((end - start) / day), dayOf = Math.floor((new Date(y, today.getMonth(), today.getDate()) - start) / day) + 1;
+  const daysLeft = yearDays - dayOf, toGo = Math.max(0, goal - have), expected = Math.round(goal * dayOf / yearDays);
+  return { toGo, daysLeft, perWeek: daysLeft > 0 ? Math.round(toGo / daysLeft * 7 * 10) / 10 : toGo, expected, ahead: have - expected, done: have >= goal };
+}
+
+/**
+ * A year in birds: its totals, best day and best trip (most species), rarest lifer, first and last lifers, the
+ * month with the most lifers, and the countries birded. From what the dashboard already works out.
+ * @return {?{year, species, lifers, days, lists, countries:string[], bestDay, bestTrip, rarest, first, last, busiest:?{month:number, n:number}}}
+ */
+function yearInBirds_(d, year, checklist) {
+  const o = d.outings || {}, y = (o.years || []).find(x => x.year === year);
+  if (!y) return null;
+  const inYear = s => String(s).slice(0, 4) === String(year);
+  const days = (o.days || []).filter(x => inYear(x.date)), trips = (o.trips || []).filter(t => inYear(t.from) || inYear(t.to));
+  const lifers = d.lifers.filter(l => l.date && l.date.getFullYear() === year).sort((a, b) => a.date - b.date);
+  const best = (list, f) => list.reduce((b, x) => (!b || f(x) > f(b) ? x : b), null);
+  const months = Array(12).fill(0);
+  lifers.forEach(l => months[l.date.getMonth()]++);
+  const top = months.reduce((b, n, m) => (n > months[b] ? m : b), 0);
+  const firsts = lifers.map(l => ({ i: l.i, date: isoDay_(l.date) }));
+  return { year, species: y.species, lifers: lifers.length, days: y.days, lists: y.lists,
+    countries: [...new Set(days.flatMap(x => (x.states || []).map(s => s.slice(0, 2)).concat(x.country ? [x.country] : [])).filter(Boolean))],
+    bestDay: best(days, x => x.species), bestTrip: best(trips, t => t.species),
+    rarest: rarestLifer_(firsts, String(year), checklist),
+    first: lifers[0] || null, last: lifers[lifers.length - 1] || null,
+    busiest: months[top] ? { month: top, n: months[top] } : null };
+}
+
 /** The daily quiz's record after a round on a day ("2026-11-29"): a streak of days in a row, and the best one. */
 function dailyAfter_(rec, day, score) {
   rec = rec || { last: '', streak: 0, best: 0, scores: {} };

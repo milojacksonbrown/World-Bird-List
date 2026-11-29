@@ -80,6 +80,44 @@
     if (b) { showDayOut(b.dataset.otdDay, b.dataset.otdDay); goToSection($('#day-plate')); }
   });
 
+  // ---------- Your year in birds: a year's highlights, with its card made by the Trip generator ----------
+  let yibYear = null;
+  function renderYearInBirds(d) {
+    const box = $('#year-in-birds'), years = ((d.outings && d.outings.years) || []).map(y => y.year);
+    box.hidden = !years.length;
+    if (!years.length) { box.innerHTML = ''; return; }
+    if (!years.includes(yibYear)) yibYear = years[0];
+    const y = yearInBirds_(d, yibYear, checklist), MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const bird = l => { const sp = checklist.species[l.i]; return birdButton(sp.sci, esc(sp.common)); };
+    const day = s => esc(date(new Date(s + 'T12:00:00')));
+    const row = (label, html) => html ? '<div><dt>' + esc(label) + '</dt><dd>' + html + '</dd></div>' : '';
+    box.innerHTML = '<div class="yib-head"><h3 id="year-in-birds-title">Your year in birds</h3>' +
+      '<label class="yib-pick"><span class="visually-hidden">Year</span><select data-yib-year>' + years.map(v => '<option' + (v === yibYear ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></label></div>' +
+      '<p class="yib-totals"><strong>' + num(y.species) + '</strong> species · <strong>' + num(y.lifers) + '</strong> lifers · <strong>' + num(y.days) + '</strong> days out · <strong>' +
+        num(y.lists) + '</strong> checklists' + (y.countries.length ? ' · <strong>' + num(y.countries.length) + '</strong> countr' + (y.countries.length === 1 ? 'y' : 'ies') : '') + '</p>' +
+      '<dl class="yib-list">' +
+        row('Best day', y.bestDay && '<button type="button" class="text-button" data-yib-day="' + y.bestDay.date + '">' + day(y.bestDay.date) + '</button>, ' + num(y.bestDay.species) + ' species' +
+          (y.bestDay.country ? ' in ' + esc(countryName(y.bestDay.country)) : '')) +
+        row('Best trip', y.bestTrip && '<button type="button" class="text-button" data-yib-trip="' + y.bestTrip.from + '|' + y.bestTrip.to + '">' + esc(countryName(y.bestTrip.country)) + ', ' +
+          esc(rangeText(y.bestTrip.from, y.bestTrip.to)) + '</button>, ' + num(y.bestTrip.species) + ' species') +
+        row('Rarest lifer', y.rarest && bird(y.rarest) + ' · ' + esc(IUCN_NAMES_[y.rarest.status] || 'Least Concern') + ', ' + day(y.rarest.date)) +
+        row('First lifer', y.first && bird(y.first) + ' · ' + esc(date(y.first.date))) +
+        row('Latest lifer', y.last && y.last !== y.first && bird(y.last) + ' · ' + esc(date(y.last.date))) +
+        row('Best month', y.busiest && esc(MONTHS[y.busiest.month]) + ', ' + num(y.busiest.n) + ' lifer' + (y.busiest.n === 1 ? '' : 's')) +
+        row('Countries', y.countries.length && esc(y.countries.map(countryName).join(', '))) +
+      '</dl>' +
+      '<p><button type="button" class="button small" data-yib-card="' + yibYear + '-01-01|' + yibYear + '-12-31">Make a card of ' + yibYear + '</button> ' +
+        '<span class="ai-note">Opens the year in the Trip generator: its route, sticker wall and a card to save or share.</span></p>';
+  }
+  $('#year-in-birds').addEventListener('change', e => { if (e.target.matches('[data-yib-year]')) { yibYear = Number(e.target.value); renderYearInBirds(current.d); } });
+  $('#year-in-birds').addEventListener('click', e => {
+    const b = e.target.closest('[data-yib-day], [data-yib-trip], [data-yib-card]');
+    if (!b) return;
+    const [from, to] = (b.dataset.yibDay ? b.dataset.yibDay + '|' + b.dataset.yibDay : b.dataset.yibTrip || b.dataset.yibCard).split('|');
+    showDayOut(from, to);
+    goToSection($('#day-plate'));
+  });
+
   // ---------- The count's cards: a way into a section, or a list just below them ----------
   const GAPS_FIRST = 24;
   let countList = '', gapsAll = false;
@@ -210,9 +248,9 @@
   function nextUp(d) {
     // All: both; Lifers or Families: just that one; Countries: none (there's no "next" country to count towards)
     const next = nextMilestones_(d.lifers).filter(m => milestonesKind === 'all' || m.kind === milestonesKind);
-    if (!next.length) return '';
+    if (!next.length && milestonesKind !== 'all') return '';
     const kind = { lifers: 'kind-lifer', families: 'kind-species' };
-    return '<div class="milestone-next" aria-label="Next milestones">' + next.map(m => {
+    return '<div class="milestone-next" aria-label="Next milestones">' + (milestonesKind === 'all' ? goalCard(d) : '') + next.map(m => {
       const done = m.next > m.prev ? (m.have - m.prev) / (m.next - m.prev) : 0;
       return '<div class="milestone-next-card ' + kind[m.kind] + '"><span class="milestone-title">Next up</span>' +
         '<span class="milestone-detail"><strong>' + num(m.toGo) + '</strong> to go to ' + esc(m.title.replace(/^Your/, 'your')) + '</span>' +
@@ -220,8 +258,50 @@
         '<span class="milestone-date">' + num(m.have) + ' so far</span></div>';
     }).join('') + '</div>';
   }
+  // ---------- A goal for the year: new lifers, or species seen, by 31 December ----------
+  const GOAL_KEY = 'lifelist.goal';
+  const readGoal = () => { try { return JSON.parse(localStorage.getItem(GOAL_KEY)) || null; } catch (e) { return null; } };
+  let goalEditing = false;
+  function goalHave(d, kind) {
+    const y = new Date().getFullYear();
+    if (kind === 'lifers') return d.lifers.filter(l => l.date && l.date.getFullYear() === y).length;
+    const yr = ((d.outings && d.outings.years) || []).find(x => x.year === y);
+    return yr ? yr.species : 0;
+  }
+  function goalCard(d) {
+    const y = new Date().getFullYear(), g = readGoal(), live = g && g.year === y && !goalEditing;
+    const what = k => (k === 'lifers' ? 'new lifers' : 'species seen');
+    if (!live) {
+      return '<form class="milestone-next-card goal-card kind-time" data-goal-form><span class="milestone-title">A goal for ' + y + '</span>' +
+        '<span class="goal-set"><input type="number" min="1" max="11000" step="1" required aria-label="How many" value="' + (g && g.n ? g.n : '') + '" placeholder="e.g. 700">' +
+        '<select aria-label="Of what"><option value="species"' + (g && g.kind === 'species' ? ' selected' : '') + '>species seen this year</option>' +
+        '<option value="lifers"' + (g && g.kind === 'lifers' ? ' selected' : '') + '>new lifers this year</option></select></span>' +
+        '<span class="goal-buttons"><button type="submit" class="button small">Set the goal</button>' + (goalEditing ? ' <button type="button" class="text-button" data-goal-cancel>Cancel</button>' : '') + '</span></form>';
+    }
+    const have = goalHave(d, g.kind), p = goalProgress_(have, g.n, new Date());
+    const pace = p.done ? 'Done: you\'ve reached it!' : p.ahead >= 0 ? num(p.ahead) + ' ahead of an even pace' : num(-p.ahead) + ' behind an even pace';
+    return '<div class="milestone-next-card goal-card kind-time"><span class="milestone-title">Your ' + y + ' goal</span>' +
+      '<span class="milestone-detail"><strong>' + num(g.n) + '</strong> ' + what(g.kind) + (p.done ? '' : ': <strong>' + num(p.toGo) + '</strong> to go') + '</span>' +
+      '<span class="milestone-bar" role="img" aria-label="' + num(have) + ' of ' + num(g.n) + '"><span style="width:' + Math.min(100, have / g.n * 100).toFixed(1) + '%"></span></span>' +
+      '<span class="milestone-date">' + num(have) + ' so far · ' + esc(pace) + (p.done || !p.daysLeft ? '' : ' · about ' + p.perWeek + ' a week for the ' + num(p.daysLeft) + ' days left') + '</span>' +
+      '<span class="goal-buttons"><button type="button" class="text-button" data-goal-edit>Change</button> <button type="button" class="text-button" data-goal-clear>Clear</button></span></div>';
+  }
+  $('#milestones').addEventListener('submit', e => {
+    const f = e.target.closest('[data-goal-form]');
+    if (!f) return;
+    e.preventDefault();
+    const n = Math.round(Number(f.querySelector('input').value));
+    if (!(n > 0)) return;
+    try { localStorage.setItem(GOAL_KEY, JSON.stringify({ year: new Date().getFullYear(), kind: f.querySelector('select').value, n })); } catch (err) { /* not kept */ }
+    goalEditing = false;
+    renderMilestones(current.d, current.label, true);
+  });
+
   $('#milestones').addEventListener('click', e => {
     if (!current) return;
+    if (e.target.closest('[data-goal-edit]')) { goalEditing = true; renderMilestones(current.d, current.label, true); return; }
+    if (e.target.closest('[data-goal-cancel]')) { goalEditing = false; renderMilestones(current.d, current.label, true); return; }
+    if (e.target.closest('[data-goal-clear]')) { try { localStorage.removeItem(GOAL_KEY); } catch (err) { /* */ } renderMilestones(current.d, current.label, true); return; }
     const chip = e.target.closest('[data-mkind]');
     if (chip) {                                    // a filter: just that kind (still newest first), from the latest few again
       milestonesKind = chip.dataset.mkind;

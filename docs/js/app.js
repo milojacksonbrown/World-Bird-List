@@ -168,6 +168,7 @@
     setupDayOut(d);                            // Trip generator: its choices, nothing shown until one is picked
     renderGlance(d);                           // at a glance: latest lifer, this year, latest trip
     renderOnThisDay(d);                        // Through the years: this date in earlier years
+    yibYear = null; renderYearInBirds(d);       // and a year's highlights, the latest year first
     renderMilestones(d, label, keepPlace);     // milestones, and any that are new since the last visit
     renderFriends();                           // Friends: your shared list, and the friend you're comparing with
     redrawTrail();                             // the page is taller now: redraw the decorative route
@@ -265,6 +266,44 @@
   $('#on-this-day').addEventListener('click', e => {
     const b = e.target.closest('[data-otd-day]');
     if (b) { showDayOut(b.dataset.otdDay, b.dataset.otdDay); goToSection($('#day-plate')); }
+  });
+
+  // ---------- Your year in birds: a year's highlights, with its card made by the Trip generator ----------
+  let yibYear = null;
+  function renderYearInBirds(d) {
+    const box = $('#year-in-birds'), years = ((d.outings && d.outings.years) || []).map(y => y.year);
+    box.hidden = !years.length;
+    if (!years.length) { box.innerHTML = ''; return; }
+    if (!years.includes(yibYear)) yibYear = years[0];
+    const y = yearInBirds_(d, yibYear, checklist), MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const bird = l => { const sp = checklist.species[l.i]; return birdButton(sp.sci, esc(sp.common)); };
+    const day = s => esc(date(new Date(s + 'T12:00:00')));
+    const row = (label, html) => html ? '<div><dt>' + esc(label) + '</dt><dd>' + html + '</dd></div>' : '';
+    box.innerHTML = '<div class="yib-head"><h3 id="year-in-birds-title">Your year in birds</h3>' +
+      '<label class="yib-pick"><span class="visually-hidden">Year</span><select data-yib-year>' + years.map(v => '<option' + (v === yibYear ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></label></div>' +
+      '<p class="yib-totals"><strong>' + num(y.species) + '</strong> species · <strong>' + num(y.lifers) + '</strong> lifers · <strong>' + num(y.days) + '</strong> days out · <strong>' +
+        num(y.lists) + '</strong> checklists' + (y.countries.length ? ' · <strong>' + num(y.countries.length) + '</strong> countr' + (y.countries.length === 1 ? 'y' : 'ies') : '') + '</p>' +
+      '<dl class="yib-list">' +
+        row('Best day', y.bestDay && '<button type="button" class="text-button" data-yib-day="' + y.bestDay.date + '">' + day(y.bestDay.date) + '</button>, ' + num(y.bestDay.species) + ' species' +
+          (y.bestDay.country ? ' in ' + esc(countryName(y.bestDay.country)) : '')) +
+        row('Best trip', y.bestTrip && '<button type="button" class="text-button" data-yib-trip="' + y.bestTrip.from + '|' + y.bestTrip.to + '">' + esc(countryName(y.bestTrip.country)) + ', ' +
+          esc(rangeText(y.bestTrip.from, y.bestTrip.to)) + '</button>, ' + num(y.bestTrip.species) + ' species') +
+        row('Rarest lifer', y.rarest && bird(y.rarest) + ' · ' + esc(IUCN_NAMES_[y.rarest.status] || 'Least Concern') + ', ' + day(y.rarest.date)) +
+        row('First lifer', y.first && bird(y.first) + ' · ' + esc(date(y.first.date))) +
+        row('Latest lifer', y.last && y.last !== y.first && bird(y.last) + ' · ' + esc(date(y.last.date))) +
+        row('Best month', y.busiest && esc(MONTHS[y.busiest.month]) + ', ' + num(y.busiest.n) + ' lifer' + (y.busiest.n === 1 ? '' : 's')) +
+        row('Countries', y.countries.length && esc(y.countries.map(countryName).join(', '))) +
+      '</dl>' +
+      '<p><button type="button" class="button small" data-yib-card="' + yibYear + '-01-01|' + yibYear + '-12-31">Make a card of ' + yibYear + '</button> ' +
+        '<span class="ai-note">Opens the year in the Trip generator: its route, sticker wall and a card to save or share.</span></p>';
+  }
+  $('#year-in-birds').addEventListener('change', e => { if (e.target.matches('[data-yib-year]')) { yibYear = Number(e.target.value); renderYearInBirds(current.d); } });
+  $('#year-in-birds').addEventListener('click', e => {
+    const b = e.target.closest('[data-yib-day], [data-yib-trip], [data-yib-card]');
+    if (!b) return;
+    const [from, to] = (b.dataset.yibDay ? b.dataset.yibDay + '|' + b.dataset.yibDay : b.dataset.yibTrip || b.dataset.yibCard).split('|');
+    showDayOut(from, to);
+    goToSection($('#day-plate'));
   });
 
   // ---------- The count's cards: a way into a section, or a list just below them ----------
@@ -397,9 +436,9 @@
   function nextUp(d) {
     // All: both; Lifers or Families: just that one; Countries: none (there's no "next" country to count towards)
     const next = nextMilestones_(d.lifers).filter(m => milestonesKind === 'all' || m.kind === milestonesKind);
-    if (!next.length) return '';
+    if (!next.length && milestonesKind !== 'all') return '';
     const kind = { lifers: 'kind-lifer', families: 'kind-species' };
-    return '<div class="milestone-next" aria-label="Next milestones">' + next.map(m => {
+    return '<div class="milestone-next" aria-label="Next milestones">' + (milestonesKind === 'all' ? goalCard(d) : '') + next.map(m => {
       const done = m.next > m.prev ? (m.have - m.prev) / (m.next - m.prev) : 0;
       return '<div class="milestone-next-card ' + kind[m.kind] + '"><span class="milestone-title">Next up</span>' +
         '<span class="milestone-detail"><strong>' + num(m.toGo) + '</strong> to go to ' + esc(m.title.replace(/^Your/, 'your')) + '</span>' +
@@ -407,8 +446,50 @@
         '<span class="milestone-date">' + num(m.have) + ' so far</span></div>';
     }).join('') + '</div>';
   }
+  // ---------- A goal for the year: new lifers, or species seen, by 31 December ----------
+  const GOAL_KEY = 'lifelist.goal';
+  const readGoal = () => { try { return JSON.parse(localStorage.getItem(GOAL_KEY)) || null; } catch (e) { return null; } };
+  let goalEditing = false;
+  function goalHave(d, kind) {
+    const y = new Date().getFullYear();
+    if (kind === 'lifers') return d.lifers.filter(l => l.date && l.date.getFullYear() === y).length;
+    const yr = ((d.outings && d.outings.years) || []).find(x => x.year === y);
+    return yr ? yr.species : 0;
+  }
+  function goalCard(d) {
+    const y = new Date().getFullYear(), g = readGoal(), live = g && g.year === y && !goalEditing;
+    const what = k => (k === 'lifers' ? 'new lifers' : 'species seen');
+    if (!live) {
+      return '<form class="milestone-next-card goal-card kind-time" data-goal-form><span class="milestone-title">A goal for ' + y + '</span>' +
+        '<span class="goal-set"><input type="number" min="1" max="11000" step="1" required aria-label="How many" value="' + (g && g.n ? g.n : '') + '" placeholder="e.g. 700">' +
+        '<select aria-label="Of what"><option value="species"' + (g && g.kind === 'species' ? ' selected' : '') + '>species seen this year</option>' +
+        '<option value="lifers"' + (g && g.kind === 'lifers' ? ' selected' : '') + '>new lifers this year</option></select></span>' +
+        '<span class="goal-buttons"><button type="submit" class="button small">Set the goal</button>' + (goalEditing ? ' <button type="button" class="text-button" data-goal-cancel>Cancel</button>' : '') + '</span></form>';
+    }
+    const have = goalHave(d, g.kind), p = goalProgress_(have, g.n, new Date());
+    const pace = p.done ? 'Done: you\'ve reached it!' : p.ahead >= 0 ? num(p.ahead) + ' ahead of an even pace' : num(-p.ahead) + ' behind an even pace';
+    return '<div class="milestone-next-card goal-card kind-time"><span class="milestone-title">Your ' + y + ' goal</span>' +
+      '<span class="milestone-detail"><strong>' + num(g.n) + '</strong> ' + what(g.kind) + (p.done ? '' : ': <strong>' + num(p.toGo) + '</strong> to go') + '</span>' +
+      '<span class="milestone-bar" role="img" aria-label="' + num(have) + ' of ' + num(g.n) + '"><span style="width:' + Math.min(100, have / g.n * 100).toFixed(1) + '%"></span></span>' +
+      '<span class="milestone-date">' + num(have) + ' so far · ' + esc(pace) + (p.done || !p.daysLeft ? '' : ' · about ' + p.perWeek + ' a week for the ' + num(p.daysLeft) + ' days left') + '</span>' +
+      '<span class="goal-buttons"><button type="button" class="text-button" data-goal-edit>Change</button> <button type="button" class="text-button" data-goal-clear>Clear</button></span></div>';
+  }
+  $('#milestones').addEventListener('submit', e => {
+    const f = e.target.closest('[data-goal-form]');
+    if (!f) return;
+    e.preventDefault();
+    const n = Math.round(Number(f.querySelector('input').value));
+    if (!(n > 0)) return;
+    try { localStorage.setItem(GOAL_KEY, JSON.stringify({ year: new Date().getFullYear(), kind: f.querySelector('select').value, n })); } catch (err) { /* not kept */ }
+    goalEditing = false;
+    renderMilestones(current.d, current.label, true);
+  });
+
   $('#milestones').addEventListener('click', e => {
     if (!current) return;
+    if (e.target.closest('[data-goal-edit]')) { goalEditing = true; renderMilestones(current.d, current.label, true); return; }
+    if (e.target.closest('[data-goal-cancel]')) { goalEditing = false; renderMilestones(current.d, current.label, true); return; }
+    if (e.target.closest('[data-goal-clear]')) { try { localStorage.removeItem(GOAL_KEY); } catch (err) { /* */ } renderMilestones(current.d, current.label, true); return; }
     const chip = e.target.closest('[data-mkind]');
     if (chip) {                                    // a filter: just that kind (still newest first), from the latest few again
       milestonesKind = chip.dataset.mkind;
@@ -2099,6 +2180,7 @@
         '<ul class="ff-legend"><li><span class="sw june"></span>Recorded in June–July</li><li><span class="sw december"></span>December–January</li>' +
         '<li><span class="sw both"></span>Year-round</li>' + (f.seen ? '<li><span class="sw mine"></span>Your sightings</li>' : '') + '</ul>' +
         '<p id="ff-map-credit" class="ff-credit"></p></section>' +
+      nearBlock(f) +
       '<div class="ff-grid"><div>' + list('Size', f.size) + splitSizeNote(f, splitFrom) + sizeComparison(f, row) + '</div>' + list('Life', f.life) + '</div>' +
       '<div id="ff-sounds-slot">' + soundsBlock(recordings || []) + '</div>' +
       records +
@@ -2107,6 +2189,52 @@
         (navigator.share ? ' <button type="button" class="button small" data-bird-send="' + esc(f.common) + '">' + SHARE_ICON + 'Send…</button>' : '') +
         ' <span class="ff-share-note ai-note" aria-live="polite"></span></p>';
   }
+
+  // ---------- Where to see it near you: eBird's recent sightings of this bird within 50 km, nearest first ----------
+  // Asked only when you press the button; your position is rounded to about a kilometre and goes only to eBird
+  // (through Lyrebird), as for Explore's Around me. Remembered for ten minutes, so another fact file doesn't ask again.
+  const FF_NEAR_KM = 50;
+  let ffHere = null;                        // { lat, lng, at }
+  function nearBlock(f) {
+    const sp = checklist.species[checklist.bySci.get(String(f.sci || '').toLowerCase())];
+    if (!sp || !sp.code || sp.extinct) return '';
+    return '<section class="ff-block ff-near"><h3>Where to see it near you</h3>' +
+      '<p class="ai-note">Where eBird birders have reported it in the last 30 days, within ' + FF_NEAR_KM + ' km of you, nearest first. ' +
+      'Your browser asks first; your position goes only to eBird, rounded to about a kilometre.</p>' +
+      '<button type="button" class="button small" data-ff-near="' + esc(sp.code) + '">📍 Find it near me</button><div class="ff-near-out" aria-live="polite"></div></section>';
+  }
+  const herePos = () => new Promise((resolve, reject) => {
+    if (ffHere && Date.now() - ffHere.at < 10 * 60 * 1000) { resolve(ffHere); return; }
+    if (!navigator.geolocation) { reject(new Error('This browser can\'t tell where you are')); return; }
+    navigator.geolocation.getCurrentPosition(pos => {
+      const round = x => Math.round(x * 100) / 100;
+      ffHere = { lat: round(pos.coords.latitude), lng: round(pos.coords.longitude), at: Date.now() };
+      resolve(ffHere);
+    }, err => reject(new Error(err.code === 1 ? 'No problem: your location stays private' : 'Your location couldn\'t be found just now')), { maximumAge: 10 * 60 * 1000, timeout: 15000 });
+  });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-ff-near]');
+    if (!b) return;
+    const out = b.parentNode.querySelector('.ff-near-out');
+    b.disabled = true;
+    out.innerHTML = '<p class="working">Finding where you are, then asking eBird…</p>';
+    try {
+      const here = await herePos();
+      const reply = await askLyrebird({ action: 'recent', near: { lat: here.lat, lng: here.lng, km: FF_NEAR_KM }, species: b.dataset.ffNear });
+      if (!reply || !reply.ok || !Array.isArray(reply.places)) throw new Error((reply && reply.message) || 'no answer');
+      const places = reply.places.filter(p => isFinite(p.lat) && isFinite(p.lng)).map(p => Object.assign({ km: kmBetween_(here, { lat: Number(p.lat), lng: Number(p.lng) }) }, p))
+        .sort((x, y) => x.km - y.km);
+      const km = k => (k < 10 ? (Math.round(k * 10) / 10).toFixed(1) : Math.round(k)) + ' km';
+      out.innerHTML = places.length
+        ? '<ol class="ff-near-list">' + places.slice(0, 8).map(p => '<li><strong>' + esc(km(p.km)) + '</strong> · ' + esc(p.loc || 'A reported sighting') +
+            ' <span class="explore-when">' + esc(date(new Date(p.date + 'T12:00:00'))) + '</span> ' +
+            '<a href="https://www.google.com/maps/search/?api=1&amp;query=' + Number(p.lat) + ',' + Number(p.lng) + '" target="_blank" rel="noopener">Map</a></li>').join('') + '</ol>' +
+          (places.length > 8 ? '<p class="ai-note">And ' + num(places.length - 8) + ' more places further away.</p>' : '')
+        : '<p class="ai-note">Not reported within ' + FF_NEAR_KM + ' km of you in the last ' + (reply.days || 30) + ' days.</p>';
+    } catch (err) {
+      out.innerHTML = '<p class="ai-note">' + esc(err.message) + '.</p>';
+    } finally { b.disabled = false; }
+  });
 
   // ---------- A link to a bird's fact file: ?bird=Common-Kingfisher ----------
   const birdLink = common => location.origin + location.pathname + '?bird=' + encodeURIComponent(String(common).replace(/ /g, '-'));
@@ -2547,6 +2675,7 @@
   async function setupExplore() {
     const R = await exploreLoading;
     if (!R || !current) { $('#explore-plate').hidden = !R; return; }
+    renderSaved();                                   // your saved places, one press away
     // Start on the country of your most recent lifer
     const recent = current.d.lifers.find(l => l.place);
     const st = recent && current.d.stats && current.d.stats.species[recent.i];
@@ -3169,14 +3298,65 @@
   }
 
   /** One bird in the list: its picture, name, latest sighting (with its pin), and "See other places". */
+  // ---------- Saved places: a country, state, county or hotspot, one press away, with what's new since you last looked ----------
+  // Kept in this browser. "New since" is worked out when you open one (not fetched in the background), to spare eBird.
+  const SAVED_KEY = 'lifelist.places', SAVED_MAX = 12;
+  const readSaved = () => { try { return JSON.parse(localStorage.getItem(SAVED_KEY)) || []; } catch (e) { return []; } };
+  const writeSaved = list => { try { localStorage.setItem(SAVED_KEY, JSON.stringify(list.slice(0, SAVED_MAX))); } catch (e) { /* not kept */ } };
+  const placeKey = last => !last ? '' : last.spot ? 'spot:' + last.spot.id : last.region || '';
+  let freshSince = new Set();            // the new-for-you birds reported since you last looked at this saved place
+  function renderSaved() {
+    const box = $('#explore-saved'), list = readSaved(), here = placeKey(exploreLast);
+    box.hidden = !list.length;
+    box.innerHTML = list.length ? '<span class="explore-saved-label">Your places:</span>' + list.map(p =>
+      '<span class="explore-saved-place' + (p.key === here ? ' here' : '') + '"><button type="button" class="text-button" data-saved-go="' + esc(p.key) + '">' + esc(p.name) + '</button>' +
+      '<button type="button" class="explore-saved-drop" data-saved-drop="' + esc(p.key) + '" aria-label="Forget ' + esc(p.name) + '">×</button></span>').join('') : '';
+  }
+  $('#explore-saved').addEventListener('click', e => {
+    const go = e.target.closest('[data-saved-go]'), drop = e.target.closest('[data-saved-drop]');
+    if (drop) { writeSaved(readSaved().filter(p => p.key !== drop.dataset.savedDrop)); renderSaved(); refreshSaveButton(); return; }
+    if (!go) return;
+    const p = readSaved().find(x => x.key === go.dataset.savedGo);
+    if (!p) return;
+    if (p.spot) exploreHotspot(p.spot); else exploreGo(p.region);
+  });
+  /** The star by the results: save this place, or forget it. */
+  function refreshSaveButton() {
+    const b = $('#explore-result [data-save-place]'), key = placeKey(exploreLast);
+    if (!b) return;
+    const saved = readSaved().some(p => p.key === key);
+    b.textContent = saved ? '★ Saved' : '☆ Save this place';
+    b.setAttribute('aria-pressed', String(saved));
+  }
+  $('#explore-result').addEventListener('click', e => {
+    if (!e.target.closest('[data-save-place]') || !exploreLast || exploreLast.nearMe) return;
+    const key = placeKey(exploreLast), list = readSaved();
+    if (list.some(p => p.key === key)) writeSaved(list.filter(p => p.key !== key));
+    else {
+      const name = ($('#explore-trail strong') || {}).textContent || key;
+      const spot = exploreLast.spot ? { id: exploreLast.spot.id, name: exploreLast.spot.name, lat: exploreLast.spot.lat, lng: exploreLast.spot.lng, species: exploreLast.spot.species,
+        scope: exploreLast.spot.scope } : null;
+      list.unshift(Object.assign({ key, name, at: Date.now(), lastAt: Date.now(), lastNew: lastNewHere }, spot ? { spot } : { region: exploreLast.region }));
+      writeSaved(list);
+    }
+    refreshSaveButton();
+    renderSaved();
+  });
+  let lastNewHere = [];                  // the new-for-you birds in the list shown now (scientific names)
+
+  let nearPoint = null;                  // Around me: where you are (rounded), so each bird says how far away it was reported
+  const NEAR_SORT_KEY = 'lifelist.nearSort';
+  const kmFromYou = b => nearPoint && b.lat !== undefined && b.lat !== null ? kmBetween_(nearPoint, { lat: b.lat, lng: b.lng }) : null;
+  const kmAway = km => (km < 10 ? (Math.round(km * 10) / 10).toFixed(1) : Math.round(km)) + ' km away';
   function exploreBirdLi(b, pinOf, rare, fr) {
-    const sp = checklist.species[b.i];
+    const sp = checklist.species[b.i], km = kmFromYou(b);
     // Planning with a friend: whose lifer it would be
     const joint = fr ? (b.seen ? '<span class="explore-new them">New for ' + esc(fr.name) + '</span>' : !fr.lifers.has(b.i) ? '<span class="explore-new both">New for you both</span>'
       : '<span class="explore-new">New for you</span>') : '';
     return '<li data-sci="' + esc(b.sci) + '">' + birdIcon(b.sci, sp.family, sp.order, 32) + '<div class="explore-bird">' + birdButton(b.sci, esc(b.common)) +
-      (rare && !b.seen && !fr ? '<span class="explore-new">New for you</span>' : '') + joint + localNameHtml(b.i) +
-      '<span class="explore-when">Last reported ' + esc(exploreDay(b.date)) + (b.loc ? ' · ' + esc(b.loc) : '') + '</span>' +
+      (rare && !b.seen && !fr ? '<span class="explore-new">New for you</span>' : '') + joint +
+      (freshSince.has(b.sci) ? '<span class="explore-new since">New since you last looked</span>' : '') + localNameHtml(b.i) +
+      '<span class="explore-when">Last reported ' + esc(exploreDay(b.date)) + (b.loc ? ' · ' + esc(b.loc) : '') + (km !== null ? ' · <strong>' + kmAway(km) + '</strong>' : '') + '</span>' +
       // The links on a row of their own, always in the same order, so they line up from card to card
       '<span class="explore-actions">' +
       (sp.code ? '<button type="button" class="text-button explore-more" aria-expanded="false" data-code="' + esc(sp.code) + '" data-sci="' + esc(b.sci) + '" data-common="' + esc(b.common) + '">See other places</button>' : '') +
@@ -3217,6 +3397,7 @@
   async function exploreSearch(region, shapeP, other) {
     other = other || {};
     const nearMe = other.nearMe, spot = other.spot;
+    nearPoint = nearMe || null;
     exploreLast = nearMe ? { nearMe } : spot ? { spot, scope: other.scope } : { region, shapeP };
     const run = ++exploreRun, out = $('#explore-result'), rare = exploreMode === 'rare';
     const name = nearMe ? 'your area' : spot ? spot.name : inSentence(region);
@@ -3262,6 +3443,14 @@
         // New for you both first in each family
         r.families.forEach(f => f.birds.sort((a, b) => ((a.seen || fr.lifers.has(a.i)) - (b.seen || fr.lifers.has(b.i))) || a.i - b.i));
       }
+      // A saved place: which new-for-you birds weren't in its list the last time you looked
+      const key = placeKey(exploreLast), savedList = readSaved(), saved = !rare && !fr && savedList.find(p => p.key === key);
+      lastNewHere = r.families.flatMap(f => f.birds).filter(b => !b.seen).map(b => b.sci);
+      freshSince = new Set(saved && saved.lastNew ? lastNewHere.filter(s => !saved.lastNew.includes(s)) : []);
+      const sinceLine = saved ? '<p class="explore-summary explore-since">' + (freshSince.size
+        ? '<strong>' + num(freshSince.size) + ' new since you last looked</strong> (' + esc(date(new Date(saved.lastAt))) + '), marked below.'
+        : 'Nothing new for you since you last looked (' + esc(date(new Date(saved.lastAt))) + ').') + '</p>' : '';
+      if (saved) { saved.lastNew = lastNewHere; saved.lastAt = Date.now(); writeSaved(savedList); }
       const pins = explorePins_(r.families);
       const pinOf = new Map();                       // which pin each bird is on
       pins.forEach(p => p.birds.forEach(b => pinOf.set(b.sci, p.key)));
@@ -3273,7 +3462,8 @@
           (shown ? ', ' + num(r.newCount) + ' of ' + (shown === 1 ? 'it' : 'them') + ' new for you.' : '.') + (shown ? pinsLine : '')
         : '<strong>' + num(r.newCount) + ' of the ' + num(r.total) + ' species</strong> reported ' + esc(where) + ' in the last ' + reply.days + ' days ' +
           (r.newCount === 1 ? 'is' : 'are') + ' new for you.' + pinsLine;
-      out.innerHTML = '<p class="explore-summary">' + summary + '</p>' +
+      out.innerHTML = '<p class="explore-summary">' + summary + '</p>' + sinceLine +
+        (!nearMe ? '<p class="explore-save"><button type="button" class="button small" data-save-place aria-pressed="false">☆ Save this place</button></p>' : '') +
         (joint ? '<p class="explore-summary explore-joint">With ' + esc(fr.name) + ': <strong>' + num(joint.both) + ' new for you both</strong>, ' +
           num(joint.me) + ' just for you, ' + num(joint.them) + ' just for ' + esc(fr.name) + '.</p>' : '') +
         (spot ? '<p class="ai-note">' + (spot.species ? num(spot.species) + ' species have been recorded here altogether. ' : '') +
@@ -3281,13 +3471,22 @@
           '<a href="' + esc(mapsLink(spot)) + '" target="_blank" rel="noopener">Google Maps</a></p>' : '') +
         (rare && shown ? '<p class="ai-note">eBird flags a sighting as notable when the bird is unusual for the place or the time of year. Many haven\'t been checked by its reviewers yet.</p>' : '') +
         (exploreSource.near && !nearMe && !spot ? '<p class="ai-note">eBird doesn\'t file any sightings under ' + esc(name) + ' (it counts them as part of a neighbouring area), so these are the sightings within ' + esc(name) + '\'s boundary.</p>' : '') +
-        (r.families.length ? r.families.map(f =>
+        // Around me: nearest first (or by family), both drawn, the switch shows one
+        (nearMe && r.families.length ? '<div class="mode-switch explore-nearsort" role="radiogroup" aria-label="Order">' +
+          '<button type="button" role="radio" data-nearsort="near">Nearest first</button><button type="button" role="radio" data-nearsort="family">By family</button></div>' : '') +
+        (nearMe && r.families.length ? '<section class="explore-family explore-nearest kind-' + (rare ? 'species' : 'lifer') + '"><h3>Nearest first</h3><ul>' +
+          r.families.flatMap(f => f.birds).map(b => ({ b, km: kmFromYou(b) })).sort((x, y) => (x.km === null ? 1e9 : x.km) - (y.km === null ? 1e9 : y.km))
+            .map(x => exploreBirdLi(x.b, pinOf, rare, fr)).join('') + '</ul></section>' : '') +
+        (r.families.length ? '<div class="explore-byfamily">' + r.families.map(f =>
           '<section class="explore-family kind-' + (rare ? 'species' : 'lifer') + '"><h3>' + esc(f.family) + ' <span class="sci">' + esc(f.familyLatin) + '</span></h3><ul>' +
-          f.birds.map(b => exploreBirdLi(b, pinOf, rare, fr)).join('') + '</ul></section>').join('')
+          f.birds.map(b => exploreBirdLi(b, pinOf, rare, fr)).join('') + '</ul></section>').join('') + '</div>'
           : '<p class="ai-note">' + (rare ? 'No rarities reported ' + esc(where) + ' lately.' : r.total ? 'You\'ve seen every species reported here lately. Impressive!' : 'Nothing reported ' + esc(where) + ' in the last ' + reply.days + ' days.') + '</p>') +
         (awayBirds.length ? '<details class="explore-away"><summary>' + num(awayBirds.length) + ' more ' + (rare ? rarities(awayBirds.length) : 'new bird' + (awayBirds.length === 1 ? '' : 's')) +
             ' last reported just outside ' + esc(name) + '</summary><p class="ai-note">eBird counts these as ' + esc(name) + ' birds, but their latest sighting was just over the boundary. ' +
             'Use "See other places" to check whether they\'ve also been seen inside ' + esc(name) + '.</p><ul>' + awayBirds.map(b => exploreBirdLi(b, null, rare, fr)).join('') + '</ul></details>' : '');
+      setNearSort(nearMe ? readNearSort() : '');
+      refreshSaveButton();
+      renderSaved();
       drawPins(pins, rare);
       if (nearMe) showNearMe(nearMe);
       if (spot && xMap) xMap.setView([spot.lat, spot.lng], 13);
@@ -3299,6 +3498,23 @@
       redrawTrail();
     }
   }
+
+  // Around me's order: nearest first (the default) or by family, remembered
+  const readNearSort = () => { try { return localStorage.getItem(NEAR_SORT_KEY) || 'near'; } catch (e) { return 'near'; } };
+  function setNearSort(v) {
+    const out = $('#explore-result');
+    if (v) out.dataset.nearsort = v; else delete out.dataset.nearsort;
+    const sw = out.querySelector('.explore-nearsort');
+    if (sw) sw.dataset.mode = v === 'family' ? 'all' : 'near';          // the sliding pill sits under the chosen one
+    out.querySelectorAll('button[data-nearsort]').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.nearsort === v)); b.tabIndex = b.dataset.nearsort === v ? 0 : -1; });
+  }
+  $('#explore-result').addEventListener('click', e => {
+    const b = e.target.closest('button[data-nearsort]');
+    if (!b) return;
+    setNearSort(b.dataset.nearsort);
+    try { localStorage.setItem(NEAR_SORT_KEY, b.dataset.nearsort); } catch (err) { /* not remembered */ }
+    redrawTrail();
+  });
 
   // The switch: list the same area again, the other way
   function exploreAgain() {
@@ -3347,14 +3563,18 @@
   // Your browser asks you first. The position is rounded to 2 decimal places (about a kilometre)
   // before it leaves the page, and only goes to Lyrebird (and on to eBird); nothing keeps it.
   const NEAR_ME_KM = 25;
-  let xNearCircle = null;
-  function clearNearMe() { if (xNearCircle) { xNearCircle.remove(); xNearCircle = null; } }
+  let xNearCircle = null, xNearDot = null;
+  function clearNearMe() { if (xNearCircle) { xNearCircle.remove(); xNearCircle = null; } if (xNearDot) { xNearDot.remove(); xNearDot = null; } }
   async function showNearMe(near) {
     if (!(await ensureXMap())) return;
     if (xStates) { xStates.remove(); xStates = null; }
     restyle(() => xWorld.setStyle(xLook().base));
     clearNearMe();
     xNearCircle = L.circle([near.lat, near.lng], { radius: near.km * 1000, color: css('--green') || '#2f5d46', weight: 1.5, fill: false, dashArray: '4 4', interactive: false }).addTo(xMap);
+    // You are here: the same rounded position that was sent (to about a kilometre), above the pins
+    xNearDot = L.marker([near.lat, near.lng], { icon: L.divIcon({ className: 'you-here', html: '<span class="you-dot"></span>', iconSize: [24, 24], iconAnchor: [12, 12] }),
+      title: 'You are here', alt: 'You are here', zIndexOffset: 1000, keyboard: true })
+      .bindTooltip('You are here (to about a kilometre: the position sent to eBird)', { direction: 'top' }).addTo(xMap);
     xMap.invalidateSize();
     xMap.fitBounds(xNearCircle.getBounds(), { padding: [12, 12] });
   }

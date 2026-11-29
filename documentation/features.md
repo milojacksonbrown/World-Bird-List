@@ -24,6 +24,11 @@ Back to the [short README](../README.md).
 - **On this day:** Through the years shows your days out and lifers on today's date in earlier years (or the coming week's, if there are none today); a date opens that day in the Trip generator.
 - **Today's quiz:** five of your lifers by picture, the same all day, at the top of Test yourself, with a streak of days in a row (and your longest). Shared with friends like any quiz.
 - **Names to check** says how many are left ("Names to check (2)"), or "Your name fixes" once there are none (to undo one); with neither, it's hidden.
+- **Around me, in Explore:** a blue dot shows where you are (the same rounded position sent to eBird), and the birds are listed nearest first, each with how far away it was reported (or by family, if you prefer).
+- **Saved places:** star a country, state, county or hotspot in Explore and it's one press away under the search; opening it again marks the new-for-you birds reported since you last looked. Kept in this browser.
+- **Where to see it near you:** every fact file can ask eBird (through Lyrebird) where that bird's been reported within 50 km of you in the last 30 days, nearest first, with map links.
+- **A goal for the year:** set a number of species or new lifers by 31 December, beside the next milestones; it shows how many to go, the pace needed each week, and whether you're ahead of an even pace.
+- **Your year in birds:** in Through the years, any year's highlights: totals, best day, best trip, rarest lifer, first and latest lifers, best month and countries, with a card of the year from the Trip generator.
 - **Find a bird:** a search box under the title, once a list is loaded. Type part of a name (English, other English or scientific) and each match shows whether it's on your list (first seen, where, on how many checklists), which friends have seen it, and opens its fact file. Arrow keys move through the results.
 - **Links to a bird:** every fact file has **Copy a link to this bird** (and Send… on a phone). The link (`?bird=Common-Kingfisher`) opens that fact file, with the reader's own records, once they load a list.
 - **Since last time:** loading your list shows the lifers that weren't on it the last time this device loaded it, newest first.

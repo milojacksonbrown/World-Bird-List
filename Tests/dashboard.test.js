@@ -374,3 +374,25 @@ test('familyGaps_: a region counts for a family only where a tenth of its specie
   const g = plain(run('familyGaps_([], loadChecklist_(FD), new Set(["Europe"]))'));
   assert.deepEqual([g[0].regions, g[0].near], [['S America'], []]);
 });
+
+test('goalProgress_: to go, days left, the pace needed, and ahead or behind an even pace', () => {
+  const p = plain(run('goalProgress_(600, 700, new Date(2026, 10, 29))'));   // 29 Nov: day 333 of 365
+  assert.deepEqual([p.toGo, p.daysLeft, p.expected, p.ahead, p.done], [100, 32, 639, -39, false]);
+  assert.equal(p.perWeek, 21.9);
+  const done = plain(run('goalProgress_(710, 700, new Date(2026, 10, 29))'));
+  assert.deepEqual([done.toGo, done.done], [0, true]);
+  assert.equal(plain(run('goalProgress_(0, 365, new Date(2026, 0, 1))')).expected, 1);
+});
+
+test('yearInBirds_: a year\'s totals, best day, rarest lifer, first and last lifers and best month', () => {
+  build();
+  ctx.D = run('buildDashboard_(ROWS, loadChecklist_(DATA), FIXES)'); ctx.CL2 = run('loadChecklist_(DATA)');
+  const y = plain(run('yearInBirds_(D, 2024, CL2)'));
+  assert.equal(y.year, 2024);
+  assert.equal(y.lifers, 2);                                            // the osprey and the turtle dove
+  assert.deepEqual(y.countries.sort(), ['ES', 'GB', 'IE']);
+  assert.equal(y.bestDay.date, '2024-07-02');
+  assert.equal(run('CL2').species[y.rarest.i].common, 'European Turtle Dove');   // Vulnerable
+  assert.deepEqual(y.busiest, { month: 6, n: 2 });                       // July
+  assert.equal(run('yearInBirds_(D, 1999, CL2)'), null);
+});

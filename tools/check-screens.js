@@ -149,7 +149,7 @@ const routeTop = page => page.evaluate(() => {
     }));
     check('nothing makes the page scroll sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     check('milestones are listed', (await page.locator('.milestone').count()) >= 1);
-    check('the next lifer and family milestones are shown', (await page.locator('.milestone-next-card').count()) === 2);
+    check('the next lifer and family milestones are shown, with a goal for the year', (await page.locator('.milestone-next-card:not(.goal-card)').count()) === 2 && (await page.locator('.goal-card').count()) === 1);
     check('milestones show every kind, in date order, at first', await page.evaluate(() =>
       document.querySelector('[data-mkind="all"]').getAttribute('aria-pressed') === 'true' && new Set([...document.querySelectorAll('.milestone')].map(m => m.className)).size > 1));
     await page.click('[data-mkind="country"]');
@@ -172,6 +172,22 @@ const routeTop = page => page.evaluate(() => {
       return threats >= 1 && gaps >= 10 && /Families you haven't seen yet/.test(head) && await page.evaluate(() => document.querySelector('#count-detail').hidden);
     })());
     check('the year card says what its numbers are', /species seen this year/.test(await page.textContent('#glance')));
+    check('a goal for the year: set it, and see how far there is to go', await (async () => {
+      await page.fill('#milestones [data-goal-form] input', '700');
+      await page.click('#milestones [data-goal-form] button[type="submit"]');
+      const t = await page.textContent('#milestones .goal-card');
+      await page.click('#milestones [data-goal-clear]');
+      return /Your \d{4} goal/.test(t) && /to go/.test(t) && /an even pace/.test(t);
+    })());
+    check('your year in birds: its highlights, and a card from the Trip generator', await (async () => {
+      await page.click('#section-nav a[href="#years-plate"]');
+      const t = await page.textContent('#year-in-birds');
+      await page.click('#year-in-birds [data-yib-card]');
+      await page.waitForTimeout(800);
+      const there = await page.evaluate(() => location.hash);
+      await page.click('#section-nav a[href="#count-plate"]');
+      return /Your year in birds/.test(t) && /Best day/.test(t) && /Rarest lifer/.test(t) && there === '#day-plate';
+    })());
     check('Today\'s quiz: five birds, then a streak', await (async () => {
       await page.click('#section-nav a[href="#quiz-plate"]');
       await page.click('#quiz-daily-start');
@@ -307,6 +323,9 @@ const routeTop = page => page.evaluate(() => {
       const fq = { code: FRIEND.code, id: 'ABCDEFGH', at: Date.now() - 3600000, quiz: { by: 'picture', mode: 'choice', level: 'easy', about: 'Spain', score: 3,
         birds: ['Upupa epops', 'Merops apiaster', 'Erithacus rubecula', 'Otis tarda'],
         options: [['Upupa epops', 'Otis tarda'], ['Merops apiaster', 'Upupa epops'], ['Erithacus rubecula', 'Otis tarda'], ['Otis tarda', 'Upupa epops']] } };
+      // One bird near a point (a fact file's "Find it near me"): two places, the nearer one second
+      if (ask.action === 'recent' && ask.species) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, days: 30,
+        places: [{ loc: 'A park', date: '2026-11-20', lat: 51.58, lng: 0 }, { loc: 'A marsh', date: '2026-11-21', lat: 51.527, lng: 0 }] }) });
       if (ask.op === 'mine') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, code: ask.code }) });
       if (ask.op === 'quizzes') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, quizzes: [fq] }) });
       route.fulfill({ contentType: 'application/json', body: JSON.stringify(ask.action === 'recent' ? near : ask.op === 'many' ? { ok: true, lists: ask.codes.map(c => (c === FRIEND.code ? FRIEND : { code: c, error: 'not-found' })) } : Object.assign({ ok: true }, FRIEND)) });
@@ -391,8 +410,29 @@ const routeTop = page => page.evaluate(() => {
       const names = await page.$$eval('#friend-near .near-list li .bird-link', b => b.map(x => x.textContent));
       return names[0] === 'European Bee-eater' && names.length === 2;
     })());
+    check('Around me: a dot where you are, and the birds nearest first, each with how far', await (async () => {
+      await page.click('#section-nav a[href="#explore-plate"]');
+      await page.click('#explore-near');
+      await page.waitForSelector('#explore-result .explore-nearest li', { timeout: 15000 });
+      const first = await page.textContent('#explore-result .explore-nearest li:first-child');
+      const dot = await page.locator('#explore-map .you-here').count();
+      await page.click('#section-nav a[href="#friends-plate"]');
+      return dot === 1 && /European Bee-eater/.test(first) && /3\.0 km away/.test(first);
+    })());
+    check('a fact file finds the bird near you, nearest first', await (async () => {
+      await page.click('#section-nav a[href="#lifers-plate"]');
+      await page.click('#lifers .bird-link');
+      await page.waitForSelector('#factfile[open] [data-ff-near]', { timeout: 20000 });
+      await page.click('#factfile [data-ff-near]');
+      await page.waitForSelector('#factfile .ff-near-list li', { timeout: 10000 });
+      const items = await page.$$eval('#factfile .ff-near-list li', l => l.map(x => x.textContent));
+      await page.click('#factfile .ff-close');
+      await page.click('#section-nav a[href="#friends-plate"]');
+      return items.length === 2 && /^3\.0 km · A marsh/.test(items[0].trim());
+    })());
     check('Explore together has Most wanted and Plan a trip together', await page.evaluate(() =>
       !document.querySelector('#friend-wants').hidden && !!document.querySelector('#friend-plan [data-plan-with]')));
+    let savedOk = false;
     check('planning with a friend marks Explore\'s birds new for you both', await (async () => {
       await page.click('#friend-plan [data-plan-with]');
       await page.selectOption('#explore-country', 'GB');
@@ -400,6 +440,14 @@ const routeTop = page => page.evaluate(() => {
       const ok = /new for you both/.test(await page.textContent('#explore-result .explore-joint'));
       await a11y(page, 'Explore with a friend');
       await page.selectOption('#explore-with', '');
+      // Saved places: save it, then open it again from its button
+      await page.waitForSelector('#explore-result [data-save-place]', { timeout: 15000 });
+      await page.click('#explore-result [data-save-place]');
+      savedOk = (await page.locator('#explore-saved [data-saved-go]').count()) === 1;
+      await page.click('#explore-saved [data-saved-go]');
+      await page.waitForSelector('#explore-result .explore-since', { timeout: 15000 });
+      savedOk = savedOk && /since you last looked/.test(await page.textContent('#explore-result .explore-since'));
+      await page.click('#explore-saved [data-saved-drop]');
       await page.click('#section-nav a[href="#friends-plate"]');
       return ok;
     })());
@@ -414,6 +462,7 @@ const routeTop = page => page.evaluate(() => {
       await page.evaluate(() => localStorage.removeItem('lifelist.share'));
       return /Birding together/.test(text) && /\d+ days?/.test(text) && /first day out together/.test(text);
     })());
+    check('a place can be saved, and opened again with what\'s new since', savedOk);
     check('nothing in Friends makes the page scroll sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: path.join(SHOTS, '1440-friends.png'), fullPage: false });
     await page.evaluate(() => { localStorage.removeItem('lifelist.friends'); });

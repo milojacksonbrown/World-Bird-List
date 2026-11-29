@@ -380,6 +380,7 @@
         '<ul class="ff-legend"><li><span class="sw june"></span>Recorded in June–July</li><li><span class="sw december"></span>December–January</li>' +
         '<li><span class="sw both"></span>Year-round</li>' + (f.seen ? '<li><span class="sw mine"></span>Your sightings</li>' : '') + '</ul>' +
         '<p id="ff-map-credit" class="ff-credit"></p></section>' +
+      nearBlock(f) +
       '<div class="ff-grid"><div>' + list('Size', f.size) + splitSizeNote(f, splitFrom) + sizeComparison(f, row) + '</div>' + list('Life', f.life) + '</div>' +
       '<div id="ff-sounds-slot">' + soundsBlock(recordings || []) + '</div>' +
       records +
@@ -388,6 +389,52 @@
         (navigator.share ? ' <button type="button" class="button small" data-bird-send="' + esc(f.common) + '">' + SHARE_ICON + 'Send…</button>' : '') +
         ' <span class="ff-share-note ai-note" aria-live="polite"></span></p>';
   }
+
+  // ---------- Where to see it near you: eBird's recent sightings of this bird within 50 km, nearest first ----------
+  // Asked only when you press the button; your position is rounded to about a kilometre and goes only to eBird
+  // (through Lyrebird), as for Explore's Around me. Remembered for ten minutes, so another fact file doesn't ask again.
+  const FF_NEAR_KM = 50;
+  let ffHere = null;                        // { lat, lng, at }
+  function nearBlock(f) {
+    const sp = checklist.species[checklist.bySci.get(String(f.sci || '').toLowerCase())];
+    if (!sp || !sp.code || sp.extinct) return '';
+    return '<section class="ff-block ff-near"><h3>Where to see it near you</h3>' +
+      '<p class="ai-note">Where eBird birders have reported it in the last 30 days, within ' + FF_NEAR_KM + ' km of you, nearest first. ' +
+      'Your browser asks first; your position goes only to eBird, rounded to about a kilometre.</p>' +
+      '<button type="button" class="button small" data-ff-near="' + esc(sp.code) + '">📍 Find it near me</button><div class="ff-near-out" aria-live="polite"></div></section>';
+  }
+  const herePos = () => new Promise((resolve, reject) => {
+    if (ffHere && Date.now() - ffHere.at < 10 * 60 * 1000) { resolve(ffHere); return; }
+    if (!navigator.geolocation) { reject(new Error('This browser can\'t tell where you are')); return; }
+    navigator.geolocation.getCurrentPosition(pos => {
+      const round = x => Math.round(x * 100) / 100;
+      ffHere = { lat: round(pos.coords.latitude), lng: round(pos.coords.longitude), at: Date.now() };
+      resolve(ffHere);
+    }, err => reject(new Error(err.code === 1 ? 'No problem: your location stays private' : 'Your location couldn\'t be found just now')), { maximumAge: 10 * 60 * 1000, timeout: 15000 });
+  });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-ff-near]');
+    if (!b) return;
+    const out = b.parentNode.querySelector('.ff-near-out');
+    b.disabled = true;
+    out.innerHTML = '<p class="working">Finding where you are, then asking eBird…</p>';
+    try {
+      const here = await herePos();
+      const reply = await askLyrebird({ action: 'recent', near: { lat: here.lat, lng: here.lng, km: FF_NEAR_KM }, species: b.dataset.ffNear });
+      if (!reply || !reply.ok || !Array.isArray(reply.places)) throw new Error((reply && reply.message) || 'no answer');
+      const places = reply.places.filter(p => isFinite(p.lat) && isFinite(p.lng)).map(p => Object.assign({ km: kmBetween_(here, { lat: Number(p.lat), lng: Number(p.lng) }) }, p))
+        .sort((x, y) => x.km - y.km);
+      const km = k => (k < 10 ? (Math.round(k * 10) / 10).toFixed(1) : Math.round(k)) + ' km';
+      out.innerHTML = places.length
+        ? '<ol class="ff-near-list">' + places.slice(0, 8).map(p => '<li><strong>' + esc(km(p.km)) + '</strong> · ' + esc(p.loc || 'A reported sighting') +
+            ' <span class="explore-when">' + esc(date(new Date(p.date + 'T12:00:00'))) + '</span> ' +
+            '<a href="https://www.google.com/maps/search/?api=1&amp;query=' + Number(p.lat) + ',' + Number(p.lng) + '" target="_blank" rel="noopener">Map</a></li>').join('') + '</ol>' +
+          (places.length > 8 ? '<p class="ai-note">And ' + num(places.length - 8) + ' more places further away.</p>' : '')
+        : '<p class="ai-note">Not reported within ' + FF_NEAR_KM + ' km of you in the last ' + (reply.days || 30) + ' days.</p>';
+    } catch (err) {
+      out.innerHTML = '<p class="ai-note">' + esc(err.message) + '.</p>';
+    } finally { b.disabled = false; }
+  });
 
   // ---------- A link to a bird's fact file: ?bird=Common-Kingfisher ----------
   const birdLink = common => location.origin + location.pathname + '?bird=' + encodeURIComponent(String(common).replace(/ /g, '-'));

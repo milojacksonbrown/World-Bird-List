@@ -167,6 +167,7 @@
     setupDayOut(d);                            // Trip generator: its choices, nothing shown until one is picked
     renderGlance(d);                           // at a glance: latest lifer, this year, latest trip
     renderOnThisDay(d);                        // Through the years: this date in earlier years
+    yibYear = null; renderYearInBirds(d);       // and a year's highlights, the latest year first
     renderMilestones(d, label, keepPlace);     // milestones, and any that are new since the last visit
     renderFriends();                           // Friends: your shared list, and the friend you're comparing with
     redrawTrail();                             // the page is taller now: redraw the decorative route

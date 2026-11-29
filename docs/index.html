@@ -200,6 +200,8 @@
       </div>
       <!-- On this day in earlier years: days out and lifers on today's date (app.js: renderOnThisDay) -->
       <section id="on-this-day" class="on-this-day kind-time" aria-labelledby="on-this-day-title" hidden></section>
+      <!-- Your year in birds: a year's highlights, and its card from the Trip generator (app.js: renderYearInBirds) -->
+      <section id="year-in-birds" class="year-in-birds kind-lifer" aria-labelledby="year-in-birds-title" hidden></section>
       <div class="charts" data-show="lifers">
         <figure class="chart lifer-charts kind-lifer"><figcaption>Lifers per year</figcaption><div class="chart-box"><canvas id="chart-years" role="img" aria-label="Bar chart of lifers per year"></canvas></div></figure>
         <figure class="chart lifer-charts kind-lifer"><figcaption>Lifers per month</figcaption><div class="chart-box"><canvas id="chart-months" role="img" aria-label="Bar chart of lifers per month of the year"></canvas></div></figure>
@@ -262,6 +264,8 @@
         </div>
         <p id="explore-loading" class="explore-loading" hidden>Asking eBird…</p>
         <nav id="explore-trail" class="explore-trail" aria-label="Where you're exploring"></nav>
+        <!-- Your saved places: one press back to each, with what's new since you last looked (app.js: 70-explore) -->
+        <div id="explore-saved" class="explore-saved" hidden></div>
       </div>
       <form id="explore-form" class="explore-form">
         <label>Country <select id="explore-country"></select></label>
