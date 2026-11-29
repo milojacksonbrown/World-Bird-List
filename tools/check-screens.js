@@ -200,10 +200,13 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#section-nav a[href="#count-plate"]');
       return days >= 50 && /Your year in birds/.test(t) && /Best day/.test(t) && /Rarest lifer/.test(t) && there === '#day-plate';
     })());
-    check('Today\'s quiz: five birds, then a streak', await (async () => {
+    let byEar = 0;
+    check('Today\'s quiz: ten birds, five by picture and five by ear, then a streak', await (async () => {
       await page.click('#section-nav a[href="#quiz-plate"]');
       await page.click('#quiz-daily-start');
-      for (let k = 0; k < 5; k++) {
+      await page.waitForSelector('#quiz-game .quiz-option', { timeout: 10000 });
+      for (let k = 0; k < 10; k++) {
+        if (await page.locator('#quiz-game .quiz-sound').count()) byEar++;
         await page.click('#quiz-game .quiz-option[data-n="0"]');
         await page.click('#quiz-game .quiz-next');
       }
@@ -211,7 +214,7 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#quiz-game .quiz-change');
       const state = await page.textContent('#quiz-daily');
       await page.click('#section-nav a[href="#count-plate"]');
-      return /out of 5/.test(result) && /1 day in a row/.test(result) && /Done today/.test(state) && /1 day in a row/.test(state);
+      return byEar === 5 && /out of 10/.test(result) && /1 day in a row/.test(result) && /Done today/.test(state) && /1 day in a row/.test(state);
     })());
 
     const sections = await page.evaluate(() => [...document.querySelectorAll('#section-nav a')].filter(a => !a.hidden).map(a => a.getAttribute('href').slice(1)));
@@ -375,6 +378,10 @@ const routeTop = page => page.evaluate(() => {
     await page.waitForSelector('#friend-compare .friend-stats', { timeout: 10000 });
     check('a friend is added by their code, and compared', await page.evaluate(() => document.querySelectorAll('#friend-list li').length === 1 &&
       document.querySelectorAll('#friend-compare .friend-birds li').length >= 1));
+    check('each family that differs has an example only one of you has seen, saying whose', await page.evaluate(() => {
+      const egs = [...document.querySelectorAll('#friend-compare .friend-families .fd-eg')];
+      return egs.length >= 1 && egs.every(e => /\(only (you|A test friend)\)/.test(e.textContent));
+    }));
     check('the birds only one of you has seen show as sticker walls', await page.evaluate(() =>
       document.querySelectorAll('#friend-compare .friend-walls [data-fw-list="theirs"] .friend-wall li').length >= 1 &&
       document.querySelectorAll('#friend-compare .friend-walls [data-fw-list="mine"] .friend-wall li').length >= 1));

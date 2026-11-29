@@ -1314,6 +1314,22 @@ function greedyPlan_(places, between, opts) {
   return order.length ? planRoute_(order, places, between, opts.travel) : null;
 }
 
+/**
+ * Today's quiz: its birds and how each is asked. `each` by ear (birds with a recording) and `each` by picture,
+ * taking turns (picture first), from a shuffle seeded by the date so it's the same all day. With too few
+ * recordings, pictures make up the rest. @return {Array<{sp, ear:boolean}>}
+ */
+function dailyPick_(pool, hasSound, each, rnd) {
+  const order = shuffled_(pool, rnd), ear = order.filter(hasSound).slice(0, each);
+  const onEar = new Set(ear.map(sp => sp.sci)), pics = order.filter(sp => !onEar.has(sp.sci)).slice(0, each * 2 - ear.length);
+  const out = [], P = pics.slice(), E = ear.slice();
+  while (P.length || E.length) {
+    if (P.length) out.push({ sp: P.shift(), ear: false });
+    if (E.length) out.push({ sp: E.shift(), ear: true });
+  }
+  return out;
+}
+
 /** The daily quiz's record after a round on a day ("2026-11-29"): a streak of days in a row, and the best one. */
 function dailyAfter_(rec, day, score) {
   rec = rec || { last: '', streak: 0, best: 0, scores: {} };
@@ -2353,7 +2369,8 @@ function quizRecord_(q, checklist) {
   const key = sp => checklist.species[sp.i].code || checklist.species[sp.i].sci;
   return { by: q.by, mode: q.mode, level: q.level, about: String(q.about || '').slice(0, 60), birds: q.birds.map(key), score: q.score,
     ...(q.mode === 'choice' ? { options: q.options.map(o => o.map(key)) } : {}),
-    ...(q.by === 'sound' ? { sounds: q.recordings.map(r => String(r.id)) } : {}) };
+    // By ear, or mixed (today's quiz: some by picture, some by ear): a recording for each, '' for a picture question
+    ...(q.by === 'sound' || q.by === 'mixed' ? { sounds: q.recordings.map(r => (r ? String(r.id) : '')) } : {}) };
 }
 
 /**
@@ -2370,16 +2387,21 @@ function quizFromRecord_(rec, checklist, sounds) {
     options = (rec.options || []).map(o => o.map(sp).filter(Boolean));
     if (options.length !== birds.length || options.some((o, n) => !o.some(x => x.i === birds[n].i))) return { problem: 'This quiz\'s answers don\'t fit its birds.' };
   }
-  if (rec.by === 'sound') {
-    recordings = birds.map((b, n) => { const rs = (sounds && sounds[b.sci]) || []; return rs.find(r => String(r.id) === String((rec.sounds || [])[n])) || rs[0] || null; });
-    if (recordings.some(r => !r)) return { problem: 'A recording in this quiz isn\'t available any more.' };
+  if (rec.by === 'sound' || rec.by === 'mixed') {
+    const want = n => String((rec.sounds || [])[n] || '');
+    recordings = birds.map((b, n) => {
+      if (rec.by === 'mixed' && !want(n)) return null;                  // a picture question
+      const rs = (sounds && sounds[b.sci]) || [];
+      return rs.find(r => String(r.id) === want(n)) || rs[0] || null;
+    });
+    if (recordings.some((r, n) => !r && (rec.by === 'sound' || want(n)))) return { problem: 'A recording in this quiz isn\'t available any more.' };
   }
   return { problem: '', birds, options, recordings };
 }
 
 /** How a quiz was asked, in words: "owls · by ear · four names" ("their own birds" if it wasn't about anything). */
 function quizTitle_(rec) {
-  return [rec.about ? rec.about : 'own lifers', rec.by === 'sound' ? 'by ear' : 'by picture',
+  return [rec.about ? rec.about : 'own lifers', rec.by === 'sound' ? 'by ear' : rec.by === 'mixed' ? 'by picture and by ear' : 'by picture',
     rec.mode === 'typed' ? 'names typed' : rec.level === 'hard' ? 'lookalike names' : 'four names'].join(' · ');
 }
 

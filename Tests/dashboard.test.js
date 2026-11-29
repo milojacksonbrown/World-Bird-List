@@ -462,3 +462,34 @@ test('Plan my trip: places gathered from sightings, the AI\'s plan checked, and 
   assert.deepEqual(plain(run('greedyPlan_(C.places, C.between, { hours: 4, travel: "car" })')).stops.map(s => s.id), ['P1', 'P2']);
   assert.equal(run('greedyPlan_(C.places, C.between, { hours: 0.1, travel: "foot" })'), null);
 });
+
+test('dailyPick_: ten birds, five by picture and five by ear taking turns, the same for the same day', () => {
+  // The same seeded numbers for the same words (the page uses its own; any will do for the test)
+  ctx.seededRandom_ = text => { let h = 2166136261; for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+    return () => { h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0; return ((h ^= h >>> 16) >>> 0) / 4294967296; }; };
+  ctx.DP = Array.from({ length: 30 }, (_, k) => ({ sci: 'Genus s' + k, common: 'Bird ' + k }));
+  ctx.EAR = sp => Number(sp.sci.slice(7)) % 3 === 0;                       // a recording for every third bird
+  const a = plain(run('dailyPick_(DP, EAR, 5, seededRandom_("daily 2026-11-30"))'));
+  assert.equal(a.length, 10);
+  assert.deepEqual(a.map(x => x.ear), [false, true, false, true, false, true, false, true, false, true]);
+  assert.ok(a.filter(x => x.ear).every(x => Number(x.sp.sci.slice(7)) % 3 === 0));
+  assert.equal(new Set(a.map(x => x.sp.sci)).size, 10);                    // no bird twice
+  assert.deepEqual(plain(run('dailyPick_(DP, EAR, 5, seededRandom_("daily 2026-11-30"))')), a);   // the same all day
+  // Too few recordings: pictures make up the rest
+  const few = plain(run('dailyPick_(DP, sp => sp.sci === "Genus s0", 5, seededRandom_("x"))'));
+  assert.deepEqual([few.length, few.filter(x => x.ear).length], [10, 1]);
+});
+
+test('a mixed quiz is saved and played again exactly: a recording for the birds by ear, none for the pictures', () => {
+  ctx.CL = run('loadChecklist_(DATA)');
+  const s = run('CL').species;
+  ctx.MQ = { by: 'mixed', mode: 'choice', level: 'hard', about: "Today's quiz", score: 3,
+    birds: [s[0], s[1], s[2], s[3]], options: [[s[0], s[1]], [s[1], s[0]], [s[2], s[3]], [s[3], s[2]]],
+    recordings: [null, { id: 111 }, null, { id: 222 }] };
+  const rec = plain(run('quizRecord_(MQ, CL)'));
+  assert.deepEqual(rec.sounds, ['', '111', '', '222']);
+  assert.match(run('quizTitle_(' + JSON.stringify(rec) + ')'), /by picture and by ear/);
+  ctx.SND = { [s[1].sci]: [{ id: 111 }], [s[3].sci]: [{ id: 999 }, { id: 222 }] };
+  const back = plain(run('quizFromRecord_(' + JSON.stringify(rec) + ', CL, SND)'));
+  assert.deepEqual(back.recordings, [null, { id: 111 }, null, { id: 222 }]);
+});

@@ -1553,3 +1553,4 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .plan-stop-head { display: flex; flex-direction: column; }
 .plan-why { margin: 4px 0; font-style: italic; }
 .plan-birds { margin: 4px 0; }
+.fd-who { color: var(--ink-soft); font-size: 0.85em; }

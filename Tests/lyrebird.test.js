@@ -719,3 +719,17 @@ test('plan: places and distances checked, only they go to the AI, and the AI\'s 
   assert.equal(bad(Object.assign({}, trip, { places: [Object.assign({}, trip.places[0], { id: 'X' }), trip.places[1]] })), 'bad-request');
   assert.equal(bad(Object.assign({}, trip, { between: [[0, 1]] })), 'bad-request');
 });
+
+test('quizzes: a mixed one (some by picture, some by ear) is kept with a recording for each bird by ear', () => {
+  const { run } = setup();
+  const q = { by: 'mixed', mode: 'choice', level: 'hard', score: 2, birds: ['eurrob1', 'blkbir', 'sonthr1', 'eurwre1'],
+    options: [['eurrob1', 'blkbir'], ['blkbir', 'eurrob1'], ['sonthr1', 'eurwre1'], ['eurwre1', 'sonthr1']], sounds: ['', '123', '', '456'] };
+  const ok = run('checkQuiz_(' + JSON.stringify(q) + ')');
+  assert.equal(ok.problem, '');
+  assert.deepEqual(JSON.parse(JSON.stringify(ok.quiz.sounds)), ['', '123', '', '456']);
+  const bad = x => run('checkQuiz_(' + JSON.stringify(Object.assign({}, q, x)) + ')').problem;
+  assert.ok(bad({ sounds: ['', '', '', ''] }));                 // mixed needs a bird by ear…
+  assert.ok(bad({ sounds: ['1', '2', '3', '4'] }));             // …and one by picture
+  assert.ok(bad({ sounds: ['', 'x', '', '4'] }));
+  assert.ok(bad({ by: 'smell' }));
+});

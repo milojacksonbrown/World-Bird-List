@@ -764,16 +764,19 @@ function checkQuiz_(q) {
   if (!q || typeof q !== 'object' || Array.isArray(q)) return bad;
   const key = v => typeof v === 'string' && (/^[a-z0-9]{3,12}$/.test(v) || /^[A-Z][a-z]+ [a-z][a-z-]{1,40}$/.test(v));
   const n = q.birds && q.birds.length;
-  if (!['picture', 'sound'].includes(q.by) || !['choice', 'typed'].includes(q.mode) || !['easy', 'hard'].includes(q.level)) return bad;
+  if (!['picture', 'sound', 'mixed'].includes(q.by) || !['choice', 'typed'].includes(q.mode) || !['easy', 'hard'].includes(q.level)) return bad;
   if (!Array.isArray(q.birds) || n < 4 || n > 20 || !q.birds.every(key)) return bad;
   if (q.mode === 'choice' && !(Array.isArray(q.options) && q.options.length === n && q.options.every(o => Array.isArray(o) && o.length >= 2 && o.length <= 6 && o.every(key)))) return bad;
   if (q.by === 'sound' && !(Array.isArray(q.sounds) && q.sounds.length === n && q.sounds.every(s => typeof s === 'string' && /^\d{1,9}$/.test(s)))) return bad;
+  // Mixed (today's quiz): a recording for each bird asked by ear, '' for each asked by picture, and at least one of each
+  if (q.by === 'mixed' && !(Array.isArray(q.sounds) && q.sounds.length === n && q.sounds.every(s => typeof s === 'string' && /^(\d{1,9})?$/.test(s)) &&
+    q.sounds.some(s => s) && q.sounds.some(s => !s))) return bad;
   if (!Number.isInteger(q.score) || q.score < 0 || q.score > n) return bad;
   if (q.to != null && !(Array.isArray(q.to) && q.to.length <= LYREBIRD.SHARE_MANY && q.to.every(c => typeof c === 'string' && SHARE_CODE_.test(c)))) return bad;
   if (q.reply != null && !(q.reply && typeof q.reply.code === 'string' && SHARE_CODE_.test(q.reply.code) && typeof q.reply.id === 'string' && /^[0-9A-Z]{8}$/.test(q.reply.id))) return bad;
   const about = typeof q.about === 'string' ? q.about.replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60) : '';
   return { problem: '', quiz: { by: q.by, mode: q.mode, level: q.level, about, birds: q.birds, score: q.score,
-    ...(q.mode === 'choice' ? { options: q.options } : {}), ...(q.by === 'sound' ? { sounds: q.sounds } : {}),
+    ...(q.mode === 'choice' ? { options: q.options } : {}), ...(q.by === 'sound' || q.by === 'mixed' ? { sounds: q.sounds } : {}),
     ...(q.to && q.to.length ? { to: [...new Set(q.to)] } : {}), ...(q.reply ? { reply: { code: q.reply.code, id: q.reply.id } } : {}) } };
 }
 

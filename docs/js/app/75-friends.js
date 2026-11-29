@@ -951,7 +951,7 @@
   async function playFriendQuiz(code, id) {
     const q = quizList.find(x => x.code === code && x.id === id);
     if (!q || !current) return;
-    const sounds = q.quiz.by === 'sound' ? await loadSounds() : {};
+    const sounds = q.quiz.by === 'sound' || q.quiz.by === 'mixed' ? await loadSounds() : {};
     const built = quizFromRecord_(q.quiz, checklist, sounds);
     showSection('quiz-plate', { push: true, scroll: true });
     if (built.problem) { $('#quiz-best').textContent = 'Sorry: ' + built.problem; return; }
@@ -1190,10 +1190,16 @@
   });
 
   /** An example bird for a family: one with a sticker if there is one, preferring a bird only they have seen (one to look out for). */
+  /**
+   * A family's example: a bird only one of you has seen, from whoever is ahead in that family (the difference the bars
+   * show), with a sticker if there is one. { i, who: 'theirs' | 'mine' }, or null if you've both seen the same ones.
+   */
   function familyExample(f, theirs, mine) {
     const hasSticker = i => !!stickerFor_(checklist.species[i], stickers);
-    const onlyTheirs = f.members.filter(i => theirs.has(i) && !mine.has(i));
-    return onlyTheirs.find(hasSticker) ?? f.members.find(hasSticker) ?? onlyTheirs[0] ?? f.members[0];
+    const onlyTheirs = f.members.filter(i => theirs.has(i) && !mine.has(i)), onlyMine = f.members.filter(i => mine.has(i) && !theirs.has(i));
+    const sides = f.theirs >= f.mine ? [['theirs', onlyTheirs], ['mine', onlyMine]] : [['mine', onlyMine], ['theirs', onlyTheirs]];
+    for (const [who, list] of sides) if (list.length) return { i: list.find(hasSticker) ?? list[0], who };
+    return null;
   }
 
   /** The two walls, filtered by the country and rarity chosen. */
@@ -1269,11 +1275,11 @@
       (c.families.length ? '<section class="friend-block kind-other"><h4>Where your lists differ most</h4>' +
         '<p class="fd-key"><span class="key mine"></span>You <span class="key theirs"></span>' + who + '</p><ul class="friend-families">' +
         c.families.slice(0, 8).map(f => {
-          const ex = familyExample(f, friend.lifers, mine), sp = checklist.species[ex];
+          const ex = familyExample(f, friend.lifers, mine), sp = ex ? checklist.species[ex.i] : checklist.species[f.members[0]];
           const row = (who2, n, cls) => '<span class="fd-row"><span class="fd-track"><span class="fd-bar ' + cls + '" style="width:' + Math.max(n ? 2 : 0, n / most * 100).toFixed(1) +
             '%"></span></span><span class="fd-fig"><span class="visually-hidden">' + who2 + ' </span>' + num(n) + '</span></span>';
           return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 40) + '<span class="fd-body"><span class="fd-name">' + esc(f.family) +
-            '<span class="fd-eg">e.g. ' + birdButton(sp.sci, esc(sp.common)) + '</span></span>' + row('You', f.mine, 'mine') + row(friend.name, f.theirs, 'theirs') + '</span></li>';
+            (ex ? '<span class="fd-eg">e.g. ' + birdButton(sp.sci, esc(sp.common)) + ' <span class="fd-who">(only ' + (ex.who === 'mine' ? 'you' : who) + ')</span></span>' : '') + '</span>' + row('You', f.mine, 'mine') + row(friend.name, f.theirs, 'theirs') + '</span></li>';
         }).join('') + '</ul></section>' : '') +
       '';
     drawWalls();

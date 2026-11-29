@@ -5,10 +5,13 @@
   let quizRun = 0;                     // goes up on each Start and Reset, so a reply from an older one is ignored
   const quizBestKey = (mode, level, by) => 'lifelist.quizBest.' + (by === 'sound' ? 'sound.' : '') + mode + (mode === 'choice' ? '.' + level : '');
   const readBest = k => { try { return Number(localStorage.getItem(k)) || 0; } catch (e) { return 0; } };
+  // Is this question by ear? (A whole quiz by ear, or a mixed one's questions that have a recording)
+  const byEar = () => quiz.by === 'sound' || (quiz.by === 'mixed' && !!(quiz.recordings && quiz.recordings[quiz.i]));
   const quizSetting = name => (document.querySelector('input[name="' + name + '"]:checked') || {}).value;
 
   // ---------- Today's quiz: five of your lifers, the same all day; a streak of days in a row ----------
-  const DAILY_KEY = 'lifelist.dailyQuiz', DAILY_LENGTH = 5;
+  // Ten birds a day: five by picture and five by ear, taking turns, and always hard (the wrong names are lookalikes from the same family)
+  const DAILY_KEY = 'lifelist.dailyQuiz', DAILY_LENGTH = 10, DAILY_EACH = 5;
   const todayIso = () => isoDay_(new Date());
   const readDaily = () => { try { return JSON.parse(localStorage.getItem(DAILY_KEY)) || null; } catch (e) { return null; } };
   function renderDaily() {
@@ -17,21 +20,27 @@
     const y = new Date(); y.setDate(y.getDate() - 1);
     const streak = rec && (rec.last === today || rec.last === isoDay_(y)) ? rec.streak : 0;
     const done = rec && rec.scores && rec.scores[today] !== undefined ? rec.scores[today] : undefined;      // today's score, if played
-    box.innerHTML = '<div><strong>Today\'s quiz</strong> <span class="ai-note">' + DAILY_LENGTH + ' of your lifers, by picture: the same all day</span></div>' +
+    box.innerHTML = '<div><strong>Today\'s quiz</strong> <span class="ai-note">' + DAILY_LENGTH + ' of your lifers, ' + DAILY_EACH + ' by picture and ' + DAILY_EACH +
+      ' by ear, with lookalike names: the same all day</span></div>' +
       '<p class="quiz-daily-state">' + (done !== undefined ? 'Done today: ' + done + ' out of ' + DAILY_LENGTH + '. ' : '') +
         (streak ? '<strong>' + streak + ' day' + (streak === 1 ? '' : 's') + ' in a row</strong>' + (done === undefined ? ': play today to keep it going.' : '.') : 'Play every day to build a streak.') +
         (rec && rec.best > 1 ? ' Your longest: ' + rec.best + ' days.' : '') + '</p>' +
       '<button type="button" class="button' + (done === undefined ? ' primary' : '') + ' small" id="quiz-daily-start">' + (done === undefined ? 'Play today\'s quiz' : 'Play it again') + '</button>';
   }
-  $('#quiz-daily').addEventListener('click', e => {
+  $('#quiz-daily').addEventListener('click', async e => {
     if (!e.target.closest('#quiz-daily-start') || !current) return;
-    quizRun++;
-    const day = todayIso(), rnd = seeded('daily ' + day), pool = quizPool_(current.d.lifers, checklist, stickers);
+    const run = ++quizRun;
+    const day = todayIso(), pool = quizPool_(current.d.lifers, checklist, stickers);
     if (pool.length < 4) { $('#quiz-best').textContent = 'Today\'s quiz needs at least four lifers with pictures.'; return; }
-    const birds = shuffled_(pool, rnd).slice(0, DAILY_LENGTH);
-    quiz = { mode: 'choice', level: 'easy', by: 'picture', pool, birds, daily: day,
-      allOptions: birds.map(sp => quizOptions_(sp, pool, 'easy', rnd, x => birdShape_(x.family, x.order))),
-      recordings: null, i: 0, score: 0, missed: [], about: 'Today\'s quiz', scopeText: '', scopeSize: pool.length };
+    const sounds = await loadSounds();
+    if (run !== quizRun) return;
+    const pick = dailyPick_(pool, sp => (sounds[sp.sci] || []).length > 0, DAILY_EACH, seeded('daily ' + day));
+    const rnd = seeded('daily options ' + day);
+    quiz = { mode: 'choice', level: 'hard', by: pick.some(x => x.ear) ? 'mixed' : 'picture', pool, birds: pick.map(x => x.sp), daily: day,
+      allOptions: pick.map(x => quizOptions_(x.sp, pool, 'hard', rnd, y => birdShape_(y.family, y.order))),
+      // one recording for each bird asked by ear (the same one all day), none for the pictures
+      recordings: pick.map(x => { if (!x.ear) return null; const rs = sounds[x.sp.sci]; return rs[Math.floor(rnd() * rs.length)]; }),
+      i: 0, score: 0, missed: [], about: 'Today\'s quiz', scopeText: '', scopeSize: pool.length };
     $('#quiz-setup').hidden = true;
     $('#quiz-game').hidden = false;
     quizQuestion();
@@ -122,7 +131,7 @@
     quiz.options = quiz.mode === 'choice' ? quiz.allOptions[quiz.i] : null;
     const next = quiz.birds[quiz.i + 1];
     if (next) new Image().src = stickerFor_(next, stickers).full;   // fetch the next picture while this one is answered
-    const rec = quiz.by === 'sound' ? soundInfo_(quiz.recordings[quiz.i]) : null;
+    const rec = byEar() ? soundInfo_(quiz.recordings[quiz.i]) : null;
     $('#quiz-game').innerHTML =
       '<div class="quiz-top"><span>Bird ' + (quiz.i + 1) + ' of ' + quiz.birds.length + '</span><span>Score: ' + quiz.score + '</span></div>' +
       // What was typed, and how many birds it matched; how it was read (the checked search) on hover
@@ -130,7 +139,7 @@
         num(quiz.scopeSize) + ' of your lifers</p>' : '') +
       // A friend's quiz: exactly as they played it
       (quiz.replay ? '<p class="quiz-scope">' + esc(quiz.replay.label) + '</p>' : '') +
-      (quiz.daily ? '<p class="quiz-scope">Today\'s quiz: the same five birds all day</p>' : '') +
+      (quiz.daily ? '<p class="quiz-scope">Today\'s quiz: ' + (byEar() ? 'by ear' : 'by picture') + ', with lookalike names</p>' : '') +
       (rec
         // By ear: the recording, and its credit (the XC number links to the species, so it's added after answering)
         ? '<div class="quiz-sound"><div class="quiz-sound-icon" aria-hidden="true">♪</div>' +
@@ -171,7 +180,7 @@
     const sp = quiz.birds[quiz.i];
     if (correct) quiz.score++; else quiz.missed.push(sp);
     $('#quiz-game .quiz-top span:last-child').textContent = 'Score: ' + quiz.score;
-    if (quiz.by === 'sound') {                                    // reveal the bird, and the full credit
+    if (byEar()) {                                                // reveal the bird, and the full credit
       const fig = $('#quiz-game .quiz-reveal');
       if (fig) { fig.hidden = false; fig.querySelector('img').alt = sp.common; }
       const rec = soundInfo_(quiz.recordings[quiz.i]), credit = $('#quiz-game .quiz-sound .sound-credit');
@@ -202,7 +211,7 @@
     if (newBest) { try { localStorage.setItem(key, String(quiz.score)); } catch (e) { /* storage blocked: no record kept */ } }
     $('#quiz-game').innerHTML =
       '<div class="quiz-result"><p class="quiz-final">' + quiz.score + ' out of ' + quiz.birds.length + '</p>' +
-      '<p>' + (daily ? '<strong>' + daily.streak + ' day' + (daily.streak === 1 ? '' : 's') + ' in a row.</strong> Come back tomorrow for five more.'
+      '<p>' + (daily ? '<strong>' + daily.streak + ' day' + (daily.streak === 1 ? '' : 's') + ' in a row.</strong> Come back tomorrow for ten more.'
         : newBest ? 'A new best!' : best ? 'Your best this way: ' + best + '.' : '') + '</p>' +
       (quiz.missed.length
         ? '<p class="quiz-missed-title">Birds to look at again:</p><ul class="quiz-missed">' + quiz.missed.map(sp =>
