@@ -34,8 +34,13 @@
     if (lifer) cards.push(card('lifer', 'Latest lifer', birdIcon(lifer.sci, lifer.familyLatin, lifer.order, 56) +
       '<span class="glance-main">' + esc(lifer.common) + '</span><span class="glance-sub">' + esc(date(lifer.date)) + (lifer.place ? ' · ' + esc(shortLoc(lifer.place)) : '') + '</span>',
       'data-sci="' + esc(lifer.sci) + '"'));
-    if (year) cards.push(card('year', year.year === new Date().getFullYear() ? year.year + ' so far' : 'Your ' + year.year, '<span class="glance-big">' + num(year.species) + '</span><span class="glance-main">species</span>' +
-      '<span class="glance-sub">' + num(yearLifers) + ' lifer' + (yearLifers === 1 ? '' : 's') + ' · ' + num(year.days) + ' day' + (year.days === 1 ? '' : 's') + ' out</span>',
+    // This year: species seen, how many were new for you, days out, and the year before at the same date
+    const thisYear = year && year.year === new Date().getFullYear(), before = year && (o.years || []).find(y => y.year === year.year - 1);
+    const today = new Date(), md = String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+    const lastAtDate = thisYear && before ? yearSoFar_(before, md) : 0;
+    if (year) cards.push(card('year', thisYear ? year.year + ' so far' : 'Your ' + year.year, '<span class="glance-big">' + num(year.species) + '</span><span class="glance-main">species seen' + (thisYear ? ' this year' : '') + '</span>' +
+      '<span class="glance-sub">' + (yearLifers ? num(yearLifers) + ' of them new for you · ' : '') + num(year.days) + ' day' + (year.days === 1 ? '' : 's') + ' out</span>' +
+      (thisYear && before ? '<span class="glance-sub glance-compare">' + (lastAtDate ? 'By this date in ' + before.year + ': ' + num(lastAtDate) + ' species' : 'None by this date in ' + before.year) + '</span>' : ''),
       'data-glance-go="' + year.from + '|' + year.to + '"'));
     const latest = newest && newest.trip, day = newest && newest.day;
     if (latest) cards.push(card('trip', 'Latest trip', '<span class="glance-main">' + esc(countryName(latest.country)) + '</span><span class="glance-sub">' + esc(rangeText(latest.from, latest.to)) + ' · ' + num(latest.species) + ' species</span>',
@@ -55,6 +60,67 @@
       goToSection($('#day-plate'));
     }
   });
+
+  // ---------- On this day: your days out and lifers on today's date in earlier years ----------
+  function renderOnThisDay(d) {
+    const box = $('#on-this-day'), t = onThisDay_(d.lifers, (d.outings && d.outings.days) || [], new Date());
+    box.hidden = !t.days.length && !t.lifers.length;
+    if (box.hidden) { box.innerHTML = ''; return; }
+    const [m, dd] = t.md.split('-').map(Number), when = new Date(2000, m - 1, dd).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+    const yearsAgo = y => { const n = new Date().getFullYear() - y; return n === 1 ? 'a year ago' : n + ' years ago'; };
+    box.innerHTML = '<h3 id="on-this-day-title">' + (t.soon ? 'Coming up: ' + esc(when) : 'On this day, ' + esc(when)) + '</h3>' +
+      (t.days.length ? '<ul class="otd-days">' + t.days.map(x => '<li><button type="button" class="text-button" data-otd-day="' + x.date + '">' + esc(date(new Date(x.date + 'T12:00:00'))) + '</button> ' +
+        '<span>' + yearsAgo(Number(x.date.slice(0, 4))) + (x.country ? ', in ' + esc(countryName(x.country)) : '') + ': ' + num(x.species) + ' species</span></li>').join('') + '</ul>' : '') +
+      (t.lifers.length ? '<p class="otd-lifers-head">Lifers on this date:</p><ul class="otd-lifers">' + t.lifers.map(l => { const sp = checklist.species[l.i];
+        return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 36) + '<span>' + birdButton(sp.sci, esc(sp.common)) + '<span class="since-when">' + l.date.getFullYear() + '</span></span></li>'; }).join('') + '</ul>' : '') +
+      (t.days.length ? '<p class="ai-note">A date opens that day in the Trip generator.</p>' : '');
+  }
+  $('#on-this-day').addEventListener('click', e => {
+    const b = e.target.closest('[data-otd-day]');
+    if (b) { showDayOut(b.dataset.otdDay, b.dataset.otdDay); goToSection($('#day-plate')); }
+  });
+
+  // ---------- The count's cards: a way into a section, or a list just below them ----------
+  const GAPS_FIRST = 24;
+  let countList = '', gapsAll = false;
+  function renderCountDetail() {
+    const box = $('#count-detail');
+    document.querySelectorAll('#stats [data-stat^="list:"]').forEach(b => b.setAttribute('aria-expanded', String(b.dataset.stat === 'list:' + countList)));
+    box.hidden = !countList || !current;
+    if (box.hidden) { box.innerHTML = ''; redrawTrail(); return; }
+    const d = current.d;
+    if (countList === 'threatened') {
+      const RANK = { CR: 0, EN: 1, VU: 2 };
+      const list = d.lifers.map(l => ({ l, sp: checklist.species[l.i] })).filter(x => THREATENED_.test(x.sp.iucn))
+        .sort((a, b) => RANK[a.sp.iucn.slice(0, 2)] - RANK[b.sp.iucn.slice(0, 2)] || a.sp.common.localeCompare(b.sp.common));
+      box.innerHTML = '<h3>Your threatened species</h3><p class="ai-note">The ' + num(list.length) + ' birds you\'ve seen that the IUCN Red List lists as Vulnerable, Endangered or Critically Endangered, the most threatened first.</p>' +
+        '<ul class="threat-list">' + list.map(({ l, sp }) => '<li>' + birdIcon(sp.sci, sp.family, sp.order, 40) + '<span>' + birdButton(sp.sci, esc(sp.common)) +
+          '<span class="threat-status">' + esc(IUCN_NAMES_[sp.iucn.slice(0, 2)] || sp.iucn) + ' · first seen ' + esc(date(l.date)) + '</span></span></li>').join('') + '</ul>';
+    } else {
+      const mine = new Set(Object.keys((d.stats && d.stats.countries) || {}).map(cc => countries && countries.byCode[cc] && countries.byCode[cc].region).filter(Boolean));
+      const gaps = familyGaps_(d.lifers, checklist, mine), near = gaps.filter(g => g.near.length).length;
+      const shown = gapsAll ? gaps : gaps.slice(0, GAPS_FIRST);
+      box.innerHTML = '<h3>Families you haven\'t seen yet <span class="ai-note">' + num(gaps.length) + ' of ' + num(d.totals.worldFamilies) + '</span></h3>' +
+        '<p class="ai-note">' + (near ? num(near) + ' of them live in parts of the world you\'ve already birded (marked), so they\'re the nearest to find; they come first, biggest families first. ' : '') +
+        'Each has an example: its most widespread bird.</p>' +
+        '<ul class="gap-list">' + shown.map(g => { const sp = checklist.species[g.example];
+          return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 40) + '<span><span class="gap-name">' + esc(g.familyEn) + ' <i>' + esc(g.family) + '</i>' +
+            (g.near.length ? '<span class="gap-near">Where you\'ve birded</span>' : '') + '</span>' +
+            '<span class="gap-where">' + num(g.species) + ' species · ' + esc(g.regions.join(', ') || 'Worldwide') + ' · e.g. ' + birdButton(sp.sci, esc(sp.common)) + '</span></span></li>'; }).join('') + '</ul>' +
+        (gaps.length > GAPS_FIRST ? '<p class="count-detail-more"><button type="button" class="text-button" data-gaps-all>' + (gapsAll ? 'Show fewer' : 'Show all ' + num(gaps.length)) + '</button></p>' : '');
+    }
+    redrawTrail();
+  }
+  $('#stats').addEventListener('click', e => {
+    const b = e.target.closest('[data-stat]');
+    if (!b) return;
+    const [kind, what] = b.dataset.stat.split(':');
+    if (kind === 'go') { goToSection($('#' + what)); return; }
+    countList = countList === what ? '' : what;
+    gapsAll = false;
+    renderCountDetail();
+  });
+  $('#count-detail').addEventListener('click', e => { if (e.target.closest('[data-gaps-all]')) { gapsAll = !gapsAll; renderCountDetail(); } });
 
   // ---------- Latest lifers: the newest few, Show all / Show fewer, and a search ----------
   const LIFERS_FIRST = 10, LIFERS_STEPS = [50, 100];   // shown at first; then these, or all

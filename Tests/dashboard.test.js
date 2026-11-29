@@ -322,3 +322,55 @@ test('newSince_: lifers not on the list last time, newest first', () => {
   assert.deepEqual([...run('newSince_(LS, ["Ardea cinerea"], CL)')].map(l => l.i), [1, 4]);
   assert.deepEqual(run('newSince_(LS, ["ardea cinerea", "Ardea alba", "Pandion haliaetus"], CL)').length, 0);
 });
+
+// ---- The year so far, on this day, families not yet seen, and the daily quiz ----
+test('yearSoFar_: species by a date of the year, from the year\'s day-by-day curve', () => {
+  ctx.YR = { curve: [['01-03', 10], ['05-20', 80], ['11-28', 200]] };
+  assert.equal(run('yearSoFar_(YR, "11-29")'), 200);
+  assert.equal(run('yearSoFar_(YR, "05-20")'), 80);
+  assert.equal(run('yearSoFar_(YR, "01-01")'), 0);
+  assert.equal(run('yearSoFar_(null, "06-01")'), 0);
+});
+
+test('onThisDay_: days out and lifers on today\'s date in earlier years, else the coming week', () => {
+  ctx.OL = [{ i: 0, date: new Date(2024, 10, 29) }, { i: 1, date: new Date(2026, 10, 29) }, { i: 2, date: new Date(2023, 11, 2) }];
+  ctx.OD = [{ date: '2024-11-29', species: 30, country: 'GB' }, { date: '2025-11-29', species: 12, country: 'ES' }, { date: '2023-12-02', species: 5, country: 'GB' }];
+  const t = plain(run('onThisDay_(OL, OD, new Date(2026, 10, 29))'));
+  assert.equal(t.soon, false);
+  assert.deepEqual(t.days.map(d => d.date), ['2025-11-29', '2024-11-29']);          // newest first, not this year's
+  assert.deepEqual(t.lifers.map(l => l.i), [0]);
+  const soon = plain(run('onThisDay_(OL, OD, new Date(2026, 10, 30))'));
+  assert.deepEqual([soon.soon, soon.md, soon.days.length, soon.lifers.length], [true, '12-02', 1, 1]);
+  assert.equal(plain(run('onThisDay_(OL, OD, new Date(2026, 5, 1))')).days.length, 0);
+});
+
+test('familyGaps_: families not yet seen, those where you\'ve birded first, with an example bird', () => {
+  ctx.CL = run('loadChecklist_(DATA)');
+  ctx.GL = [{ i: 0 }];                                                  // a Grey Heron: herons are seen
+  const gaps = plain(run('familyGaps_(GL, CL, new Set(["Europe"]))'));
+  assert.deepEqual(gaps.map(g => g.family), ['Corvidae', 'Columbidae', 'Pandionidae']);   // Europe first, bigger first; the Dodo's extinct
+  assert.deepEqual(gaps[0].near, ['Europe']);
+  assert.equal(run('CL').species[gaps[0].example].common, 'Carrion Crow');   // most widespread (a tie keeps the first)
+  assert.deepEqual(gaps[2].near, []);                                    // the Osprey is "Worldwide", not a region
+});
+
+test('dailyAfter_: a streak of days in a row, the longest kept, a replay the same day not counted twice', () => {
+  let r = plain(run('dailyAfter_(null, "2026-11-27", 3)'));
+  assert.deepEqual([r.streak, r.best], [1, 1]);
+  ctx.R = r; r = plain(run('dailyAfter_(R, "2026-11-28", 4)'));
+  assert.deepEqual([r.streak, r.best], [2, 2]);
+  ctx.R = r; r = plain(run('dailyAfter_(R, "2026-11-28", 5)'));
+  assert.deepEqual([r.streak, r.scores['2026-11-28']], [2, 5]);          // played again: best score kept, streak the same
+  ctx.R = r; r = plain(run('dailyAfter_(R, "2026-12-01", 2)'));
+  assert.deepEqual([r.streak, r.best], [1, 2]);                          // a day missed: starts again
+});
+
+test('familyGaps_: a region counts for a family only where a tenth of its species breed (no "European" tyrant flycatchers)', () => {
+  const R = ['Europe', 'S America'];
+  const sp = (n, reg) => ['Genus sp' + n, 'Flycatcher ' + n, '', 0, 'LC', '', reg.reduce((b, r) => b | (1 << R.indexOf(r)), 0), 0];
+  ctx.FD = { version: 't', regions: R, orders: ['Passeriformes'], families: [['Tyrannidae', 'Tyrant Flycatchers', 0]],
+    fields: ['sci', 'common', 'alt', 'family', 'iucn', 'code', 'regions', 'extinct'],
+    species: Array.from({ length: 20 }, (_, k) => sp(k, k === 0 ? ['S America', 'Europe'] : ['S America'])) };   // 1 of 20 in "Europe"
+  const g = plain(run('familyGaps_([], loadChecklist_(FD), new Set(["Europe"]))'));
+  assert.deepEqual([g[0].regions, g[0].near], [['S America'], []]);
+});

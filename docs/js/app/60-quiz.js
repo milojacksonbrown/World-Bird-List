@@ -7,7 +7,38 @@
   const readBest = k => { try { return Number(localStorage.getItem(k)) || 0; } catch (e) { return 0; } };
   const quizSetting = name => (document.querySelector('input[name="' + name + '"]:checked') || {}).value;
 
+  // ---------- Today's quiz: five of your lifers, the same all day; a streak of days in a row ----------
+  const DAILY_KEY = 'lifelist.dailyQuiz', DAILY_LENGTH = 5;
+  const todayIso = () => isoDay_(new Date());
+  const readDaily = () => { try { return JSON.parse(localStorage.getItem(DAILY_KEY)) || null; } catch (e) { return null; } };
+  function renderDaily() {
+    const box = $('#quiz-daily'), rec = readDaily(), today = todayIso();
+    if (!current) { box.innerHTML = ''; return; }
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    const streak = rec && (rec.last === today || rec.last === isoDay_(y)) ? rec.streak : 0;
+    const done = rec && rec.scores && rec.scores[today] !== undefined ? rec.scores[today] : undefined;      // today's score, if played
+    box.innerHTML = '<div><strong>Today\'s quiz</strong> <span class="ai-note">' + DAILY_LENGTH + ' of your lifers, by picture: the same all day</span></div>' +
+      '<p class="quiz-daily-state">' + (done !== undefined ? 'Done today: ' + done + ' out of ' + DAILY_LENGTH + '. ' : '') +
+        (streak ? '<strong>' + streak + ' day' + (streak === 1 ? '' : 's') + ' in a row</strong>' + (done === undefined ? ': play today to keep it going.' : '.') : 'Play every day to build a streak.') +
+        (rec && rec.best > 1 ? ' Your longest: ' + rec.best + ' days.' : '') + '</p>' +
+      '<button type="button" class="button' + (done === undefined ? ' primary' : '') + ' small" id="quiz-daily-start">' + (done === undefined ? 'Play today\'s quiz' : 'Play it again') + '</button>';
+  }
+  $('#quiz-daily').addEventListener('click', e => {
+    if (!e.target.closest('#quiz-daily-start') || !current) return;
+    quizRun++;
+    const day = todayIso(), rnd = seeded('daily ' + day), pool = quizPool_(current.d.lifers, checklist, stickers);
+    if (pool.length < 4) { $('#quiz-best').textContent = 'Today\'s quiz needs at least four lifers with pictures.'; return; }
+    const birds = shuffled_(pool, rnd).slice(0, DAILY_LENGTH);
+    quiz = { mode: 'choice', level: 'easy', by: 'picture', pool, birds, daily: day,
+      allOptions: birds.map(sp => quizOptions_(sp, pool, 'easy', rnd, x => birdShape_(x.family, x.order))),
+      recordings: null, i: 0, score: 0, missed: [], about: 'Today\'s quiz', scopeText: '', scopeSize: pool.length };
+    $('#quiz-setup').hidden = true;
+    $('#quiz-game').hidden = false;
+    quizQuestion();
+  });
+
   function quizReset() {
+    renderDaily();
     quiz = null;
     $('#quiz-game').hidden = true;
     $('#quiz-setup').hidden = false;
@@ -99,6 +130,7 @@
         num(quiz.scopeSize) + ' of your lifers</p>' : '') +
       // A friend's quiz: exactly as they played it
       (quiz.replay ? '<p class="quiz-scope">' + esc(quiz.replay.label) + '</p>' : '') +
+      (quiz.daily ? '<p class="quiz-scope">Today\'s quiz: the same five birds all day</p>' : '') +
       (rec
         // By ear: the recording, and its credit (the XC number links to the species, so it's added after answering)
         ? '<div class="quiz-sound"><div class="quiz-sound-icon" aria-hidden="true">♪</div>' +
@@ -161,17 +193,23 @@
   }
 
   function quizEnd() {
-    const key = quizBestKey(quiz.mode, quiz.level, quiz.by), best = quiz.replay ? 0 : readBest(key), newBest = !quiz.replay && quiz.score > best;
+    const key = quizBestKey(quiz.mode, quiz.level, quiz.by), best = quiz.replay || quiz.daily ? 0 : readBest(key), newBest = !quiz.replay && !quiz.daily && quiz.score > best;
+    let daily = null;
+    if (quiz.daily) {                                  // today's quiz: the streak
+      daily = dailyAfter_(readDaily(), quiz.daily, quiz.score);
+      try { localStorage.setItem(DAILY_KEY, JSON.stringify(daily)); } catch (e) { /* not kept */ }
+    }
     if (newBest) { try { localStorage.setItem(key, String(quiz.score)); } catch (e) { /* storage blocked: no record kept */ } }
     $('#quiz-game').innerHTML =
       '<div class="quiz-result"><p class="quiz-final">' + quiz.score + ' out of ' + quiz.birds.length + '</p>' +
-      '<p>' + (newBest ? 'A new best!' : best ? 'Your best this way: ' + best + '.' : '') + '</p>' +
+      '<p>' + (daily ? '<strong>' + daily.streak + ' day' + (daily.streak === 1 ? '' : 's') + ' in a row.</strong> Come back tomorrow for five more.'
+        : newBest ? 'A new best!' : best ? 'Your best this way: ' + best + '.' : '') + '</p>' +
       (quiz.missed.length
         ? '<p class="quiz-missed-title">Birds to look at again:</p><ul class="quiz-missed">' + quiz.missed.map(sp =>
             '<li>' + birdIcon(sp.sci, sp.family, sp.order, 36) + birdButton(sp.sci, esc(sp.common)) + '</li>').join('') + '</ul>'
         : '<p>You named every one.</p>') +
       '<div class="quiz-friends-result" aria-live="polite"></div>' +
-      '<p class="quiz-again"><button type="button" class="button primary quiz-replay">' + (quiz.replay ? 'A quiz of my own' : 'Play again') + '</button> ' +
+      '<p class="quiz-again"><button type="button" class="button primary ' + (quiz.daily ? 'quiz-change">A full round of ten' : 'quiz-replay">' + (quiz.replay ? 'A quiz of my own' : 'Play again')) + '</button> ' +
       '<button type="button" class="button quiz-change">Change the settings</button></p></div>';
     quizShared(quiz);                                  // friends: shared with them, a challenge, or how you did on theirs
   }

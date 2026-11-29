@@ -165,6 +165,8 @@
         <h2 id="count-title">The count</h2>
         <p id="milestone-news" class="milestone-news" role="status" hidden></p>
         <div id="stats" class="stats"></div>
+        <!-- A list opened from a card above: the families you haven't seen, or your threatened species (app.js: 10-dashboard) -->
+        <div id="count-detail" class="count-detail" hidden></div>
       </section>
       <section id="glance" class="glance" aria-label="At a glance" hidden></section>
       <!-- Milestones: your 500th lifer, your 100th family, a new country (app.js); shown with The count -->
@@ -196,6 +198,8 @@
           <button type="button" role="radio" data-ymode="all" aria-checked="false" tabindex="-1">All species</button>
         </div>
       </div>
+      <!-- On this day in earlier years: days out and lifers on today's date (app.js: renderOnThisDay) -->
+      <section id="on-this-day" class="on-this-day kind-time" aria-labelledby="on-this-day-title" hidden></section>
       <div class="charts" data-show="lifers">
         <figure class="chart lifer-charts kind-lifer"><figcaption>Lifers per year</figcaption><div class="chart-box"><canvas id="chart-years" role="img" aria-label="Bar chart of lifers per year"></canvas></div></figure>
         <figure class="chart lifer-charts kind-lifer"><figcaption>Lifers per month</figcaption><div class="chart-box"><canvas id="chart-months" role="img" aria-label="Bar chart of lifers per month of the year"></canvas></div></figure>
@@ -363,6 +367,8 @@
         <button id="quiz-reset" type="button" class="button small plate-reset"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M15.5 10a5.5 5.5 0 1 1-1.8-4.1"/><path d="M14.2 2.6v3.6h-3.6"/></svg>Reset</button></div>
       <p class="caption">How well do you know your own lifers? Name ten of them, from a picture or by ear.</p>
       <div id="quiz-setup" class="quiz-setup">
+        <!-- Today's quiz: five of your lifers, the same all day, and a streak of days in a row (app.js: 60-quiz) -->
+        <div id="quiz-daily" class="quiz-daily"></div>
         <div id="quiz-friends" class="quiz-friends" hidden></div>
         <fieldset class="quiz-choice">
           <legend>Name it by</legend>

@@ -6,6 +6,8 @@
     const fixes = getFixes();
     $('#unmatched-plate').hidden = !d.unmatched.length && !fixes.size;
     $('#section-nav a[href="#unmatched-plate"]').hidden = $('#unmatched-plate').hidden;   // no button for a hidden section
+    // Its button says which it is: names still to check (and how many), or only the fixes you've made (to undo one)
+    $('#section-nav a[href="#unmatched-plate"] .nav-label').textContent = d.unmatched.length ? 'Names to check (' + d.unmatched.length + ')' : 'Your name fixes';
     $('#unmatched').innerHTML = d.unmatched.map((u, i) =>
       '<li data-i="' + i + '">' +
         '<div class="um-name"><span class="sci">' + esc(u.sci) + '</span> ' + esc(u.common) +

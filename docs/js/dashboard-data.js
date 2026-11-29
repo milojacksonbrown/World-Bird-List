@@ -535,13 +535,14 @@ function outings_(rows, index) {
   const byYear = new Map();
   sorted.forEach(d => {
     const y = Number(d.date.slice(0, 4));
-    const e = byYear.get(y) || { year: y, from: y + '-01-01', to: y + '-12-31', days: 0, subs: new Set(), sp: new Set() };
+    const e = byYear.get(y) || { year: y, from: y + '-01-01', to: y + '-12-31', days: 0, subs: new Set(), sp: new Set(), curve: [] };
     e.days++;
     d.subs.forEach(x => e.subs.add(x));
     d.sp.forEach(x => e.sp.add(x));
+    e.curve.push([d.date.slice(5), e.sp.size]);           // species so far that year, day by day ("11-29", 641)
     byYear.set(y, e);
   });
-  const years = [...byYear.values()].map(e => ({ year: e.year, from: e.from, to: e.to, days: e.days, lists: e.subs.size, species: e.sp.size }))
+  const years = [...byYear.values()].map(e => ({ year: e.year, from: e.from, to: e.to, days: e.days, lists: e.subs.size, species: e.sp.size, curve: e.curve }))
     .sort((a, b) => b.year - a.year);
   return { days, trips: trips.reverse(), years };
 }
@@ -1077,6 +1078,75 @@ function togetherWith_(spots, has, lifers) {
   const byDate = met.slice().sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
   const at = s => ({ date: s.date, loc: s.loc });
   return { days: days.size, outings: met.length, species: [...species], lifers: together, first: at(byDate[0]), last: at(byDate[byDate.length - 1]) };
+}
+
+// ---------- A year so far, on this day, families not yet seen, and the daily quiz ----------
+/** Species seen in a year by a day of the year ("11-29"), from outings_'s year curve: for "by this date last year". */
+function yearSoFar_(year, md) {
+  let n = 0;
+  (year && year.curve || []).forEach(([d, k]) => { if (d <= md) n = k; });
+  return n;
+}
+
+/**
+ * On this day in earlier years: your days out and lifers on today's date (month and day). If there are none, the
+ * nearest ones in the coming week instead (soon: true).
+ * @param {Array<{i, date:Date}>} lifers  @param {Array<{date:string, species:number, country:string}>} days  @param {Date} today
+ * @return {{md:string, soon:boolean, days:Array, lifers:Array}}
+ */
+function onThisDay_(lifers, days, today) {
+  const y = today.getFullYear(), mdOf = d => String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const pick = md => ({
+    days: days.filter(d => d.date.slice(5) === md && Number(d.date.slice(0, 4)) < y).sort((a, b) => (a.date < b.date ? 1 : -1)),
+    lifers: lifers.filter(l => l.date && mdOf(l.date) === md && l.date.getFullYear() < y),
+  });
+  const md = mdOf(today), now = pick(md);
+  if (now.days.length || now.lifers.length) return Object.assign({ md, soon: false }, now);
+  for (let k = 1; k <= 7; k++) {
+    const t = new Date(y, today.getMonth(), today.getDate() + k), next = pick(mdOf(t));
+    if (next.days.length || next.lifers.length) return Object.assign({ md: mdOf(t), soon: true }, next);
+  }
+  return { md, soon: false, days: [], lifers: [] };
+}
+
+/**
+ * The bird families you haven't seen yet, with where they breed and an example bird (the most widespread).
+ * A region counts for a family only if at least a tenth of its species breed there: AviList's regions come from
+ * countries, so a handful of South American flycatchers in French Guiana (part of France) would otherwise make
+ * tyrant flycatchers "European". Where they only pass through or stray doesn't count either. Families found in a region you've birded in come first.
+ * @param {Set<string>} myRegions  the AviList regions of the countries you've birded in
+ * @return {Array<{family, familyEn, species:number, regions:string[], near:string[], example:number}>}
+ */
+function familyGaps_(lifers, checklist, myRegions) {
+  const seen = new Set(lifers.map(l => checklist.species[l.i].family));
+  const fams = new Map();
+  checklist.species.forEach(sp => {
+    if (sp.extinct || seen.has(sp.family)) return;
+    const f = fams.get(sp.family) || { family: sp.family, familyEn: sp.familyEn, species: 0, regions: new Map(), example: sp.i, reach: -1 };
+    f.species++;
+    const where = sp.regions;
+    where.forEach(r => f.regions.set(r, (f.regions.get(r) || 0) + 1));
+    if (where.length > f.reach) { f.reach = where.length; f.example = sp.i; }
+    fams.set(sp.family, f);
+  });
+  return [...fams.values()].map(f => {
+    const regions = [...f.regions].filter(([r, n]) => r !== 'Worldwide' && n >= Math.max(1, Math.ceil(f.species / 10)))
+      .sort((a, b) => b[1] - a[1]).map(([r]) => r);                 // where most of them are, first
+    return { family: f.family, familyEn: f.familyEn, species: f.species, regions, near: regions.filter(r => myRegions.has(r)), example: f.example };
+  }).sort((a, b) => (b.near.length > 0) - (a.near.length > 0) || b.species - a.species || a.familyEn.localeCompare(b.familyEn));
+}
+
+/** The daily quiz's record after a round on a day ("2026-11-29"): a streak of days in a row, and the best one. */
+function dailyAfter_(rec, day, score) {
+  rec = rec || { last: '', streak: 0, best: 0, scores: {} };
+  const scores = Object.assign({}, rec.scores || {});
+  if (rec.last === day) return Object.assign({}, rec, { scores: Object.assign(scores, { [day]: Math.max(score, scores[day] || 0) }) });
+  const d = new Date(day + 'T12:00:00'), y = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1);
+  const yesterday = y.getFullYear() + '-' + String(y.getMonth() + 1).padStart(2, '0') + '-' + String(y.getDate()).padStart(2, '0');
+  const streak = rec.last === yesterday ? rec.streak + 1 : 1;
+  scores[day] = score;
+  Object.keys(scores).sort().slice(0, -60).forEach(k => delete scores[k]);    // the latest 60 days are plenty
+  return { last: day, streak, best: Math.max(rec.best || 0, streak), scores };
 }
 
 // ---------- Finding a bird by name: the search box, and links to a fact file ----------

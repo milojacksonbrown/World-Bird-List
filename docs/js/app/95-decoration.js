@@ -257,6 +257,8 @@
     // …nor anything in the page itself: with the title folded down, the stickers placed around it would
     // otherwise reach the sections below
     blocked.push({ l: main.left, r: main.right, t: headBottom, b: footTop });
+    const placedBoxes = [];                                      // the stickers placed so far
+    const clearOfStickers = (x, y, s, gap) => placedBoxes.every(o => x + s + gap < o.l || x - gap > o.r || y + s + gap < o.t || y - gap > o.b);
     const clear = (x, y, s, gap) => blocked.every(o => x + s + gap < o.l || x - gap > o.r || y + s + gap < o.t || y - gap > o.b);
 
     // The dotted route, as points on the page, to tell "inside the loop" from "outside it"
@@ -288,7 +290,7 @@
         const tries = r ? Math.max(8, Math.round(r / 4)) : 1;
         for (let a = 0; a < tries; a++) {
           const x = cx - s / 2 + r * Math.cos(2 * Math.PI * a / tries), y = cy - s / 2 + r * Math.sin(2 * Math.PI * a / tries);
-          if (ok(x, y)) { blocked.push({ l: x, r: x + s, t: y, b: y + s }); return [x, y]; }
+          if (ok(x, y)) { blocked.push({ l: x, r: x + s, t: y, b: y + s }); placedBoxes.push({ l: x, r: x + s, t: y, b: y + s }); return [x, y]; }
         }
       }
       return null;                                                 // no room: leave this one out
@@ -313,6 +315,17 @@
         const room = Math.max(0, gutter - s);
         x = onLeft ? left - 12 - s - rnd() * room : right + 12 + rnd() * room;
         y = headBottom + step * (k + 0.2 + rnd() * 0.6);
+        // Clear of the stickers already placed (the title's can reach down into the margins when the title area is
+        // tall): nudged up or down within its own slot, else left out. (Tucking a little over the page's edge is fine.)
+        if (!clearOfStickers(x, y, s, 10)) {
+          const lo = headBottom + step * k, hi = Math.min(headBottom + step * (k + 1), footTop - s);
+          let spot = null;
+          for (let d = 12; d <= step && !spot; d += 12) for (const yy of [y + d, y - d]) if (yy >= lo && yy <= hi && clearOfStickers(x, yy, s, 10)) { spot = yy; break; }
+          if (spot === null) return '';
+          y = spot;
+        }
+        blocked.push({ l: x, r: x + s, t: y, b: y + s });
+        placedBoxes.push({ l: x, r: x + s, t: y, b: y + s });
       } else {
         // By the title and the footer they aren't squeezed into a margin, so they keep a steady size
         s = Math.round(76 + rnd() * 22);

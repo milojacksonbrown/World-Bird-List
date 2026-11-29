@@ -143,6 +143,10 @@ const routeTop = page => page.evaluate(() => {
       .map(r => [r.left, r.right]));
     check('bird stickers are on the page', stickers.length >= 8, stickers.length + ' stickers');
     check('no sticker pokes off the edge', stickers.every(([l, r]) => l >= 0 && r <= 1440));
+    check('no two stickers overlap', await page.evaluate(() => {
+      const r = [...document.querySelectorAll('#lifer-scatter .scatter-sticker')].map(s => ({ l: s.offsetLeft, t: s.offsetTop, r: s.offsetLeft + s.offsetWidth, b: s.offsetTop + s.offsetHeight }));
+      return r.every((a, i) => r.every((b, j) => j <= i || a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t));
+    }));
     check('nothing makes the page scroll sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     check('milestones are listed', (await page.locator('.milestone').count()) >= 1);
     check('the next lifer and family milestones are shown', (await page.locator('.milestone-next-card').count()) === 2);
@@ -158,6 +162,29 @@ const routeTop = page => page.evaluate(() => {
     check('one kind shows every one of them, oldest included (the 10th lifer)', await page.evaluate(() =>
       [...document.querySelectorAll('.milestone-title')].some(t => /10th lifer/i.test(t.textContent))));
     await page.click('[data-mkind="all"]');
+    // ---- The count's cards: lists below them, or their sections ----
+    check('Threatened lists your threatened species, and Families the families you haven\'t seen', await (async () => {
+      await page.click('#stats [data-stat="list:threatened"]');
+      const threats = await page.locator('#count-detail .threat-list li').count();
+      await page.click('#stats [data-stat="list:families"]');
+      const gaps = await page.locator('#count-detail .gap-list li').count(), head = await page.textContent('#count-detail h3');
+      await page.click('#stats [data-stat="list:families"]');                       // and closes again
+      return threats >= 1 && gaps >= 10 && /Families you haven't seen yet/.test(head) && await page.evaluate(() => document.querySelector('#count-detail').hidden);
+    })());
+    check('the year card says what its numbers are', /species seen this year/.test(await page.textContent('#glance')));
+    check('Today\'s quiz: five birds, then a streak', await (async () => {
+      await page.click('#section-nav a[href="#quiz-plate"]');
+      await page.click('#quiz-daily-start');
+      for (let k = 0; k < 5; k++) {
+        await page.click('#quiz-game .quiz-option[data-n="0"]');
+        await page.click('#quiz-game .quiz-next');
+      }
+      const result = await page.textContent('#quiz-game .quiz-result');
+      await page.click('#quiz-game .quiz-change');
+      const state = await page.textContent('#quiz-daily');
+      await page.click('#section-nav a[href="#count-plate"]');
+      return /out of 5/.test(result) && /1 day in a row/.test(result) && /Done today/.test(state) && /1 day in a row/.test(state);
+    })());
 
     const sections = await page.evaluate(() => [...document.querySelectorAll('#section-nav a')].filter(a => !a.hidden).map(a => a.getAttribute('href').slice(1)));
     for (const id of sections) {

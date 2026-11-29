@@ -946,6 +946,8 @@ body:has(#dashboard:not([hidden])) .preview { display: none; }
   .top-pair > .plate { margin: 0; }
   .top-pair .glance { margin: 0; grid-template-columns: 1fr; grid-auto-rows: 1fr; }
   .top-pair:has(> .glance[hidden]) { grid-template-columns: 1fr; }
+  /* With a long list open under The count, the cards keep their own height rather than stretching down beside it */
+  .top-pair:has(#count-detail:not([hidden])) .glance { grid-auto-rows: auto; align-content: start; }
 }
 .years-tools { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 18px; }
 .years-tools .caption { flex: 1 1 26em; margin: 0; }
@@ -1423,3 +1425,35 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .friend-trip-newcount { margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--kind-lifer); color: var(--ink); font: 600 0.75rem var(--sans); vertical-align: 3px; }
 .friend-trip.is-new { box-shadow: 0 0 0 2px var(--kind-lifer); }
 .ff-share { margin: 14px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* The count's cards that are a way in: to a section, or a list below them */
+.stat-go { display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.stat-go:hover { border-color: var(--green-soft); }
+.stat-go[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--green-soft), var(--card-shadow); }
+.stat-more { display: block; margin-top: 6px; font: 600 0.82rem var(--sans); color: var(--green); }
+.count-detail { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--rule); border-radius: var(--card-radius); background: var(--card-raised); }
+.count-detail h3 { margin: 0 0 4px; font: 600 1.1rem var(--serif); color: var(--green); }
+.count-detail .ai-note { margin: 0 0 10px; }
+.gap-list, .threat-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 16px; }
+.gap-list li, .threat-list li { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.gap-list li > span, .threat-list li > span { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.gap-name { font-weight: 600; }
+.gap-name i, .gap-where { font-weight: 400; color: var(--ink-soft); font-size: 0.85rem; }
+.gap-near { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 999px; background: var(--green); color: var(--paper); font: 600 0.7rem var(--sans); vertical-align: 1px; }
+.threat-status { font-size: 0.85rem; color: var(--ink-soft); }
+.count-detail-more { margin-top: 10px; }
+.glance-compare { margin-top: 2px; font-style: italic; }
+/* On this day, in Through the years */
+.on-this-day { margin: 4px 0 16px; padding: 12px 16px; border: 1px solid var(--rule); border-top: 3px solid var(--accent, var(--rule)); border-radius: var(--card-radius); background: var(--card-raised); box-shadow: var(--card-shadow); }
+.on-this-day h3 { margin: 0 0 6px; font: 600 1.1rem var(--serif); color: var(--green); }
+.otd-days { margin: 0 0 6px; padding: 0; list-style: none; }
+.otd-days li { margin: 2px 0; }
+.otd-lifers-head { margin: 8px 0 4px; font-weight: 600; font-size: 0.92rem; }
+.otd-lifers { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 6px; padding: 0; list-style: none; }
+.otd-lifers li { display: flex; align-items: center; gap: 6px; }
+.otd-lifers li > span { display: flex; flex-direction: column; line-height: 1.2; }
+/* Today's quiz, at the top of Test yourself */
+.quiz-daily { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 14px; padding: 12px 14px; border: 1px solid var(--rule); border-left: 4px solid var(--kind-lifer); border-radius: 10px; background: var(--card-raised); }
+.quiz-daily > div { flex: 1 1 100%; }
+.quiz-daily-state { margin: 0; flex: 1 1 auto; font-size: 0.92rem; }
+.quiz-daily:empty { display: none; }

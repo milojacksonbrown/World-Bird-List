@@ -132,16 +132,21 @@
     $('#source-label').textContent = label;
     $('#bird-find').hidden = false;
     $('#stats').innerHTML = [
-      // Each card's top edge says what kind of number it is (styles.css: kind-species, kind-place…)
-      ['Species', num(t.species), 'of ' + num(t.worldSpecies) + ' living species · ' + pct(t.worldPct), 'species'],
-      ['Families', num(t.families), 'of ' + num(t.worldFamilies), 'species'],
+      // Each card's top edge says what kind of number it is (styles.css: kind-species, kind-place…).
+      // Some are a way in: to a section, or to a list just below the cards
+      ['Species', num(t.species), 'of ' + num(t.worldSpecies) + ' living species · ' + pct(t.worldPct), 'species', 'go:lifers-plate', 'See them in Latest lifers'],
+      ['Families', num(t.families), 'of ' + num(t.worldFamilies), 'species', 'list:families', 'See the ones you haven\'t seen'],
       ['Orders', num(t.orders), 'of ' + num(t.worldOrders), 'species'],
-      ['Countries', num(t.countries), 'where you\'ve recorded a species', 'place'],
-      ['Threatened', num(t.threatened), 'species listed Vulnerable or worse (IUCN)', 'species'],
+      ['Countries', num(t.countries), 'where you\'ve recorded a species', 'place', 'go:world-plate', 'See them on the map'],
+      ['Threatened', num(t.threatened), 'species listed Vulnerable or worse (IUCN)', 'species', t.threatened ? 'list:threatened' : '', 'See which they are'],
       ['Records', num(t.records), num(t.skipped) + ' not countable (sp., slashes, hybrids)', 'other'],
-    ].map(([label, n, of, kind]) =>
-      '<div class="stat kind-' + kind + '"><span class="n">' + n + '</span><span class="label">' + esc(label) + '</span><span class="of">' + esc(of) + '</span></div>'
-    ).join('');
+    ].map(([label, n, of, kind, act, more]) => {
+      const inner = '<span class="n">' + n + '</span><span class="label">' + esc(label) + '</span><span class="of">' + esc(of) + '</span>';
+      return act ? '<button type="button" class="stat stat-go kind-' + kind + '" data-stat="' + act + '"' + (act.startsWith('list:') ? ' aria-expanded="false" aria-controls="count-detail"' : '') + '>' +
+        inner + '<span class="stat-more">' + esc(more) + ' ' + (act.startsWith('list:') ? '▾' : '→') + '</span></button>'
+        : '<div class="stat kind-' + kind + '">' + inner + '</div>';
+    }).join('');
+    renderCountDetail();                       // a list opened from a card stays open, redrawn for this file
 
     renderLifers();
     renderAsk();                               // re-runs the last question on the new numbers (e.g. after a fix)
@@ -162,6 +167,7 @@
     renderMap(d);
     setupDayOut(d);                            // Trip generator: its choices, nothing shown until one is picked
     renderGlance(d);                           // at a glance: latest lifer, this year, latest trip
+    renderOnThisDay(d);                        // Through the years: this date in earlier years
     renderMilestones(d, label, keepPlace);     // milestones, and any that are new since the last visit
     renderFriends();                           // Friends: your shared list, and the friend you're comparing with
     redrawTrail();                             // the page is taller now: redraw the decorative route
@@ -215,8 +221,13 @@
     if (lifer) cards.push(card('lifer', 'Latest lifer', birdIcon(lifer.sci, lifer.familyLatin, lifer.order, 56) +
       '<span class="glance-main">' + esc(lifer.common) + '</span><span class="glance-sub">' + esc(date(lifer.date)) + (lifer.place ? ' · ' + esc(shortLoc(lifer.place)) : '') + '</span>',
       'data-sci="' + esc(lifer.sci) + '"'));
-    if (year) cards.push(card('year', year.year === new Date().getFullYear() ? year.year + ' so far' : 'Your ' + year.year, '<span class="glance-big">' + num(year.species) + '</span><span class="glance-main">species</span>' +
-      '<span class="glance-sub">' + num(yearLifers) + ' lifer' + (yearLifers === 1 ? '' : 's') + ' · ' + num(year.days) + ' day' + (year.days === 1 ? '' : 's') + ' out</span>',
+    // This year: species seen, how many were new for you, days out, and the year before at the same date
+    const thisYear = year && year.year === new Date().getFullYear(), before = year && (o.years || []).find(y => y.year === year.year - 1);
+    const today = new Date(), md = String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+    const lastAtDate = thisYear && before ? yearSoFar_(before, md) : 0;
+    if (year) cards.push(card('year', thisYear ? year.year + ' so far' : 'Your ' + year.year, '<span class="glance-big">' + num(year.species) + '</span><span class="glance-main">species seen' + (thisYear ? ' this year' : '') + '</span>' +
+      '<span class="glance-sub">' + (yearLifers ? num(yearLifers) + ' of them new for you · ' : '') + num(year.days) + ' day' + (year.days === 1 ? '' : 's') + ' out</span>' +
+      (thisYear && before ? '<span class="glance-sub glance-compare">' + (lastAtDate ? 'By this date in ' + before.year + ': ' + num(lastAtDate) + ' species' : 'None by this date in ' + before.year) + '</span>' : ''),
       'data-glance-go="' + year.from + '|' + year.to + '"'));
     const latest = newest && newest.trip, day = newest && newest.day;
     if (latest) cards.push(card('trip', 'Latest trip', '<span class="glance-main">' + esc(countryName(latest.country)) + '</span><span class="glance-sub">' + esc(rangeText(latest.from, latest.to)) + ' · ' + num(latest.species) + ' species</span>',
@@ -236,6 +247,67 @@
       goToSection($('#day-plate'));
     }
   });
+
+  // ---------- On this day: your days out and lifers on today's date in earlier years ----------
+  function renderOnThisDay(d) {
+    const box = $('#on-this-day'), t = onThisDay_(d.lifers, (d.outings && d.outings.days) || [], new Date());
+    box.hidden = !t.days.length && !t.lifers.length;
+    if (box.hidden) { box.innerHTML = ''; return; }
+    const [m, dd] = t.md.split('-').map(Number), when = new Date(2000, m - 1, dd).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+    const yearsAgo = y => { const n = new Date().getFullYear() - y; return n === 1 ? 'a year ago' : n + ' years ago'; };
+    box.innerHTML = '<h3 id="on-this-day-title">' + (t.soon ? 'Coming up: ' + esc(when) : 'On this day, ' + esc(when)) + '</h3>' +
+      (t.days.length ? '<ul class="otd-days">' + t.days.map(x => '<li><button type="button" class="text-button" data-otd-day="' + x.date + '">' + esc(date(new Date(x.date + 'T12:00:00'))) + '</button> ' +
+        '<span>' + yearsAgo(Number(x.date.slice(0, 4))) + (x.country ? ', in ' + esc(countryName(x.country)) : '') + ': ' + num(x.species) + ' species</span></li>').join('') + '</ul>' : '') +
+      (t.lifers.length ? '<p class="otd-lifers-head">Lifers on this date:</p><ul class="otd-lifers">' + t.lifers.map(l => { const sp = checklist.species[l.i];
+        return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 36) + '<span>' + birdButton(sp.sci, esc(sp.common)) + '<span class="since-when">' + l.date.getFullYear() + '</span></span></li>'; }).join('') + '</ul>' : '') +
+      (t.days.length ? '<p class="ai-note">A date opens that day in the Trip generator.</p>' : '');
+  }
+  $('#on-this-day').addEventListener('click', e => {
+    const b = e.target.closest('[data-otd-day]');
+    if (b) { showDayOut(b.dataset.otdDay, b.dataset.otdDay); goToSection($('#day-plate')); }
+  });
+
+  // ---------- The count's cards: a way into a section, or a list just below them ----------
+  const GAPS_FIRST = 24;
+  let countList = '', gapsAll = false;
+  function renderCountDetail() {
+    const box = $('#count-detail');
+    document.querySelectorAll('#stats [data-stat^="list:"]').forEach(b => b.setAttribute('aria-expanded', String(b.dataset.stat === 'list:' + countList)));
+    box.hidden = !countList || !current;
+    if (box.hidden) { box.innerHTML = ''; redrawTrail(); return; }
+    const d = current.d;
+    if (countList === 'threatened') {
+      const RANK = { CR: 0, EN: 1, VU: 2 };
+      const list = d.lifers.map(l => ({ l, sp: checklist.species[l.i] })).filter(x => THREATENED_.test(x.sp.iucn))
+        .sort((a, b) => RANK[a.sp.iucn.slice(0, 2)] - RANK[b.sp.iucn.slice(0, 2)] || a.sp.common.localeCompare(b.sp.common));
+      box.innerHTML = '<h3>Your threatened species</h3><p class="ai-note">The ' + num(list.length) + ' birds you\'ve seen that the IUCN Red List lists as Vulnerable, Endangered or Critically Endangered, the most threatened first.</p>' +
+        '<ul class="threat-list">' + list.map(({ l, sp }) => '<li>' + birdIcon(sp.sci, sp.family, sp.order, 40) + '<span>' + birdButton(sp.sci, esc(sp.common)) +
+          '<span class="threat-status">' + esc(IUCN_NAMES_[sp.iucn.slice(0, 2)] || sp.iucn) + ' · first seen ' + esc(date(l.date)) + '</span></span></li>').join('') + '</ul>';
+    } else {
+      const mine = new Set(Object.keys((d.stats && d.stats.countries) || {}).map(cc => countries && countries.byCode[cc] && countries.byCode[cc].region).filter(Boolean));
+      const gaps = familyGaps_(d.lifers, checklist, mine), near = gaps.filter(g => g.near.length).length;
+      const shown = gapsAll ? gaps : gaps.slice(0, GAPS_FIRST);
+      box.innerHTML = '<h3>Families you haven\'t seen yet <span class="ai-note">' + num(gaps.length) + ' of ' + num(d.totals.worldFamilies) + '</span></h3>' +
+        '<p class="ai-note">' + (near ? num(near) + ' of them live in parts of the world you\'ve already birded (marked), so they\'re the nearest to find; they come first, biggest families first. ' : '') +
+        'Each has an example: its most widespread bird.</p>' +
+        '<ul class="gap-list">' + shown.map(g => { const sp = checklist.species[g.example];
+          return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 40) + '<span><span class="gap-name">' + esc(g.familyEn) + ' <i>' + esc(g.family) + '</i>' +
+            (g.near.length ? '<span class="gap-near">Where you\'ve birded</span>' : '') + '</span>' +
+            '<span class="gap-where">' + num(g.species) + ' species · ' + esc(g.regions.join(', ') || 'Worldwide') + ' · e.g. ' + birdButton(sp.sci, esc(sp.common)) + '</span></span></li>'; }).join('') + '</ul>' +
+        (gaps.length > GAPS_FIRST ? '<p class="count-detail-more"><button type="button" class="text-button" data-gaps-all>' + (gapsAll ? 'Show fewer' : 'Show all ' + num(gaps.length)) + '</button></p>' : '');
+    }
+    redrawTrail();
+  }
+  $('#stats').addEventListener('click', e => {
+    const b = e.target.closest('[data-stat]');
+    if (!b) return;
+    const [kind, what] = b.dataset.stat.split(':');
+    if (kind === 'go') { goToSection($('#' + what)); return; }
+    countList = countList === what ? '' : what;
+    gapsAll = false;
+    renderCountDetail();
+  });
+  $('#count-detail').addEventListener('click', e => { if (e.target.closest('[data-gaps-all]')) { gapsAll = !gapsAll; renderCountDetail(); } });
 
   // ---------- Latest lifers: the newest few, Show all / Show fewer, and a search ----------
   const LIFERS_FIRST = 10, LIFERS_STEPS = [50, 100];   // shown at first; then these, or all
@@ -2230,7 +2302,38 @@
   const readBest = k => { try { return Number(localStorage.getItem(k)) || 0; } catch (e) { return 0; } };
   const quizSetting = name => (document.querySelector('input[name="' + name + '"]:checked') || {}).value;
 
+  // ---------- Today's quiz: five of your lifers, the same all day; a streak of days in a row ----------
+  const DAILY_KEY = 'lifelist.dailyQuiz', DAILY_LENGTH = 5;
+  const todayIso = () => isoDay_(new Date());
+  const readDaily = () => { try { return JSON.parse(localStorage.getItem(DAILY_KEY)) || null; } catch (e) { return null; } };
+  function renderDaily() {
+    const box = $('#quiz-daily'), rec = readDaily(), today = todayIso();
+    if (!current) { box.innerHTML = ''; return; }
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    const streak = rec && (rec.last === today || rec.last === isoDay_(y)) ? rec.streak : 0;
+    const done = rec && rec.scores && rec.scores[today] !== undefined ? rec.scores[today] : undefined;      // today's score, if played
+    box.innerHTML = '<div><strong>Today\'s quiz</strong> <span class="ai-note">' + DAILY_LENGTH + ' of your lifers, by picture: the same all day</span></div>' +
+      '<p class="quiz-daily-state">' + (done !== undefined ? 'Done today: ' + done + ' out of ' + DAILY_LENGTH + '. ' : '') +
+        (streak ? '<strong>' + streak + ' day' + (streak === 1 ? '' : 's') + ' in a row</strong>' + (done === undefined ? ': play today to keep it going.' : '.') : 'Play every day to build a streak.') +
+        (rec && rec.best > 1 ? ' Your longest: ' + rec.best + ' days.' : '') + '</p>' +
+      '<button type="button" class="button' + (done === undefined ? ' primary' : '') + ' small" id="quiz-daily-start">' + (done === undefined ? 'Play today\'s quiz' : 'Play it again') + '</button>';
+  }
+  $('#quiz-daily').addEventListener('click', e => {
+    if (!e.target.closest('#quiz-daily-start') || !current) return;
+    quizRun++;
+    const day = todayIso(), rnd = seeded('daily ' + day), pool = quizPool_(current.d.lifers, checklist, stickers);
+    if (pool.length < 4) { $('#quiz-best').textContent = 'Today\'s quiz needs at least four lifers with pictures.'; return; }
+    const birds = shuffled_(pool, rnd).slice(0, DAILY_LENGTH);
+    quiz = { mode: 'choice', level: 'easy', by: 'picture', pool, birds, daily: day,
+      allOptions: birds.map(sp => quizOptions_(sp, pool, 'easy', rnd, x => birdShape_(x.family, x.order))),
+      recordings: null, i: 0, score: 0, missed: [], about: 'Today\'s quiz', scopeText: '', scopeSize: pool.length };
+    $('#quiz-setup').hidden = true;
+    $('#quiz-game').hidden = false;
+    quizQuestion();
+  });
+
   function quizReset() {
+    renderDaily();
     quiz = null;
     $('#quiz-game').hidden = true;
     $('#quiz-setup').hidden = false;
@@ -2322,6 +2425,7 @@
         num(quiz.scopeSize) + ' of your lifers</p>' : '') +
       // A friend's quiz: exactly as they played it
       (quiz.replay ? '<p class="quiz-scope">' + esc(quiz.replay.label) + '</p>' : '') +
+      (quiz.daily ? '<p class="quiz-scope">Today\'s quiz: the same five birds all day</p>' : '') +
       (rec
         // By ear: the recording, and its credit (the XC number links to the species, so it's added after answering)
         ? '<div class="quiz-sound"><div class="quiz-sound-icon" aria-hidden="true">♪</div>' +
@@ -2384,17 +2488,23 @@
   }
 
   function quizEnd() {
-    const key = quizBestKey(quiz.mode, quiz.level, quiz.by), best = quiz.replay ? 0 : readBest(key), newBest = !quiz.replay && quiz.score > best;
+    const key = quizBestKey(quiz.mode, quiz.level, quiz.by), best = quiz.replay || quiz.daily ? 0 : readBest(key), newBest = !quiz.replay && !quiz.daily && quiz.score > best;
+    let daily = null;
+    if (quiz.daily) {                                  // today's quiz: the streak
+      daily = dailyAfter_(readDaily(), quiz.daily, quiz.score);
+      try { localStorage.setItem(DAILY_KEY, JSON.stringify(daily)); } catch (e) { /* not kept */ }
+    }
     if (newBest) { try { localStorage.setItem(key, String(quiz.score)); } catch (e) { /* storage blocked: no record kept */ } }
     $('#quiz-game').innerHTML =
       '<div class="quiz-result"><p class="quiz-final">' + quiz.score + ' out of ' + quiz.birds.length + '</p>' +
-      '<p>' + (newBest ? 'A new best!' : best ? 'Your best this way: ' + best + '.' : '') + '</p>' +
+      '<p>' + (daily ? '<strong>' + daily.streak + ' day' + (daily.streak === 1 ? '' : 's') + ' in a row.</strong> Come back tomorrow for five more.'
+        : newBest ? 'A new best!' : best ? 'Your best this way: ' + best + '.' : '') + '</p>' +
       (quiz.missed.length
         ? '<p class="quiz-missed-title">Birds to look at again:</p><ul class="quiz-missed">' + quiz.missed.map(sp =>
             '<li>' + birdIcon(sp.sci, sp.family, sp.order, 36) + birdButton(sp.sci, esc(sp.common)) + '</li>').join('') + '</ul>'
         : '<p>You named every one.</p>') +
       '<div class="quiz-friends-result" aria-live="polite"></div>' +
-      '<p class="quiz-again"><button type="button" class="button primary quiz-replay">' + (quiz.replay ? 'A quiz of my own' : 'Play again') + '</button> ' +
+      '<p class="quiz-again"><button type="button" class="button primary ' + (quiz.daily ? 'quiz-change">A full round of ten' : 'quiz-replay">' + (quiz.replay ? 'A quiz of my own' : 'Play again')) + '</button> ' +
       '<button type="button" class="button quiz-change">Change the settings</button></p></div>';
     quizShared(quiz);                                  // friends: shared with them, a challenge, or how you did on theirs
   }
@@ -4694,6 +4804,8 @@
     const fixes = getFixes();
     $('#unmatched-plate').hidden = !d.unmatched.length && !fixes.size;
     $('#section-nav a[href="#unmatched-plate"]').hidden = $('#unmatched-plate').hidden;   // no button for a hidden section
+    // Its button says which it is: names still to check (and how many), or only the fixes you've made (to undo one)
+    $('#section-nav a[href="#unmatched-plate"] .nav-label').textContent = d.unmatched.length ? 'Names to check (' + d.unmatched.length + ')' : 'Your name fixes';
     $('#unmatched').innerHTML = d.unmatched.map((u, i) =>
       '<li data-i="' + i + '">' +
         '<div class="um-name"><span class="sci">' + esc(u.sci) + '</span> ' + esc(u.common) +
@@ -5587,6 +5699,8 @@
     // …nor anything in the page itself: with the title folded down, the stickers placed around it would
     // otherwise reach the sections below
     blocked.push({ l: main.left, r: main.right, t: headBottom, b: footTop });
+    const placedBoxes = [];                                      // the stickers placed so far
+    const clearOfStickers = (x, y, s, gap) => placedBoxes.every(o => x + s + gap < o.l || x - gap > o.r || y + s + gap < o.t || y - gap > o.b);
     const clear = (x, y, s, gap) => blocked.every(o => x + s + gap < o.l || x - gap > o.r || y + s + gap < o.t || y - gap > o.b);
 
     // The dotted route, as points on the page, to tell "inside the loop" from "outside it"
@@ -5618,7 +5732,7 @@
         const tries = r ? Math.max(8, Math.round(r / 4)) : 1;
         for (let a = 0; a < tries; a++) {
           const x = cx - s / 2 + r * Math.cos(2 * Math.PI * a / tries), y = cy - s / 2 + r * Math.sin(2 * Math.PI * a / tries);
-          if (ok(x, y)) { blocked.push({ l: x, r: x + s, t: y, b: y + s }); return [x, y]; }
+          if (ok(x, y)) { blocked.push({ l: x, r: x + s, t: y, b: y + s }); placedBoxes.push({ l: x, r: x + s, t: y, b: y + s }); return [x, y]; }
         }
       }
       return null;                                                 // no room: leave this one out
@@ -5643,6 +5757,17 @@
         const room = Math.max(0, gutter - s);
         x = onLeft ? left - 12 - s - rnd() * room : right + 12 + rnd() * room;
         y = headBottom + step * (k + 0.2 + rnd() * 0.6);
+        // Clear of the stickers already placed (the title's can reach down into the margins when the title area is
+        // tall): nudged up or down within its own slot, else left out. (Tucking a little over the page's edge is fine.)
+        if (!clearOfStickers(x, y, s, 10)) {
+          const lo = headBottom + step * k, hi = Math.min(headBottom + step * (k + 1), footTop - s);
+          let spot = null;
+          for (let d = 12; d <= step && !spot; d += 12) for (const yy of [y + d, y - d]) if (yy >= lo && yy <= hi && clearOfStickers(x, yy, s, 10)) { spot = yy; break; }
+          if (spot === null) return '';
+          y = spot;
+        }
+        blocked.push({ l: x, r: x + s, t: y, b: y + s });
+        placedBoxes.push({ l: x, r: x + s, t: y, b: y + s });
       } else {
         // By the title and the footer they aren't squeezed into a margin, so they keep a steady size
         s = Math.round(76 + rnd() * 22);

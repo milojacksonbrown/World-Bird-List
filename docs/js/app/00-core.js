@@ -131,16 +131,21 @@
     $('#source-label').textContent = label;
     $('#bird-find').hidden = false;
     $('#stats').innerHTML = [
-      // Each card's top edge says what kind of number it is (styles.css: kind-species, kind-place…)
-      ['Species', num(t.species), 'of ' + num(t.worldSpecies) + ' living species · ' + pct(t.worldPct), 'species'],
-      ['Families', num(t.families), 'of ' + num(t.worldFamilies), 'species'],
+      // Each card's top edge says what kind of number it is (styles.css: kind-species, kind-place…).
+      // Some are a way in: to a section, or to a list just below the cards
+      ['Species', num(t.species), 'of ' + num(t.worldSpecies) + ' living species · ' + pct(t.worldPct), 'species', 'go:lifers-plate', 'See them in Latest lifers'],
+      ['Families', num(t.families), 'of ' + num(t.worldFamilies), 'species', 'list:families', 'See the ones you haven\'t seen'],
       ['Orders', num(t.orders), 'of ' + num(t.worldOrders), 'species'],
-      ['Countries', num(t.countries), 'where you\'ve recorded a species', 'place'],
-      ['Threatened', num(t.threatened), 'species listed Vulnerable or worse (IUCN)', 'species'],
+      ['Countries', num(t.countries), 'where you\'ve recorded a species', 'place', 'go:world-plate', 'See them on the map'],
+      ['Threatened', num(t.threatened), 'species listed Vulnerable or worse (IUCN)', 'species', t.threatened ? 'list:threatened' : '', 'See which they are'],
       ['Records', num(t.records), num(t.skipped) + ' not countable (sp., slashes, hybrids)', 'other'],
-    ].map(([label, n, of, kind]) =>
-      '<div class="stat kind-' + kind + '"><span class="n">' + n + '</span><span class="label">' + esc(label) + '</span><span class="of">' + esc(of) + '</span></div>'
-    ).join('');
+    ].map(([label, n, of, kind, act, more]) => {
+      const inner = '<span class="n">' + n + '</span><span class="label">' + esc(label) + '</span><span class="of">' + esc(of) + '</span>';
+      return act ? '<button type="button" class="stat stat-go kind-' + kind + '" data-stat="' + act + '"' + (act.startsWith('list:') ? ' aria-expanded="false" aria-controls="count-detail"' : '') + '>' +
+        inner + '<span class="stat-more">' + esc(more) + ' ' + (act.startsWith('list:') ? '▾' : '→') + '</span></button>'
+        : '<div class="stat kind-' + kind + '">' + inner + '</div>';
+    }).join('');
+    renderCountDetail();                       // a list opened from a card stays open, redrawn for this file
 
     renderLifers();
     renderAsk();                               // re-runs the last question on the new numbers (e.g. after a fix)
@@ -161,6 +166,7 @@
     renderMap(d);
     setupDayOut(d);                            // Trip generator: its choices, nothing shown until one is picked
     renderGlance(d);                           // at a glance: latest lifer, this year, latest trip
+    renderOnThisDay(d);                        // Through the years: this date in earlier years
     renderMilestones(d, label, keepPlace);     // milestones, and any that are new since the last visit
     renderFriends();                           // Friends: your shared list, and the friend you're comparing with
     redrawTrail();                             // the page is taller now: redraw the decorative route
