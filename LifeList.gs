@@ -420,6 +420,73 @@ function parseEbirdDate_(v) {
   return null;
 }
 
+/**
+ * Makes any eBird file read the same way, before anything else looks at it (changes rows in place):
+ *  - column names: eBird's other downloads (and older ones) call some columns by short names, e.g. "S/P" for State/Province;
+ *  - dates: eBird writes 2026-11-29, but a file opened and saved by a spreadsheet comes back in that computer's style
+ *    (29/11/2026 in Britain, 29/11/2569 in Thailand, whose calendar is 543 years ahead), and other downloads say
+ *    "29 Nov 2026". Each is turned back into 2026-11-29. Day/month or month/day is decided for the whole file
+ *    (a 13th or later shows which way round it is), so a file is never read half one way and half the other.
+ * @return {{undated:number, example:string, converted:number, order:string, buddhist:boolean, missing:string[]}}
+ */
+function tidyEbirdRows_(rows) {
+  const report = { undated: 0, example: '', converted: 0, order: '', buddhist: false, missing: [] };
+  if (!rows || !rows.length) return report;
+  const ALIASES = { 's/p': 'State/Province', 'state': 'State/Province', 'subid': 'Submission ID', 'locid': 'Location ID',
+    'lat': 'Latitude', 'lng': 'Longitude', 'lon': 'Longitude', 'long': 'Longitude', 'observation date': 'Date' };
+  const head = rows[0].map(h => String(h).trim());
+  const names = head.map(h => h.toLowerCase());
+  names.forEach((h, k) => { if (ALIASES[h] && !names.includes(ALIASES[h].toLowerCase())) rows[0][k] = ALIASES[h]; });
+  const H = rows[0].map(h => String(h).trim().toLowerCase());
+  report.missing = ['State/Province', 'Submission ID', 'Latitude'].filter(n => !H.includes(n.toLowerCase()));
+  const di = H.indexOf('date'), si = H.indexOf('scientific name');
+  if (di < 0) return report;
+  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const month = w => MONTHS.indexOf(String(w).slice(0, 3).toLowerCase()) + 1;
+  const thisYear = new Date().getFullYear();
+  const year = y => {
+    let n = +y;
+    if (String(y).length === 2) n += n <= thisYear % 100 ? 2000 : 1900;
+    if (n > thisYear + 400) { n -= 543; report.buddhist = true; }          // the Thai (Buddhist) calendar
+    return n;
+  };
+  const iso = (y, m, d) => {
+    const t = new Date(y, m - 1, d);
+    return m >= 1 && m <= 12 && t.getMonth() === m - 1 && t.getDate() === d ? y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0') : '';
+  };
+  // Which way round are numbered dates (29/11/2026 or 11/29/2026)? A first number over 12 means day first, a second
+  // over 12 means month first; eBird's own (month first) if nothing shows it
+  let dayFirst = 0, monthFirst = 0;
+  const NUM = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})\b/;
+  for (let i = 1; i < rows.length; i++) {
+    const m = String(rows[i][di] || '').trim().match(NUM);
+    if (m) { if (+m[1] > 12) dayFirst++; else if (+m[2] > 12) monthFirst++; }
+  }
+  const dmy = dayFirst > monthFirst;
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i], raw = String(r[di] == null ? '' : r[di]).trim();
+    if (si >= 0 && !String(r[si] || '').trim()) continue;             // not a sighting
+    let out = '', m;
+    if ((m = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) {
+      out = iso(year(m[1]), +m[2], +m[3]);
+      if (out && out !== raw.slice(0, 10)) report.converted++;
+    } else if ((m = raw.match(NUM))) {
+      out = dmy ? iso(year(m[3]), +m[2], +m[1]) : iso(year(m[3]), +m[1], +m[2]);
+      if (out) { report.converted++; report.order = dmy ? 'day/month/year' : 'month/day/year'; }
+    } else if ((m = raw.match(/^(\d{1,2})[\s\-]+([A-Za-z]{3,9})\.?[\s\-,]+(\d{4}|\d{2})\b/)) && month(m[2])) {
+      out = iso(year(m[3]), month(m[2]), +m[1]); if (out) report.converted++;
+    } else if ((m = raw.match(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4}|\d{2})\b/)) && month(m[1])) {
+      out = iso(year(m[3]), month(m[1]), +m[2]); if (out) report.converted++;
+    } else if ((m = raw.match(/^(\d{5})(\.\d+)?$/)) && +m[1] > 20000 && +m[1] < 80000) {   // a spreadsheet's day number
+      const t = new Date(Date.UTC(1899, 11, 30) + +m[1] * 86400000);
+      out = iso(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()); if (out) report.converted++;
+    }
+    if (out) r[di] = out;
+    else { report.undated++; if (!report.example && raw) report.example = raw; }
+  }
+  return report;
+}
+
 function parseEbirdTime_(v) {
   if (v instanceof Date && !isNaN(v)) return v.getHours() * 60 + v.getMinutes();
   const m = String(v || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
@@ -701,6 +768,7 @@ function checkDropFolder_() {
     } else return;
     if (csvText && !ebirdDone) {
       const rows = parseCsvText_(csvText);
+      tidyEbirdRows_(rows);                     // any eBird file, or one a spreadsheet has saved, reads the same
       writeEbirdTab_(rows);
       msgs.push(applyEbird_(rows, name));
       ebirdDone = true;

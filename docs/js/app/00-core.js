@@ -66,18 +66,70 @@
     if (!keepPlace) { $('#lifer-search').value = ''; lifersShown = LIFERS_FIRST; lastAsk = null; zoomed = null; }   // a new file starts fresh
     try {
       const rows = parseCsvText_(text);
+      const tidy = tidyEbirdRows_(rows);         // any eBird download, or one a spreadsheet has saved, reads the same
       const d = buildDashboard_(rows, checklist, getFixes());
+      fileNote(tidy, /^Sample/.test(label || ''));
+      if (!keepPlace) sinceLastTime(d, /^Sample/.test(label || ''));
       current = { text, label, d, rows };       // rows: kept for the trip generator, which reads every checklist again
       render(d, label, keepPlace);
       status('');
+      openPendingBird();                         // a link to a bird's fact file, opened before a list was loaded
     } catch (e) {
       status(e.message);
     }
   }
 
+  /** Says what the page had to do to read a file (dates a spreadsheet changed), and what it couldn't (missing columns, unreadable dates). */
+  function fileNote(t, sample) {
+    const box = $('#file-note'), notes = [];
+    const fresh = '<strong>To fix it:</strong> download it again from eBird (My eBird → Download my data) and load the file straight from the download, without opening it in a spreadsheet first.';
+    if (!sample && t.missing.includes('State/Province')) {
+      notes.push('<strong>This file has no State/Province column</strong>, so countries, the map and places are empty. It may be one of eBird\'s shorter downloads, ' +
+        'such as the life list, rather than <strong>Download my data</strong>, which has every column.');
+    } else if (!sample && t.missing.length) {
+      notes.push('This file has no ' + t.missing.join(' or ') + ' column, so the Trip generator and Explore\'s map have less to go on.');
+    }
+    if (t.undated) {
+      notes.push('<strong>' + num(t.undated) + ' record' + (t.undated === 1 ? ' has a date' : 's have dates') + ' this page couldn\'t read</strong>' +
+        (t.example ? ' (for example “' + esc(t.example.slice(0, 30)) + '”)' : '') + ', so ' + (t.undated === 1 ? 'it\'s' : 'they\'re') +
+        ' left out of first sightings, years and trips.');
+    }
+    if (t.converted && !t.undated && (t.order || t.buddhist)) {             // numbered dates in a spreadsheet's style
+      notes.push('This file\'s dates weren\'t written the way eBird writes them, so a spreadsheet has probably saved it. They were read as ' +
+        (t.order || 'year-month-day') + (t.buddhist ? ', with Thai (Buddhist) years turned into the usual calendar' : '') +
+        '. If any look wrong, there\'s a fix below.');
+    }
+    if (notes.length) notes.push(fresh);
+    box.innerHTML = notes.map(n => '<p>' + n + '</p>').join('');
+    box.hidden = !notes.length;
+  }
+
+  // ---------- Since last time: your new lifers since this device last loaded your list ----------
+  const LAST_KEY = 'lifelist.lastList';
+  function sinceLastTime(d, sample) {
+    const box = $('#since-note');
+    box.hidden = true;
+    if (sample) return;
+    let last = null;
+    try { last = JSON.parse(localStorage.getItem(LAST_KEY)); } catch (e) { /* none */ }
+    try { localStorage.setItem(LAST_KEY, JSON.stringify({ at: Date.now(), keys: d.lifers.map(l => checklist.species[l.i].sci) })); } catch (e) { /* not kept */ }
+    if (!last || !Array.isArray(last.keys) || !last.keys.length) return;
+    const fresh = newSince_(d.lifers, last.keys, checklist);
+    if (!fresh.length) return;
+    const SHOW = 12;
+    box.innerHTML = '<button type="button" class="since-close" aria-label="Close">×</button>' +
+      '<p><strong>' + num(fresh.length) + ' new lifer' + (fresh.length === 1 ? '' : 's') + '</strong> since you last loaded your list here (' + esc(date(new Date(last.at))) + '):</p>' +
+      '<ul class="since-birds">' + fresh.slice(0, SHOW).map(l => { const sp = checklist.species[l.i];
+        return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 36) + '<span>' + birdButton(sp.sci, esc(sp.common)) + '<span class="since-when">' + esc(date(l.date)) + '</span></span></li>'; }).join('') + '</ul>' +
+      (fresh.length > SHOW ? '<p class="since-more">and ' + num(fresh.length - SHOW) + ' more, in Latest lifers.</p>' : '');
+    box.hidden = false;
+  }
+  $('#since-note').addEventListener('click', e => { if (e.target.closest('.since-close')) { $('#since-note').hidden = true; redrawTrail(); } });
+
   function render(d, label, keepPlace) {
     const t = d.totals;
     $('#source-label').textContent = label;
+    $('#bird-find').hidden = false;
     $('#stats').innerHTML = [
       // Each card's top edge says what kind of number it is (styles.css: kind-species, kind-place…)
       ['Species', num(t.species), 'of ' + num(t.worldSpecies) + ' living species · ' + pct(t.worldPct), 'species'],

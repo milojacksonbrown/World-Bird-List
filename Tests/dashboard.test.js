@@ -12,6 +12,7 @@ for (const file of ['LifeList.gs', 'NameFixesAssistant.gs', 'docs/js/dashboard-d
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), ctx, { filename: file });
 }
 const run = expr => vm.runInContext(expr, ctx);
+const plain = x => JSON.parse(JSON.stringify(x));
 // (Arrays made inside the sandbox are compared after copying with Array.from,
 //  because strict deepEqual also checks they come from the same JavaScript realm.)
 
@@ -258,4 +259,66 @@ test('zooming into the UK draws counties, matched by name within each nation, wi
   assert.equal(z.level, 'counties');
   assert.deepEqual(z.shapes.map(s => [s.code, s.species, s.total]), [['GB-LND', 76, 350], ['GB-NYK', 54, null], ['GB-GWN', 1, null]]);
   assert.deepEqual(z.unmapped.map(u => [u.name, u.species]), [['West Midlands', 3]]);   // no single outline: still listed
+});
+
+// ---- Any eBird file: other downloads' column names, and dates a spreadsheet has rewritten ----
+test('tidyEbirdRows_: a spreadsheet\'s dates (British, Thai, two-digit, named months) are read back as eBird writes them', () => {
+  const csv = fs.readFileSync(path.join(__dirname, '..', 'docs/data/sample-ebird.csv'), 'utf8');
+  const original = run('parseCsvText_')(csv), di = original[0].indexOf('Date');
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const variant = fn => original.map((r, i) => { if (!i) return r.slice(); const c = r.slice(); const [y, m, d] = c[di].split('-').map(Number); c[di] = fn(y, m, d); return c; });
+  const shapes = {
+    british: [(y, m, d) => String(d).padStart(2, '0') + '/' + String(m).padStart(2, '0') + '/' + y, 'day/month/year', false],
+    thai: [(y, m, d) => d + '/' + m + '/' + (y + 543), 'day/month/year', true],
+    american: [(y, m, d) => m + '/' + d + '/' + y, 'month/day/year', false],
+    twoDigit: [(y, m, d) => d + '.' + m + '.' + String(y).slice(2), 'day/month/year', false],
+    named: [(y, m, d) => d + ' ' + MON[m - 1] + ' ' + y, '', false],
+    namedUS: [(y, m, d) => MON[m - 1] + ' ' + d + ', ' + y, '', false],
+  };
+  for (const [name, [fn, order, buddhist]] of Object.entries(shapes)) {
+    const rows = variant(fn), rep = run('tidyEbirdRows_')(rows);
+    assert.equal(rep.undated, 0, name);
+    assert.equal(rep.order, order, name);
+    assert.equal(rep.buddhist, buddhist, name);
+    assert.ok(rows.every((r, i) => !i || r[di] === original[i][di]), name + ': every date the same as eBird\'s');
+  }
+  const asIs = original.map(r => r.slice()), rep = run('tidyEbirdRows_')(asIs);
+  assert.deepEqual([rep.converted, rep.undated, rep.missing.length], [0, 0, 0]);         // eBird's own file is left alone
+});
+
+test('tidyEbirdRows_: short column names are renamed, missing ones and unreadable dates are reported', () => {
+  const rows = [['Common Name', 'Scientific Name', 'S/P', 'Date', 'SubID'],
+    ['Grey Heron', 'Ardea cinerea', 'TH-50', '2026-11-03', 'S1'],
+    ['Osprey', 'Pandion haliaetus', 'TH-50', 'last Tuesday', 'S2'],
+    ['Osprey', 'Pandion haliaetus', 'TH-50', '31/02/2026', 'S3'],             // no such day
+    ['', '', '', 'not a sighting', '']];
+  const rep = run('tidyEbirdRows_')(rows);
+  assert.deepEqual(rows[0], ['Common Name', 'Scientific Name', 'State/Province', 'Date', 'Submission ID']);
+  assert.deepEqual(plain(rep.missing), ['Latitude']);
+  assert.equal(rep.undated, 2);
+  assert.equal(rep.example, 'last Tuesday');
+  assert.deepEqual(plain(run('tidyEbirdRows_')([['Scientific Name', 'Date'], ['Ardea cinerea', '2026-01-01']]).missing), ['State/Province', 'Submission ID', 'Latitude']);
+});
+
+// ---- Finding a bird, links to a fact file, and new lifers since last time ----
+test('findBirds_: the whole name first, then names and words starting with it, your birds first among equals', () => {
+  const CL = run('loadChecklist_(DATA)');
+  ctx.CL = CL;
+  const names = q => [...run('findBirds_(' + JSON.stringify(q) + ', CL, new Set([3]))')].map(i => CL.species[i].common);
+  assert.deepEqual(names('osprey'), ['Osprey']);
+  assert.deepEqual(names('heron').slice(0, 1), ['Grey Heron']);
+  assert.deepEqual(names('gray heron'), ['Grey Heron']);                       // the other English name
+  assert.deepEqual(names('Corvus'), ['Common Raven', 'Carrion Crow']);         // scientific names; your raven first
+  assert.deepEqual(names('x'), []);                                          // too short to search
+  assert.equal(run('birdByName_("grey-heron", CL)'), CL.bySci.get('ardea cinerea'));
+  assert.equal(run('birdByName_("Ardea alba", CL)'), CL.bySci.get('ardea alba'));
+  assert.equal(run('birdByName_("Not a bird", CL)'), -1);
+});
+
+test('newSince_: lifers not on the list last time, newest first', () => {
+  const CL = run('loadChecklist_(DATA)');
+  ctx.CL = CL;
+  ctx.LS = [{ i: 0, date: new Date(2026, 0, 1) }, { i: 1, date: new Date(2026, 5, 1) }, { i: 4, date: new Date(2026, 2, 1) }];
+  assert.deepEqual([...run('newSince_(LS, ["Ardea cinerea"], CL)')].map(l => l.i), [1, 4]);
+  assert.deepEqual(run('newSince_(LS, ["ardea cinerea", "Ardea alba", "Pandion haliaetus"], CL)').length, 0);
 });

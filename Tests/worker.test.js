@@ -314,6 +314,15 @@ test('your friends and settings: kept with your code, read back only with your e
   assert.equal((await post({ action: 'share', op: 'mine', code: a.code, editKey: '0'.repeat(32) })).error, 'not-allowed');
   const got = await post({ action: 'share', op: 'mine', code: a.code, editKey: a.editKey });
   assert.deepEqual(got.mine, { friends: [{ code: 'OWL-0000-0000', name: 'Ben b', seen: 5 }], settings: { name: 'Milo', trip: true, names: false, colour: 'plum' }, changed: 7 });
+  // Which of a friend's trips you've seen, and updating by itself, are kept too (in their expected form only)
+  const more = { friends: [{ code: 'OWL-0000-0000', name: 'Ben', seen: 5, tripSeen: '2026-10-20|2026-10-25' }, { code: 'OWL-1111-1111', name: 'Cy', tripSeen: 'Spain' }],
+    settings: { name: 'Milo', autoUpdate: true }, changed: 8 };
+  await post({ action: 'share', op: 'keep', code: a.code, editKey: a.editKey, mine: more });
+  const kept = (await post({ action: 'share', op: 'mine', code: a.code, editKey: a.editKey })).mine;
+  assert.equal(kept.friends[0].tripSeen, '2026-10-20|2026-10-25');
+  assert.equal(kept.friends[1].tripSeen, undefined);
+  assert.equal(kept.settings.autoUpdate, true);
+  await post({ action: 'share', op: 'keep', code: a.code, editKey: a.editKey, mine });
   // Friends who have your code never see it
   assert.ok(!JSON.stringify(await post({ action: 'share', op: 'get', code: a.code })).includes('OWL-0000-0000'));
   assert.equal((await post({ action: 'share', op: 'keep', code: a.code, editKey: a.editKey, mine: { friends: [{ code: 'nope' }] } })).error, 'bad-request');

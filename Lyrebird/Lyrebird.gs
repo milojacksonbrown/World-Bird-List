@@ -699,10 +699,13 @@ function checkKept_(m) {
     if (!f || typeof f.code !== 'string' || !SHARE_CODE_.test(f.code)) return { problem: 'A friend\'s code isn\'t in the expected form.' };
     if (seen.has(f.code)) continue;
     seen.add(f.code);
-    friends.push({ code: f.code, name: text(f.name) || 'A friend', seen: stamp(f.seen) });
+    // tripSeen: the friend's latest trip you've already looked at ("2026-10-20|2026-10-25"), so it's no longer flagged as new
+    const tripSeen = typeof f.tripSeen === 'string' && /^\d{4}-\d{2}-\d{2}\|\d{4}-\d{2}-\d{2}$/.test(f.tripSeen) ? { tripSeen: f.tripSeen } : {};
+    friends.push(Object.assign({ code: f.code, name: text(f.name) || 'A friend', seen: stamp(f.seen) }, tripSeen));
   }
   const s = m.settings && typeof m.settings === 'object' && !Array.isArray(m.settings) ? m.settings : {};
-  const settings = { name: text(s.name), trip: s.trip === true, names: s.names === true, ...(s.together === true ? { together: true } : {}) };
+  const settings = { name: text(s.name), trip: s.trip === true, names: s.names === true, ...(s.together === true ? { together: true } : {}),
+    ...(s.autoUpdate === true ? { autoUpdate: true } : {}) };
   if (SHARE_COLOURS_.includes(s.colour)) settings.colour = s.colour;
   if (typeof s.bird === 'string' && (/^[a-z0-9]{3,12}$/.test(s.bird) || /^[A-Z][a-z]+ [a-z][a-z-]{1,40}$/.test(s.bird))) settings.bird = s.bird;
   if (s.wants != null && !checkWants_(s.wants).problem) settings.wants = checkWants_(s.wants).wants;

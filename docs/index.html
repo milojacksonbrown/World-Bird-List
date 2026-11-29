@@ -87,6 +87,17 @@
     <!-- Once a file is loaded the title area folds down to the title and this line (styles.css: body.loaded) -->
     <p class="source-line"><span id="source-label" class="source-label"></span>
       <button id="change-file" type="button" class="text-button change-file">Load another file</button></p>
+    <!-- Find a bird, from anywhere once a list is loaded (app.js: 78-find) -->
+    <div id="bird-find" class="bird-find" role="search" hidden>
+      <label for="bird-find-input" class="visually-hidden">Find a bird</label>
+      <input id="bird-find-input" type="search" placeholder="Find a bird: your records, its fact file, friends who've seen it" autocomplete="off" aria-describedby="bird-find-count">
+      <span id="bird-find-count" class="visually-hidden" aria-live="polite"></span>
+      <ul id="bird-find-results" class="bird-find-results" aria-label="Birds found" hidden></ul>
+    </div>
+    <!-- What the page had to do to read this file, or what it's missing (app.js: fileNote) -->
+    <div id="file-note" class="file-note" role="status" hidden></div>
+    <!-- New lifers since your list was last loaded on this device (app.js: sinceLastTime) -->
+    <div id="since-note" class="since-note" role="status" hidden></div>
     <!-- Which birds the stickers around the page show, and a shuffle (app.js; wide screens only) -->
     <div id="sticker-controls" class="sticker-controls" hidden>
       <span id="sticker-mode-label">Stickers of</span>
@@ -298,7 +309,7 @@
           <strong>Compare</strong><span class="fbox-desc">You and one friend, bird by bird</span><span class="fbox-badge" hidden></span></button>
         <button type="button" role="tab" id="fbox-tab-explore" aria-controls="fbox-explore" aria-selected="false" data-fbox="explore" class="kind-place">
           <span class="fbox-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg></span>
-          <strong>Explore together</strong><span class="fbox-desc">Trips, birds near you, what you want to see</span><span class="fbox-badge" hidden></span></button>
+          <strong>Explore together</strong><span class="fbox-desc">Friends' new trips, birds near you, what you want to see</span><span class="fbox-badge" hidden></span></button>
         <button type="button" role="tab" id="fbox-tab-challenges" aria-controls="fbox-challenges" aria-selected="false" data-fbox="challenges" class="kind-time">
           <span class="fbox-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg></span>
           <strong>Challenges</strong><span class="fbox-desc">Quizzes to try and to set</span><span class="fbox-badge" hidden></span></button>

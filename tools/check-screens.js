@@ -68,6 +68,8 @@ async function loadSample(page) {
 const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 let axeProblems = [];
 async function a11y(page, where) {
+  // Let fades finish first: a colour half faded in isn't the colour anyone reads (and would fail contrast at random)
+  await page.evaluate(() => Promise.race([Promise.all(document.getAnimations().map(a => a.finished.catch(() => null))), new Promise(r => setTimeout(r, 2000))]));
   if (!(await page.evaluate(() => !!window.axe))) await page.evaluate(AXE);
   const found = await page.evaluate(() => axe.run(document, { elementRef: true, runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
     .then(r => r.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => {
@@ -174,7 +176,37 @@ const routeTop = page => page.evaluate(() => {
     await page.click('#change-file');
     await page.waitForTimeout(400);
     check('Load another file brings back the upload buttons', await page.evaluate(() => !!document.querySelector('#controls').offsetParent));
+    // A file a Thai spreadsheet has saved (29/11/2569: day first, Buddhist years), with eBird's short "S/P" column name:
+    // read the same as eBird's own, and the page says what it did
+    let since = '';
+    check('a spreadsheet-saved file from Thailand reads the same, and says so', await (async () => {
+      const lines = fs.readFileSync(path.join(ROOT, 'data/sample-ebird.csv'), 'utf8').trim().split(/\r?\n/);
+      const di = lines[0].split(',').indexOf('Date');
+      const thai = [lines[0].replace('State/Province', 'S/P')].concat(lines.slice(1).map(l => l.replace(/(^|,)(\d{4})-(\d{2})-(\d{2})(?=,)/, (m, c, y, mo, d) => c + (+d) + '/' + (+mo) + '/' + (+y + 543)))).join('\n');
+      // Last time this list was loaded here it had just the Emu: everything else is new since
+      await page.evaluate(() => localStorage.setItem('lifelist.lastList', JSON.stringify({ at: Date.now() - 30 * 86400000, keys: ['Dromaius novaehollandiae'] })));
+      await page.setInputFiles('#file', { name: 'MyEBirdData.csv', mimeType: 'text/csv', buffer: Buffer.from(thai) });
+      await page.waitForFunction(() => !document.querySelector('#dashboard').hidden && !document.querySelector('#file-note').hidden, null, { timeout: 30000 });
+      if (await page.evaluate(() => document.querySelector('#names-dialog').open)) await page.click('#names-later');
+      const countries = await page.evaluate(() => [...document.querySelectorAll('#stats .stat')].find(s => /Countries/.test(s.textContent)).querySelector('.n').textContent);
+      const note = await page.textContent('#file-note');
+      since = await page.evaluate(() => !document.querySelector('#since-note').hidden && document.querySelector('#since-note').textContent);
+      await page.click('#change-file');
+      return di > 0 && countries === '9' && /day\/month\/year/.test(note) && /Thai/.test(note);
+    })());
+    check('new lifers since the list was last loaded here are shown', /648 new lifers since you last loaded/.test(since || ''), String(since).slice(0, 60));
     await loadSample(page);
+    check('eBird\'s own file needs no note', await page.evaluate(() => document.querySelector('#file-note').hidden));
+    check('Find a bird: your records and its fact file, from the box under the title', await (async () => {
+      await page.fill('#bird-find-input', 'emu');
+      const first = await page.textContent('#bird-find-results li:first-child');
+      await page.press('#bird-find-input', 'Enter');
+      await page.waitForSelector('#factfile[open] #factfile-title', { timeout: 20000 });
+      const title = await page.textContent('#factfile-title');
+      await page.click('#factfile .ff-close');
+      await page.fill('#bird-find-input', '');
+      return /^Emu/.test(first.trim()) && /On your list: first seen/.test(first) && title === 'Emu';
+    })());
     check('and loading one folds it again', await page.evaluate(() => !document.querySelector('#controls').offsetParent));
 
     // ---- Explore's map: a map or satellite background under the outlines (the pictures themselves are blocked here) ----
@@ -275,7 +307,11 @@ const routeTop = page => page.evaluate(() => {
     await page.click('#fbox-tab-count');
     check('the leaderboard lists you and them', (await page.locator('#friend-board .friend-rank').count()) === 2);
     check('what\'s new at their latest update is shown', /New on A test friend/.test(await page.textContent('#friend-compare')));
+    const tripBadge = await page.textContent('#fbox-tab-explore .fbox-badge');
     await page.click('#fbox-tab-explore');
+    check('the Explore together tile says "1 new trip", and the trip is first, marked new', tripBadge === '1 new trip' && await page.evaluate(() =>
+      document.querySelector('#fbox-explore').firstElementChild.id === 'friend-trips' && /New trip/.test(document.querySelector('#friend-trips .friend-trip.is-new').textContent) &&
+      document.querySelector('#fbox-tab-explore .fbox-badge').hidden), tripBadge);
     check('their latest trip shows the birds new for you', await page.evaluate(() => !document.querySelector('#friend-trips').hidden &&
       document.querySelectorAll('#friend-trips .friend-birds li').length >= 1));
     check('a code that isn\'t one is turned away', await (async () => {
@@ -369,7 +405,15 @@ const routeTop = page => page.evaluate(() => {
     // ---- Laptop: the bar at the top shrinks to pictures without moving the page ----
     console.log('Laptop (1100 × 800)');
     page = await openPage(browser, base, 1100, 800);
+    // A link to a bird's fact file: it says what it is, and opens once a list is loaded (after Names to check)
+    await page.goto(base + '/?bird=Emu');
+    await page.waitForFunction(() => !document.querySelector('#controls').hidden, null, { timeout: 30000 });
+    const invited = await page.evaluate(() => !document.querySelector('#friend-invite').hidden && document.querySelector('#friend-invite').textContent);
     await loadSample(page);
+    await page.waitForSelector('#factfile[open] #factfile-title', { timeout: 20000 });
+    check('a link to a bird opens its fact file once a list is loaded', /fact file for Emu/.test(invited || '') && (await page.textContent('#factfile-title')) === 'Emu' &&
+      !(await page.evaluate(() => location.search)));
+    await page.click('#factfile .ff-close');
     await page.click('#section-nav a[href="#lifers-plate"]');
     await page.waitForTimeout(500);
     await page.locator('#lifers-more button').last().click();

@@ -1079,6 +1079,57 @@ function togetherWith_(spots, has, lifers) {
   return { days: days.size, outings: met.length, species: [...species], lifers: together, first: at(byDate[0]), last: at(byDate[byDate.length - 1]) };
 }
 
+// ---------- Finding a bird by name: the search box, and links to a fact file ----------
+/** A name for comparing: no accents, capitals, hyphens or punctuation ("Black-capped" = "black capped"). */
+const plainName_ = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * Birds whose English name (or other English name, or scientific name) matches what's typed, best first:
+ * the whole name, then names starting with it, then a word starting with it, then anywhere in a name.
+ * Among equally good matches, birds you've seen come first. Extinct birds are left out.
+ * @param {Set<number>} [seen]  your species
+ * @return {number[]} species numbers
+ */
+function findBirds_(q, checklist, seen, limit) {
+  q = plainName_(q);
+  if (q.length < 2) return [];
+  const score = name => {
+    const n = plainName_(name);
+    if (!n) return 9;
+    if (n === q) return 0;
+    if (n.startsWith(q)) return 1;
+    if ((' ' + n).includes(' ' + q)) return 2;
+    return n.includes(q) ? 3 : 9;
+  };
+  const found = [];
+  checklist.species.forEach(sp => {
+    if (sp.extinct) return;
+    const s = Math.min(score(sp.common), score(sp.alt), score(sp.sci));
+    if (s < 9) found.push({ i: sp.i, s, mine: seen && seen.has(sp.i) ? 0 : 1, name: sp.common });
+  });
+  return found.sort((a, b) => a.s - b.s || a.mine - b.mine || a.name.localeCompare(b.name)).slice(0, limit || 8).map(x => x.i);
+}
+
+/** The one bird a name means (English, other English or scientific; "Common-Kingfisher" as in a link), or -1. */
+function birdByName_(name, checklist) {
+  const q = plainName_(name);
+  if (!q) return -1;
+  const sp = checklist.species.find(s => !s.extinct && (plainName_(s.common) === q || plainName_(s.alt) === q || plainName_(s.sci) === q)) ||
+    checklist.species.find(s => plainName_(s.common) === q || plainName_(s.sci) === q);
+  return sp ? sp.i : -1;
+}
+
+/**
+ * Lifers that are new since the list was last loaded: the ones whose scientific name wasn't in it then, newest first.
+ * @param {Array<{i:number, date:?Date}>} lifers
+ * @param {string[]} lastKeys  the scientific names of the lifers last time
+ */
+function newSince_(lifers, lastKeys, checklist) {
+  const had = new Set((lastKeys || []).map(k => String(k).toLowerCase()));
+  return lifers.filter(l => !had.has(checklist.species[l.i].sci.toLowerCase()))
+    .sort((a, b) => (b.date ? b.date.getTime() : 0) - (a.date ? a.date.getTime() : 0));
+}
+
 /** A best place or checklist as shared: its area always, its location's name only if you chose to share names. */
 function sharedSpot_(x, names) {
   if (!x) return null;

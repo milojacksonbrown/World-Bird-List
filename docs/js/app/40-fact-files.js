@@ -383,7 +383,36 @@
       '<div class="ff-grid"><div>' + list('Size', f.size) + splitSizeNote(f, splitFrom) + sizeComparison(f, row) + '</div>' + list('Life', f.life) + '</div>' +
       '<div id="ff-sounds-slot">' + soundsBlock(recordings || []) + '</div>' +
       records +
-      (f.links.length ? '<p class="ff-links">More: ' + f.links.map(l => '<a href="' + esc(l.url) + '">' + esc(l.label) + '</a>').join(' · ') + '</p>' : '');
+      (f.links.length ? '<p class="ff-links">More: ' + f.links.map(l => '<a href="' + esc(l.url) + '">' + esc(l.label) + '</a>').join(' · ') + '</p>' : '') +
+      '<p class="ff-share"><button type="button" class="button small" data-bird-link="' + esc(f.common) + '">Copy a link to this bird</button>' +
+        (navigator.share ? ' <button type="button" class="button small" data-bird-send="' + esc(f.common) + '">' + SHARE_ICON + 'Send…</button>' : '') +
+        ' <span class="ff-share-note ai-note" aria-live="polite"></span></p>';
+  }
+
+  // ---------- A link to a bird's fact file: ?bird=Common-Kingfisher ----------
+  const birdLink = common => location.origin + location.pathname + '?bird=' + encodeURIComponent(String(common).replace(/ /g, '-'));
+  document.addEventListener('click', async e => {
+    const copy = e.target.closest('[data-bird-link]'), send = e.target.closest('[data-bird-send]');
+    if (!copy && !send) return;
+    const note = $('#factfile .ff-share-note'), name = (copy || send).dataset[copy ? 'birdLink' : 'birdSend'], url = birdLink(name);
+    if (send) { try { await navigator.share({ title: name, text: name + ' on Life List', url }); } catch (err) { /* closed */ } return; }
+    try { await navigator.clipboard.writeText(url); note.textContent = 'Link copied: it opens this fact file.'; } catch (err) { note.textContent = url; }
+  });
+  // A link opened: the bird's fact file opens as soon as a list is loaded (it shows your own records beside it)
+  let pendingBird = new URLSearchParams(location.search).get('bird');
+  if (pendingBird) {
+    history.replaceState(null, '', location.pathname + location.hash);              // out of the address
+    const invite = $('#friend-invite');
+    invite.textContent = 'Someone sent you the fact file for ' + pendingBird.replace(/-/g, ' ') + '. Load your eBird file (or try the sample) and it opens, with your own records of it.';
+    invite.hidden = false;
+  }
+  /** Called once a list is drawn: opens a linked bird's fact file, if a link was opened. */
+  function openPendingBird() {
+    if (!pendingBird || !current) return;
+    if ($('#names-dialog').open) { $('#names-dialog').addEventListener('close', openPendingBird, { once: true }); return; }   // after Names to check
+    const i = birdByName_(pendingBird, checklist);
+    pendingBird = null;
+    if (i >= 0) { $('#friend-invite').hidden = true; openFactFile(checklist.species[i].sci); }
   }
 
   // Any bird name button on the page opens its fact file

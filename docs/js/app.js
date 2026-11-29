@@ -67,18 +67,70 @@
     if (!keepPlace) { $('#lifer-search').value = ''; lifersShown = LIFERS_FIRST; lastAsk = null; zoomed = null; }   // a new file starts fresh
     try {
       const rows = parseCsvText_(text);
+      const tidy = tidyEbirdRows_(rows);         // any eBird download, or one a spreadsheet has saved, reads the same
       const d = buildDashboard_(rows, checklist, getFixes());
+      fileNote(tidy, /^Sample/.test(label || ''));
+      if (!keepPlace) sinceLastTime(d, /^Sample/.test(label || ''));
       current = { text, label, d, rows };       // rows: kept for the trip generator, which reads every checklist again
       render(d, label, keepPlace);
       status('');
+      openPendingBird();                         // a link to a bird's fact file, opened before a list was loaded
     } catch (e) {
       status(e.message);
     }
   }
 
+  /** Says what the page had to do to read a file (dates a spreadsheet changed), and what it couldn't (missing columns, unreadable dates). */
+  function fileNote(t, sample) {
+    const box = $('#file-note'), notes = [];
+    const fresh = '<strong>To fix it:</strong> download it again from eBird (My eBird → Download my data) and load the file straight from the download, without opening it in a spreadsheet first.';
+    if (!sample && t.missing.includes('State/Province')) {
+      notes.push('<strong>This file has no State/Province column</strong>, so countries, the map and places are empty. It may be one of eBird\'s shorter downloads, ' +
+        'such as the life list, rather than <strong>Download my data</strong>, which has every column.');
+    } else if (!sample && t.missing.length) {
+      notes.push('This file has no ' + t.missing.join(' or ') + ' column, so the Trip generator and Explore\'s map have less to go on.');
+    }
+    if (t.undated) {
+      notes.push('<strong>' + num(t.undated) + ' record' + (t.undated === 1 ? ' has a date' : 's have dates') + ' this page couldn\'t read</strong>' +
+        (t.example ? ' (for example “' + esc(t.example.slice(0, 30)) + '”)' : '') + ', so ' + (t.undated === 1 ? 'it\'s' : 'they\'re') +
+        ' left out of first sightings, years and trips.');
+    }
+    if (t.converted && !t.undated && (t.order || t.buddhist)) {             // numbered dates in a spreadsheet's style
+      notes.push('This file\'s dates weren\'t written the way eBird writes them, so a spreadsheet has probably saved it. They were read as ' +
+        (t.order || 'year-month-day') + (t.buddhist ? ', with Thai (Buddhist) years turned into the usual calendar' : '') +
+        '. If any look wrong, there\'s a fix below.');
+    }
+    if (notes.length) notes.push(fresh);
+    box.innerHTML = notes.map(n => '<p>' + n + '</p>').join('');
+    box.hidden = !notes.length;
+  }
+
+  // ---------- Since last time: your new lifers since this device last loaded your list ----------
+  const LAST_KEY = 'lifelist.lastList';
+  function sinceLastTime(d, sample) {
+    const box = $('#since-note');
+    box.hidden = true;
+    if (sample) return;
+    let last = null;
+    try { last = JSON.parse(localStorage.getItem(LAST_KEY)); } catch (e) { /* none */ }
+    try { localStorage.setItem(LAST_KEY, JSON.stringify({ at: Date.now(), keys: d.lifers.map(l => checklist.species[l.i].sci) })); } catch (e) { /* not kept */ }
+    if (!last || !Array.isArray(last.keys) || !last.keys.length) return;
+    const fresh = newSince_(d.lifers, last.keys, checklist);
+    if (!fresh.length) return;
+    const SHOW = 12;
+    box.innerHTML = '<button type="button" class="since-close" aria-label="Close">×</button>' +
+      '<p><strong>' + num(fresh.length) + ' new lifer' + (fresh.length === 1 ? '' : 's') + '</strong> since you last loaded your list here (' + esc(date(new Date(last.at))) + '):</p>' +
+      '<ul class="since-birds">' + fresh.slice(0, SHOW).map(l => { const sp = checklist.species[l.i];
+        return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 36) + '<span>' + birdButton(sp.sci, esc(sp.common)) + '<span class="since-when">' + esc(date(l.date)) + '</span></span></li>'; }).join('') + '</ul>' +
+      (fresh.length > SHOW ? '<p class="since-more">and ' + num(fresh.length - SHOW) + ' more, in Latest lifers.</p>' : '');
+    box.hidden = false;
+  }
+  $('#since-note').addEventListener('click', e => { if (e.target.closest('.since-close')) { $('#since-note').hidden = true; redrawTrail(); } });
+
   function render(d, label, keepPlace) {
     const t = d.totals;
     $('#source-label').textContent = label;
+    $('#bird-find').hidden = false;
     $('#stats').innerHTML = [
       // Each card's top edge says what kind of number it is (styles.css: kind-species, kind-place…)
       ['Species', num(t.species), 'of ' + num(t.worldSpecies) + ' living species · ' + pct(t.worldPct), 'species'],
@@ -1978,7 +2030,36 @@
       '<div class="ff-grid"><div>' + list('Size', f.size) + splitSizeNote(f, splitFrom) + sizeComparison(f, row) + '</div>' + list('Life', f.life) + '</div>' +
       '<div id="ff-sounds-slot">' + soundsBlock(recordings || []) + '</div>' +
       records +
-      (f.links.length ? '<p class="ff-links">More: ' + f.links.map(l => '<a href="' + esc(l.url) + '">' + esc(l.label) + '</a>').join(' · ') + '</p>' : '');
+      (f.links.length ? '<p class="ff-links">More: ' + f.links.map(l => '<a href="' + esc(l.url) + '">' + esc(l.label) + '</a>').join(' · ') + '</p>' : '') +
+      '<p class="ff-share"><button type="button" class="button small" data-bird-link="' + esc(f.common) + '">Copy a link to this bird</button>' +
+        (navigator.share ? ' <button type="button" class="button small" data-bird-send="' + esc(f.common) + '">' + SHARE_ICON + 'Send…</button>' : '') +
+        ' <span class="ff-share-note ai-note" aria-live="polite"></span></p>';
+  }
+
+  // ---------- A link to a bird's fact file: ?bird=Common-Kingfisher ----------
+  const birdLink = common => location.origin + location.pathname + '?bird=' + encodeURIComponent(String(common).replace(/ /g, '-'));
+  document.addEventListener('click', async e => {
+    const copy = e.target.closest('[data-bird-link]'), send = e.target.closest('[data-bird-send]');
+    if (!copy && !send) return;
+    const note = $('#factfile .ff-share-note'), name = (copy || send).dataset[copy ? 'birdLink' : 'birdSend'], url = birdLink(name);
+    if (send) { try { await navigator.share({ title: name, text: name + ' on Life List', url }); } catch (err) { /* closed */ } return; }
+    try { await navigator.clipboard.writeText(url); note.textContent = 'Link copied: it opens this fact file.'; } catch (err) { note.textContent = url; }
+  });
+  // A link opened: the bird's fact file opens as soon as a list is loaded (it shows your own records beside it)
+  let pendingBird = new URLSearchParams(location.search).get('bird');
+  if (pendingBird) {
+    history.replaceState(null, '', location.pathname + location.hash);              // out of the address
+    const invite = $('#friend-invite');
+    invite.textContent = 'Someone sent you the fact file for ' + pendingBird.replace(/-/g, ' ') + '. Load your eBird file (or try the sample) and it opens, with your own records of it.';
+    invite.hidden = false;
+  }
+  /** Called once a list is drawn: opens a linked bird's fact file, if a link was opened. */
+  function openPendingBird() {
+    if (!pendingBird || !current) return;
+    if ($('#names-dialog').open) { $('#names-dialog').addEventListener('close', openPendingBird, { once: true }); return; }   // after Names to check
+    const i = birdByName_(pendingBird, checklist);
+    pendingBird = null;
+    if (i >= 0) { $('#friend-invite').hidden = true; openFactFile(checklist.species[i].sci); }
   }
 
   // Any bird name button on the page opens its fact file
@@ -3228,6 +3309,7 @@
   const DEVICE_PASTE = '<p class="device-paste ai-note">Already sharing on another device (or in the app)? <button type="button" class="text-button" data-device-paste>Paste your device key</button> to use the same code and friends here.</p>';
   const TRIP_LABEL = 'Include my latest trip: its dates, countries and birds (no places)';
   const TOGETHER_LABEL = 'Find the days my friends and I birded together (shares a scrambled fingerprint of each outing\'s day and place, never the place itself; it works with friends who tick this too)';
+  const AUTO_LABEL = 'Update my shared list by itself whenever I load a newer eBird file here';
   const NAMES_LABEL = 'Name my best place and best checklist on the leaderboard (otherwise just their county; leave unticked if it\'s your home or garden)';
   function renderShareMine() {
     const box = $('#share-mine'), mine = readStore(SHARE_KEY, null);
@@ -3239,6 +3321,7 @@
           '<input id="share-name" type="text" maxlength="40" autocomplete="nickname" placeholder="e.g. Milo">' +
           '<button type="submit" class="button primary">Create my code</button></div>' +
           birdPicker() + colourPicker('green') +
+          '<label class="friend-check"><input type="checkbox" id="share-auto" checked> ' + AUTO_LABEL + '</label>' +
           '<label class="friend-check"><input type="checkbox" id="share-trip" checked> ' + TRIP_LABEL + '</label>' +
           '<label class="friend-check"><input type="checkbox" id="share-names"> ' + NAMES_LABEL + '</label>' +
           '<label class="friend-check"><input type="checkbox" id="share-together"> ' + TOGETHER_LABEL + '</label></form>' +
@@ -3259,6 +3342,7 @@
         '<button type="button" class="text-button" data-friends-act="stop">Stop sharing</button></div>' +
       '<div id="recode-box" hidden></div><div id="device-box" class="device-box" hidden></div>' +
       (!isSample() ? '<div class="share-look-now">' + colourPicker(mine.colour || lookOf({ you: true }).colour) + '</div>' +
+        '<label class="friend-check"><input type="checkbox" id="share-auto"' + (mine.autoUpdate ? ' checked' : '') + '> ' + AUTO_LABEL + '</label>' +
         '<label class="friend-check"><input type="checkbox" id="share-trip"' + (mine.trip ? ' checked' : '') + '> ' + TRIP_LABEL + '</label>' +
         '<label class="friend-check"><input type="checkbox" id="share-names"' + (mine.names ? ' checked' : '') + '> ' + NAMES_LABEL + '</label>' +
         '<label class="friend-check"><input type="checkbox" id="share-together"' + (mine.together ? ' checked' : '') + '> ' + TOGETHER_LABEL + '</label>' : '') +
@@ -3432,6 +3516,23 @@
   }
   async function myTogether() { const map = await myHashes(); return mySpots().map(s => map.get(s.key)); }
 
+  /** The date of your newest lifer in this file ("2026-11-03"), to tell a newer file from an older one. */
+  const newestLifer = () => current.d.lifers.reduce((m, l) => { const d = l.date ? isoDay_(l.date) : ''; return d > m ? d : m; }, '');
+  /** A newer file loaded (more species, or a newer lifer than the list you shared): your shared list updates by itself, if you chose. */
+  let autoFor = null;
+  async function autoUpdateMine() {
+    const mine = readStore(SHARE_KEY, null);
+    if (!mine || !mine.autoUpdate || !current || isSample() || autoFor === current) return;
+    autoFor = current;
+    const newer = current.d.lifers.length > (mine.species || 0) || (mine.latest && newestLifer() > mine.latest);
+    if (!newer) return;
+    try {
+      await sendMine(mine.code, mine.editKey, mine.name, mine.trip, '', mine.names);
+      renderShareMine();
+      $('#share-note').textContent = 'Your shared list was updated with this file: ' + num(current.d.lifers.length) + ' species.';
+    } catch (e) { /* the Update button is still there */ }
+  }
+
   async function sendMine(code, editKey, name, withTrip, word, names, look, together) {
     const trip = withTrip ? myTrip() : null, was = readStore(SHARE_KEY, null) || {};
     const withTogether = together === undefined ? !!was.together : !!together;
@@ -3443,7 +3544,7 @@
     const reply = await askLyrebird(Object.assign({ action: 'share', op: 'put', summary }, code ? { code, editKey } : word ? { word } : {}));
     if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
     writeStore(SHARE_KEY, { code: reply.code, editKey: editKey || reply.editKey, name: summary.name, species: summary.totals.species,
-      trip: !!withTrip, names: !!names, together: withTogether, colour: lk.colour, bird: lk.bird, tripText: trip ? rangeText(trip.from, trip.to) : '', updated: reply.updated || Date.now() });
+      trip: !!withTrip, names: !!names, together: withTogether, autoUpdate: !!was.autoUpdate, latest: newestLifer(), colour: lk.colour, bird: lk.bird, tripText: trip ? rangeText(trip.from, trip.to) : '', updated: reply.updated || Date.now() });
     renderBoard();                                 // your name on the leaderboard
     renderWants();                                 // and you can choose your most-wanted birds
   }
@@ -3456,7 +3557,9 @@
     note.textContent = 'Making your code…';
     const word = chosenWord();
     try {
+      const auto = $('#share-auto').checked;
       await sendMine('', '', name, $('#share-trip').checked, word, $('#share-names').checked, { colour: codeColour, bird: keyOf(codeBirdI) }, $('#share-together').checked);
+      writeStore(SHARE_KEY, Object.assign(readStore(SHARE_KEY, {}), { autoUpdate: auto }));
       renderShareMine();
       tellAdded(readStore(FRIENDS_KEY, []).map(f => f.code));          // friends you'd already added can now add you back
     }
@@ -3466,6 +3569,12 @@
   // Ticking or unticking "Include my latest trip" or "Name my best place" on a list already shared updates it straight away
   $('#share-mine').addEventListener('change', async e => {
     const mine = readStore(SHARE_KEY, null), id = e.target.id;
+    if (id === 'share-auto' && mine) {                // a setting of this browser's, kept with your code: nothing on the list changes
+      mine.autoUpdate = e.target.checked;
+      writeStore(SHARE_KEY, mine);
+      $('#share-note').textContent = mine.autoUpdate ? 'Your shared list will update by itself when you load a newer file.' : 'Your shared list will update only when you press Update with this file.';
+      return;
+    }
     if (!['share-trip', 'share-names', 'share-together'].includes(id) || !mine || isSample()) return;
     const on = e.target.checked, trip = id === 'share-trip' ? on : mine.trip, names = id === 'share-names' ? on : mine.names;
     const together = id === 'share-together' ? on : !!mine.together;
@@ -3584,7 +3693,7 @@
     clearTimeout(keepTimer);
     keepTimer = setTimeout(keepMine, 1500);
   }
-  const settingsOf = m => ({ name: m.name || '', trip: !!m.trip, names: !!m.names, ...(m.together ? { together: true } : {}), ...(m.colour ? { colour: m.colour } : {}), ...(m.bird ? { bird: m.bird } : {}), ...(m.wants ? { wants: m.wants } : {}) });
+  const settingsOf = m => ({ name: m.name || '', trip: !!m.trip, names: !!m.names, ...(m.together ? { together: true } : {}), ...(m.autoUpdate ? { autoUpdate: true } : {}), ...(m.colour ? { colour: m.colour } : {}), ...(m.bird ? { bird: m.bird } : {}), ...(m.wants ? { wants: m.wants } : {}) });
   /** Sends your friends and settings to Lyrebird (only once you share a list: it's kept with your code). */
   async function keepMine() {
     const mine = readStore(SHARE_KEY, null);
@@ -3592,7 +3701,7 @@
     const changed = readStore(SYNC_KEY, {}).changed || Date.now();
     try {
       await askLyrebird({ action: 'share', op: 'keep', code: mine.code, editKey: mine.editKey,
-        mine: { friends: readStore(FRIENDS_KEY, []).map(f => ({ code: f.code, name: f.name, seen: f.seen || 0 })), settings: settingsOf(mine), changed } });
+        mine: { friends: readStore(FRIENDS_KEY, []).map(f => Object.assign({ code: f.code, name: f.name, seen: f.seen || 0 }, f.tripSeen ? { tripSeen: f.tripSeen } : {})), settings: settingsOf(mine), changed } });
     } catch (e) { /* kept next time */ }
   }
   /**
@@ -3866,7 +3975,35 @@
   // ---------- Four boxes, one open at a time: The count, Compare, Explore together, Challenges ----------
   const BOX_KEY = 'lifelist.friendsBox', BOXES = ['count', 'compare', 'explore', 'challenges'];
   let openBox = BOXES.includes(readStore(BOX_KEY, 'count')) ? readStore(BOX_KEY, 'count') : 'count';
+  // ---------- Friends' trips: flagged as new until you've looked ----------
+  const tripKey = t => t.from + '|' + t.to;
+  /** Friends whose latest trip (with birds you haven't seen) you haven't looked at yet. */
+  function unseenTrips() {
+    if (!current) return [];
+    const mine = mySpecies();
+    return readStore(FRIENDS_KEY, []).filter(f => {
+      const r = readFriend(f.code), t = r && friendTrip_(r.summary, checklist, mine);
+      return t && t.newForMe.length && f.tripSeen !== tripKey(t);
+    });
+  }
+  let tripsNewNow = new Set();                     // friends' codes whose trip is new on this look (kept marked until you leave)
+  /** Opening Explore together: its new trips are marked "New trip" and put first, and count as seen from now on. */
+  function lookAtTrips() {
+    const fresh = unseenTrips();
+    tripsNewNow = new Set(fresh.map(f => f.code));
+    if (!fresh.length) return;
+    const friends = readStore(FRIENDS_KEY, []), mine = mySpecies();
+    friends.forEach(f => {
+      if (!tripsNewNow.has(f.code)) return;
+      const r = readFriend(f.code), t = r && friendTrip_(r.summary, checklist, mine);
+      if (t) f.tripSeen = tripKey(t);
+    });
+    writeStore(FRIENDS_KEY, friends);
+  }
+
   function showBox(name, scroll) {
+    if (name === 'explore' && openBox !== 'explore') { lookAtTrips(); renderTrips(); }
+    else if (name !== 'explore') tripsNewNow = new Set();
     openBox = name;
     putStore(BOX_KEY, name);
     renderBoxes();
@@ -3882,11 +4019,13 @@
       $('#fbox-tab-' + b).setAttribute('aria-selected', String(b === openBox));
     });
     if (!has) return;
+    // Explore together already open (as you left it) when a friend's new trip arrives: it's in view, so it's seen now
+    if (openBox === 'explore' && unseenTrips().length) { lookAtTrips(); renderTrips(); }
     const badge = (b, text) => { const el = $('#fbox-tab-' + b + ' .fbox-badge'); el.textContent = text || ''; el.hidden = !text; };
     const fresh = friends.filter(hasNew).length;
     badge('count', fresh ? fresh + ' new' : '');
-    const mineSet = mySpecies(), trips = friends.filter(f => { const r = readFriend(f.code), t = r && friendTrip_(r.summary, checklist, mineSet); return t && t.newForMe.length; }).length;
-    badge('explore', trips ? trips + (trips === 1 ? ' trip' : ' trips') : '');
+    const trips = unseenTrips().length;
+    badge('explore', trips ? trips + ' new trip' + (trips === 1 ? '' : 's') : '');
     const forMe = mine ? quizOriginals().filter(q => (q.quiz.to || []).includes(mine.code) && !triedIt(q)).length : 0;
     badge('challenges', forMe ? forMe + ' for you' : '');
   }
@@ -4274,11 +4413,20 @@
       .filter(Boolean).sort((a, b) => (a.trip.to < b.trip.to ? 1 : -1));
     box.hidden = !trips.length;
     if (!trips.length) { box.innerHTML = ''; return; }
-    box.innerHTML = '<h3>Your friends\' latest trips</h3><p class="ai-note">The birds they saw that you haven\'t: possible lifers if you go there too.</p>' +
-      trips.map(({ r, trip }) => '<details class="friend-trip"' + (trips.length === 1 ? ' open' : '') + ' style="--accent:' + lookOf(r).hex + '"><summary>' + avatar(lookOf(r), 24, r.friend.name) + '<strong>' + esc(r.friend.name) + '</strong> · ' +
+    // New trips come first in the box (it's what the tile's "new trip" badge is about), each marked and open
+    const isNew = x => tripsNewNow.has(x.r.code), fresh = trips.filter(isNew).length;
+    trips.sort((a, b) => isNew(b) - isNew(a));
+    const panel = $('#fbox-explore');
+    if (fresh) panel.prepend(box); else $('#friend-wants').after(box);
+    box.classList.toggle('has-new', !!fresh);
+    box.innerHTML = '<h3>Your friends\' latest trips' + (fresh ? ' <span class="friend-trip-newcount">' + num(fresh) + ' new</span>' : '') + '</h3>' +
+      '<p class="ai-note">When a friend shares a trip, the birds they saw that you haven\'t show here: possible lifers if you go there too. ' +
+      'A trip is marked new (and counted on the Explore together tile) until you\'ve looked at it.</p>' +
+      trips.map(x => { const { r, trip } = x; return '<details class="friend-trip' + (isNew(x) ? ' is-new' : '') + '"' + (trips.length === 1 || isNew(x) ? ' open' : '') + ' style="--accent:' + lookOf(r).hex + '"><summary>' +
+        (isNew(x) ? '<span class="friend-trip-tag">New trip</span>' : '') + avatar(lookOf(r), 24, r.friend.name) + '<strong>' + esc(r.friend.name) + '</strong> · ' +
         (trip.countries.length ? countryList(trip.countries) + ' · ' : '') + esc(rangeText(trip.from, trip.to)) + ' · ' + num(trip.birds.length) + ' species, ' +
         (trip.newForMe.length ? '<b class="friend-tripnew">' + num(trip.newForMe.length) + ' new for you</b>' : 'none new for you') + '</summary>' +
-        tripBirds(trip) + '</details>').join('');
+        tripBirds(trip) + '</details>'; }).join('');
     redrawTrail();
   }
 
@@ -4433,6 +4581,7 @@
   /** Called as the dashboard is drawn: your share card, your friends (fetched together), and a friend's link waiting to be opened. */
   function renderFriends() {
     renderShareMine();
+    autoUpdateMine();
     renderFriendList();
     refreshFriends().then(() => {
       if (pendingFriend) {
@@ -4496,6 +4645,47 @@
       invite.hidden = false;
     }).catch(() => { /* shown once a list is loaded */ });
   })();
+  // ===== Part: Find a bird, from anywhere: one search box under the title. (docs/js/app/78-find.js) =====
+  // Type a bird and see, for each match: whether it's on your list (first seen, where, how often), which of your friends
+  // have seen it, and its fact file a press away. Arrow keys move through the results; Escape closes them.
+  const findInput = $('#bird-find-input'), findOut = $('#bird-find-results'), findSay = $('#bird-find-count');
+  function findBirds() {
+    const q = findInput.value;
+    if (!current || plainName_(q).length < 2) { findOut.hidden = true; findOut.innerHTML = ''; findSay.textContent = ''; return; }
+    const mine = new Map(current.d.lifers.map(l => [l.i, l])), stats = (current.d.stats && current.d.stats.species) || {};
+    const friends = readStore(FRIENDS_KEY, []).map(f => readFriend(f.code)).filter(Boolean);
+    const found = findBirds_(q, checklist, new Set(mine.keys()), 8);
+    findSay.textContent = found.length ? found.length + ' bird' + (found.length === 1 ? '' : 's') + ' found' : 'No bird by that name';
+    findOut.innerHTML = found.length ? found.map(i => {
+      const sp = checklist.species[i], l = mine.get(i), st = stats[i];
+      const who = friends.filter(r => r.friend.lifers.has(i)).map(r => r.friend.name);
+      const yours = l ? 'On your list: first seen ' + date(l.date) + (st && st.firstCountry ? ', ' + countryName(st.firstCountry) : '') +
+        (st && st.checklists ? ' · on ' + num(st.checklists) + ' checklist' + (st.checklists === 1 ? '' : 's') : '') : 'Not on your list yet';
+      return '<li><button type="button" class="find-bird' + (l ? ' seen' : '') + '" data-find-sci="' + esc(sp.sci) + '">' + birdIcon(sp.sci, sp.family, sp.order, 40) +
+        '<span class="find-text"><span class="find-name">' + esc(sp.common) + ' <i>' + esc(sp.sci) + '</i></span>' +
+        '<span class="find-mine">' + esc(yours) + '</span>' +
+        (who.length ? '<span class="find-friends">Seen by ' + esc(who.slice(0, 4).join(', ')) + (who.length > 4 ? ' and ' + num(who.length - 4) + ' more' : '') + '</span>' : '') +
+        '</span></button></li>';
+    }).join('') : '<li class="find-none">No bird by that name. Try part of it, e.g. "kingfisher".</li>';
+    findOut.hidden = false;
+  }
+  findInput.addEventListener('input', findBirds);
+  findInput.addEventListener('focus', () => { if (findInput.value) findBirds(); });
+  findOut.addEventListener('click', e => {
+    const b = e.target.closest('[data-find-sci]');
+    if (b) { openFactFile(b.dataset.findSci, b); findOut.hidden = true; }
+  });
+  $('#bird-find').addEventListener('keydown', e => {
+    const items = [...findOut.querySelectorAll('[data-find-sci]')], at = items.indexOf(document.activeElement);
+    if (e.key === 'Escape') { findOut.hidden = true; findInput.focus(); return; }
+    if (e.key === 'Enter' && e.target === findInput && items.length) { e.preventDefault(); items[0].click(); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || !items.length || findOut.hidden) return;
+    e.preventDefault();
+    if (e.key === 'ArrowDown') (items[at + 1] || items[0]).focus();
+    else if (at <= 0) findInput.focus(); else items[at - 1].focus();
+  });
+  // A click anywhere else closes the results
+  document.addEventListener('click', e => { if (!e.target.closest('#bird-find')) findOut.hidden = true; });
   // ===== Part: Names to check, and its pop-up after a file loads. (docs/js/app/80-names-to-check.js) =====
   // ---------- Names to check: suggestions, Accept, Don't count it, Undo ----------
   const commonName = sci => { const i = checklist.bySci.get(String(sci).toLowerCase()); return i === undefined ? '' : checklist.species[i].common; };
