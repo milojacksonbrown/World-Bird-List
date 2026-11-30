@@ -1445,6 +1445,7 @@
     autoUpdateMine();
     renderFriendList();
     refreshFriends().then(() => {
+      flyFriends();                                  // today's Flyway with friends, in Challenges
       if (pendingFriend) {
         const code = pendingFriend;
         pendingFriend = null;

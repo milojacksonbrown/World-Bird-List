@@ -153,6 +153,7 @@
     renderNameFixes(d);
     namesCheck(d, keepPlace);                  // names to check: a pop-up first, after a new file
     quizReset();                               // a new file: back to the start screen
+    restoreSubTab($('#games-tabs'));           // Quiz or Flyway, as you left it
     $('#explore-result').innerHTML = '';
     setupExplore();                            // Explore starts on the country of your latest lifer
 

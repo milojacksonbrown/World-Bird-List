@@ -371,3 +371,22 @@ test('wants and look: changed on a shared list on their own, by its owner, witho
   assert.equal(got.summary.look.colour, 'teal');
   assert.equal(got.summary.birds.length, 1);                                                          // the list itself unchanged
 });
+
+test('Flyway results: kept by their owner only, the first finish counts, read back by day, moved with a new code and gone with the list', async () => {
+  const { post } = await setup();
+  const a = await post({ action: 'share', op: 'put', summary: { name: 'A', birds: [['eurrob1', '', 'GB']] } });
+  const b = await post({ action: 'share', op: 'put', summary: { name: 'B', birds: [['eurrob1', '', 'GB']] } });
+  const send = (who, x) => post(Object.assign({ action: 'share', op: 'flyway', code: who.code, editKey: who.editKey, day: '2026-11-30', board: 'HERONS' }, x));
+  assert.equal((await send(a, { editKey: '0'.repeat(32), seconds: 60, hints: 0 })).error, 'not-allowed');
+  assert.equal((await send(a, { seconds: 161, hints: 1 })).ok, true);
+  await send(a, { seconds: 20, hints: 0 });                                          // a second finish: not counted
+  await send(b, { seconds: 300, hints: 0 });
+  assert.equal((await send(b, { seconds: 0, hints: 0 })).error, 'bad-request');
+  const got = await post({ action: 'share', op: 'flyways', day: '2026-11-30', codes: [a.code, b.code] });
+  assert.deepEqual(got.results.map(r => [r.code === a.code ? 'A' : 'B', r.seconds, r.hints, r.board]).sort(), [['A', 161, 1, 'HERONS'], ['B', 300, 0, 'HERONS']]);
+  assert.deepEqual((await post({ action: 'share', op: 'flyways', day: '2026-12-01', codes: [a.code] })).results, []);
+  const moved = await post({ action: 'share', op: 'recode', code: a.code, editKey: a.editKey, word: 'ROBIN' });
+  assert.equal((await post({ action: 'share', op: 'flyways', day: '2026-11-30', codes: [moved.code] })).results.length, 1);
+  await post({ action: 'share', op: 'delete', code: moved.code, editKey: a.editKey });
+  assert.equal((await post({ action: 'share', op: 'flyways', day: '2026-11-30', codes: [moved.code] })).results.length, 0);
+});

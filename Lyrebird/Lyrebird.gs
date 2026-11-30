@@ -223,7 +223,20 @@ function checkRequest_(b) {
       if (l.problem) return { problem: l.problem };
       return { problem: '', action: 'share', op, code: b.code, editKey: b.editKey, ...(b.wants != null ? { wants: w.wants } : {}), ...(b.look != null ? { look: l.summary.look } : {}) };
     }
-    if (!['put', 'get', 'many', 'delete', 'recode', 'follow', 'followers', 'mine', 'keep', 'quiz', 'quizzes'].includes(op)) return { problem: 'That isn\'t a sharing job Lyrebird knows.' };
+    if (!['put', 'get', 'many', 'delete', 'recode', 'follow', 'followers', 'mine', 'keep', 'quiz', 'quizzes', 'flyway', 'flyways'].includes(op)) return { problem: 'That isn\'t a sharing job Lyrebird knows.' };
+    // flyway: your result on a day's Flyway board (only the first finish counts); flyways: your friends' results that day
+    const dayOk = typeof b.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.day);
+    if (op === 'flyway') {
+      if (!(codeOk && keyOk)) return { problem: 'A code and its edit key are needed.' };
+      // hints are counted in halves (a word's first letter is half a hint), so up to 40 is 20 whole hints
+      if (!dayOk || !Number.isInteger(b.seconds) || b.seconds < 1 || b.seconds > 86400 || !Number.isInteger(b.hints) || b.hints < 0 || b.hints > 40 ||
+        !(typeof b.board === 'string' && /^[A-Z]{3,11}$/.test(b.board))) return { problem: 'The Flyway result isn\'t in the expected form.' };
+      return { problem: '', action: 'share', op, code: b.code, editKey: b.editKey, day: b.day, seconds: b.seconds, hints: b.hints, board: b.board };
+    }
+    if (op === 'flyways') {
+      const ok = dayOk && Array.isArray(b.codes) && b.codes.length >= 1 && b.codes.length <= LYREBIRD.SHARE_MANY && b.codes.every(c => typeof c === 'string' && SHARE_CODE_.test(c));
+      return ok ? { problem: '', action: 'share', op, day: b.day, codes: [...new Set(b.codes)] } : { problem: 'Give a day and 1 to ' + LYREBIRD.SHARE_MANY + ' sharing codes.' };
+    }
     // quiz: a quiz you've played, saved so friends can play exactly the same one (or, with id, who it challenges);
     // quizzes: your friends' recent quizzes, by their codes
     if (op === 'quiz') {
