@@ -347,7 +347,9 @@ const routeTop = page => page.evaluate(() => {
     check('the page shrinks back after a long list', fit[0] - fit[1] < 60, 'page ' + fit[0] + ' px, footer ends at ' + fit[1]);
     // ---- Friends: a friend added by code, compared, on the leaderboard, with their latest trip (Lyrebird is stood in for, so nothing is sent) ----
     const FRIEND = { code: 'SWIFT-K7Q4-M2XD', updated: Date.now() - 3 * 86400000, since: { updated: Date.now() - 40 * 86400000, added: ['Merops apiaster'] },
-      summary: { v: 1, name: 'A test friend', birds: [['Erithacus rubecula', '2024-05-01', 'GB'], ['Upupa epops', '2025-04-10', 'ES'], ['Merops apiaster', '2025-04-11', 'ES']],
+      summary: { v: 1, name: 'A test friend', birds: [['Erithacus rubecula', '2024-05-01', 'GB'], ['Upupa epops', '2025-04-10', 'ES'], ['Merops apiaster', '2025-04-11', 'ES'],
+        ['Luscinia megarhynchos', '2025-04-12', 'ES']],          // a chat-family bird the sample hasn't: a family with a bird only each of you has
+        states: { 'GB-ENG': [0], 'ES-AN': [1, 2, 3] },             // they share the states each bird was seen in
         trip: { from: '2026-10-20', to: '2026-10-25', countries: ['ES'], birds: ['Upupa epops', 'Merops apiaster', 'Otis tarda'] } } };
     const asked = [];
     let planFails = false;
@@ -369,6 +371,9 @@ const routeTop = page => page.evaluate(() => {
       if (ask.action === 'plan') return route.fulfill({ contentType: 'application/json', body: JSON.stringify(planFails
         ? { ok: true, status: 'plan', stops: [{ id: 'P7', minutes: 60, why: 'Nowhere.' }], summary: '' }
         : { ok: true, status: 'plan', stops: [{ id: 'P1', minutes: 60, why: 'European Bee-eater over the marsh.' }], summary: 'A short morning at the marsh.' }) });
+      // The birds of a place: some the test friend has (hoopoe, bee-eater, robin), and a couple from the sample
+      if (ask.action === 'species') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, region: ask.region,
+        species: ['hoopoe', 'eubeat1', 'eurrob1', 'emu1', 'laukoo1', 'notacode'] }) });
       if (ask.op === 'mine') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, code: ask.code }) });
       if (ask.op === 'quizzes') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, quizzes: [fq] }) });
       route.fulfill({ contentType: 'application/json', body: JSON.stringify(ask.action === 'recent' ? near : ask.op === 'many' ? { ok: true, lists: ask.codes.map(c => (c === FRIEND.code ? FRIEND : { code: c, error: 'not-found' })) } : Object.assign({ ok: true }, FRIEND)) });
@@ -388,9 +393,10 @@ const routeTop = page => page.evaluate(() => {
     await page.waitForSelector('#friend-compare .friend-stats', { timeout: 10000 });
     check('a friend is added by their code, and compared', await page.evaluate(() => document.querySelectorAll('#friend-list li').length === 1 &&
       document.querySelectorAll('#friend-compare .friend-birds li').length >= 1));
-    check('each family that differs has an example only one of you has seen, saying whose', await page.evaluate(() => {
+    check('each family that differs has an example only you have seen and one only they have, saying whose', await page.evaluate(() => {
       const egs = [...document.querySelectorAll('#friend-compare .friend-families .fd-eg')];
-      return egs.length >= 1 && egs.every(e => /\(only (you|A test friend)\)/.test(e.textContent));
+      // An example only you have seen and one only they have, where there's one of each
+      return egs.length >= 1 && egs.every(e => /\(only (you|A test friend)\)/.test(e.textContent)) && egs.some(e => /\(only you\)/.test(e.textContent) && /\(only A test friend\)/.test(e.textContent));
     }));
     check('where two lists differ, region by region; a region picks just its birds for the walls', await (async () => {
       const rows = await page.locator('#friend-compare .region-row').count();
@@ -401,6 +407,23 @@ const routeTop = page => page.evaluate(() => {
       const heads = await page.textContent('#friend-compare [data-fw-list="theirs"] h4');
       await page.click('#friend-compare .region-row');                                    // and back to all of them
       return chosen === name && / of \d+/.test(heads) && await page.evaluate(() => document.querySelector('#friend-compare [data-fw="region"]').value === '');
+    })());
+    check('compare by place: every friend for one place\'s birds, with their birds and yours a click away', await (async () => {
+      await page.click('#cmp-tab-place');
+      await page.waitForFunction(() => document.querySelector('#place-country').options.length > 100, null, { timeout: 10000 });
+      await page.click('#place-form button[type="submit"]');
+      await page.waitForSelector('#place-result .place-rows li', { timeout: 10000 });
+      const row = await page.textContent('#place-result .place-row');
+      await page.click('#place-result .place-row');
+      await page.waitForSelector('#place-result .place-walls h4', { timeout: 5000 });
+      const walls = await page.locator('#place-result .place-walls .friend-wall li').count();
+      // Seen there (the default): none of their birds were seen here; seen anywhere: two of this place's birds (the robin you both have)
+      const there = await page.evaluate(() => document.querySelector('#place-result .place-row .fd-bar.theirs').closest('.fd-row').querySelector('.fd-fig').textContent);
+      await page.click('#place-result [data-place-there]');
+      const anywhere = await page.evaluate(() => document.querySelector('#place-result .place-row .fd-bar.theirs').closest('.fd-row').querySelector('.fd-fig').textContent);
+      await page.click('#place-result [data-place-there]');
+      await page.click('#cmp-tab-one');
+      return /A test friend/.test(row) && walls >= 2 && /\b0$/.test(there.trim()) && /\b2$/.test(anywhere.trim());
     })());
     check('the birds only one of you has seen show as sticker walls', await page.evaluate(() =>
       document.querySelectorAll('#friend-compare .friend-walls [data-fw-list="theirs"] .friend-wall li').length >= 1 &&

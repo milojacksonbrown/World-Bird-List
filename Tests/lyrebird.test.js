@@ -55,7 +55,7 @@ function setup({ geminiReply = [200, { choice: 1, reason: 'Hooded Crow is part o
 test('opening the web address shows it is running, without revealing the key', () => {
   const { run } = setup();
   const text = run('doGet')().text;
-  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-11-29a (shared with the Worker)', actions: ['nameFix', 'query', 'recent', 'story', 'hotspots', 'share', 'plan'], usedToday: 0, dailyCap: 200 });
+  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-11-29a (shared with the Worker)', actions: ['nameFix', 'query', 'recent', 'story', 'hotspots', 'share', 'plan', 'species'], usedToday: 0, dailyCap: 200 });
   assert.ok(!text.includes(KEY));
 });
 
@@ -732,4 +732,28 @@ test('quizzes: a mixed one (some by picture, some by ear) is kept with a recordi
   assert.ok(bad({ sounds: ['1', '2', '3', '4'] }));             // …and one by picture
   assert.ok(bad({ sounds: ['', 'x', '', '4'] }));
   assert.ok(bad({ by: 'smell' }));
+});
+
+test('species: every species eBird has recorded in a region, codes only, remembered', () => {
+  const { post, calls } = setup({ props: { EBIRD_API_KEY: 'k' }, ebirdReply: [200, ['emu1', 'kookab1', '<script>', 42]] });
+  const r = post(JSON.stringify({ action: 'species', region: 'AU-VIC' }));
+  assert.deepEqual([r.ok, r.region, JSON.parse(JSON.stringify(r.species))], [true, 'AU-VIC', ['emu1', 'kookab1']]);
+  assert.match(calls[0].url, /\/v2\/product\/spplist\/AU-VIC$/);
+  post(JSON.stringify({ action: 'species', region: 'AU-VIC' }));
+  assert.equal(calls.length, 1);                                       // the second time, from memory
+  assert.equal(post(JSON.stringify({ action: 'species', region: 'Victoria' })).error, 'bad-request');
+  assert.equal(post(JSON.stringify({ action: 'species', near: { lat: 1, lng: 1, km: 5 } })).error, 'bad-request');
+});
+
+test('share: the states each bird was seen in are kept, region codes only, and follow the list when a repeat is dropped', () => {
+  const { run } = setup();
+  const s = { name: 'Milo', birds: [['eurrob1', '', 'GB'], ['eurrob1', '', 'GB'], ['blkbir', '', 'GB']], states: { 'GB-ENG': [0, 2], 'GB-SCT': [1] } };
+  const ok = run('checkShareSummary_(' + JSON.stringify(s) + ')');
+  assert.equal(ok.problem, '');
+  assert.deepEqual(JSON.parse(JSON.stringify(ok.summary.states)), { 'GB-ENG': [0, 1] });        // the repeat (place 1) dropped; blkbir is now place 1
+  const bad = x => run('checkShareSummary_(' + JSON.stringify(Object.assign({}, s, x)) + ')').problem;
+  assert.ok(bad({ states: { 'Victoria': [0] } }));
+  assert.ok(bad({ states: { 'GB-ENG': [7] } }));
+  assert.ok(bad({ states: { 'GB-ENG': ['Hyde Park'] } }));
+  assert.ok(bad({ states: [] }));
 });

@@ -67,6 +67,7 @@ async function answer_(body, env) {
   if (req.problem) return { ok: false, error: 'bad-request', message: req.problem };
   if (req.action === 'recent') return recentW_(req.region, req.species, req.near, req.notable, env);
   if (req.action === 'share') return shareW_(req, env);
+  if (req.action === 'species') return ebirdW_(speciesListMemoKey_(req.region), speciesListUrl_(req.region), LYREBIRD.SPECIES_LIST_CACHE_S, list => speciesListReply_(req.region, list), env);
   if (req.action === 'hotspots') return ebirdW_(hotspotsMemoKey_(req.region, req.near), hotspotsUrl_(req.region, req.near), LYREBIRD.HOTSPOT_CACHE_S, list => hotspotsReply_(req.region, list), env);
 
   // A question asked already today: the same checked search, from memory, nothing counted

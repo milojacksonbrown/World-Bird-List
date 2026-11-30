@@ -366,7 +366,22 @@
         <section id="friend-milestones" class="friend-milestones" aria-label="Your friends' milestones" hidden></section>
       </div>
       <div id="fbox-compare" class="fbox" role="tabpanel" aria-labelledby="fbox-tab-compare" hidden>
-        <div id="friend-compare" class="friend-compare" aria-live="polite"></div>
+        <!-- One friend's list beside yours, or every friend's for one place (app.js: 75-friends) -->
+        <div id="compare-tabs" class="sub-tabs" role="tablist" aria-label="Compare" data-remember="lifelist.tab.compare">
+          <button type="button" role="tab" id="cmp-tab-one" data-tab="one" aria-controls="cmp-one">One friend</button>
+          <button type="button" role="tab" id="cmp-tab-place" data-tab="place" aria-controls="cmp-place">By place</button>
+        </div>
+        <div id="cmp-one" role="tabpanel" aria-labelledby="cmp-tab-one">
+          <div id="friend-compare" class="friend-compare" aria-live="polite"></div>
+        </div>
+        <div id="cmp-place" role="tabpanel" aria-labelledby="cmp-tab-place" hidden>
+          <form id="place-form" class="explore-form place-form">
+            <label>Country <select id="place-country"></select></label>
+            <label>State or province <select id="place-state"><option value="">All of it</option></select></label>
+            <button type="submit" class="button primary">Compare here</button>
+          </form>
+          <div id="place-result" class="place-result" aria-live="polite"></div>
+        </div>
       </div>
       <div id="fbox-explore" class="fbox" role="tabpanel" aria-labelledby="fbox-tab-explore" hidden>
         <section id="friend-plan" class="friend-plan" aria-label="Plan a trip together" hidden></section>
@@ -616,7 +631,8 @@
           Cloudflare: the display name you choose, each species' first date and country, your bests (counts and areas), your colour,
           picture and most-wanted birds, your recent quizzes (the latest 20), and your friends list and settings (readable only with
           your own edit key). Each tick box adds a little more, and says what: your latest trip's dates, countries and birds; your best
-          place's name; a scrambled fingerprint of each outing, to find days you birded together.</p>
+          place's name; the states and provinces you've seen each bird in (eBird's region codes, such as AU-VIC, never places within them),
+          so friends can compare your lists for a state; a scrambled fingerprint of each outing, to find days you birded together.</p>
         <p><strong>Never shared:</strong> your file, places, times, counts, comments or checklists.</p>
         <p><strong>Deleting it:</strong> press Stop sharing on your card in Friends, and your list, friends, quizzes and settings are
           deleted from Lyrebird straight away. A list that isn't updated for a year is deleted automatically.</p>

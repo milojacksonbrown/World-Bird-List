@@ -1342,6 +1342,23 @@ function practiceAfter_(list, sci, correct) {
   return out;
 }
 
+/**
+ * Your list and each friend's, for one place: of the species eBird has recorded there, how many each friend has
+ * seen that you haven't, how many you have that they haven't, and how many you both have (seen anywhere: it's
+ * about the place's birds). The most to gain from first; and "any of them": birds there any friend has, you don't.
+ * @param {number[]} place  species numbers recorded in the place
+ * @param {Array<{code, name, has:function(number):boolean}>} friends
+ * @return {{rows: Array<{code, name, theirs:number[], mine:number[], both:number}>, anyTheirs: Array<{i:number, who:string[]}>, mineHere:number}}
+ */
+function placeDiff_(place, mine, friends) {
+  const rows = friends.map(f => ({ code: f.code, name: f.name,
+    theirs: place.filter(i => f.has(i) && !mine.has(i)), mine: place.filter(i => mine.has(i) && !f.has(i)), both: place.filter(i => mine.has(i) && f.has(i)).length }))
+    .sort((a, b) => b.theirs.length - a.theirs.length || a.name.localeCompare(b.name));
+  const anyTheirs = place.filter(i => !mine.has(i)).map(i => ({ i, who: friends.filter(f => f.has(i)).map(f => f.name) })).filter(x => x.who.length)
+    .sort((a, b) => b.who.length - a.who.length || a.i - b.i);
+  return { rows, anyTheirs, mineHere: place.filter(i => mine.has(i)).length };
+}
+
 /** The daily quiz's record after a round on a day ("2026-11-29"): a streak of days in a row, and the best one. */
 function dailyAfter_(rec, day, score) {
   rec = rec || { last: '', streak: 0, best: 0, scores: {} };
@@ -1448,6 +1465,21 @@ function newSince_(lifers, lastKeys, checklist) {
   return lifers.filter(l => !had.has(checklist.species[l.i].sci.toLowerCase()))
     .sort((a, b) => (b.date ? b.date.getTime() : 0) - (a.date ? a.date.getTime() : 0));
 }
+
+/**
+ * The states and provinces each of your lifers was seen in, for sharing (if you tick it): { "AU-VIC": [places in the
+ * shared list of birds], … }, in the same order as shareSummary_'s birds. Just eBird's region codes.
+ */
+function sharedStates_(d) {
+  const stats = (d.stats && d.stats.species) || {}, out = {};
+  (d.lifers || []).forEach((l, k) => ((stats[l.i] && stats[l.i].states) || []).forEach(code => {
+    if (/^[A-Z]{2}-[A-Z0-9]{1,4}$/.test(code)) (out[code] = out[code] || []).push(k);
+  }));
+  return out;
+}
+
+/** Was a bird seen in a place (a country "AU" or a state "AU-VIC"), from the states it was seen in? */
+const seenIn_ = (states, region) => (states || []).some(s => s === region || s.startsWith(region + '-'));
 
 /** A best place or checklist as shared: its area always, its location's name only if you chose to share names. */
 function sharedSpot_(x, names) {
@@ -1609,15 +1641,22 @@ function friendTrip_(summary, checklist, mine) {
 function friendLifers_(summary, checklist) {
   speciesFromKeys_([], checklist);                           // makes the eBird code lookup, once
   const byCode = checklist._byCode;
-  const lifers = new Map();
+  const lifers = new Map(), at = [];                          // at: each place in their list -> species number
   let unknown = 0;
-  ((summary && Array.isArray(summary.birds)) ? summary.birds : []).slice(0, 12000).forEach(b => {
+  ((summary && Array.isArray(summary.birds)) ? summary.birds : []).slice(0, 12000).forEach((b, k) => {
     if (!Array.isArray(b) || typeof b[0] !== 'string') return;
     const i = byCode.has(b[0]) ? byCode.get(b[0]) : checklist.bySci.get(b[0].toLowerCase());
     if (i === undefined) { unknown++; return; }
+    at[k] = i;
     lifers.set(i, { date: /^\d{4}-\d{2}-\d{2}$/.test(b[1]) ? b[1] : '', cc: /^[A-Z]{2}$/.test(b[2]) ? b[2] : '' });
   });
-  return { name: String((summary && summary.name) || 'A friend').slice(0, 40), made: String((summary && summary.made) || ''), lifers, unknown };
+  // If they share them: the states and provinces each bird was seen in
+  const states = summary && summary.states && typeof summary.states === 'object' ? summary.states : null;
+  if (states) Object.keys(states).forEach(code => (Array.isArray(states[code]) ? states[code] : []).forEach(k => {
+    const l = lifers.get(at[k]);
+    if (l) (l.states = l.states || []).push(code);
+  }));
+  return { name: String((summary && summary.name) || 'A friend').slice(0, 40), made: String((summary && summary.made) || ''), lifers, unknown, states: !!states };
 }
 
 /**

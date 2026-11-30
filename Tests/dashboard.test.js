@@ -529,3 +529,28 @@ test('regionDiff_ and the walls\' region filter: where two lists differ, by wher
   assert.ok(!d.some(x => x.region === 'Worldwide' || x.region === 'Antarctic'));
   assert.deepEqual(plain(run('filterBirds_([0, 1, 3], { region: "Asia" }, () => "", CL)')), [0]);
 });
+
+test('placeDiff_: each friend against you for one place\'s birds, the most to gain first, and the birds any friend has', () => {
+  ctx.PLACE = [0, 1, 2, 3, 4];
+  ctx.ME = new Set([0, 3, 9]);
+  ctx.FRS = [{ code: 'A', name: 'Ana', has: i => [0, 1, 2].includes(i) }, { code: 'J', name: 'Jasper', has: i => [1, 2, 4, 3].includes(i) }];
+  const d = plain(run('placeDiff_(PLACE, ME, FRS)'));
+  assert.deepEqual(d.rows.map(r => [r.name, r.theirs, r.mine, r.both]), [['Jasper', [1, 2, 4], [0], 1], ['Ana', [1, 2], [3], 1]]);
+  assert.deepEqual(d.anyTheirs, [{ i: 1, who: ['Ana', 'Jasper'] }, { i: 2, who: ['Ana', 'Jasper'] }, { i: 4, who: ['Jasper'] }]);
+  assert.equal(d.mineHere, 2);                                               // the bird seen elsewhere (9) isn't one of the place's
+});
+
+test('sharing states: each lifer\'s states as places in the shared list, read back into a friend\'s lifers', () => {
+  ctx.SD = { lifers: [{ i: 0 }, { i: 4 }, { i: 1 }], stats: { species: { 0: { states: ['AU-VIC', 'AU-NSW'] }, 4: { states: ['AU-VIC'] }, 1: { states: [] } } } };
+  assert.deepEqual(plain(run('sharedStates_(SD)')), { 'AU-VIC': [0, 1], 'AU-NSW': [0] });
+  ctx.CL = run('loadChecklist_(DATA)');
+  const f = run('friendLifers_({ name: "J", birds: [["graher1", "2024-01-01", "AU"], ["osprey", "", "AU"], ["Corvus corax", "", "US"]], states: { "AU-VIC": [0, 1], "US-CA": [2], "AU-QLD": [9] } }, CL)');
+  assert.equal(f.states, true);
+  assert.deepEqual([...f.lifers.get(0).states], ['AU-VIC']);
+  assert.deepEqual([...f.lifers.get(3).states], ['US-CA']);
+  assert.equal(run('friendLifers_({ name: "A", birds: [["osprey", "", ""]] }, CL)').states, false);   // not shared
+  assert.equal(run('seenIn_(["AU-VIC"], "AU")'), true);                  // a state is in its country
+  assert.equal(run('seenIn_(["AU-VIC"], "AU-VIC")'), true);
+  assert.equal(run('seenIn_(["AU-VICX"], "AU-VIC")'), false);
+  assert.equal(run('seenIn_(undefined, "AU")'), false);
+});

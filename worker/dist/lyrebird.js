@@ -1402,18 +1402,20 @@ const LYREBIRD = {
   DAILY_CAP: 200,          // Gemini calls per day, for everyone together
   MAX_TEXT: 120,           // longest name accepted, in characters
   MAX_SHORTLIST: 20,       // most candidates accepted
-  ACTIONS: ['nameFix', 'query', 'recent', 'story', 'hotspots', 'share', 'plan'],
+  ACTIONS: ['nameFix', 'query', 'recent', 'story', 'hotspots', 'share', 'plan', 'species'],
   RECENT_CAP: 500,         // eBird requests per day for Explore, for everyone together
   RECENT_DAYS: 30,         // "recent" = reported in the last 30 days
   RECENT_CACHE_S: 3600,    // each place's answer is remembered for an hour
-  HOTSPOT_CACHE_S: 86400,  // a place's list of hotspots changes slowly: remembered for a day
+  HOTSPOT_CACHE_S: 86400,
+  SPECIES_LIST_CACHE_S: 604800,  // every species ever recorded in a place changes slowly: remembered for a week (Apps Script keeps 6 hours at most)  // a place's list of hotspots changes slowly: remembered for a day
   MAX_HOTSPOTS: 20000,     // most hotspots passed on for one place (the most-birded first)
   SHARE_CAP: 300,          // shared lists saved per day, for everyone together (reading them isn't counted)
   SHARE_MAX_BIRDS: 12000,  // most species in a shared list (every living bird is about 11,000)
   SHARE_DAYS: 365,         // a shared list not updated for a year is deleted
   SHARE_TRIP_BIRDS: 2000,
   SHARE_TOGETHER: 5000,
-  PLAN_PLACES: 12,         // most places offered to the AI for a plan    // most outing fingerprints shared (for "birded together")
+  PLAN_PLACES: 12,
+  SHARE_STATES: 400,       // most states and provinces in a shared list         // most places offered to the AI for a plan    // most outing fingerprints shared (for "birded together")
   SHARE_MANY: 50,
   FOLLOW_CAP: 1000,
   SHARE_FRIENDS: 200,      // most friends kept for one code
@@ -1468,6 +1470,9 @@ function doGet() {
  *     "kmBetween": 353, "best": { "place": "Crusoe Reservoir", "species": 46 } } }
  * Reply: { "ok": true, "status": "story", "story": "…" }  or  { "ok": true, "status": "invalid", "reason": "…" }
  *
+ * or every species eBird has recorded in a country, state or county (for comparing lists with friends there):
+ *   { "action": "species", "region": "AU-VIC" }        Reply: { "ok": true, "region": "AU-VIC", "species": ["emu1", …] }
+ *
  * or a plan for an outing: places near the birder with the new-for-them birds reported at each, and how far
  * apart they are (never the birder's position); the AI chooses an order, and the page checks it (checkPlan_):
  *   { "action": "plan", "trip": { "travel": "car", "hours": 4, "places": [{ "id": "P1", "name": "Rainham Marshes", "km": 6,
@@ -1487,6 +1492,7 @@ function doPost(e) {
   if (req.problem) return json_({ ok: false, error: 'bad-request', message: req.problem });
   if (req.action === 'recent') return json_(recentSightings_(req.region, req.species, req.near, req.notable));
   if (req.action === 'hotspots') return json_(hotspotList_(req.region, req.near));
+  if (req.action === 'species') return json_(askEbird_(speciesListMemoKey_(req.region), speciesListUrl_(req.region), Math.min(LYREBIRD.SPECIES_LIST_CACHE_S, 21600), list => speciesListReply_(req.region, list)));
   // Shared lists need a database to live in, which only the Cloudflare Worker has
   if (req.action === 'share') return json_({ ok: false, error: 'not-available', message: 'Sharing works through the main Lyrebird only. Please try again later.' });
 
@@ -1614,6 +1620,12 @@ function checkRequest_(b) {
     const checked = checkShareSummary_(b.summary);
     if (checked.problem) return { problem: checked.problem };
     return { problem: '', action: 'share', op, code: b.code || '', editKey: b.editKey || '', word: b.code ? '' : b.word || '', summary: checked.summary };
+  }
+
+  if (b.action === 'species') {
+    if (b.near != null) return { problem: 'A species list is for a region, not a point.' };
+    const w = where(false);
+    return w.problem ? { problem: w.problem } : { problem: '', action: 'species', region: w.region };
   }
 
   if (b.action === 'hotspots') {
@@ -2024,13 +2036,15 @@ function checkShareSummary_(s) {
   if (!Array.isArray(s.birds) || !s.birds.length || s.birds.length > LYREBIRD.SHARE_MAX_BIRDS) return { problem: 'The list has no species, or too many.' };
   const date = v => v === '' || (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v));
   const key = v => typeof v === 'string' && (/^[a-z0-9]{3,12}$/.test(v) || /^[A-Z][a-z]+ [a-z][a-z-]{1,40}$/.test(v));
-  const seen = new Set(), birds = [];
-  for (const b of s.birds) {
+  const seen = new Set(), birds = [], moved = new Map();      // moved: a bird's place in the list sent -> in the list kept
+  for (let k = 0; k < s.birds.length; k++) {
+    const b = s.birds[k];
     if (!Array.isArray(b) || !key(b[0]) || !date(b[1] == null ? '' : b[1]) || !(b[2] == null || b[2] === '' || /^[A-Z]{2}$/.test(b[2]))) {
       return { problem: 'A species in the list isn\'t in the expected form.' };
     }
     if (seen.has(b[0])) continue;
     seen.add(b[0]);
+    moved.set(k, birds.length);
     birds.push([b[0], b[1] || '', b[2] || '']);
   }
   const int = v => (Number.isInteger(v) && v >= 0 && v <= 20000 ? v : 0);
@@ -2054,6 +2068,22 @@ function checkShareSummary_(s) {
       return { problem: 'The look isn\'t in the expected form.' };
     }
     summary.look = Object.assign({}, l.colour ? { colour: l.colour } : {}, l.bird ? { bird: l.bird } : {});
+  }
+  // If its sharer ticked it: the states and provinces each bird was seen in, as { "AU-VIC": [places in birds], … },
+  // so friends can compare lists for a state. Just eBird's region codes; never a place within one
+  if (s.states != null) {
+    const st = s.states;
+    if (!st || typeof st !== 'object' || Array.isArray(st) || Object.keys(st).length > LYREBIRD.SHARE_STATES) return { problem: 'The states aren\'t in the expected form.' };
+    const out = {};
+    for (const code of Object.keys(st)) {
+      const list = st[code];
+      if (!/^[A-Z]{2}-[A-Z0-9]{1,4}$/.test(code) || !Array.isArray(list) || list.length > LYREBIRD.SHARE_MAX_BIRDS || !list.every(n => Number.isInteger(n) && n >= 0 && n < s.birds.length)) {
+        return { problem: 'The states aren\'t in the expected form.' };
+      }
+      const kept = [...new Set(list.map(n => moved.get(n)).filter(n => n !== undefined))].sort((a, b) => a - b);
+      if (kept.length) out[code] = kept;
+    }
+    summary.states = out;
   }
   // The birds you most want to see: your bogey bird, and a few more
   if (s.wants != null) {
@@ -2152,7 +2182,7 @@ function checkKept_(m) {
   }
   const s = m.settings && typeof m.settings === 'object' && !Array.isArray(m.settings) ? m.settings : {};
   const settings = { name: text(s.name), trip: s.trip === true, names: s.names === true, ...(s.together === true ? { together: true } : {}),
-    ...(s.autoUpdate === true ? { autoUpdate: true } : {}) };
+    ...(s.autoUpdate === true ? { autoUpdate: true } : {}), ...(s.states === true ? { states: true } : {}) };
   if (SHARE_COLOURS_.includes(s.colour)) settings.colour = s.colour;
   if (typeof s.bird === 'string' && (/^[a-z0-9]{3,12}$/.test(s.bird) || /^[A-Z][a-z]+ [a-z][a-z-]{1,40}$/.test(s.bird))) settings.bird = s.bird;
   if (s.wants != null && !checkWants_(s.wants).problem) settings.wants = checkWants_(s.wants).wants;
@@ -2184,6 +2214,13 @@ function recentUrl_(region, species, near, notable) {
   if (notable) return base + '/notable?back=' + LYREBIRD.RECENT_DAYS + where;
   return species ? base + '/' + encodeURIComponent(species) + '?back=' + LYREBIRD.RECENT_DAYS + where
     : base + '?back=' + LYREBIRD.RECENT_DAYS + '&cat=species' + where;
+}
+
+/** eBird's list of every species recorded in a region ("AU-VIC"), as eBird codes: only codes are passed on. */
+function speciesListUrl_(region) { return 'https://api.ebird.org/v2/product/spplist/' + encodeURIComponent(region); }
+function speciesListMemoKey_(region) { return 'spplist:' + region; }
+function speciesListReply_(region, list) {
+  return { ok: true, region, species: (Array.isArray(list) ? list : []).filter(c => typeof c === 'string' && /^[a-z0-9]{3,12}$/.test(c)) };
 }
 
 /** eBird's address for the hotspots in a region, or within near.km of a point. */
@@ -2411,6 +2448,7 @@ async function answer_(body, env) {
   if (req.problem) return { ok: false, error: 'bad-request', message: req.problem };
   if (req.action === 'recent') return recentW_(req.region, req.species, req.near, req.notable, env);
   if (req.action === 'share') return shareW_(req, env);
+  if (req.action === 'species') return ebirdW_(speciesListMemoKey_(req.region), speciesListUrl_(req.region), LYREBIRD.SPECIES_LIST_CACHE_S, list => speciesListReply_(req.region, list), env);
   if (req.action === 'hotspots') return ebirdW_(hotspotsMemoKey_(req.region, req.near), hotspotsUrl_(req.region, req.near), LYREBIRD.HOTSPOT_CACHE_S, list => hotspotsReply_(req.region, list), env);
 
   // A question asked already today: the same checked search, from memory, nothing counted

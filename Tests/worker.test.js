@@ -63,7 +63,7 @@ test('opening the address shows it is running, without revealing any key', async
   const { res, json } = await send('GET');
   assert.equal(json.ok, true);
   assert.equal(json.host, 'Cloudflare Worker');
-  assert.deepEqual(json.actions, ['nameFix', 'query', 'recent', 'story', 'hotspots', 'share', 'plan']);
+  assert.deepEqual(json.actions, ['nameFix', 'query', 'recent', 'story', 'hotspots', 'share', 'plan', 'species']);
   assert.equal(json.usedToday, 0);
   assert.equal(res.headers.get('Access-Control-Allow-Origin'), SITE);
   assert.ok(!JSON.stringify(json).includes('TEST-'));
