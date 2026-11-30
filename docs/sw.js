@@ -7,7 +7,7 @@
 //   the saved copy is only used when the network can't be reached.
 // - Live things (eBird sightings through Lyrebird, the AI, sounds, range maps from GBIF) need signal.
 // Bump VERSION when this list changes, so old copies are cleared.
-const VERSION = 'lifelist-2026-11-30s';
+const VERSION = 'lifelist-2026-11-30t';
 const CORE = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/app.js', 'js/dashboard-data.js', 'js/flyway.js', 'js/bird-icons.js', 'js/habitat-icons.js', 'js/nest-icons.js', 'js/config.js',
@@ -38,7 +38,10 @@ self.addEventListener('fetch', e => {
   const keep = KEEP.some(re => re.test(req.url));
   if (!core && !keep) return;                                  // eBird, GBIF, xeno-canto…: the network as usual
   e.respondWith(
-    fetch(req).then(res => {                                   // network first, so updates arrive at once
+    // Network first, so updates arrive at once. The site's own files ask GitHub "has this changed?" every time
+    // (no-cache), rather than reusing the phone's copy for up to 10 minutes; an unchanged file is a tiny "not modified".
+    // (A page load can't take options of its own, so it's asked for again by its address, leaving any redirect to the browser.)
+    (url.origin !== location.origin ? fetch(req) : req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache', redirect: 'manual' }) : fetch(req, { cache: 'no-cache' })).then(res => {
       if (res.ok && (core || keep)) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: url.origin === location.origin }).then(hit => hit ||
