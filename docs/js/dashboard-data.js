@@ -1330,6 +1330,18 @@ function dailyPick_(pool, hasSound, each, rnd) {
   return out;
 }
 
+/**
+ * Birds to practise: one you get wrong in any quiz joins the list (back to the start if it was there); each
+ * right answer counts towards leaving it, and RIGHT_TO_LEAVE in a row takes it off. { sci: right answers so far }.
+ */
+const PRACTICE_RIGHT_ = 2;
+function practiceAfter_(list, sci, correct) {
+  const out = Object.assign({}, list || {});
+  if (!correct) out[sci] = 0;
+  else if (sci in out) { out[sci]++; if (out[sci] >= PRACTICE_RIGHT_) delete out[sci]; }
+  return out;
+}
+
 /** The daily quiz's record after a round on a day ("2026-11-29"): a streak of days in a row, and the best one. */
 function dailyAfter_(rec, day, score) {
   rec = rec || { last: '', streak: 0, best: 0, scores: {} };
@@ -1403,6 +1415,27 @@ function mediaFor_(rows, index, target) {
     ids.forEach(id => { if (!seen.has(id)) { seen.add(id); out.push({ id, date: d ? isoDay_(d) : '', loc: col.loc >= 0 ? String(row[col.loc] || '').trim() : '' }); } });
   }
   return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+}
+
+/**
+ * Where and when you first saw a species: its earliest dated record with a position (the time breaks a tie).
+ * @return {?{lat:number, lng:number, date:string, loc:string}}
+ */
+function firstSighting_(rows, index, target) {
+  if (!rows || rows.length < 2) return null;
+  const H = rows[0].map(h => String(h).trim().toLowerCase()), c = n => H.indexOf(n);
+  const col = { sci: c('scientific name'), common: c('common name'), date: c('date'), time: c('time'), lat: c('latitude'), lng: c('longitude'), loc: c('location') };
+  if (col.sci < 0 || col.date < 0 || col.lat < 0 || col.lng < 0) return null;
+  let best = null;
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r], d = parseEbirdDate_(row[col.date]), lat = parseFloat(row[col.lat]), lng = parseFloat(row[col.lng]);
+    if (!d || !isFinite(lat) || !isFinite(lng)) continue;
+    const res = resolveEbirdName_(String(row[col.sci] || '').trim(), col.common >= 0 ? String(row[col.common] || '').trim() : '', index);
+    if (res.skip || res.target !== target) continue;
+    const key = d.getTime() + parseEbirdTime_(col.time >= 0 ? row[col.time] : '') * 60000;
+    if (!best || key < best.key) best = { key, lat, lng, date: isoDay_(d), loc: col.loc >= 0 ? String(row[col.loc] || '').trim() : '' };
+  }
+  return best && { lat: best.lat, lng: best.lng, date: best.date, loc: best.loc };
 }
 
 /**
@@ -1715,7 +1748,20 @@ const RARITY_LEVELS_ = { NT: /^(NT|VU|EN|CR)\b/, VU: /^(VU|EN|CR)\b/, EN: /^(EN|
  */
 function filterBirds_(ids, f, ccOf, checklist) {
   const level = f && RARITY_LEVELS_[f.rarity];
-  return ids.filter(i => (!f || !f.cc || ccOf(i) === f.cc) && (!level || level.test(String(checklist.species[i].iucn || ''))));
+  return ids.filter(i => (!f || !f.cc || ccOf(i) === f.cc) && (!level || level.test(String(checklist.species[i].iucn || ''))) &&
+    (!f || !f.region || checklist.species[i].regions.includes(f.region)));        // a region: birds that breed there
+}
+
+/**
+ * Where two lists differ, region by region: for each of AviList's regions, how many birds that breed there only
+ * they have seen, and how many only you have (by where the birds live, not where they were seen, so it's fair
+ * to both: a friend's list says only where each bird was first seen). Most different first; regions with none left out.
+ * @return {Array<{region:string, theirs:number, mine:number}>}
+ */
+function regionDiff_(onlyTheirs, onlyMine, checklist) {
+  const count = (ids, r) => ids.filter(i => checklist.species[i].regions.includes(r)).length;
+  return checklist.regions.filter(r => r !== 'Worldwide').map(region => ({ region, theirs: count(onlyTheirs, region), mine: count(onlyMine, region) }))
+    .filter(x => x.theirs + x.mine).sort((a, b) => (b.theirs + b.mine) - (a.theirs + a.mine) || a.region.localeCompare(b.region));
 }
 
 /** The countries in a list of birds (by first country), most birds first: [{cc, n}]. */
@@ -2014,7 +2060,7 @@ function mercator_(lat, lon) {
  * @param {Object} countries  Natural Earth GeoJSON (the main map's outlines)
  * @param {Array<[number, number]>} sightings  [lat, lng] where you recorded it
  */
-function rangeMapSvg_(cells, countries, sightings) {
+function rangeMapSvg_(cells, countries, sightings, first) {
   const W = 1000;                                       // the world is 1000 units wide
   const P = (lat, lon) => mercator_(lat, lon).map(v => v * W);
   // Frame the map on the middle 95% of the grid cells, east to west and north to south, so a few
@@ -2037,6 +2083,7 @@ function rangeMapSvg_(cells, countries, sightings) {
       .forEach(x => pts.push(P(x.c.box.lat[0], x.c.box.lon[0]), P(x.c.box.lat[1], x.c.box.lon[1])));
   }
   (sightings || []).forEach(([la, lo]) => pts.push(P(la, lo)));
+  if (first) pts.push(P(first.lat, first.lng));
   if (!pts.length) return '';
   let x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0]));
   let y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1]));
@@ -2088,6 +2135,11 @@ function rangeMapSvg_(cells, countries, sightings) {
     '<g class="cells">' + groups + '</g>' +
     '<path class="borders" d="' + land + '"/>' +
     '<g class="mine">' + (sightings || []).map(([la, lo]) => { const [x, y] = P(la, lo); return '<circle cx="' + r1(x) + '" cy="' + r1(y) + '" r="' + dotR + '"/>'; }).join('') + '</g>' +
+    // Where you first saw it: a gold star, on top, saying when and where
+    // (a star's points reach further than its body, so a little over a dot's radius looks the same size as a dot)
+    (first ? (() => { const [x, y] = P(first.lat, first.lng), R = dotR * 1.45, r = R * 0.5;
+      const star = Array.from({ length: 10 }, (_, k) => { const a = -Math.PI / 2 + k * Math.PI / 5, d = k % 2 ? r : R; return r1(x + d * Math.cos(a)) + ' ' + r1(y + d * Math.sin(a)); }).join('L');
+      return '<path class="first" d="M' + star + 'Z"><title>' + String(first.label || 'Your first sighting').replace(/[<>&]/g, '') + '</title></path>'; })() : '') +
     '</svg>';
 }
 

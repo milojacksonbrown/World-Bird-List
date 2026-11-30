@@ -200,7 +200,7 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#section-nav a[href="#count-plate"]');
       return days >= 50 && /Your year in birds/.test(t) && /Best day/.test(t) && /Rarest lifer/.test(t) && there === '#day-plate';
     })());
-    let byEar = 0;
+    let byEar = 0, practice = '0', practised = '';
     check('Today\'s quiz: ten birds, five by picture and five by ear, then a streak', await (async () => {
       await page.click('#section-nav a[href="#quiz-plate"]');
       await page.click('#quiz-daily-start');
@@ -213,9 +213,19 @@ const routeTop = page => page.evaluate(() => {
       const result = await page.textContent('#quiz-game .quiz-result');
       await page.click('#quiz-game .quiz-change');
       const state = await page.textContent('#quiz-daily');
+      // The ones got wrong (choosing the first name each time gets some wrong) wait in Practise your mistakes
+      practice = await page.evaluate(() => (document.querySelector('#quiz-practice').textContent.match(/(\d+) birds? you've got wrong/) || [])[1] || '0');
+      if (Number(practice)) {
+        await page.click('#quiz-practice-start');
+        await page.waitForSelector('#quiz-game .quiz-option', { timeout: 5000 });
+        practised = await page.textContent('#quiz-game .quiz-scope');
+        await page.click('#quiz-game .quiz-change').catch(() => {});
+        await page.click('#quiz-reset');
+      }
       await page.click('#section-nav a[href="#count-plate"]');
       return byEar === 5 && /out of 10/.test(result) && /1 day in a row/.test(result) && /Done today/.test(state) && /1 day in a row/.test(state);
     })());
+    check('the birds got wrong wait in Practise your mistakes, and it quizzes just them', Number(practice) >= 1 && /Practising the birds you've got wrong/.test(practised), practice + ' to practise');
 
     const sections = await page.evaluate(() => [...document.querySelectorAll('#section-nav a')].filter(a => !a.hidden).map(a => a.getAttribute('href').slice(1)));
     for (const id of sections) {
@@ -382,6 +392,16 @@ const routeTop = page => page.evaluate(() => {
       const egs = [...document.querySelectorAll('#friend-compare .friend-families .fd-eg')];
       return egs.length >= 1 && egs.every(e => /\(only (you|A test friend)\)/.test(e.textContent));
     }));
+    check('where two lists differ, region by region; a region picks just its birds for the walls', await (async () => {
+      const rows = await page.locator('#friend-compare .region-row').count();
+      if (!rows) return false;
+      const name = await page.textContent('#friend-compare .region-row .region-name');
+      await page.click('#friend-compare .region-row');
+      const chosen = await page.evaluate(() => document.querySelector('#friend-compare [data-fw="region"]').value);
+      const heads = await page.textContent('#friend-compare [data-fw-list="theirs"] h4');
+      await page.click('#friend-compare .region-row');                                    // and back to all of them
+      return chosen === name && / of \d+/.test(heads) && await page.evaluate(() => document.querySelector('#friend-compare [data-fw="region"]').value === '');
+    })());
     check('the birds only one of you has seen show as sticker walls', await page.evaluate(() =>
       document.querySelectorAll('#friend-compare .friend-walls [data-fw-list="theirs"] .friend-wall li').length >= 1 &&
       document.querySelectorAll('#friend-compare .friend-walls [data-fw-list="mine"] .friend-wall li').length >= 1));

@@ -46,8 +46,37 @@
     quizQuestion();
   });
 
+  // ---------- Practise your mistakes: every bird got wrong in any quiz, until it's named right twice ----------
+  const PRACTICE_KEY = 'lifelist.quizPractice', PRACTICE_LENGTH = 10;
+  const readPractice = () => { try { return JSON.parse(localStorage.getItem(PRACTICE_KEY)) || {}; } catch (e) { return {}; } };
+  function notePractice(sp, correct) {
+    try { localStorage.setItem(PRACTICE_KEY, JSON.stringify(practiceAfter_(readPractice(), sp.sci, correct))); } catch (e) { /* not kept */ }
+  }
+  /** The birds waiting to be practised that this list can ask (lifers with a picture). */
+  const practicePool = () => { const list = readPractice(); return current ? quizPool_(current.d.lifers, checklist, stickers).filter(sp => sp.sci in list) : []; };
+  function renderPractice() {
+    const box = $('#quiz-practice'), birds = practicePool();
+    box.innerHTML = !current || !birds.length ? '' :
+      '<div><strong>Practise your mistakes</strong> <span class="ai-note">' + num(birds.length) + ' bird' + (birds.length === 1 ? '' : 's') +
+        ' you\'ve got wrong. Each goes once you name it right twice.</span></div>' +
+      '<button type="button" class="button small" id="quiz-practice-start">Practise ' + (birds.length > PRACTICE_LENGTH ? PRACTICE_LENGTH + ' of them' : birds.length === 1 ? 'it' : 'them') + '</button>';
+  }
+  $('#quiz-practice').addEventListener('click', e => {
+    if (!e.target.closest('#quiz-practice-start') || !current) return;
+    quizRun++;
+    const pool = quizPool_(current.d.lifers, checklist, stickers), birds = shuffled_(practicePool(), Math.random).slice(0, PRACTICE_LENGTH);
+    if (!birds.length) return;
+    quiz = { mode: 'choice', level: 'hard', by: 'picture', pool, birds, practice: true,
+      allOptions: birds.map(sp => quizOptions_(sp, pool, 'hard', Math.random, y => birdShape_(y.family, y.order))),
+      recordings: null, i: 0, score: 0, missed: [], about: 'Practising mistakes', scopeText: '', scopeSize: pool.length };
+    $('#quiz-setup').hidden = true;
+    $('#quiz-game').hidden = false;
+    quizQuestion();
+  });
+
   function quizReset() {
     renderDaily();
+    renderPractice();
     quiz = null;
     $('#quiz-game').hidden = true;
     $('#quiz-setup').hidden = false;
@@ -139,6 +168,7 @@
         num(quiz.scopeSize) + ' of your lifers</p>' : '') +
       // A friend's quiz: exactly as they played it
       (quiz.replay ? '<p class="quiz-scope">' + esc(quiz.replay.label) + '</p>' : '') +
+      (quiz.practice ? '<p class="quiz-scope">Practising the birds you\'ve got wrong, with lookalike names</p>' : '') +
       (quiz.daily ? '<p class="quiz-scope">Today\'s quiz: ' + (byEar() ? 'by ear' : 'by picture') + ', with lookalike names</p>' : '') +
       (rec
         // By ear: the recording, and its credit (the XC number links to the species, so it's added after answering)
@@ -179,6 +209,7 @@
     quiz.answered = true;
     const sp = quiz.birds[quiz.i];
     if (correct) quiz.score++; else quiz.missed.push(sp);
+    notePractice(sp, correct);                                    // wrong: one to practise; right: a step towards leaving the list
     $('#quiz-game .quiz-top span:last-child').textContent = 'Score: ' + quiz.score;
     if (byEar()) {                                                // reveal the bird, and the full credit
       const fig = $('#quiz-game .quiz-reveal');
@@ -202,7 +233,8 @@
   }
 
   function quizEnd() {
-    const key = quizBestKey(quiz.mode, quiz.level, quiz.by), best = quiz.replay || quiz.daily ? 0 : readBest(key), newBest = !quiz.replay && !quiz.daily && quiz.score > best;
+    const key = quizBestKey(quiz.mode, quiz.level, quiz.by), apart = quiz.replay || quiz.daily || quiz.practice;
+    const best = apart ? 0 : readBest(key), newBest = !apart && quiz.score > best;
     let daily = null;
     if (quiz.daily) {                                  // today's quiz: the streak
       daily = dailyAfter_(readDaily(), quiz.daily, quiz.score);
@@ -211,16 +243,17 @@
     if (newBest) { try { localStorage.setItem(key, String(quiz.score)); } catch (e) { /* storage blocked: no record kept */ } }
     $('#quiz-game').innerHTML =
       '<div class="quiz-result"><p class="quiz-final">' + quiz.score + ' out of ' + quiz.birds.length + '</p>' +
-      '<p>' + (daily ? '<strong>' + daily.streak + ' day' + (daily.streak === 1 ? '' : 's') + ' in a row.</strong> Come back tomorrow for ten more.'
+      '<p>' + (quiz.practice ? (() => { const left = practicePool().length; return left ? num(left) + ' bird' + (left === 1 ? '' : 's') + ' still to practise.' : '<strong>All practised!</strong> Nothing left to go over.'; })()
+        : daily ? '<strong>' + daily.streak + ' day' + (daily.streak === 1 ? '' : 's') + ' in a row.</strong> Come back tomorrow for ten more.'
         : newBest ? 'A new best!' : best ? 'Your best this way: ' + best + '.' : '') + '</p>' +
       (quiz.missed.length
         ? '<p class="quiz-missed-title">Birds to look at again:</p><ul class="quiz-missed">' + quiz.missed.map(sp =>
             '<li>' + birdIcon(sp.sci, sp.family, sp.order, 36) + birdButton(sp.sci, esc(sp.common)) + '</li>').join('') + '</ul>'
         : '<p>You named every one.</p>') +
       '<div class="quiz-friends-result" aria-live="polite"></div>' +
-      '<p class="quiz-again"><button type="button" class="button primary ' + (quiz.daily ? 'quiz-change">A full round of ten' : 'quiz-replay">' + (quiz.replay ? 'A quiz of my own' : 'Play again')) + '</button> ' +
+      '<p class="quiz-again"><button type="button" class="button primary ' + (quiz.daily || quiz.practice ? 'quiz-change">' + (quiz.practice ? 'Back to the quizzes' : 'A full round of ten') : 'quiz-replay">' + (quiz.replay ? 'A quiz of my own' : 'Play again')) + '</button> ' +
       '<button type="button" class="button quiz-change">Change the settings</button></p></div>';
-    quizShared(quiz);                                  // friends: shared with them, a challenge, or how you did on theirs
+    if (!quiz.practice) quizShared(quiz);              // friends: shared with them, a challenge, or how you did on theirs (practice stays yours)
   }
 
   $('#quiz-game').addEventListener('click', e => {

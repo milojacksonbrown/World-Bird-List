@@ -493,3 +493,39 @@ test('a mixed quiz is saved and played again exactly: a recording for the birds 
   const back = plain(run('quizFromRecord_(' + JSON.stringify(rec) + ', CL, SND)'));
   assert.deepEqual(back.recordings, [null, { id: 111 }, null, { id: 222 }]);
 });
+
+// ---- Your first sighting, practising mistakes, and where two lists differ by region ----
+test('firstSighting_: the earliest record with a position (the time breaks a tie)', () => {
+  ctx.CL = run('loadChecklist_(DATA)');
+  ctx.FI = { bySci: run('CL').bySci, byCommon: run('CL').byCommon, fixes: new Map() };
+  ctx.FR = [['Scientific Name', 'Common Name', 'Date', 'Time', 'Latitude', 'Longitude', 'Location'],
+    ['Ardea cinerea', '', '2024-05-02', '07:00 AM', '51.5', '-0.1', 'Hyde Park'],
+    ['Ardea cinerea', '', '2024-05-01', '09:00 AM', '52.2', '1.6', 'Minsmere'],
+    ['Ardea cinerea', '', '2024-05-01', '06:30 AM', '', '', 'No position'],
+    ['Ardea cinerea', '', '2024-05-01', '08:00 AM', '52.3', '1.6', 'Dunwich'],
+    ['Pandion haliaetus', '', '2020-01-01', '08:00 AM', '1', '1', 'Elsewhere']];
+  assert.deepEqual(plain(run('firstSighting_(FR, FI, 0)')), { lat: 52.3, lng: 1.6, date: '2024-05-01', loc: 'Dunwich' });
+  assert.equal(run('firstSighting_(FR, FI, 3)'), null);
+  // On the range map: a star, with when and where
+  const svg = run('rangeMapSvg_([], null, [[52.3, 1.6]], { lat: 52.3, lng: 1.6, label: "First seen 1 May 2024, Dunwich" })');
+  assert.match(svg, /<path class="first" d="M[^"]+Z"><title>First seen 1 May 2024, Dunwich<\/title>/);
+});
+
+test('practiceAfter_: wrong joins the list (or starts again), two right answers take it off', () => {
+  let p = plain(run('practiceAfter_({}, "Ardea alba", false)'));
+  assert.deepEqual(p, { 'Ardea alba': 0 });
+  ctx.PL = p; p = plain(run('practiceAfter_(PL, "Ardea alba", true)'));
+  assert.deepEqual(p, { 'Ardea alba': 1 });
+  ctx.PL = p; assert.deepEqual(plain(run('practiceAfter_(PL, "Ardea alba", false)')), { 'Ardea alba': 0 });   // wrong again: back to the start
+  ctx.PL = p; assert.deepEqual(plain(run('practiceAfter_(PL, "Ardea alba", true)')), {});                    // right twice: done
+  ctx.PL = p; assert.deepEqual(plain(run('practiceAfter_(PL, "Pandion haliaetus", true)')), { 'Ardea alba': 1 });   // right on a bird not on the list: nothing
+});
+
+test('regionDiff_ and the walls\' region filter: where two lists differ, by where the birds breed', () => {
+  ctx.CL = run('loadChecklist_(DATA)');
+  // Only theirs: Grey Heron (Europe, Asia, Africa) and Great Egret (Europe, Africa, S America); only yours: Common Raven (Europe, N America)
+  const d = plain(run('regionDiff_([0, 1], [3], CL)'));
+  assert.deepEqual(d.slice(0, 2), [{ region: 'Europe', theirs: 2, mine: 1 }, { region: 'Africa', theirs: 2, mine: 0 }]);
+  assert.ok(!d.some(x => x.region === 'Worldwide' || x.region === 'Antarctic'));
+  assert.deepEqual(plain(run('filterBirds_([0, 1, 3], { region: "Asia" }, () => "", CL)')), [0]);
+});

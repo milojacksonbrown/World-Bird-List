@@ -73,7 +73,10 @@
     $('#factfile-body').dataset.sci = sp.sci;
     fitFactFileBird(f, row);
     const st = current.d.stats && current.d.stats.species && current.d.stats.species[sp.i];
-    drawRangeMap(sp, st && st.points ? [...st.points.values()] : []);
+    // Your first sighting, starred on the map (the earliest record with a position)
+    const first = lifer ? firstSighting_(current.rows, { bySci: checklist.bySci, byCommon: checklist.byCommon, fixes: getFixes() }, sp.i) : null;
+    if (first) first.label = 'First seen ' + date(new Date(first.date + 'T12:00:00')) + (first.loc ? ', ' + first.loc : '');
+    drawRangeMap(sp, st && st.points ? [...st.points.values()] : [], first);
     const stillOpen = () => dlg.open && $('#factfile-body').dataset.sci === sp.sci;
     if (!rangesData) loadRanges().then(ranges => {
       const text = factFile_(sp, row, { lifer, range: ranges[sp.sci] || '', stickers }).range;
@@ -224,7 +227,7 @@
   let coarseWorld = null;
   const loadCoarseWorld = () => (coarseWorld = coarseWorld || fetch(COARSE_WORLD_URL).then(r => r.json()));
 
-  async function drawRangeMap(sp, sightings) {
+  async function drawRangeMap(sp, sightings, first) {
     const box = $('#ff-map');
     if (!box) return;
     try {
@@ -240,7 +243,8 @@
         box.innerHTML = '<p class="ai-note">' + (splitNote || 'No mapped records for this species on GBIF.') + '</p>';
         return;
       }
-      box.innerHTML = rangeMapSvg_(range.cells, world, sightings);
+      box.innerHTML = rangeMapSvg_(range.cells, world, sightings, first);
+      if (first) $('#ff-first') && ($('#ff-first').hidden = false);
       if (splitNote) $('#ff-map-credit').innerHTML = splitNote + ' Only your own sightings are shown.';
       else if (range.key) $('#ff-map-credit').innerHTML = (range.ebird ? 'eBird records' : 'Records (none from eBird, so from all sources)') +
         ', via <a href="https://www.gbif.org/species/' + range.key + '">GBIF.org</a>' +
@@ -378,7 +382,7 @@
       '<div id="ff-range-slot">' + rangeBlock(f.range) + '</div>' +
       '<section class="ff-block"><h3>Range map</h3><div id="ff-map" class="ff-map"><p class="working">Loading the map…</p></div>' +
         '<ul class="ff-legend"><li><span class="sw june"></span>Recorded in June–July</li><li><span class="sw december"></span>December–January</li>' +
-        '<li><span class="sw both"></span>Year-round</li>' + (f.seen ? '<li><span class="sw mine"></span>Your sightings</li>' : '') + '</ul>' +
+        '<li><span class="sw both"></span>Year-round</li>' + (f.seen ? '<li><span class="sw mine"></span>Your sightings</li><li id="ff-first" hidden><span class="sw first">★</span>Your first sighting</li>' : '') + '</ul>' +
         '<p id="ff-map-credit" class="ff-credit"></p></section>' +
       nearBlock(f) +
       '<div class="ff-grid"><div>' + list('Size', f.size) + splitSizeNote(f, splitFrom) + sizeComparison(f, row) + '</div>' + list('Life', f.life) + '</div>' +

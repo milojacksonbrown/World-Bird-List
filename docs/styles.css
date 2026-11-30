@@ -1554,3 +1554,12 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .plan-why { margin: 4px 0; font-style: italic; }
 .plan-birds { margin: 4px 0; }
 .fd-who { color: var(--ink-soft); font-size: 0.85em; }
+.range-map .first { fill: var(--kind-lifer); stroke: #1c1c1a; stroke-width: 1; vector-effect: non-scaling-stroke; stroke-linejoin: round; }   /* a dark outline, to stand out on any range colour */
+.ff-legend .sw.first { background: none; border: 0; color: var(--kind-lifer); -webkit-text-stroke: 0.7px #1c1c1a; font-size: 1rem; line-height: 1; text-align: center; }
+/* Where two lists differ, by region */
+.region-diff { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.region-row { display: grid; grid-template-columns: 9em 1fr 1fr; align-items: center; gap: 10px; width: 100%; padding: 4px 6px; border: 1px solid transparent; border-radius: 8px; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.region-row:hover { border-color: var(--rule); }
+.region-row[aria-pressed="true"] { border-color: var(--green); background: var(--paper); }
+.region-name { font-weight: 600; font-size: 0.92rem; }
+@media (max-width: 560px) { .region-row { grid-template-columns: 1fr; gap: 2px; } }

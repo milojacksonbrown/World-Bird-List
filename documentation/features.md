@@ -34,6 +34,8 @@ Back to the [short README](../README.md).
 - **Your photos and sounds:** a fact file shows the photos you uploaded to eBird of that bird (from the Macaulay Library numbers in your file), each linking to it; a recording shows as a link to play there.
 - **Family collections:** the Families card opens two tabs: your families, each with how much of it you've seen (the closest to complete first, and the birds you're missing a click away), and the ones not seen yet.
 - **Through the years** has three tabs: the charts, a **calendar** of the year's days out (a square a day, darker for more species; a square opens that day in the Trip generator) and Your year in birds.
+- **Practise your mistakes:** every bird you get wrong in any quiz waits at the top of Test yourself; practising quizzes just those (with lookalike names), and a bird leaves the list once you've named it right twice. Kept in this browser, not shared.
+- **Your first sighting on the map:** a fact file's range map stars where you first saw the bird, with the date and place on hover.
 - **Find a bird:** a search box under the title, once a list is loaded. Type part of a name (English, other English or scientific) and each match shows whether it's on your list (first seen, where, on how many checklists), which friends have seen it, and opens its fact file. Arrow keys move through the results.
 - **Links to a bird:** every fact file has **Copy a link to this bird** (and Send… on a phone). The link (`?bird=Common-Kingfisher`) opens that fact file, with the reader's own records, once they load a list.
 - **Since last time:** loading your list shows the lifers that weren't on it the last time this device loaded it, newest first.

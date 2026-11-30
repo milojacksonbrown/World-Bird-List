@@ -1207,9 +1207,11 @@
   function drawWalls() {
     const box = $('#friend-compare .friend-walls');
     if (!box || !wallState) return;
-    const w = wallState, f = { cc: box.querySelector('[data-fw="cc"]').value, rarity: box.querySelector('[data-fw="rarity"]').value };
+    const w = wallState, f = { cc: box.querySelector('[data-fw="cc"]').value, rarity: box.querySelector('[data-fw="rarity"]').value, region: box.querySelector('[data-fw="region"]').value };
     const theirs = filterBirds_(w.theirs, f, w.theirCc, checklist), mine = filterBirds_(w.mine, f, w.myCc, checklist);
-    const filtered = f.cc || f.rarity;
+    const filtered = f.cc || f.rarity || f.region;
+    // The region rows above: the one chosen is marked
+    document.querySelectorAll('#friend-compare [data-fw-region]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.fwRegion === f.region)));
     const none = '<p class="ai-note">None' + (filtered ? ' with these filters' : '') + '.</p>';
     box.querySelector('[data-fw-list="theirs"]').innerHTML = '<h4>Seen by ' + w.who + ', not by you <span>' + num(theirs.length) + (filtered ? ' of ' + num(w.theirs.length) : '') + '</span></h4>' +
       (theirs.length ? birdWall(theirs, w.theirWhenText) : none);
@@ -1218,6 +1220,14 @@
     redrawTrail();
   }
   $('#friend-compare').addEventListener('change', e => { if (e.target.closest('[data-fw]')) drawWalls(); });
+  // A region in "Where your lists differ": the walls below show just the birds of that region (again: all of them)
+  $('#friend-compare').addEventListener('click', e => {
+    const b = e.target.closest('[data-fw-region]'), sel = $('#friend-compare [data-fw="region"]');
+    if (!b || !sel) return;
+    sel.value = sel.value === b.dataset.fwRegion ? '' : b.dataset.fwRegion;
+    drawWalls();
+    $('#friend-compare .friend-walls').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  });
 
   async function compareWith(code) {
     comparing = code;
@@ -1245,13 +1255,26 @@
     const theirCc = i => (friend.lifers.get(i) || {}).cc || '', myCc = i => (myStats[i] && myStats[i].firstCountry) || '';
     const allCc = c.onlyTheirs.map(theirCc).concat(c.onlyMine.map(myCc));
     const places = birdCountries_(allCc.map((_, k) => k), k => allCc[k]);
+    // Where your lists differ, by where the birds live (AviList's regions): theirs and yours, side by side
+    const regions = regionDiff_(c.onlyTheirs, c.onlyMine, checklist), REGION_ROWS = 6;
+    const regionMost = Math.max(1, ...regions.map(x => Math.max(x.theirs, x.mine)));
+    const regionBlock = regions.length ? '<section class="friend-block kind-place friend-regions"><h4>Where your lists differ <span>by where the birds live</span></h4>' +
+      '<p class="fd-key"><span class="key mine"></span>Only you <span class="key theirs"></span>Only ' + who + '</p><ul class="region-diff">' +
+      regions.slice(0, REGION_ROWS).map(x => {
+        const bar = (n, cls, label) => '<span class="fd-row"><span class="fd-track"><span class="fd-bar ' + cls + '" style="width:' + Math.max(n ? 2 : 0, n / regionMost * 100).toFixed(1) +
+          '%"></span></span><span class="fd-fig"><span class="visually-hidden">' + label + ' </span>' + num(n) + '</span></span>';
+        return '<li><button type="button" class="region-row" data-fw-region="' + esc(x.region) + '" aria-pressed="false"><span class="region-name">' + esc(x.region) + '</span>' +
+          bar(x.mine, 'mine', 'Only you') + bar(x.theirs, 'theirs', 'Only ' + friend.name) + '</button></li>';
+      }).join('') + '</ul><p class="ai-note">Birds counted in each region they breed in. Tap one to see just those birds below.</p></section>' : '';
     const walls = (c.onlyTheirs.length || c.onlyMine.length) ? '<section class="friend-block friend-walls kind-lifer">' +
       '<div class="fw-filters"><label>Country <select data-fw="cc"><option value="">All countries</option>' +
         places.map(p => '<option value="' + esc(p.cc) + '">' + esc(countryName(p.cc)) + ' (' + num(p.n) + ')</option>').join('') + '</select></label>' +
+      '<label>Birds of <select data-fw="region"><option value="">Anywhere</option>' +
+        regions.map(x => '<option value="' + esc(x.region) + '">' + esc(x.region) + '</option>').join('') + '</select></label>' +
       '<label>Rarity <select data-fw="rarity"><option value="">Any</option><option value="NT">Near Threatened or rarer</option>' +
         '<option value="VU">Threatened (Vulnerable or worse)</option><option value="EN">Endangered or worse</option></select></label></div>' +
       '<div data-fw-list="theirs"></div><div data-fw-list="mine"></div>' +
-      '<p class="ai-note">Country is where each bird was first seen (by ' + who + ' for theirs, by you for yours). Rarity is the bird\'s IUCN Red List status.</p></section>' : '';
+      '<p class="ai-note">Country is where each bird was first seen (by ' + who + ' for theirs, by you for yours); Birds of is where it breeds. Rarity is the bird\'s IUCN Red List status.</p></section>' : '';
     wallState = { who, theirs: c.onlyTheirs, mine: c.onlyMine, theirCc, myCc, theirWhenText };
     box.innerHTML =
       '<h3 class="friend-head">' + avatar(lookOf(r), 40, friend.name) + 'You and ' + who + '</h3>' +
@@ -1271,7 +1294,7 @@
       (trip ? '<section class="friend-block kind-place"><h4>' + who + '\'s latest trip <span>' + (trip.countries.length ? countryList(trip.countries) + ', ' : '') + esc(rangeText(trip.from, trip.to)) +
         ', ' + num(trip.birds.length) + ' species</span></h4>' +
         (trip.newForMe.length ? '<p class="ai-note">' + num(trip.newForMe.length) + ' of them would be new for you:</p>' : '') + tripBirds(trip) + '</section>' : '') +
-      walls +
+      regionBlock + walls +
       (c.families.length ? '<section class="friend-block kind-other"><h4>Where your lists differ most</h4>' +
         '<p class="fd-key"><span class="key mine"></span>You <span class="key theirs"></span>' + who + '</p><ul class="friend-families">' +
         c.families.slice(0, 8).map(f => {
