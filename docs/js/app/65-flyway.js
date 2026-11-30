@@ -221,7 +221,7 @@
    * bird just found pops up over its word, then fades (styles.css).
    */
   function flyStickers(f) {
-    const p = f.p, just = flyJust, GAP = 16;                       // a sticker is about 16% of the board's height
+    const p = f.p, just = flyJust, GAP = 20.5;                     // a 96 px sticker and some air: 20.5% of the 560 px board
     flyJust = -1;
     // Where each would like to go (level with its word, on its half's side), then placed so none overlap: on its own
     // side if there's room, else the other side, else just below the last one on the side with more room
@@ -239,12 +239,15 @@
       else { x.side = last.left <= last.right ? 'left' : 'right'; x.top = last[x.side] + GAP; }
       last[x.side] = x.top;
     });
+    // Every other sticker on a side sits a little further out, so a side reads as a scattered collection, not a column
+    const count = { left: 0, right: 0 };
+    want.forEach(x => { x.out = count[x.side]++ % 2 ? 40 : 0; });
     return want.map(x => {
-      const turn = ((x.sp.i * 37) % 21) - 10, style = 'top:' + x.top.toFixed(1) + '%;--x:' + x.centre.toFixed(1) + '%;--turn:' + turn + 'deg';
+      const turn = ((x.sp.i * 37) % 21) - 10, style = 'top:' + x.top.toFixed(1) + '%;--x:' + x.centre.toFixed(1) + '%;--turn:' + turn + 'deg;--out:' + x.out + 'px';
       // Locked (a picture, no name, no fact file) until the board's done: the name or fact file would give the round away
-      if (!f.done) return '<span class="fly-sticker locked ' + x.side + (x.k === just ? ' just' : '') + '" style="' + style + '" aria-hidden="true"><img src="' + esc(x.st.thumb) + '" alt="" width="84" height="84"></span>';
+      if (!f.done) return '<span class="fly-sticker locked ' + x.side + (x.k === just ? ' just' : '') + '" style="' + style + '" aria-hidden="true"><img src="' + esc(x.st.thumb) + '" alt="" width="96" height="96"></span>';
       return '<button type="button" class="fly-sticker bird-link ' + x.side + '" data-sci="' + esc(x.sp.sci) + '" tabindex="-1" style="' + style + '" ' +
-        'title="' + esc(x.sp.common) + '" aria-label="' + esc(x.sp.common) + '"><img src="' + esc(x.st.thumb) + '" alt="" width="84" height="84"></button>';
+        'title="' + esc(x.sp.common) + '" aria-label="' + esc(x.sp.common) + '"><img src="' + esc(x.st.thumb) + '" alt="" width="96" height="96"></button>';
     }).join('');
   }
 

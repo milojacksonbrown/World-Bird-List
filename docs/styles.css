@@ -1657,11 +1657,11 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .fly-time { font-variant-numeric: tabular-nums; text-align: right; }
 /* The birds found, as stickers: beside the board on a wide screen (a collection, level with each word), and on a
    phone only the one just found, popping up over its word and fading */
-.fly-sticker { position: absolute; z-index: 3; width: 84px; height: 84px; padding: 0; border: 0; background: none; cursor: pointer;
+.fly-sticker { position: absolute; z-index: 3; width: 96px; height: 96px; padding: 0; border: 0; background: none; cursor: pointer;
   transform: translateY(-50%) rotate(var(--turn)); filter: drop-shadow(0 3px 5px rgba(42, 39, 33, 0.25)); }
 .fly-sticker img { display: block; width: 100%; height: 100%; }
-.fly-sticker.left { right: calc(100% + 14px); }
-.fly-sticker.right { left: calc(100% + 14px); }
+.fly-sticker.left { right: calc(100% + 18px + var(--out, 0px)); }
+.fly-sticker.right { left: calc(100% + 18px + var(--out, 0px)); }
 .fly-sticker:hover { transform: translateY(-50%) rotate(0deg) scale(1.1); }
 .fly-sticker.just { animation: fly-pop 0.5s cubic-bezier(.3, 1.6, .5, 1) both; }
 @keyframes fly-pop { from { transform: translateY(-50%) rotate(var(--turn)) scale(0.2); opacity: 0; } to { transform: translateY(-50%) rotate(var(--turn)) scale(1); opacity: 1; } }
