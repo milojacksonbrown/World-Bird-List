@@ -1746,6 +1746,15 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .game-tiles strong { align-self: center; line-height: 1.2; }
 .game-tiles .fbox-desc { align-self: start; }
 @media (max-width: 760px) { .sub-tabs.game-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.sub-tabs.challenge-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }   /* Friends' Challenges: four tiles, the games' colours and icons */
+/* …a level below Friends' own boxes, so a little smaller: a smaller icon and name, less padding */
+.sub-tabs.challenge-tiles { gap: 8px; max-width: 620px; margin-left: auto; margin-right: auto; }
+.sub-tabs.challenge-tiles [role="tab"] { padding: 7px 6px; row-gap: 2px; }
+.challenge-tiles .fbox-icon { width: 28px; height: 28px; border-radius: 8px; }
+.challenge-tiles .fbox-icon svg { width: 17px; height: 17px; }
+.challenge-tiles strong { font-size: 0.88rem; }
+.challenge-tiles .fbox-desc { font-size: 0.72rem; }
+@media (max-width: 760px) { .sub-tabs.challenge-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 420px) { .sub-tabs.game-tiles { gap: 6px; } .game-tiles .fbox-desc { display: none; } .sub-tabs.game-tiles [role="tab"] { padding: 8px 4px; } .game-tiles strong { font-size: 0.88rem; } }
 .notes-game { max-width: 520px; margin: 0 auto; }
 .notes-head { margin: 0 0 2px; font-family: var(--serif); font-size: 1.25rem; color: var(--green); text-align: center; }
