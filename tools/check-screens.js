@@ -301,8 +301,10 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#section-nav a[href="#quiz-plate"]');
       await page.click('#games-tab-flyway');
       await page.waitForSelector('#flyway-game .fly-archive', { timeout: 10000 });
-      await page.evaluate(() => { document.querySelector('#flyway-game .fly-archive').open = true; });
-      await page.click('#flyway-game [data-fly-day]');
+      // Open "Earlier boards" (it stays open if the board is drawn again meanwhile) and pick the first earlier day
+      await page.click('#flyway-game .fly-archive summary');
+      await page.locator('#flyway-game [data-fly-day]').first().waitFor({ state: 'visible', timeout: 10000 });
+      await page.locator('#flyway-game [data-fly-day]').first().click();
       await page.waitForSelector('#flyway-game .fly-past', { timeout: 10000 });
       const past = await page.evaluate(() => !document.querySelector('#flyway-game .fly-done') && document.querySelectorAll('#flyway-game .fly-cell.flock, #flyway-game .fly-cell.span').length === 0);
       await page.click('#flyway-game .fly-cell[data-r="0"][data-c="0"]');
@@ -326,13 +328,14 @@ const routeTop = page => page.evaluate(() => {
       return past && n0 === 1 && n1 === 0 && gaveUp && reset && back === 1;
     })());
     let notesBird = '';                                     // today's Field notes bird, for the friends check further on
-    check('Field notes: a wrong guess says how close it was and shows the next clue; naming it ends the day with a streak', await (async () => {
+    check('Field notes: a wrong guess lands on the tree and fewer birds fit; a hint costs a try; naming it ends the day with a streak', await (async () => {
       await page.click('#section-nav a[href="#quiz-plate"]');
       await page.click('#games-tab-notes');
-      await page.waitForSelector('#notes-game .notes-clues li', { timeout: 15000 });
-      const first = await page.locator('#notes-game .notes-clues li').count();
+      await page.waitForSelector('#notes-game .ntree', { timeout: 15000 });
+      const noHints = (await page.locator('#notes-game .notes-clues li').count()) === 0;
       const fitText = t => Number((t.match(/([\d,]+) birds still fit/) || [, '0'])[1].replace(/,/g, ''));
-      const fit1 = fitText(await page.textContent('#notes-game .notes-fit'));
+      const fit = async () => fitText(await page.textContent('#notes-game .ntree-mystery'));
+      const fit1 = await fit();
       // Find out today's bird (I give up shows it), then start the day again: nothing was sent, so Reset clears it
       await page.click('#notes-game [data-notes="giveup"]');
       await page.click('#notes-game [data-notes="giveup-yes"]');
@@ -342,31 +345,40 @@ const routeTop = page => page.evaluate(() => {
       const wrong = notesBird === 'Common Ostrich' ? 'Emu' : 'Common Ostrich';
       await page.fill('#notes-input', 'Not a bird at all');
       await page.click('#notes-game form button[type="submit"]');
-      const free = /isn't a bird name I know/.test(await page.textContent('#notes-game .notes-say')) && (await page.locator('#notes-game .notes-clues li').count()) === 1;
+      const free = /isn't a bird name I know/.test(await page.textContent('#notes-game .notes-say')) && /^0 tries/.test(await page.textContent('#notes-game .notes-tries'));
       await page.fill('#notes-input', wrong);
       await page.click('#notes-game form button[type="submit"]');
-      const said = await page.textContent('#notes-game .notes-guesses');
-      const two = await page.locator('#notes-game .notes-clues li').count();
-      const fit2 = fitText(await page.textContent('#notes-game .notes-fit'));
+      const onTree = (await page.textContent('#notes-game .ntree-off')).includes(wrong) && /^1 try/.test(await page.textContent('#notes-game .notes-tries'));
+      const fit2 = await fit();
+      // The wrong guess hangs off the tree in red (or orange if it's close); typing offers every bird by that name, those that still fit first
+      const red = await page.evaluate(() => !!document.querySelector('#notes-game .ntree-guess.wrong, #notes-game .ntree-guess.close'));
+      await page.fill('#notes-input', 'gull');
+      await page.waitForSelector('#notes-suggest:not([hidden])', { timeout: 5000 });
+      const tags = await page.$$eval('#notes-suggest .notes-fit-tag', l => l.map(x => x.textContent));
+      const order = tags.length >= 4 && tags.join(',') === tags.slice().sort((a, b) => (a === 'fits' ? 0 : 1) - (b === 'fits' ? 0 : 1)).join(',');
+      await page.fill('#notes-input', '');
+      await page.click('#notes-game [data-notes="hint"]');
+      const hint = (await page.locator('#notes-game .notes-clues li').count()) === 1 && /^2 tries/.test(await page.textContent('#notes-game .notes-tries'));
       await page.fill('#notes-input', notesBird.toLowerCase());
       await page.click('#notes-game form button[type="submit"]');
       await page.waitForSelector('#notes-game .notes-answer', { timeout: 5000 });
       const done = await page.textContent('#notes-game');
       await a11y(page, 'Field notes, named');
       await page.click('#games-tab-quiz');
-      return first === 1 && fit1 > fit2 && fit2 > 0 && free && /A different family|Right order|Right family/.test(said) && two === 2 && /Got it on clue 2 of \d/.test(done) && /⬜🟩/.test(done) && /1 day in a row/.test(done);
+      const green = await page.evaluate(() => !!document.querySelector('#notes-game .ntree-mystery.found'));
+      return noHints && fit1 > fit2 && fit2 > 0 && free && onTree && red && order && hint && green && /Got it in 3 tries/.test(done) && /⬜🟨🟩/.test(done) && /1 day in a row/.test(done);
     })(), notesBird);
     check('Field notes from your list: one of your own birds, any time, with nothing sent; another one after; today\'s bird kept as it was', await (async () => {
       await page.click('#games-tab-notes');
       await page.check('#notes-game input[name="notes-mode"][value="mine"]');
       await page.waitForFunction(() => /one of your birds/.test(document.querySelector('#notes-game .notes-head').textContent), null, { timeout: 5000 });
-      const fresh = (await page.locator('#notes-game .notes-clues li').count()) === 1 && await page.locator('#notes-friends').isHidden();
+      const fresh = (await page.locator('#notes-game .ntree').count()) === 1 && (await page.locator('#notes-game .notes-clues li').count()) === 0 && await page.locator('#notes-friends').isHidden();
       await page.click('#notes-game [data-notes="giveup"]');
       await page.click('#notes-game [data-notes="giveup-yes"]');
       const mineBird = (await page.textContent('#notes-game .notes-was .bird-link')).trim();
       const mine = await page.locator('#notes-game [data-notes="another"]').count() === 1 && !(await page.locator('#notes-game [data-notes="copy"]').count());
       await page.click('#notes-game [data-notes="another"]');
-      const again = (await page.locator('#notes-game .notes-clues li').count()) === 1 && !(await page.locator('#notes-game .notes-answer').count());
+      const again = (await page.locator('#notes-game .ntree').count()) === 1 && !(await page.locator('#notes-game .notes-answer').count());
       // Back to today's bird: still named, as it was left
       await page.check('#notes-game input[name="notes-mode"][value="daily"]');
       await page.waitForSelector('#notes-game .notes-answer', { timeout: 5000 });
@@ -565,7 +577,8 @@ const routeTop = page => page.evaluate(() => {
       if (ask.op === 'score') { gameSent[ask.game] = ask; return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) }); }
       if (ask.op === 'scores') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, game: ask.game, results: ask.game === 'notes'
         ? [{ code: FRIEND.code, clues: 1, seconds: 600, bird: (gameSent.notes || {}).bird || '' }].concat(gameSent.notes ? [{ code: gameSent.notes.code, clues: gameSent.notes.clues, seconds: gameSent.notes.seconds, bird: gameSent.notes.bird }] : [])
-        : [{ code: FRIEND.code, best: 1 }].concat(gameSent.sizes ? [{ code: gameSent.sizes.code, best: gameSent.sizes.best }] : []) }) });
+        : ask.day ? [{ code: FRIEND.code, best: 2 }].concat(gameSent.sizes && gameSent.sizes.day === ask.day ? [{ code: gameSent.sizes.code, best: gameSent.sizes.today }] : [])
+        : [{ code: FRIEND.code, best: 30 }].concat(gameSent.sizes ? [{ code: gameSent.sizes.code, best: gameSent.sizes.best }] : []) }) });
       if (ask.op === 'flyways') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, day: ask.day,
         results: [{ code: FRIEND.code, seconds: 900, hints: 0, board: flyBoard }].concat(flySent ? [{ code: flySent.code, seconds: flySent.seconds, hints: flySent.hints, board: flySent.board }] : []) }) });
       if (ask.op === 'mine') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, code: ask.code }) });
@@ -628,6 +641,8 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#games-tab-sizes');
       await page.waitForSelector('#sizes-friends .fly-board-list li', { timeout: 10000 });
       const sizesRows = await page.$$eval('#sizes-friends .fly-board-list li', l => l.map(x => x.textContent));
+      // Two boards: today's longest streaks, and the longest ever (the test friend's 30 in a row beats the checks')
+      const sizesBoards = await page.$$eval('#sizes-friends .sizes-boards > div', d => d.map(x => [x.querySelector('h3').textContent, [...x.querySelectorAll('li')].map(l => l.textContent)]));
       await page.click('#games-tab-quiz');
       // The same boards in Friends' Challenges, one tab each (and the quizzes on their own tab)
       await page.click('#section-nav a[href="#friends-plate"]');
@@ -641,10 +656,11 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#section-nav a[href="#quiz-plate"]');
       await page.evaluate(() => localStorage.removeItem('lifelist.share'));
       await page.click('#section-nav a[href="#friends-plate"]');
-      // The friend named it on the first clue; the checks took two. Their best streak is 1; the checks' is at least that
+      // The friend named it on the first try; the checks took three (a wrong guess, a hint, then the bird). Their best streak is 1; the checks' is at least that
       const s = gameSent.sizes || {};
-      return chOk && gameSent.notes && gameSent.notes.clues === 2 && notesRows.length === 2 && /^1.*A test friend.*1 clue/.test(notesRows[0]) && /^2.*You.*2 clues/.test(notesRows[1]) &&
-        (!s.best || (sizesRows.length === 2 && sizesRows.some(r => /You/.test(r))));
+      return chOk && gameSent.notes && gameSent.notes.clues === 3 && notesRows.length === 2 && /^1.*A test friend.*1 try/.test(notesRows[0]) && /^2.*You.*3 tries/.test(notesRows[1]) &&
+        sizesBoards.length === 2 && /Today/.test(sizesBoards[0][0]) && /ever/.test(sizesBoards[1][0]) && /^1.*A test friend.*30 in a row/.test(sizesBoards[1][1][0]) &&
+        (!s.best || (s.today >= 1 && s.day && sizesBoards[0][1].some(r => /You/.test(r)) && sizesBoards[1][1].some(r => /You/.test(r)) && sizesRows.length === 4));
     })(), JSON.stringify(gameSent));
     check('today\'s Flyway with friends: your finish is sent, and fewer hints rank above a quicker time with more', await (async () => {
       await page.evaluate(() => localStorage.setItem('lifelist.share', JSON.stringify({ code: 'ROBIN-TEST-0001', editKey: '0'.repeat(32), name: 'Me', species: 1, updated: Date.now() })));

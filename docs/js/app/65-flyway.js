@@ -207,10 +207,13 @@
   }
 
   /** Every earlier board, newest first, with a tick on the ones finished. */
+  // Whether "Earlier boards" is open: kept when the board is drawn again (a redraw would otherwise snap it shut)
+  let flyArchiveOpen = false;
+  $('#flyway-game').addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('fly-archive')) flyArchiveOpen = e.target.open; }, true);
   function flyArchive(f) {
     const days = flywayArchive_(FLYWAY_FIRST, flyToday()), mine = flyDays();
     if (!days.length) return '';
-    return '<details class="fly-archive"' + (f.past ? ' open' : '') + '><summary>Earlier boards <span class="ai-note">' + num(days.length) + '</span></summary><ul>' +
+    return '<details class="fly-archive"' + (f.past || flyArchiveOpen ? ' open' : '') + '><summary>Earlier boards <span class="ai-note">' + num(days.length) + '</span></summary><ul>' +
       days.map(d => '<li><button type="button" class="text-button' + (d === f.day ? ' on' : '') + '" data-fly-day="' + d + '">' + esc(date(new Date(d + 'T12:00:00'))) + '</button>' +
         (mine[d] && mine[d].done ? ' <span class="fly-tick" aria-label="finished">✓</span>' : mine[d] && mine[d].found && mine[d].found.length ? ' <span class="ai-note">started</span>' : '') + '</li>').join('') + '</ul></details>';
   }

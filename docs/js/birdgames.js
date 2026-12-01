@@ -44,11 +44,22 @@ function notesPool_(checklist, traits, hasSticker) {
   });
 }
 
-/** The day's mystery bird: every bird in the pool once, in a shuffled order, before any comes round again. */
-function notesBird_(pool, day) {
+// Days whose bird is chosen by hand (AviList's scientific name): the first, a bird most people know. It swaps places
+// in the running order with the bird the shuffle gave that day, so every bird still comes round once before any repeats
+const NOTES_CHOSEN_ = { '2026-12-01': 'Falco tinnunculus' };            // Common Kestrel
+
+/**
+ * The day's mystery bird: every bird in the pool once, in a shuffled order, before any comes round again (with the
+ * hand-chosen days swapped in, when the checklist is given to look them up).
+ */
+function notesBird_(pool, day, checklist) {
   if (!pool.length) return null;
-  const order = gamesShuffle_(pool, gamesSeed_('field notes')), n = gamesDays_(NOTES_FIRST, day);
-  return order[((n % order.length) + order.length) % order.length];
+  const order = gamesShuffle_(pool, gamesSeed_('field notes')), at = d => ((gamesDays_(NOTES_FIRST, d) % order.length) + order.length) % order.length;
+  if (checklist) Object.keys(NOTES_CHOSEN_).forEach(d => {
+    const want = checklist.bySci.get(NOTES_CHOSEN_[d].toLowerCase()), from = order.indexOf(want), to = at(d);
+    if (from >= 0) [order[from], order[to]] = [order[to], order[from]];
+  });
+  return order[at(day)];
 }
 
 const NOTES_HABITAT_ = { Forest: 'in forest', Woodland: 'in open woodland', Wetland: 'in wetlands', Grassland: 'in grassland', Savanna: 'in savanna',
@@ -78,28 +89,17 @@ function gamesGrams_(g) {
 function gamesList_(xs) { return xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1]; }
 
 /**
- * The clues for a bird, in the order they're shown: where it lives, its size, its family (third: the clue that
- * helps most, so the ones after it help pick within the family), what it eats, its nest, how far it travels and
- * where, its picture, and last the letters of its name. A clue is left out where the data has nothing.
- * Each clue carries what it says as values too (habitat, mass, diet…), so the birds that still fit can be counted.
- * @return {{kind: string, text: string}[]}  kind: habitat, size, family, diet, nest, travel, picture or name
+ * The hints for a bird, in the order they can be taken (five at most): its size (wingspan and weight), where it's
+ * found (and whether it migrates), its family, its picture, then the letters of its name. Each also carries what it
+ * says as values, so the birds that still fit can be counted. A hint is left out where the data has nothing.
+ * @return {{kind: string, text: string}[]}  kind: size, travel, family, picture or name
  */
 function notesClues_(sp, t, checklist) {
   const clues = [], add = (kind, text, more) => clues.push(Object.assign({ kind, text }, more || {}));
   t = t || {};
-  // A word of the bird's own name is never used in a clue: another way of saying it instead
-  const own = String(sp.common).toLowerCase(), leaks = text => String(text).toLowerCase().split(/[^a-z]+/).some(w => w.length > 3 && own.includes(w));
-  const say = (plain, alt) => (plain && leaks(plain) && alt ? alt : plain);
-  const life = NOTES_LIFESTYLE_[t.lifestyle] && !leaks(NOTES_LIFESTYLE_[t.lifestyle]) ? ', ' + NOTES_LIFESTYLE_[t.lifestyle] : '';
-  if (t.habitat) add('habitat', 'Lives ' + say(NOTES_HABITAT_[t.habitat], NOTES_HABITAT_ALT_[t.habitat]) + life + '.', { habitat: t.habitat });
-  if (t.mass) add('size', 'Weighs about ' + gamesGrams_(t.mass) + (t.flightless ? ', and can\'t fly' : t.wingspan ? ', with a wingspan of about ' + Math.round(t.wingspan) + ' cm' : '') + '.', { mass: t.mass });
-  if (sp.familyEn) add('family', 'One of the ' + sp.familyEn + ' (' + sp.family + ').', { family: sp.family });
-  if (t.diet) add('diet', 'Eats mainly ' + say(NOTES_DIET_[t.diet] || t.diet.toLowerCase(), NOTES_DIET_ALT_[t.diet]) + '.', { diet: t.diet });
-  const nests = (t.nest || []).map(n => NOTES_NEST_[n]).filter(x => x && !leaks(x)), sites = (t.nestSite || []).map(n => NOTES_SITE_[n]).filter(x => x && !leaks(x));
-  if (nests.length || t.clutchMax) {
-    add('nest', (nests.length ? 'Nests in ' + gamesList_(nests.slice(0, 2)) + (sites.length && nests[0] !== 'no nest at all' ? ', ' + gamesList_(sites.slice(0, 2)) : '') : 'Its nest isn\'t well known') +
-      (t.clutchMax ? '; lays up to ' + t.clutchMax + (t.clutchMax === 1 ? ' egg' : ' eggs') : '') + '.', { nest: (t.nest || []).slice() });
-  }
+  const own = String(sp.common).toLowerCase();
+  if (t.mass) add('size', (t.flightless ? 'Can\'t fly' : t.wingspan ? 'A wingspan of about ' + Math.round(t.wingspan) + ' cm' : 'Its wingspan isn\'t known') +
+    '; weighs about ' + gamesGrams_(t.mass) + '.', { mass: t.mass });
   const REGION_NAMES = { 'N America': 'North America', 'S America': 'South America', 'Middle America': 'Central America and the Caribbean', 'Pacific Is.': 'the Pacific islands', Antarctic: 'the Antarctic' };
   // (a region in the bird's own name isn't said: "Antarctic Prion" would give itself away)
   const home = (sp.regions || []).filter(r => r !== 'Worldwide' && r !== 'Oceans');
@@ -111,9 +111,56 @@ function notesClues_(sp, t, checklist) {
     add('travel', [moves, where].filter(Boolean).join(', ').replace(/^f/, 'F') + '.',
       Object.assign({ migration: t.migration || '' }, !wide && regions.length === home.length && home.length ? { regions: home } : {}));
   }
+  if (sp.familyEn) add('family', 'One of the ' + sp.familyEn + ' (' + sp.family + ').', { family: sp.family });
   add('picture', 'What it looks like.');
   add('name', 'Its name: ' + notesReveal_(sp.common, 0));
   return clues;
+}
+
+// ---------- The tree: where each guess sits beside the mystery bird ----------
+
+// The orders, in plain English (AviList names them only in Latin)
+const NOTES_ORDER_EN_ = { Struthioniformes: 'ostriches', Casuariiformes: 'emus and cassowaries', Apterygiformes: 'kiwis', Rheiformes: 'rheas',
+  Tinamiformes: 'tinamous', Anseriformes: 'waterfowl', Galliformes: 'gamebirds', Phoenicopteriformes: 'flamingos', Podicipediformes: 'grebes',
+  Musophagiformes: 'turacos', Otidiformes: 'bustards', Cuculiformes: 'cuckoos', Mesitornithiformes: 'mesites', Pterocliformes: 'sandgrouse',
+  Columbiformes: 'pigeons and doves', Opisthocomiformes: 'the Hoatzin', Gruiformes: 'cranes, rails and allies', Charadriiformes: 'waders, gulls and auks',
+  Eurypygiformes: 'the Sunbittern and Kagu', Phaethontiformes: 'tropicbirds', Gaviiformes: 'loons', Sphenisciformes: 'penguins',
+  Procellariiformes: 'albatrosses and petrels', Ciconiiformes: 'storks', Suliformes: 'gannets, cormorants and allies', Pelecaniformes: 'pelicans, herons and ibises',
+  Caprimulgiformes: 'nightjars', Steatornithiformes: 'the Oilbird', Nyctibiiformes: 'potoos', Podargiformes: 'frogmouths', Aegotheliformes: 'owlet-nightjars',
+  Apodiformes: 'swifts and hummingbirds', Strigiformes: 'owls', Cathartiformes: 'New World vultures', Accipitriformes: 'hawks, eagles and allies',
+  Coliiformes: 'mousebirds', Leptosomiformes: 'the Cuckoo-roller', Trogoniformes: 'trogons', Bucerotiformes: 'hornbills and hoopoes',
+  Coraciiformes: 'kingfishers, rollers and bee-eaters', Piciformes: 'woodpeckers, barbets and toucans', Cariamiformes: 'seriemas',
+  Falconiformes: 'falcons', Psittaciformes: 'parrots', Passeriformes: 'perching birds (songbirds)' };
+
+/** A bird's genus: the first word of its scientific name. */
+function notesGenus_(sp) { return String(sp.sci).split(' ')[0]; }
+
+/**
+ * How far down the tree two birds go together: 3, the same genus; 2, the same family; 1, the same order; 0, only that
+ * both are birds.
+ */
+function notesShared_(a, b) {
+  return notesGenus_(a) === notesGenus_(b) ? 3 : a.family === b.family ? 2 : a.order === b.order ? 1 : 0;
+}
+
+/** The levels of the tree, from the top, for a bird: [{level, name, latin}]: birds, its order, its family, its genus. */
+function notesBranches_(sp) {
+  return [{ level: 0, name: 'Birds', latin: 'Aves' }, { level: 1, name: NOTES_ORDER_EN_[sp.order] || sp.order, latin: sp.order },
+    { level: 2, name: sp.familyEn || sp.family, latin: sp.family }, { level: 3, name: 'its genus', latin: notesGenus_(sp) }];
+}
+
+/** How far down the tree the guesses so far have placed the mystery bird (0 to 3). */
+function notesDepth_(answer, guesses) {
+  return guesses.reduce((d, g) => Math.max(d, notesShared_(g, answer)), 0);
+}
+
+/**
+ * Whether a bird could still be the mystery bird, from the guesses: it isn't one of them, and it goes down the tree
+ * with each guess exactly as far as the mystery bird does (the same family as Mallard but not its genus, say). The
+ * answer always could.
+ */
+function notesTreeFits_(sp, answer, guesses) {
+  return sp.i === answer.i || guesses.every(g => g.i !== sp.i && notesShared_(sp, g) === notesShared_(answer, g));
 }
 
 /**
@@ -135,9 +182,10 @@ function notesFits_(sp, t, shown) {
   });
 }
 
-/** The living birds that still fit the clues shown (species numbers). */
-function notesStillFit_(checklist, traits, shown) {
-  return checklist.species.filter(sp => !sp.extinct && notesFits_(sp, traits && traits.get(sp.sci), shown)).map(sp => sp.i);
+/** The living birds that still fit the hints taken and the guesses made (species numbers). */
+function notesStillFit_(checklist, traits, shown, answer, guesses) {
+  return checklist.species.filter(sp => !sp.extinct && notesFits_(sp, traits && traits.get(sp.sci), shown) &&
+    (!answer || notesTreeFits_(sp, answer, guesses || []))).map(sp => sp.i);
 }
 
 /**
@@ -165,11 +213,12 @@ function notesLetters_(name) {
 }
 
 /**
- * What a wrong guess tells you: whether it's the right family (or order), and whether the mystery bird is heavier.
- * @return {string}  e.g. "Right family, wrong bird. The mystery bird is lighter."
+ * What a wrong guess tells you: how far down the tree it goes with the mystery bird, and whether the mystery bird is
+ * heavier or lighter.
+ * @return {string}  e.g. "Same family, different genus. The mystery bird is lighter."
  */
 function notesFeedback_(guess, answer, traits) {
-  const parts = [guess.family === answer.family ? 'Right family, wrong bird.' : guess.order === answer.order ? 'Right order, but a different family.' : 'A different family.'];
+  const parts = [['A different order.', 'Same order, different family.', 'Same family, different genus.', 'Same genus, different bird.'][notesShared_(guess, answer)]];
   const a = traits && traits.get(answer.sci), g = traits && traits.get(guess.sci);
   if (a && g && a.mass && g.mass) {
     const r = a.mass / g.mass;
@@ -185,9 +234,12 @@ function notesRank_(results) {
   return list.map((r, k) => { if (!k || r.clues !== list[k - 1].clues || r.seconds !== list[k - 1].seconds) place = k + 1; return Object.assign({ place }, r); });
 }
 
-/** A finished day as squares, to share without giving the bird away: ⬜ a clue needed, 🟩 the one you got it on. */
-function notesPattern_(clues, total, gaveUp) {
-  return gaveUp ? '⬜'.repeat(total) + ' ✖' : '⬜'.repeat(Math.max(0, clues - 1)) + '🟩';
+/**
+ * A finished day as squares, to share without giving the bird away, in the order things happened: 🟨 a hint, ⬜ a
+ * wrong guess, 🟩 the right one (✖ at the end if given up).
+ */
+function notesPattern_(log, gaveUp) {
+  return (log || []).map(x => (x === 'h' ? '🟨' : '⬜')).join('') + (gaveUp ? ' ✖' : '🟩');
 }
 
 // ---------- Pecking Order ----------
@@ -259,5 +311,5 @@ function silhouetteRound_(pool, checklist, n, rnd) {
   return { birds, options };
 }
 
-if (typeof module !== 'undefined') module.exports = { NOTES_FIRST, gamesKnown_, gamesSeed_, gamesShuffle_, gamesDays_, notesPool_, notesBird_, notesClues_,
-  notesLetters_, notesFits_, notesStillFit_, notesReveal_, notesHidden_, notesFeedback_, notesRank_, notesPattern_, SIZE_MEASURES_, sizesPool_, sizesRound_, sizesRank_, SILHOUETTE_POINTS, silhouetteRound_, gamesGrams_ };
+if (typeof module !== 'undefined') module.exports = { NOTES_FIRST, NOTES_CHOSEN_, gamesKnown_, gamesSeed_, gamesShuffle_, gamesDays_, notesPool_, notesBird_, notesClues_,
+  notesLetters_, notesFits_, notesStillFit_, NOTES_ORDER_EN_, notesGenus_, notesShared_, notesBranches_, notesDepth_, notesTreeFits_, notesReveal_, notesHidden_, notesFeedback_, notesRank_, notesPattern_, SIZE_MEASURES_, sizesPool_, sizesRound_, sizesRank_, SILHOUETTE_POINTS, silhouetteRound_, gamesGrams_ };

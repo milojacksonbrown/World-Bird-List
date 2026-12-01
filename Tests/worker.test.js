@@ -372,6 +372,26 @@ test('wants and look: changed on a shared list on their own, by its owner, witho
   assert.equal(got.summary.birds.length, 1);                                                          // the list itself unchanged
 });
 
+test('Pecking Order: a best streak for each day as well as the best ever, both only going up, read back by day', async () => {
+  const { post } = await setup();
+  const a = await post({ action: 'share', op: 'put', summary: { name: 'A', birds: [['eurrob1', '', 'GB']] } });
+  const b = await post({ action: 'share', op: 'put', summary: { name: 'B', birds: [['eurrob1', '', 'GB']] } });
+  const send = (who, best, day, today) => post(Object.assign({ action: 'share', op: 'score', game: 'sizes', code: who.code, editKey: who.editKey, best }, day ? { day, today } : {}));
+  await send(a, 9, '2026-12-01', 9);
+  await send(a, 9, '2026-12-02', 3);                                                    // a new day: today's best starts again
+  await send(a, 9, '2026-12-02', 5);
+  await send(a, 9, '2026-12-02', 2);                                                    // lower: not kept
+  await send(b, 4, '2026-12-02', 4);
+  assert.equal((await send(b, 4, '2026-12-02', 6)).error, 'bad-request');               // a day's best can't beat the best ever
+  assert.equal((await send(b, 4, 'yesterday', 2)).error, 'bad-request');
+  const day = async d => (await post({ action: 'share', op: 'scores', game: 'sizes', day: d, codes: [a.code, b.code] })).results.map(r => [r.code === a.code ? 'A' : 'B', r.best]).sort();
+  assert.deepEqual(await day('2026-12-02'), [['A', 5], ['B', 4]]);
+  assert.deepEqual(await day('2026-12-01'), [['A', 9]]);
+  const ever = (await post({ action: 'share', op: 'scores', game: 'sizes', codes: [a.code, b.code] })).results.map(r => [r.code === a.code ? 'A' : 'B', r.best]).sort();
+  assert.deepEqual(ever, [['A', 9], ['B', 4]]);
+  await send(a, 7);                                                                     // an older page, with no day: still fine
+});
+
 test('Field notes and Bigger or smaller: kept by their owner only, the first finish or the best streak, moved with a new code and gone with the list', async () => {
   const { post } = await setup();
   const a = await post({ action: 'share', op: 'put', summary: { name: 'A', birds: [['eurrob1', '', 'GB']] } });

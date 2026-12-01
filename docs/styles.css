@@ -1756,7 +1756,8 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .challenge-tiles .fbox-desc { font-size: 0.72rem; }
 @media (max-width: 760px) { .sub-tabs.challenge-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 420px) { .sub-tabs.game-tiles { gap: 6px; } .game-tiles .fbox-desc { display: none; } .sub-tabs.game-tiles [role="tab"] { padding: 8px 4px; } .game-tiles strong { font-size: 0.88rem; } }
-.notes-game { max-width: 520px; margin: 0 auto; }
+.notes-game { max-width: 820px; margin: 0 auto; }                         /* wide enough for the tree across the page… */
+.notes-game > :not(.ntree) { max-width: 520px; margin-left: auto; margin-right: auto; }   /* …the rest at a reading width */
 .notes-head { margin: 0 0 2px; font-family: var(--serif); font-size: 1.25rem; color: var(--green); text-align: center; }
 .notes-intro { text-align: center; }
 .notes-clues { margin: 12px 0; padding: 0; list-style: none; counter-reset: clue; }
@@ -1797,7 +1798,7 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .shapes-picture.stage-1 img { filter: blur(6px) saturate(0.6); }                   /* a blurry picture */
 .shapes-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; margin: 12px 0 0; min-height: 44px; }
 .shapes-from { margin-top: 14px; justify-content: center; }
-@media (prefers-reduced-motion: reduce) { .notes-clues li.latest, .sizes-value { animation: none; } .shapes-picture img, .sizes-card { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .notes-clues li.latest, .sizes-value, .ntree-guess.latest { animation: none; } .shapes-picture img, .sizes-card { transition: none; } }
 
 .notes-pick { position: relative; flex: 1 1 16em; min-width: 0; }
 .notes-pick input { width: 100%; box-sizing: border-box; padding: 9px 12px; font: 1rem var(--sans); border: 1px solid var(--rule); background: #fff; color: var(--ink); }
@@ -1817,3 +1818,48 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .notes-modes { justify-content: center; margin: 0 0 8px; }
 .notes-fit { margin: -2px 0 10px; text-align: center; color: var(--ink-soft); font-size: 0.92rem; }
 .notes-fit strong { color: var(--green); font-variant-numeric: tabular-nums; }
+#sizes-friends, #friend-sizes { max-width: 720px; }                     /* Pecking Order: two boards side by side */
+.sizes-boards { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media (max-width: 560px) { .sizes-boards { grid-template-columns: 1fr; } }
+/* Field notes: the tree, left to right (top to bottom on a phone). Green: the mystery bird's branch; orange: a close
+   guess (same family or genus); red: a guess down a different branch */
+.ntree { --on: var(--green-soft); --close: #d9822b; --wrong: var(--rust); margin: 14px 0 6px; }
+.ntree-path { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; margin: 0; padding: 0; list-style: none; }
+.ntree-step { position: relative; padding: 0 6px; display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+.ntree-step::before { content: ''; position: absolute; top: 33px; left: 50%; right: -50%; border-top: 3px solid var(--on); z-index: 0; }   /* the branch on to the next step */
+.ntree-step:last-child::before { display: none; }
+.ntree-step:nth-last-child(2)::before { border-top-style: dashed; }                                  /* on to the unknown */
+.ntree-path.complete .ntree-step:nth-last-child(2)::before { border-top-style: solid; border-left-style: solid; }   /* named: the whole route found */
+.ntree-rank { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-soft); height: 16px; }
+.ntree-node { position: relative; z-index: 1; margin-top: 4px; padding: 5px 10px; border: 2px solid var(--on); border-radius: 12px; background: #fff; font-size: 0.88rem; line-height: 1.25; max-width: 100%; overflow-wrap: break-word; }
+.ntree-node i { display: block; font-family: var(--serif); color: var(--ink-soft); font-size: 0.82rem; }
+.ntree-mystery .ntree-node { border-style: dashed; border-color: var(--ink-soft); background: var(--paper); }
+.ntree-mystery.found .ntree-node { border-style: solid; border-color: var(--green); background: color-mix(in srgb, var(--green-soft) 18%, #fff); font-weight: 600; }
+.ntree-off { position: relative; margin: 0; padding: 10px 0 0; list-style: none; display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.ntree-guess { position: relative; display: flex; gap: 6px; align-items: center; padding: 4px 6px; border-left: 3px solid var(--wrong); border-radius: 6px;
+  background: color-mix(in srgb, var(--wrong) 8%, #fff); text-align: left; font-size: 0.8rem; line-height: 1.25; }
+.ntree-guess.close { border-left-color: var(--close); background: color-mix(in srgb, var(--close) 12%, #fff); }
+.ntree-guess.latest { outline: 2px solid color-mix(in srgb, var(--ink) 30%, transparent); outline-offset: 1px; animation: notes-in 0.35s ease both; }   /* the guess just made */
+.ntree-guess .icon { flex: none; opacity: 0.8; }
+.ntree-name { display: block; font-weight: 600; }
+.ntree-why { display: block; color: var(--ink-soft); }
+.ntree-key { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center; margin: 12px 0 0; font-size: 0.76rem; color: var(--ink-soft); }
+.ntree-key span::before { content: ''; display: inline-block; width: 14px; height: 0; margin-right: 5px; vertical-align: middle; border-top: 3px solid var(--wrong); }
+.ntree-key .on::before { border-top-color: var(--on); }
+.ntree-key .close::before { border-top-color: var(--close); }
+@media (max-width: 600px) {                                                                         /* a phone: top to bottom */
+  .ntree-path { grid-auto-flow: row; }
+  .ntree-step { align-items: flex-start; text-align: left; padding: 0 0 14px 22px; }
+  .ntree-step::before { top: 24px; bottom: 0; left: 8px; right: auto; border-top: 0; border-left: 3px solid var(--on); }
+  .ntree-step:nth-last-child(2)::before { border-left-style: dashed; }
+  .ntree-off { padding-top: 8px; }
+}
+/* The birds that drop down as you type: the ones that still fit first, marked; the ones ruled out greyed */
+.notes-fit-tag { margin-left: auto; padding: 1px 8px; border-radius: 999px; font-size: 0.72rem; white-space: nowrap; }
+.find-bird.fits .notes-fit-tag { background: color-mix(in srgb, var(--green-soft) 22%, #fff); color: var(--green); }
+.find-bird.ruled-out .find-name { font-weight: 400; color: var(--ink-soft); }   /* (greyed by colour, not faded: it must stay readable) */
+.find-bird.ruled-out .icon { opacity: 0.6; }
+.find-bird.ruled-out .notes-fit-tag { background: var(--paper); color: var(--ink-soft); }
+.notes-sub { margin: 10px 0 6px; font: 600 1rem var(--serif); color: var(--green); }
+.notes-tries { margin: 6px 0 0; text-align: center; color: var(--ink-soft); font-size: 0.88rem; }
+.notes-left { font-weight: 400; color: var(--ink-soft); }

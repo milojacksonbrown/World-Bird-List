@@ -1585,7 +1585,8 @@ function checkRequest_(b) {
       return { problem: '', action: 'share', op, code: b.code, editKey: b.editKey, day: b.day, seconds: b.seconds, hints: b.hints, board: b.board };
     }
     // score: your result in Field notes (a day's mystery bird: clues needed, and letters of its name shown after them; seconds) or Pecking Order (your best
-    // streak, kept if it beats the last); scores: your friends' results in one of them
+    // streak, kept if it beats the last, and, with a day, your best that day); scores: your friends' results in one of them (Pecking Order: with a day,
+    // that day's best streaks; without, the best ever)
     const gameOk = b.game === 'notes' || b.game === 'sizes';
     if (op === 'score') {
       if (!(codeOk && keyOk)) return { problem: 'A code and its edit key are needed.' };
@@ -1596,12 +1597,14 @@ function checkRequest_(b) {
         return { problem: '', action: 'share', op, game: 'notes', code: b.code, editKey: b.editKey, day: b.day, clues: b.clues, seconds: b.seconds, bird: b.bird };
       }
       if (!Number.isInteger(b.best) || b.best < 1 || b.best > 10000) return { problem: 'The streak isn\'t in the expected form.' };
-      return { problem: '', action: 'share', op, game: 'sizes', code: b.code, editKey: b.editKey, best: b.best };
+      const daily = b.day != null || b.today != null;
+      if (daily && (!dayOk || !Number.isInteger(b.today) || b.today < 1 || b.today > b.best)) return { problem: 'Today\'s streak isn\'t in the expected form.' };
+      return { problem: '', action: 'share', op, game: 'sizes', code: b.code, editKey: b.editKey, best: b.best, ...(daily ? { day: b.day, today: b.today } : {}) };
     }
     if (op === 'scores') {
-      const ok = gameOk && (b.game !== 'notes' || dayOk) && Array.isArray(b.codes) && b.codes.length >= 1 && b.codes.length <= LYREBIRD.SHARE_MANY &&
+      const ok = gameOk && (b.game === 'notes' ? dayOk : b.day == null || dayOk) && Array.isArray(b.codes) && b.codes.length >= 1 && b.codes.length <= LYREBIRD.SHARE_MANY &&
         b.codes.every(c => typeof c === 'string' && SHARE_CODE_.test(c));
-      return ok ? { problem: '', action: 'share', op, game: b.game, ...(b.game === 'notes' ? { day: b.day } : {}), codes: [...new Set(b.codes)] }
+      return ok ? { problem: '', action: 'share', op, game: b.game, ...(b.day != null ? { day: b.day } : {}), codes: [...new Set(b.codes)] }
         : { problem: 'Give a game (and, for Field notes, a day) and 1 to ' + LYREBIRD.SHARE_MANY + ' sharing codes.' };
     }
     if (op === 'flyways') {
@@ -2584,7 +2587,7 @@ async function tables_(env) {
   // flyway: each code's result on each day's Flyway board (the first finish), kept for a month
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS flyway (code TEXT NOT NULL, day TEXT NOT NULL, seconds INTEGER NOT NULL, hints INTEGER NOT NULL, board TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (code, day))').run();
   // scores: the other games' results. Field notes: a day's mystery bird (a = clues needed, b = seconds), kept for a
-  // month; Pecking Order: each code's best streak (a), day ''
+  // month; Pecking Order: each code's best streak (a), day '' for the best ever and a date for that day's best (a month)
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS scores (code TEXT NOT NULL, game TEXT NOT NULL, day TEXT NOT NULL, a INTEGER NOT NULL, b INTEGER NOT NULL, bird TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (code, game, day))').run();
   tablesReady = true;
 }
@@ -2722,9 +2725,13 @@ async function shareW_(req, env) {
       await env.DB.prepare('INSERT OR IGNORE INTO scores (code, game, day, a, b, bird, at) VALUES (?1, \'notes\', ?2, ?3, ?4, ?5, ?6)').bind(req.code, req.day, req.clues, req.seconds, req.bird, now).run();
       await env.DB.prepare('DELETE FROM scores WHERE game = \'notes\' AND at < ?1').bind(now - 31 * 86400000).run();
     } else {
-      // A best streak only ever goes up
-      await env.DB.prepare('INSERT INTO scores (code, game, day, a, b, bird, at) VALUES (?1, \'sizes\', \'\', ?2, 0, \'\', ?3) ON CONFLICT (code, game, day) DO UPDATE SET a = MAX(a, excluded.a), at = excluded.at')
-        .bind(req.code, req.best, now).run();
+      // A best streak only ever goes up: the best ever (day ''), and, with a day, that day's best (kept for a month)
+      const best = 'INSERT INTO scores (code, game, day, a, b, bird, at) VALUES (?1, \'sizes\', ?2, ?3, 0, \'\', ?4) ON CONFLICT (code, game, day) DO UPDATE SET a = MAX(a, excluded.a), at = excluded.at';
+      await env.DB.prepare(best).bind(req.code, '', req.best, now).run();
+      if (req.day) {
+        await env.DB.prepare(best).bind(req.code, req.day, req.today, now).run();
+        await env.DB.prepare('DELETE FROM scores WHERE game = \'sizes\' AND day != \'\' AND at < ?1').bind(now - 31 * 86400000).run();
+      }
     }
     return { ok: true };
   }
