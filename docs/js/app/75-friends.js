@@ -1445,7 +1445,9 @@
     autoUpdateMine();
     renderFriendList();
     refreshFriends().then(() => {
-      flyFriends();                                  // today's Flyway with friends, in Challenges
+      restoreSubTab($('#challenge-tabs'));          // Challenges: quizzes or a game's board, as you left it (fetched as it's chosen)
+      // (and a Flyway finish that couldn't be sent at the time, offline, goes now)
+      if ($('#ch-tab-flyway').getAttribute('aria-selected') !== 'true') flyFriends();
       if (pendingFriend) {
         const code = pendingFriend;
         pendingFriend = null;

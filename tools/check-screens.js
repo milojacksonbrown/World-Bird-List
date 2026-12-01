@@ -619,7 +619,7 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#cmp-tab-one');
       return /A test friend/.test(row) && walls >= 2 && /\b0$/.test(there.trim()) && /\b2$/.test(anywhere.trim());
     })());
-    check('Field notes and Pecking Order with friends: your results are sent; fewest clues and longest streaks come first', await (async () => {
+    check('Field notes and Pecking Order with friends: your results are sent; fewest clues and longest streaks come first; Friends\' Challenges shows each game\'s board on its own tab', await (async () => {
       await page.evaluate(() => localStorage.setItem('lifelist.share', JSON.stringify({ code: 'ROBIN-TEST-0001', editKey: '0'.repeat(32), name: 'Me', species: 1, updated: Date.now() })));
       await page.click('#section-nav a[href="#quiz-plate"]');
       await page.click('#games-tab-quiz'); await page.click('#games-tab-notes');
@@ -629,11 +629,21 @@ const routeTop = page => page.evaluate(() => {
       await page.waitForSelector('#sizes-friends .fly-board-list li', { timeout: 10000 });
       const sizesRows = await page.$$eval('#sizes-friends .fly-board-list li', l => l.map(x => x.textContent));
       await page.click('#games-tab-quiz');
+      // The same boards in Friends' Challenges, one tab each (and the quizzes on their own tab)
+      await page.click('#section-nav a[href="#friends-plate"]');
+      await page.click('#fbox-tab-challenges');
+      const board = async (tab, box) => { await page.click('#ch-tab-' + tab); await page.waitForSelector(box + ' .fly-board-list li', { timeout: 10000 });
+        return { one: await page.locator('#fbox-challenges [role="tabpanel"]:not([hidden])').count() === 1, rows: await page.locator(box + ' .fly-board-list li').count() }; };
+      const chNotes = await board('notes', '#friend-notes'), chSizes = await board('sizes', '#friend-sizes'), chFly = await board('flyway', '#friend-flyway');
+      await page.click('#ch-tab-quizzes');
+      await page.click('#fbox-tab-compare');                    // back as it was (Friends remembers the box last open)
+      const chOk = [chNotes, chSizes, chFly].every(x => x.one && x.rows >= 1) && chNotes.rows === notesRows.length && await page.locator('#ch-quizzes').count() === 1;
+      await page.click('#section-nav a[href="#quiz-plate"]');
       await page.evaluate(() => localStorage.removeItem('lifelist.share'));
       await page.click('#section-nav a[href="#friends-plate"]');
       // The friend named it on the first clue; the checks took two. Their best streak is 1; the checks' is at least that
       const s = gameSent.sizes || {};
-      return gameSent.notes && gameSent.notes.clues === 2 && notesRows.length === 2 && /^1.*A test friend.*1 clue/.test(notesRows[0]) && /^2.*You.*2 clues/.test(notesRows[1]) &&
+      return chOk && gameSent.notes && gameSent.notes.clues === 2 && notesRows.length === 2 && /^1.*A test friend.*1 clue/.test(notesRows[0]) && /^2.*You.*2 clues/.test(notesRows[1]) &&
         (!s.best || (sizesRows.length === 2 && sizesRows.some(r => /You/.test(r))));
     })(), JSON.stringify(gameSent));
     check('today\'s Flyway with friends: your finish is sent, and fewer hints rank above a quicker time with more', await (async () => {

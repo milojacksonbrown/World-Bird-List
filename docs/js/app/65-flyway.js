@@ -396,8 +396,8 @@
     const boxes = [$('#flyway-friends'), $('#friend-flyway')], mine = readStore(SHARE_KEY, null), friends = readStore(FRIENDS_KEY, []);
     if (!current) return;
     if (!mine || !friends.length) {
-      boxes[0].hidden = false; boxes[1].hidden = true;
-      boxes[0].innerHTML = '<p class="ai-note">' + (mine ? 'Add a friend in Friends and you\'ll see how you both did on today\'s Flyway.' : 'Share your list in Friends and your Flyway results go on a board with your friends\'.') + '</p>';
+      boxes.forEach(b => { b.hidden = false; });
+      boxes[0].innerHTML = boxes[1].innerHTML = '<p class="ai-note">' + (mine ? 'Add a friend in Friends and you\'ll see how you both did on today\'s Flyway.' : 'Share your list in Friends and your Flyway results go on a board with your friends\'.') + '</p>';
       return;
     }
     const today = await flywayBoard(flyToday());

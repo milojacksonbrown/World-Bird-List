@@ -390,9 +390,26 @@
         <section id="friend-near" class="friend-near" aria-label="Your friends' birds near you" hidden></section>
       </div>
       <div id="fbox-challenges" class="fbox" role="tabpanel" aria-labelledby="fbox-tab-challenges" hidden>
-        <section id="friend-flyway" class="flyway-friends" aria-label="Today's Flyway with your friends" hidden></section>
-        <section id="friend-quizzes" class="friend-quizzes" aria-label="Your friends' quizzes" hidden></section>
-        <p id="fbox-challenges-empty" class="ai-note">No quizzes yet. Play one in Test yourself and it's shared with your friends, to try and to be challenged with.</p>
+        <!-- One board at a time: friends' quizzes, and how you all did at each game (app.js: 75-friends, 65-flyway, 66-games) -->
+        <div id="challenge-tabs" class="sub-tabs" role="tablist" aria-label="Challenges" data-remember="lifelist.tab.challenges">
+          <button type="button" role="tab" id="ch-tab-quizzes" data-tab="quizzes" aria-controls="ch-quizzes">Quizzes</button>
+          <button type="button" role="tab" id="ch-tab-flyway" data-tab="flyway" aria-controls="ch-flyway">Flyway</button>
+          <button type="button" role="tab" id="ch-tab-notes" data-tab="notes" aria-controls="ch-notes">Field notes</button>
+          <button type="button" role="tab" id="ch-tab-sizes" data-tab="sizes" aria-controls="ch-sizes">Pecking Order</button>
+        </div>
+        <div id="ch-quizzes" role="tabpanel" aria-labelledby="ch-tab-quizzes">
+          <section id="friend-quizzes" class="friend-quizzes" aria-label="Your friends' quizzes" hidden></section>
+          <p id="fbox-challenges-empty" class="ai-note">No quizzes yet. Play one in Test yourself and it's shared with your friends, to try and to be challenged with.</p>
+        </div>
+        <div id="ch-flyway" role="tabpanel" aria-labelledby="ch-tab-flyway" hidden>
+          <section id="friend-flyway" class="flyway-friends" aria-label="Today's Flyway with your friends"></section>
+        </div>
+        <div id="ch-notes" role="tabpanel" aria-labelledby="ch-tab-notes" hidden>
+          <section id="friend-notes" class="flyway-friends" aria-label="Today's Field notes with your friends"></section>
+        </div>
+        <div id="ch-sizes" role="tabpanel" aria-labelledby="ch-tab-sizes" hidden>
+          <section id="friend-sizes" class="flyway-friends" aria-label="Longest Pecking Order streaks with your friends"></section>
+        </div>
       </div>
       <p class="ai-note">A shared list holds only your display name and, for each species, when and in which country you first saw it,
         and, if you choose, your latest trip's dates, countries and birds: no checklists, places, times or comments. It's kept by Lyrebird under a long random code that can't be searched for; only
