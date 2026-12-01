@@ -78,25 +78,27 @@ function gamesGrams_(g) {
 function gamesList_(xs) { return xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1]; }
 
 /**
- * The clues for a bird, vaguest first: where it lives, what it eats, its size, its nest, how far it travels and
- * where, its family, its picture, and last the letters of its name. A clue is left out where the data has nothing.
- * @return {{kind: string, text: string, regions?: string[]}[]}  kind: habitat, diet, size, nest, travel, family,
- *   picture or name. A travel clue that names regions carries them (AviList's), so the guesses can be narrowed to them
+ * The clues for a bird, in the order they're shown: where it lives, its size, its family (third: the clue that
+ * helps most, so the ones after it help pick within the family), what it eats, its nest, how far it travels and
+ * where, its picture, and last the letters of its name. A clue is left out where the data has nothing.
+ * Each clue carries what it says as values too (habitat, mass, diet…), so the birds that still fit can be counted.
+ * @return {{kind: string, text: string}[]}  kind: habitat, size, family, diet, nest, travel, picture or name
  */
 function notesClues_(sp, t, checklist) {
   const clues = [], add = (kind, text, more) => clues.push(Object.assign({ kind, text }, more || {}));
   t = t || {};
-  // A word of the bird's own name isn't used in a clue before its family's: another way of saying it instead
+  // A word of the bird's own name is never used in a clue: another way of saying it instead
   const own = String(sp.common).toLowerCase(), leaks = text => String(text).toLowerCase().split(/[^a-z]+/).some(w => w.length > 3 && own.includes(w));
   const say = (plain, alt) => (plain && leaks(plain) && alt ? alt : plain);
   const life = NOTES_LIFESTYLE_[t.lifestyle] && !leaks(NOTES_LIFESTYLE_[t.lifestyle]) ? ', ' + NOTES_LIFESTYLE_[t.lifestyle] : '';
-  if (t.habitat) add('habitat', 'Lives ' + say(NOTES_HABITAT_[t.habitat], NOTES_HABITAT_ALT_[t.habitat]) + life + '.');
-  if (t.diet) add('diet', 'Eats mainly ' + say(NOTES_DIET_[t.diet] || t.diet.toLowerCase(), NOTES_DIET_ALT_[t.diet]) + '.');
-  if (t.mass) add('size', 'Weighs about ' + gamesGrams_(t.mass) + (t.flightless ? ', and can\'t fly' : t.wingspan ? ', with a wingspan of about ' + Math.round(t.wingspan) + ' cm' : '') + '.');
+  if (t.habitat) add('habitat', 'Lives ' + say(NOTES_HABITAT_[t.habitat], NOTES_HABITAT_ALT_[t.habitat]) + life + '.', { habitat: t.habitat });
+  if (t.mass) add('size', 'Weighs about ' + gamesGrams_(t.mass) + (t.flightless ? ', and can\'t fly' : t.wingspan ? ', with a wingspan of about ' + Math.round(t.wingspan) + ' cm' : '') + '.', { mass: t.mass });
+  if (sp.familyEn) add('family', 'One of the ' + sp.familyEn + ' (' + sp.family + ').', { family: sp.family });
+  if (t.diet) add('diet', 'Eats mainly ' + say(NOTES_DIET_[t.diet] || t.diet.toLowerCase(), NOTES_DIET_ALT_[t.diet]) + '.', { diet: t.diet });
   const nests = (t.nest || []).map(n => NOTES_NEST_[n]).filter(x => x && !leaks(x)), sites = (t.nestSite || []).map(n => NOTES_SITE_[n]).filter(x => x && !leaks(x));
   if (nests.length || t.clutchMax) {
     add('nest', (nests.length ? 'Nests in ' + gamesList_(nests.slice(0, 2)) + (sites.length && nests[0] !== 'no nest at all' ? ', ' + gamesList_(sites.slice(0, 2)) : '') : 'Its nest isn\'t well known') +
-      (t.clutchMax ? '; lays up to ' + t.clutchMax + (t.clutchMax === 1 ? ' egg' : ' eggs') : '') + '.');
+      (t.clutchMax ? '; lays up to ' + t.clutchMax + (t.clutchMax === 1 ? ' egg' : ' eggs') : '') + '.', { nest: (t.nest || []).slice() });
   }
   const REGION_NAMES = { 'N America': 'North America', 'S America': 'South America', 'Middle America': 'Central America and the Caribbean', 'Pacific Is.': 'the Pacific islands', Antarctic: 'the Antarctic' };
   // (a region in the bird's own name isn't said: "Antarctic Prion" would give itself away)
@@ -106,22 +108,36 @@ function notesClues_(sp, t, checklist) {
   if (regions.length || moves) {
     const wide = (sp.regions || []).includes('Worldwide') || regions.length > 4;
     const where = wide ? 'found across much of the world' : regions.length ? 'found in ' + gamesList_(regions) : '';
-    add('travel', [moves, where].filter(Boolean).join(', ').replace(/^f/, 'F') + '.', !wide && regions.length === home.length && home.length ? { regions: home } : {});
+    add('travel', [moves, where].filter(Boolean).join(', ').replace(/^f/, 'F') + '.',
+      Object.assign({ migration: t.migration || '' }, !wide && regions.length === home.length && home.length ? { regions: home } : {}));
   }
-  if (sp.familyEn) add('family', 'One of the ' + sp.familyEn + ' (' + sp.family + ').');
   add('picture', 'What it looks like.');
   add('name', 'Its name: ' + notesReveal_(sp.common, 0));
   return clues;
 }
 
 /**
- * The birds a guess can still be, from the clues shown: of the family, once it's been said; found in every region
- * named, once they have been. Narrows the list of birds to pick from (any name can still be typed).
+ * Whether a bird still fits the clues shown: the same habitat, family, diet and way of travelling; a weight within
+ * a quarter of the mystery bird's; a nest of a kind it has; found in every region named. A fact the data doesn't
+ * have for a bird never rules it out. The answer always fits.
+ * @param {Object} sp  the bird to test; t its traits (or null)
  */
-function notesFits_(sp, answer, shown) {
-  if (shown.some(c => c.kind === 'family') && sp.family !== answer.family) return false;
-  const where = shown.find(c => c.kind === 'travel' && c.regions);
-  return !where || where.regions.every(r => (sp.regions || []).includes(r));
+function notesFits_(sp, t, shown) {
+  t = t || {};
+  return shown.every(c => {
+    if (c.kind === 'habitat') return !t.habitat || t.habitat === c.habitat;
+    if (c.kind === 'size') return !t.mass || (t.mass >= c.mass / 1.25 && t.mass <= c.mass * 1.25);
+    if (c.kind === 'family') return sp.family === c.family;
+    if (c.kind === 'diet') return !t.diet || t.diet === c.diet;
+    if (c.kind === 'nest') return !c.nest.length || !(t.nest || []).length || t.nest.some(n => c.nest.includes(n));
+    if (c.kind === 'travel') return (!c.migration || !t.migration || t.migration === c.migration) && (!c.regions || c.regions.every(r => (sp.regions || []).includes(r)));
+    return true;
+  });
+}
+
+/** The living birds that still fit the clues shown (species numbers). */
+function notesStillFit_(checklist, traits, shown) {
+  return checklist.species.filter(sp => !sp.extinct && notesFits_(sp, traits && traits.get(sp.sci), shown)).map(sp => sp.i);
 }
 
 /**
@@ -244,4 +260,4 @@ function silhouetteRound_(pool, checklist, n, rnd) {
 }
 
 if (typeof module !== 'undefined') module.exports = { NOTES_FIRST, gamesKnown_, gamesSeed_, gamesShuffle_, gamesDays_, notesPool_, notesBird_, notesClues_,
-  notesLetters_, notesFits_, notesReveal_, notesHidden_, notesFeedback_, notesRank_, notesPattern_, SIZE_MEASURES_, sizesPool_, sizesRound_, sizesRank_, SILHOUETTE_POINTS, silhouetteRound_, gamesGrams_ };
+  notesLetters_, notesFits_, notesStillFit_, notesReveal_, notesHidden_, notesFeedback_, notesRank_, notesPattern_, SIZE_MEASURES_, sizesPool_, sizesRound_, sizesRank_, SILHOUETTE_POINTS, silhouetteRound_, gamesGrams_ };

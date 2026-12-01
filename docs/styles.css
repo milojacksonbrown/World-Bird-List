@@ -1805,3 +1805,6 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .notes-tile.blank { background: var(--paper); border-style: dashed; }
 .notes-hyphen { font-weight: 700; color: var(--ink-soft); padding: 0 1px; }
 @media (max-width: 420px) { .notes-tile { width: 20px; height: 26px; font-size: 0.9rem; } .notes-name-tiles { column-gap: 16px; } }
+.notes-modes { justify-content: center; margin: 0 0 8px; }
+.notes-fit { margin: -2px 0 10px; text-align: center; color: var(--ink-soft); font-size: 0.92rem; }
+.notes-fit strong { color: var(--green); font-variant-numeric: tabular-nums; }

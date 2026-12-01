@@ -31,21 +31,22 @@ test('Field notes: the same bird for everyone on a day, and no bird twice before
   assert.equal(seen.size, pool.length, 'every bird once in ' + pool.length + ' days');
 });
 
-test('Field notes: clues go from vague to telling (the picture and the name last), and every bird in the pool has at least six', () => {
+test('Field notes: clues in order (habitat, size, then the family; the picture and the name last), at least six for every bird, none giving the name away', () => {
   const clues = run('notesClues_'), robin = bySci('Erithacus rubecula');
-  const c = clues(robin, TR.get(robin.sci), CL).map(x => x.text);
-  assert.equal(clues(robin, TR.get(robin.sci), CL).map(x => x.kind).slice(-3).join(), 'family,picture,name');
+  const all = clues(robin, TR.get(robin.sci), CL), c = all.map(x => x.text);
+  assert.equal(all.map(x => x.kind).join(), 'habitat,size,family,diet,nest,travel,picture,name');
   assert.match(c[0], /^Lives /);
-  assert.match(c[1], /^Eats mainly /);
-  assert.match(c[2], /^Weighs about \d+ g, with a wingspan of about \d+ cm\.$/);
-  assert.match(c[c.length - 3], /^One of the .*\(Muscicapidae\)\.$/);
+  assert.match(c[1], /^Weighs about \d+ g, with a wingspan of about \d+ cm\.$/);
+  assert.match(c[2], /^One of the .*\(Muscicapidae\)\.$/);
+  assert.match(c[3], /^Eats mainly /);
   assert.equal(c[c.length - 1], 'Its name: E _ _ _ _ _ _ _   R _ _ _ _');
-  // No clue before the family gives the name away
+  // No clue but the family's (a family's name may share a word with a bird's) gives the name away
   run('notesPool_(CL, TR)').forEach(i => {
-    const sp = CL.species[i], all = clues(sp, TR.get(sp.sci), CL).map(x => x.text);
-    assert.ok(all.length >= 6, sp.common + ' has ' + all.length + ' clues');
+    const sp = CL.species[i], list = clues(sp, TR.get(sp.sci), CL);
+    assert.ok(list.length >= 6, sp.common + ' has ' + list.length + ' clues');
     const words = String(sp.common).toLowerCase().split(/[\s-]+/).filter(w => w.length > 3);
-    all.slice(0, -3).forEach(cl => words.forEach(w => assert.ok(!cl.toLowerCase().includes(w + ' ') && !cl.toLowerCase().endsWith(w + '.'), sp.common + ': "' + cl + '" gives away "' + w + '"')));
+    list.filter(x => !['family', 'picture', 'name'].includes(x.kind)).map(x => x.text)
+      .forEach(cl => words.forEach(w => assert.ok(!cl.toLowerCase().includes(w + ' ') && !cl.toLowerCase().endsWith(w + '.'), sp.common + ': "' + cl + '" gives away "' + w + '"')));
   });
 });
 
@@ -66,17 +67,25 @@ test('Field notes: after the name clue, letters fill in one at a time, the same 
   assert.match(reveal('Black-capped Chickadee', 0), /^B _ _ _ _ - c _ _ _ _ _   C _/);
 });
 
-test('Field notes: the birds to pick from narrow to the family once it\'s said, and to the regions once they are', () => {
-  const clues = run('notesClues_'), fits = run('notesFits_');
+test('Field notes: each clue narrows the birds that still fit, the answer always among them; a fact not known never rules a bird out', () => {
+  const clues = run('notesClues_'), fits = run('notesFits_'), still = run('notesStillFit_');
   const scaup = bySci('Aythya affinis'), all = clues(scaup, TR.get(scaup.sci), CL), upTo = kind => all.slice(0, all.findIndex(c => c.kind === kind) + 1);
-  const mallard = bySci('Anas platyrhynchos'), tufted = bySci('Aythya fuligula'), robin = bySci('Erithacus rubecula');
-  assert.ok(fits(robin, scaup, all.slice(0, 2)), 'nothing narrowed before the regions and family');
-  assert.ok(!fits(tufted, scaup, upTo('travel')), 'Tufted Duck isn\'t found in North America');
-  assert.ok(fits(mallard, scaup, upTo('travel')));
-  assert.ok(!fits(robin, scaup, upTo('family')) && fits(mallard, scaup, upTo('family')));
-  assert.ok(fits(scaup, scaup, all), 'the answer always fits');
-  // ...for every bird in the pool
-  run('notesPool_(CL, TR)').forEach(i => { const sp = CL.species[i]; assert.ok(fits(sp, sp, clues(sp, TR.get(sp.sci), CL)), sp.common); });
+  const t = sp => TR.get(sp.sci), mallard = bySci('Anas platyrhynchos'), tufted = bySci('Aythya fuligula'), robin = bySci('Erithacus rubecula');
+  assert.ok(!fits(robin, t(robin), upTo('habitat')), 'a robin isn\'t a wetland bird');
+  assert.ok(!fits(robin, t(robin), upTo('family')) && fits(mallard, t(mallard), upTo('family')));
+  assert.ok(!fits(tufted, t(tufted), upTo('travel')), 'Tufted Duck isn\'t found in North America');
+  assert.ok(fits(robin, null, upTo('habitat')), 'a bird with no trait data isn\'t ruled out by one');
+  // Fewer birds fit with every clue (or as many), and the answer is always one of them, for every bird in the pool
+  run('notesPool_(CL, TR)').slice(0, 120).forEach(i => {
+    const sp = CL.species[i], list = clues(sp, TR.get(sp.sci), CL);
+    let last = Infinity;
+    list.forEach((c, k) => {
+      const left = still(CL, TR, list.slice(0, k + 1));
+      assert.ok(left.length <= last && left.includes(sp.i), sp.common + ' after its ' + c.kind + ' clue');
+      last = left.length;
+    });
+  });
+  run('notesPool_(CL, TR)').forEach(i => { const sp = CL.species[i]; assert.ok(fits(sp, TR.get(sp.sci), clues(sp, TR.get(sp.sci), CL)), sp.common); });
 });
 
 test('Field notes: a wrong guess says how close it was', () => {

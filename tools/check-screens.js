@@ -331,6 +331,8 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#games-tab-notes');
       await page.waitForSelector('#notes-game .notes-clues li', { timeout: 15000 });
       const first = await page.locator('#notes-game .notes-clues li').count();
+      const fitText = t => Number((t.match(/([\d,]+) birds still fit/) || [, '0'])[1].replace(/,/g, ''));
+      const fit1 = fitText(await page.textContent('#notes-game .notes-fit'));
       // Find out today's bird (I give up shows it), then start the day again: nothing was sent, so Reset clears it
       await page.click('#notes-game [data-notes="giveup"]');
       await page.click('#notes-game [data-notes="giveup-yes"]');
@@ -345,14 +347,33 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#notes-game form button[type="submit"]');
       const said = await page.textContent('#notes-game .notes-guesses');
       const two = await page.locator('#notes-game .notes-clues li').count();
+      const fit2 = fitText(await page.textContent('#notes-game .notes-fit'));
       await page.fill('#notes-input', notesBird.toLowerCase());
       await page.click('#notes-game form button[type="submit"]');
       await page.waitForSelector('#notes-game .notes-answer', { timeout: 5000 });
       const done = await page.textContent('#notes-game');
       await a11y(page, 'Field notes, named');
       await page.click('#games-tab-quiz');
-      return first === 1 && free && /A different family|Right order|Right family/.test(said) && two === 2 && /Got it on clue 2 of \d/.test(done) && /⬜🟩/.test(done) && /1 day in a row/.test(done);
+      return first === 1 && fit1 > fit2 && fit2 > 0 && free && /A different family|Right order|Right family/.test(said) && two === 2 && /Got it on clue 2 of \d/.test(done) && /⬜🟩/.test(done) && /1 day in a row/.test(done);
     })(), notesBird);
+    check('Field notes from your list: one of your own birds, any time, with nothing sent; another one after; today\'s bird kept as it was', await (async () => {
+      await page.click('#games-tab-notes');
+      await page.check('#notes-game input[name="notes-mode"][value="mine"]');
+      await page.waitForFunction(() => /one of your birds/.test(document.querySelector('#notes-game .notes-head').textContent), null, { timeout: 5000 });
+      const fresh = (await page.locator('#notes-game .notes-clues li').count()) === 1 && await page.locator('#notes-friends').isHidden();
+      await page.click('#notes-game [data-notes="giveup"]');
+      await page.click('#notes-game [data-notes="giveup-yes"]');
+      const mineBird = (await page.textContent('#notes-game .notes-was .bird-link')).trim();
+      const mine = await page.locator('#notes-game [data-notes="another"]').count() === 1 && !(await page.locator('#notes-game [data-notes="copy"]').count());
+      await page.click('#notes-game [data-notes="another"]');
+      const again = (await page.locator('#notes-game .notes-clues li').count()) === 1 && !(await page.locator('#notes-game .notes-answer').count());
+      // Back to today's bird: still named, as it was left
+      await page.check('#notes-game input[name="notes-mode"][value="daily"]');
+      await page.waitForSelector('#notes-game .notes-answer', { timeout: 5000 });
+      const daily = (await page.textContent('#notes-game .notes-was .bird-link')).trim() === notesBird;
+      await page.click('#games-tab-quiz');
+      return fresh && mine && again && daily && mineBird.length > 0;
+    })());
     check('Pecking Order: two birds, their sizes shown once you pick, a streak until a wrong answer, and your best kept', await (async () => {
       await page.click('#games-tab-sizes');
       await page.waitForSelector('#sizes-game .sizes-card', { timeout: 15000 });
