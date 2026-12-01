@@ -94,3 +94,7 @@ npm install && npm run check:screens   # the screens, in a real browser
 - **Bird illustrations:** [huashu-bird-sticker](https://github.com/alchaincyf/huashu-bird-sticker) v2.3.6 by Huashu (Bird Album), CC BY 4.0. AI-generated; resized for the icons.
 - **Bird traits:** AVONET (Tobias, J.A. et al. 2022, *Ecology Letters* 25: 581–597, https://doi.org/10.1111/ele.13898) and BIRDBASE v2025.1 (Şekercioğlu, Ç.H. et al. 2025, *Scientific Data*, https://doi.org/10.1038/s41597-025-05615-3), both CC BY 4.0, joined to AviList and converted to a smaller format. Wingspans: Fox, M.R., Brunton, E.A. & Shephard, J.M. (2026) Avian wingspan database: empirical and predicted wingspan for 10,618 flighted bird species, figshare, https://doi.org/10.6084/m9.figshare.32089083, CC BY 4.0.
 - **AI:** OpenAI's GPT-OSS 120B on Groq, with Google Gemini as the backup, through Lyrebird.
+
+## Rights
+
+© 2026 Life List. All rights reserved for now: this is a portfolio project, and an open licence will follow once it's finished. Until then, you're welcome to read the code, but please ask before reusing it. The data, pictures and sounds it uses aren't covered by this: each keeps its own licence, listed under Credits.

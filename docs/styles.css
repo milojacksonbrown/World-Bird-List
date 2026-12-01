@@ -329,6 +329,7 @@ body:not(.loaded) .change-file { display: none; }
 
 /* ---------- footer ---------- */
 .colophon { padding-top: 8px; padding-bottom: 48px; text-align: center; color: var(--ink-soft); font-size: 0.85rem; }
+.colophon .rights { margin-top: 18px; font-size: 0.78rem; }
 .colophon p { margin: 6px auto; max-width: 52em; }
 /* About, Privacy and Accessibility: folded away, their buttons in a row; the one open drops below them, full width */
 .colophon-folds { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 46em; margin: 14px auto 0; }
