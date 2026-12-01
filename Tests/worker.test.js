@@ -372,6 +372,31 @@ test('wants and look: changed on a shared list on their own, by its owner, witho
   assert.equal(got.summary.birds.length, 1);                                                          // the list itself unchanged
 });
 
+test('Field notes and Bigger or smaller: kept by their owner only, the first finish or the best streak, moved with a new code and gone with the list', async () => {
+  const { post } = await setup();
+  const a = await post({ action: 'share', op: 'put', summary: { name: 'A', birds: [['eurrob1', '', 'GB']] } });
+  const b = await post({ action: 'share', op: 'put', summary: { name: 'B', birds: [['eurrob1', '', 'GB']] } });
+  const notes = (who, x) => post(Object.assign({ action: 'share', op: 'score', game: 'notes', code: who.code, editKey: who.editKey, day: '2026-12-01', bird: 'Aythya affinis' }, x));
+  assert.equal((await notes(a, { editKey: '0'.repeat(32), clues: 2, seconds: 60 })).error, 'not-allowed');
+  assert.equal((await notes(a, { clues: 3, seconds: 95 })).ok, true);
+  await notes(a, { clues: 1, seconds: 5 });                                          // a second finish: not counted
+  await notes(b, { clues: 5, seconds: 40 });
+  assert.equal((await notes(b, { clues: 0, seconds: 40 })).error, 'bad-request');
+  assert.equal((await notes(b, { clues: 2, seconds: 40, bird: '<b>' })).error, 'bad-request');
+  const got = await post({ action: 'share', op: 'scores', game: 'notes', day: '2026-12-01', codes: [a.code, b.code] });
+  assert.deepEqual(got.results.map(r => [r.code === a.code ? 'A' : 'B', r.clues, r.seconds, r.bird]).sort(), [['A', 3, 95, 'Aythya affinis'], ['B', 5, 40, 'Aythya affinis']]);
+  // A best streak only goes up
+  const sizes = (who, best) => post({ action: 'share', op: 'score', game: 'sizes', code: who.code, editKey: who.editKey, best });
+  await sizes(a, 7); await sizes(a, 4); await sizes(b, 12);
+  const best = await post({ action: 'share', op: 'scores', game: 'sizes', codes: [a.code, b.code] });
+  assert.deepEqual(best.results.map(r => [r.code === a.code ? 'A' : 'B', r.best]).sort(), [['A', 7], ['B', 12]]);
+  assert.equal((await post({ action: 'share', op: 'scores', game: 'chess', codes: [a.code] })).error, 'bad-request');
+  const moved = await post({ action: 'share', op: 'recode', code: a.code, editKey: a.editKey, word: 'ROBIN' });
+  assert.equal((await post({ action: 'share', op: 'scores', game: 'sizes', codes: [moved.code] })).results[0].best, 7);
+  await post({ action: 'share', op: 'delete', code: moved.code, editKey: a.editKey });
+  assert.equal((await post({ action: 'share', op: 'scores', game: 'notes', day: '2026-12-01', codes: [moved.code] })).results.length, 0);
+});
+
 test('Flyway results: kept by their owner only, the first finish counts, read back by day, moved with a new code and gone with the list', async () => {
   const { post } = await setup();
   const a = await post({ action: 'share', op: 'put', summary: { name: 'A', birds: [['eurrob1', '', 'GB']] } });

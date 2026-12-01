@@ -7,10 +7,10 @@
 //   the saved copy is only used when the network can't be reached.
 // - Live things (eBird sightings through Lyrebird, the AI, sounds, range maps from GBIF) need signal.
 // Bump VERSION when this list changes, so old copies are cleared.
-const VERSION = 'lifelist-2026-12-01b';
+const VERSION = 'lifelist-2026-12-01e';
 const CORE = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
-  'js/app.js', 'js/dashboard-data.js', 'js/flyway.js', 'js/bird-icons.js', 'js/habitat-icons.js', 'js/nest-icons.js', 'js/config.js',
+  'js/app.js', 'js/dashboard-data.js', 'js/flyway.js', 'js/birdgames.js', 'js/bird-icons.js', 'js/habitat-icons.js', 'js/nest-icons.js', 'js/config.js',
   'lib/LifeList.js', 'lib/NameFixesAssistant.js', 'lib/AskYourList.js',
   'data/avilist.json', 'data/stickers.json', 'data/countries.json', 'data/traits.json', 'data/other-names.json',
   'data/explore-regions.json', 'data/region-totals.json', 'data/ranges.json', 'data/world.json', 'data/sample-ebird.csv',

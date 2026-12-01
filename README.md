@@ -32,7 +32,7 @@ Life lists are also full of questions that a spreadsheet makes awkward to answer
 - **Friends:** share your list under a code and add friends by theirs: a leaderboard, what's new on their lists, the birds on their latest trips you haven't seen, and a side-by-side comparison. [More →](documentation/friends.md)
 - **Names to check:** every eBird name that doesn't match AviList, with an AI-assisted suggestion you accept or ignore.
 - **Ask your list:** questions in plain English, answered from your own data.
-- **Test yourself:** a quiz on your own lifers, by picture or by ear, on any group you name.
+- **Test yourself:** a quiz on your own lifers, by picture or by ear, on any group you name; Flyway, a daily word-search of birds; Field notes, a daily mystery bird a clue at a time; Pecking Order, a streak of size questions; and GISS, birds named from their shapes.
 - **Milestones:** your first lifer, every 100th (and your 10th, 50th, 150th, 250th and 750th), your first and 100th family, each new country, and a note when a new file passes one.
 - **An app for the field:** install it on a phone ("Add to Home Screen"); it keeps a copy of the site, and your list if you tick the box, so it works without signal.
 - **Bird names in 45 languages.**

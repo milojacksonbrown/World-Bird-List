@@ -1729,3 +1729,79 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .fly-giveup .text-button { font-size: inherit; color: var(--ink-soft); }
 .fly-sticker.locked { cursor: default; }
 .fly-found li.locked { padding-right: 12px; }
+
+/* ---------- Field notes, Bigger or smaller, Silhouettes (app.js: 66-games) ---------- */
+/* The games as tiles, like Friends' boxes: five across, the icon above the name; three across on a tablet, the
+   descriptions dropped on a phone. (They're a sub-tab list too, so the pill look of .sub-tabs is undone here) */
+.kind-shape { --accent: #4a6178; }
+.game-tiles .fbox-icon svg .solid { fill: #1f2a22; stroke: none; }
+.game-tiles .fbox-icon svg .solid-accent { fill: var(--accent); stroke: none; }     /* Flyway: the nest, solid, with its eggs in it */
+.game-tiles .fbox-icon svg .egg { fill: #fff; stroke-width: 1.4; }                 /* GISS: a bird blacked out, as a silhouette */                                           /* slate: a shape against the sky */
+.sub-tabs.game-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: auto; padding: 0; border: 0; border-radius: 0; background: none; }
+.sub-tabs.game-tiles [role="tab"] { grid-template-columns: 1fr; grid-template-rows: auto auto auto; justify-items: center; row-gap: 4px; padding: 10px 8px;
+  text-align: center; border-radius: var(--card-radius); min-height: 0; font: inherit; color: var(--ink); background: var(--card-raised); }
+.sub-tabs.game-tiles [role="tab"]:hover { background: var(--card-raised); }
+.sub-tabs.game-tiles [role="tab"][aria-selected="true"] { background: #fff; color: var(--ink); border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.game-tiles .fbox-icon { grid-row: auto; }
+.game-tiles strong { align-self: center; line-height: 1.2; }
+.game-tiles .fbox-desc { align-self: start; }
+@media (max-width: 760px) { .sub-tabs.game-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .sub-tabs.game-tiles { gap: 6px; } .game-tiles .fbox-desc { display: none; } .sub-tabs.game-tiles [role="tab"] { padding: 8px 4px; } .game-tiles strong { font-size: 0.88rem; } }
+.notes-game { max-width: 520px; margin: 0 auto; }
+.notes-head { margin: 0 0 2px; font-family: var(--serif); font-size: 1.25rem; color: var(--green); text-align: center; }
+.notes-intro { text-align: center; }
+.notes-clues { margin: 12px 0; padding: 0; list-style: none; counter-reset: clue; }
+.notes-clues li { counter-increment: clue; position: relative; margin: 0 0 8px; padding: 10px 12px 10px 44px; border: 1px solid var(--rule); border-radius: 12px;
+  background: var(--card-raised); box-shadow: var(--card-shadow); line-height: 1.4; }
+.notes-clues li::before { content: counter(clue); position: absolute; left: 12px; top: 9px; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--paper); border: 1px solid var(--rule); font: 600 0.8rem/22px var(--sans); text-align: center; color: var(--ink-soft); }
+.notes-clues li.latest { border-color: var(--green-soft); animation: notes-in 0.35s ease both; }
+.notes-clues li.extra { box-shadow: none; border-style: dashed; background: transparent; }   /* clues you didn't need (not faded: they must stay readable) */
+@keyframes notes-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.notes-guesses { margin: 0 0 8px; padding: 0; list-style: none; font-size: 0.92rem; }
+.notes-guesses li { margin: 4px 0; }
+.notes-cross { color: var(--rust); font-weight: 700; }
+.notes-say { min-height: 1.4em; margin: 6px 0; text-align: center; color: var(--ink-soft); }
+.notes-form { margin: 0 0 8px; }
+.notes-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; margin: 4px 0 0; }
+.notes-answer { text-align: center; }
+.notes-answer .notes-pic { display: block; margin: 0 auto; width: 140px; height: 140px; object-fit: contain; }
+.notes-was { font-family: var(--serif); font-size: 1.3rem; color: var(--green); margin: 4px 0; }
+.sizes-pair { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.sizes-card { flex: 1 1 0; max-width: 220px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 10px; border: 1px solid var(--rule);
+  border-radius: 16px; background: var(--card-raised); box-shadow: var(--card-shadow); font: inherit; color: var(--ink); cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease; }
+.sizes-card:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--green-soft); }
+.sizes-card:focus-visible { outline: 2px solid var(--green-soft); outline-offset: 2px; }
+.sizes-card:disabled { cursor: default; opacity: 1; color: var(--ink); }   /* answered: the values stay easy to read */
+.sizes-card.right { border-color: var(--green); box-shadow: 0 0 0 2px var(--green); }
+.sizes-card.wrong { border-color: var(--rust); }
+.sizes-pic { width: 140px; height: 140px; object-fit: contain; }
+.sizes-name { font-weight: 600; line-height: 1.25; }
+.sizes-value { font-variant-numeric: tabular-nums; color: var(--green); font-weight: 600; animation: notes-in 0.35s ease both; }
+.sizes-or { font-family: var(--serif); font-style: italic; color: var(--ink-soft); }
+.sizes-verdict { min-height: 5.5em; margin-top: 12px; }
+.sizes-note, .shapes-game .ai-note { margin-top: 14px; }
+@media (max-width: 560px) { .sizes-pic { width: 100px; height: 100px; } .sizes-pair { gap: 6px; } }
+.shapes-picture img { transition: filter 0.5s ease; }
+.shapes-picture.stage-0 img { filter: brightness(0) opacity(0.85); }              /* the shape alone */
+.shapes-picture.stage-1 img { filter: blur(6px) saturate(0.6); }                   /* a blurry picture */
+.shapes-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; margin: 12px 0 0; min-height: 44px; }
+.shapes-from { margin-top: 14px; justify-content: center; }
+@media (prefers-reduced-motion: reduce) { .notes-clues li.latest, .sizes-value { animation: none; } .shapes-picture img, .sizes-card { transition: none; } }
+
+.notes-pick { position: relative; flex: 1 1 16em; min-width: 0; }
+.notes-pick input { width: 100%; box-sizing: border-box; padding: 9px 12px; font: 1rem var(--sans); border: 1px solid var(--rule); background: #fff; color: var(--ink); }
+.notes-suggest { z-index: 5; text-align: left; }
+.notes-suggest .find-name { font-weight: 600; }
+.notes-clues li.notes-picture { padding-top: 6px; padding-bottom: 6px; }
+.notes-clue-pic { display: block; width: 120px; height: 120px; object-fit: contain; }
+/* The name clue: a tile per letter, blank where it's still hidden, and a wide gap between words */
+.notes-word-count { color: var(--ink-soft); font-size: 0.9rem; }
+.notes-name-tiles { display: flex; flex-wrap: wrap; column-gap: 22px; row-gap: 8px; margin-top: 8px; }
+.notes-word { display: inline-flex; gap: 3px; align-items: center; }
+.notes-tile { display: inline-grid; place-items: center; width: 24px; height: 30px; border: 1px solid var(--rule); border-radius: 5px; background: #fff;
+  font: 700 1rem var(--sans); text-transform: uppercase; color: var(--green); }
+.notes-tile.blank { background: var(--paper); border-style: dashed; }
+.notes-hyphen { font-weight: 700; color: var(--ink-soft); padding: 0 1px; }
+@media (max-width: 420px) { .notes-tile { width: 20px; height: 26px; font-size: 0.9rem; } .notes-name-tiles { column-gap: 16px; } }

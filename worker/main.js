@@ -169,6 +169,9 @@ async function tables_(env) {
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS quizzes (code TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (code, id))').run();
   // flyway: each code's result on each day's Flyway board (the first finish), kept for a month
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS flyway (code TEXT NOT NULL, day TEXT NOT NULL, seconds INTEGER NOT NULL, hints INTEGER NOT NULL, board TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (code, day))').run();
+  // scores: the other games' results. Field notes: a day's mystery bird (a = clues needed, b = seconds), kept for a
+  // month; Pecking Order: each code's best streak (a), day ''
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS scores (code TEXT NOT NULL, game TEXT NOT NULL, day TEXT NOT NULL, a INTEGER NOT NULL, b INTEGER NOT NULL, bird TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (code, game, day))').run();
   tablesReady = true;
 }
 
@@ -295,6 +298,27 @@ async function shareW_(req, env) {
     await env.DB.prepare('DELETE FROM flyway WHERE at < ?1').bind(now - 31 * 86400000).run();
     return { ok: true };
   }
+  if (req.op === 'score') {
+    const o = await owned();
+    if (o.problem) return o.problem;
+    if (!(await takeW_(env, 'SCORE_', LYREBIRD.QUIZ_CAP))) return { ok: false, error: 'limit', message: 'Please try again tomorrow.' };
+    const now = Date.now();
+    if (req.game === 'notes') {
+      // Only the first finish of a day counts
+      await env.DB.prepare('INSERT OR IGNORE INTO scores (code, game, day, a, b, bird, at) VALUES (?1, \'notes\', ?2, ?3, ?4, ?5, ?6)').bind(req.code, req.day, req.clues, req.seconds, req.bird, now).run();
+      await env.DB.prepare('DELETE FROM scores WHERE game = \'notes\' AND at < ?1').bind(now - 31 * 86400000).run();
+    } else {
+      // A best streak only ever goes up
+      await env.DB.prepare('INSERT INTO scores (code, game, day, a, b, bird, at) VALUES (?1, \'sizes\', \'\', ?2, 0, \'\', ?3) ON CONFLICT (code, game, day) DO UPDATE SET a = MAX(a, excluded.a), at = excluded.at')
+        .bind(req.code, req.best, now).run();
+    }
+    return { ok: true };
+  }
+  if (req.op === 'scores') {
+    const marks = req.codes.map((_, k) => '?' + (k + 3)).join(',');
+    const rows = (await env.DB.prepare('SELECT code, a, b, bird FROM scores WHERE game = ?1 AND day = ?2 AND code IN (' + marks + ')').bind(req.game, req.day || '', ...req.codes).all()).results || [];
+    return { ok: true, game: req.game, ...(req.day ? { day: req.day } : {}), results: rows.map(r => (req.game === 'notes' ? { code: r.code, clues: r.a, seconds: r.b, bird: r.bird } : { code: r.code, best: r.a })) };
+  }
   if (req.op === 'flyways') {
     const marks = req.codes.map((_, k) => '?' + (k + 2)).join(',');
     const rows = (await env.DB.prepare('SELECT code, seconds, hints, board FROM flyway WHERE day = ?1 AND code IN (' + marks + ')').bind(req.day, ...req.codes).all()).results || [];
@@ -342,6 +366,7 @@ async function shareW_(req, env) {
         await env.DB.prepare('UPDATE OR IGNORE kept SET code = ?1 WHERE code = ?2').bind(code, req.code).run();
         await env.DB.prepare('UPDATE quizzes SET code = ?1 WHERE code = ?2').bind(code, req.code).run();
         await env.DB.prepare('UPDATE OR IGNORE flyway SET code = ?1 WHERE code = ?2').bind(code, req.code).run();
+        await env.DB.prepare('UPDATE OR IGNORE scores SET code = ?1 WHERE code = ?2').bind(code, req.code).run();
         await env.DB.prepare('UPDATE moved SET code = ?1 WHERE code = ?2').bind(code, req.code).run();
         await env.DB.prepare('INSERT OR REPLACE INTO moved (old, code, at) VALUES (?1, ?2, ?3)').bind(req.code, code, Date.now()).run();
         return { ok: true, code, was: req.code };
@@ -357,6 +382,7 @@ async function shareW_(req, env) {
     await env.DB.prepare('DELETE FROM kept WHERE code = ?1').bind(req.code).run();
     await env.DB.prepare('DELETE FROM quizzes WHERE code = ?1').bind(req.code).run();
     await env.DB.prepare('DELETE FROM flyway WHERE code = ?1').bind(req.code).run();
+    await env.DB.prepare('DELETE FROM scores WHERE code = ?1').bind(req.code).run();
     await env.DB.prepare('DELETE FROM moved WHERE code = ?1').bind(req.code).run();
     return { ok: true, code: req.code, deleted: true };
   }

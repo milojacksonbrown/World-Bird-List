@@ -424,10 +424,24 @@
     <section id="quiz-plate" class="plate" aria-labelledby="quiz-title">
       <div class="plate-head"><h2 id="quiz-title">Test yourself</h2>
         <button id="quiz-reset" type="button" class="button small plate-reset"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M15.5 10a5.5 5.5 0 1 1-1.8-4.1"/><path d="M14.2 2.6v3.6h-3.6"/></svg>Reset</button></div>
-      <!-- Two games: the quiz on your own lifers, and Flyway, the daily word-search of birds (app.js: 60-quiz, 65-flyway) -->
-      <div id="games-tabs" class="sub-tabs" role="tablist" aria-label="Games" data-remember="lifelist.tab.games">
-        <button type="button" role="tab" id="games-tab-quiz" data-tab="quiz" aria-controls="games-quiz">Quiz</button>
-        <button type="button" role="tab" id="games-tab-flyway" data-tab="flyway" aria-controls="games-flyway">Flyway</button>
+      <!-- The games: the quiz on your own lifers, Flyway (the daily word-search), Field notes, Pecking Order and GISS (app.js: 60-quiz, 65-flyway, 66-games) -->
+      <!-- The games as tiles, like Friends' boxes (a sub-tab list underneath: chooseSubTab in app.js 50-navigation) -->
+      <div id="games-tabs" class="sub-tabs fbox-tiles game-tiles" role="tablist" aria-label="Games" data-remember="lifelist.tab.games">
+        <button type="button" role="tab" id="games-tab-quiz" data-tab="quiz" aria-controls="games-quiz" aria-selected="true" class="kind-lifer">
+          <span class="fbox-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6"/><path d="M12 16.9v.2"/></svg></span>
+          <strong>Quiz</strong><span class="fbox-desc">Name your own lifers</span></button>
+        <button type="button" role="tab" id="games-tab-flyway" data-tab="flyway" aria-controls="games-flyway" aria-selected="false" class="kind-place">
+          <span class="fbox-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="solid-accent" cx="2.8" cy="18.6" r="1.5"/><path d="M4.2 16.4C6 9 12.5 4.5 17.6 10.4" stroke-dasharray="1.9 2.1"/><path d="M15.1 10.6l2.7.3.1-2.7"/><ellipse class="egg" cx="15" cy="15.4" rx="1.25" ry="1.55"/><ellipse class="egg" cx="17.9" cy="15" rx="1.25" ry="1.55"/><ellipse class="egg" cx="20.8" cy="15.4" rx="1.25" ry="1.55"/><path class="solid-accent" d="M12.4 16.2h11.2c-.4 2.6-2.8 4.5-5.6 4.5s-5.2-1.9-5.6-4.5z"/></svg></span>
+          <strong>Flyway</strong><span class="fbox-desc">A word-search a day</span></button>
+        <button type="button" role="tab" id="games-tab-notes" data-tab="notes" aria-controls="games-notes" aria-selected="false" class="kind-species">
+          <span class="fbox-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18M12 8h4M12 11.5h4M12 15h2.5"/></svg></span>
+          <strong>Field notes</strong><span class="fbox-desc">A mystery bird a day</span></button>
+        <button type="button" role="tab" id="games-tab-sizes" data-tab="sizes" aria-controls="games-sizes" aria-selected="false" class="kind-time">
+          <span class="fbox-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v15M8 20h8M5 7h14M12 4l-1 3h2z"/><path d="M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/></svg></span>
+          <strong>Pecking Order</strong><span class="fbox-desc">Which is bigger? A streak</span></button>
+        <button type="button" role="tab" id="games-tab-shapes" data-tab="shapes" aria-controls="games-shapes" aria-selected="false" class="kind-shape">
+          <span class="fbox-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path class="solid" d="M2.6 8.6l3-1.1a3.4 3.4 0 0 1 6.3.4c3.2.3 6.6 2.1 8.6 5.2l2.4 3.7-3.8-1.1c-1.5 1.8-3.9 2.9-6.6 2.9-3.6 0-6.2-2.3-6.2-5.4 0-1.5.5-2.8 1.3-3.8z"/><path d="M10.5 17.8v3M13.5 17.8v3M9.5 20.8h2M12.5 20.8h2" stroke="#1f2a22"/></svg></span>
+          <strong>GISS</strong><span class="fbox-desc">Name it from its shape</span></button>
       </div>
       <div id="games-quiz" role="tabpanel" aria-labelledby="games-tab-quiz">
       <p class="caption">How well do you know your own lifers? Name ten of them, from a picture or by ear.</p>
@@ -470,6 +484,21 @@
         <div id="flyway-game" class="flyway-game"></div>
         <!-- Today's results with friends: fewest hints first, then the quickest (app.js: 65-flyway) -->
         <section id="flyway-friends" class="flyway-friends" aria-label="Today's Flyway with your friends" hidden></section>
+      </div>
+      <!-- Three more games: Field notes (a mystery bird a day, a clue at a time), Pecking Order (a streak) and
+           GISS (name the shape). Rules in js/birdgames.js; drawn by app.js: 66-games -->
+      <div id="games-notes" class="bird-game" role="tabpanel" aria-labelledby="games-tab-notes" hidden>
+        <div id="notes-game" class="notes-game"></div>
+        <section id="notes-friends" class="flyway-friends" aria-label="Today's Field notes with your friends" hidden></section>
+      </div>
+      <div id="games-sizes" class="bird-game" role="tabpanel" aria-labelledby="games-tab-sizes" hidden>
+        <p class="caption">Two birds, one question. How long a streak can you build? The pairs get closer as it grows.</p>
+        <div id="sizes-game" class="quiz-game sizes-game"></div>
+        <section id="sizes-friends" class="flyway-friends" aria-label="Longest streaks with your friends" hidden></section>
+      </div>
+      <div id="games-shapes" class="bird-game" role="tabpanel" aria-labelledby="games-tab-shapes" hidden>
+        <p class="caption"><abbr title="General impression of size and shape">GISS</abbr> stands for general impression of size and shape: how birders know a bird from a quick look. Name each one from its shape: the sooner you know it, the more points.</p>
+        <div id="shapes-game" class="quiz-game shapes-game"></div>
       </div>
     </section>
 
@@ -690,6 +719,7 @@
   <script src="lib/AskYourList.js"></script>
   <script src="js/dashboard-data.js"></script>
   <script src="js/flyway.js"></script>
+  <script src="js/birdgames.js"></script>
   <script src="js/bird-icons.js"></script>
   <script src="js/habitat-icons.js"></script>
   <script src="js/nest-icons.js"></script>

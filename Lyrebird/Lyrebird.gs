@@ -223,7 +223,7 @@ function checkRequest_(b) {
       if (l.problem) return { problem: l.problem };
       return { problem: '', action: 'share', op, code: b.code, editKey: b.editKey, ...(b.wants != null ? { wants: w.wants } : {}), ...(b.look != null ? { look: l.summary.look } : {}) };
     }
-    if (!['put', 'get', 'many', 'delete', 'recode', 'follow', 'followers', 'mine', 'keep', 'quiz', 'quizzes', 'flyway', 'flyways'].includes(op)) return { problem: 'That isn\'t a sharing job Lyrebird knows.' };
+    if (!['put', 'get', 'many', 'delete', 'recode', 'follow', 'followers', 'mine', 'keep', 'quiz', 'quizzes', 'flyway', 'flyways', 'score', 'scores'].includes(op)) return { problem: 'That isn\'t a sharing job Lyrebird knows.' };
     // flyway: your result on a day's Flyway board (only the first finish counts); flyways: your friends' results that day
     const dayOk = typeof b.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.day);
     if (op === 'flyway') {
@@ -232,6 +232,26 @@ function checkRequest_(b) {
       if (!dayOk || !Number.isInteger(b.seconds) || b.seconds < 1 || b.seconds > 86400 || !Number.isInteger(b.hints) || b.hints < 0 || b.hints > 40 ||
         !(typeof b.board === 'string' && /^[A-Z]{3,11}$/.test(b.board))) return { problem: 'The Flyway result isn\'t in the expected form.' };
       return { problem: '', action: 'share', op, code: b.code, editKey: b.editKey, day: b.day, seconds: b.seconds, hints: b.hints, board: b.board };
+    }
+    // score: your result in Field notes (a day's mystery bird: clues needed, and letters of its name shown after them; seconds) or Pecking Order (your best
+    // streak, kept if it beats the last); scores: your friends' results in one of them
+    const gameOk = b.game === 'notes' || b.game === 'sizes';
+    if (op === 'score') {
+      if (!(codeOk && keyOk)) return { problem: 'A code and its edit key are needed.' };
+      if (!gameOk) return { problem: 'That isn\'t a game Lyrebird keeps scores for.' };
+      if (b.game === 'notes') {
+        if (!dayOk || !Number.isInteger(b.clues) || b.clues < 1 || b.clues > 40 || !Number.isInteger(b.seconds) || b.seconds < 1 || b.seconds > 86400 ||
+          !(typeof b.bird === 'string' && /^[A-Z][a-z]+ [a-z-]+$/.test(b.bird))) return { problem: 'The Field notes result isn\'t in the expected form.' };
+        return { problem: '', action: 'share', op, game: 'notes', code: b.code, editKey: b.editKey, day: b.day, clues: b.clues, seconds: b.seconds, bird: b.bird };
+      }
+      if (!Number.isInteger(b.best) || b.best < 1 || b.best > 10000) return { problem: 'The streak isn\'t in the expected form.' };
+      return { problem: '', action: 'share', op, game: 'sizes', code: b.code, editKey: b.editKey, best: b.best };
+    }
+    if (op === 'scores') {
+      const ok = gameOk && (b.game !== 'notes' || dayOk) && Array.isArray(b.codes) && b.codes.length >= 1 && b.codes.length <= LYREBIRD.SHARE_MANY &&
+        b.codes.every(c => typeof c === 'string' && SHARE_CODE_.test(c));
+      return ok ? { problem: '', action: 'share', op, game: b.game, ...(b.game === 'notes' ? { day: b.day } : {}), codes: [...new Set(b.codes)] }
+        : { problem: 'Give a game (and, for Field notes, a day) and 1 to ' + LYREBIRD.SHARE_MANY + ' sharing codes.' };
     }
     if (op === 'flyways') {
       const ok = dayOk && Array.isArray(b.codes) && b.codes.length >= 1 && b.codes.length <= LYREBIRD.SHARE_MANY && b.codes.every(c => typeof c === 'string' && SHARE_CODE_.test(c));

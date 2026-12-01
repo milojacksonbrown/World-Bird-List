@@ -225,7 +225,7 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#section-nav a[href="#count-plate"]');
       return byEar === 5 && /out of 10/.test(result) && /1 day in a row/.test(result) && /Done today/.test(state) && /1 day in a row/.test(state);
     })());
-    let flyBoard = '';                                      // today's flyway word, for the friends leaderboard check further on
+    let flyBoard = '', flyWhy = '';                                      // today's flyway word, for the friends leaderboard check further on
     check('Flyway: today\'s board can be played to the end (the first word dragged, the rest tapped), with a streak and a result to send', await (async () => {
       await page.click('#section-nav a[href="#quiz-plate"]');
       await page.click('#games-tab-flyway');
@@ -250,9 +250,12 @@ const routeTop = page => page.evaluate(() => {
         // The first word is tried once the wrong way round first, which must be turned away.
         const start = ringed.length === 1 ? ringed[0] : null;
         let tries = paths(cells, start);
-        if (first) tries = tries.map(t => t.slice().reverse()).concat(tries);   // (one of these is the word itself, backwards)
+        // The wrong way round is tried on the first short word (a long one has hundreds of routes to reverse): one of
+        // these is the word itself, backwards, which must be turned away
+        const testBack = !backwards && cells.length <= 7;
+        if (testBack) tries = tries.map(t => t.slice().reverse()).concat(tries);
         for (const path of tries.slice(0, 200)) {
-          if (backwards && path[0][0] !== start?.[0] && first && tries.indexOf(path) < tries.length / 2) continue;   // seen it turned away: on to the right way round
+          if (testBack && backwards && tries.indexOf(path) < tries.length / 2) continue;   // seen it turned away: on to the right way round
           if (first) {                                       // drag through it (a raw drag doesn't scroll, so bring the board into view)
             await page.evaluate(() => document.querySelector('#flyway-game .fly-cell[data-r="4"]').scrollIntoView({ block: 'center' }));
             const [x0, y0] = await centre(path[0]);
@@ -289,8 +292,9 @@ const routeTop = page => page.evaluate(() => {
       });
       // (every word's squares were tried both ways round: backwards is turned away, never counted)
       const unlocked = await page.locator('#flyway-game .fly-found .bird-link').count() >= 3;
+      flyWhy = Object.entries({ ok, backwards, locked, unlocked, complete: /Flyway complete/.test(done), streak: /1 day in a row/.test(done), hatched: hatched === 1, pattern: /^[🟩🟨⭐🟡]+$/u.test(pattern.trim()), apart }).filter(([, v]) => !v).map(([k]) => k).join(', ');
       return ok && backwards && locked && unlocked && /Flyway complete/.test(done) && /1 day in a row/.test(done) && /Copy your result/.test(done) && hatched === 1 && /^[🟩🟨⭐🟡]+$/u.test(pattern.trim()) && apart;
-    })());
+    })(), flyWhy && 'not: ' + flyWhy);
     check('Flyway\'s archive: an earlier board plays, apart from today\'s; Undo takes back a letter; I give up shows the answers; Reset starts it again', await (async () => {
       // Three days after launch, so there are earlier boards (today's own board, finished above, is then one of them)
       await page.clock.setFixedTime(new Date(new Date(await page.evaluate(() => FLYWAY_FIRST) + 'T12:00:00').getTime() + 3 * 86400000));
@@ -320,6 +324,68 @@ const routeTop = page => page.evaluate(() => {
       await page.clock.setFixedTime(new Date());                 // back to the real day, for the checks after this one
       await page.click('#games-tab-quiz');
       return past && n0 === 1 && n1 === 0 && gaveUp && reset && back === 1;
+    })());
+    let notesBird = '';                                     // today's Field notes bird, for the friends check further on
+    check('Field notes: a wrong guess says how close it was and shows the next clue; naming it ends the day with a streak', await (async () => {
+      await page.click('#section-nav a[href="#quiz-plate"]');
+      await page.click('#games-tab-notes');
+      await page.waitForSelector('#notes-game .notes-clues li', { timeout: 15000 });
+      const first = await page.locator('#notes-game .notes-clues li').count();
+      // Find out today's bird (I give up shows it), then start the day again: nothing was sent, so Reset clears it
+      await page.click('#notes-game [data-notes="giveup"]');
+      await page.click('#notes-game [data-notes="giveup-yes"]');
+      notesBird = (await page.textContent('#notes-game .notes-was .bird-link')).trim();
+      await page.click('#quiz-reset');
+      await page.waitForSelector('#notes-game #notes-input', { timeout: 5000 });
+      const wrong = notesBird === 'Common Ostrich' ? 'Emu' : 'Common Ostrich';
+      await page.fill('#notes-input', 'Not a bird at all');
+      await page.click('#notes-game form button[type="submit"]');
+      const free = /isn't a bird name I know/.test(await page.textContent('#notes-game .notes-say')) && (await page.locator('#notes-game .notes-clues li').count()) === 1;
+      await page.fill('#notes-input', wrong);
+      await page.click('#notes-game form button[type="submit"]');
+      const said = await page.textContent('#notes-game .notes-guesses');
+      const two = await page.locator('#notes-game .notes-clues li').count();
+      await page.fill('#notes-input', notesBird.toLowerCase());
+      await page.click('#notes-game form button[type="submit"]');
+      await page.waitForSelector('#notes-game .notes-answer', { timeout: 5000 });
+      const done = await page.textContent('#notes-game');
+      await a11y(page, 'Field notes, named');
+      await page.click('#games-tab-quiz');
+      return first === 1 && free && /A different family|Right order|Right family/.test(said) && two === 2 && /Got it on clue 2 of \d/.test(done) && /⬜🟩/.test(done) && /1 day in a row/.test(done);
+    })(), notesBird);
+    check('Pecking Order: two birds, their sizes shown once you pick, a streak until a wrong answer, and your best kept', await (async () => {
+      await page.click('#games-tab-sizes');
+      await page.waitForSelector('#sizes-game .sizes-card', { timeout: 15000 });
+      let hidden = true, shown = true, right = 0;
+      for (let n = 0; n < 80; n++) {
+        hidden = hidden && (await page.locator('#sizes-game .sizes-value').count()) === 0;
+        await page.click('#sizes-game [data-sizes-pick="0"]');
+        shown = shown && (await page.locator('#sizes-game .sizes-value').count()) === 2;
+        if (await page.locator('#sizes-game [data-sizes="next"]').count()) { right++; await page.click('#sizes-game [data-sizes="next"]'); }
+        else break;
+      }
+      const verdict = await page.textContent('#sizes-game .sizes-verdict');
+      await a11y(page, 'Pecking Order, answered');
+      const best = await page.evaluate(() => JSON.parse(localStorage.getItem('lifelist.sizes') || '{}').best || 0);
+      await page.click('#sizes-game [data-sizes="again"]');
+      const fresh = /Streak: 0/.test(await page.textContent('#sizes-game .quiz-top'));
+      await page.click('#games-tab-quiz');
+      return hidden && shown && /streak ends at/.test(verdict) && best === right && fresh;
+    })());
+    check('GISS: a black shape, then blurry, then clear; ten birds, points for each, and a score at the end', await (async () => {
+      await page.click('#games-tab-shapes');
+      await page.waitForSelector('#shapes-game .shapes-picture', { timeout: 15000 });
+      const black = await page.evaluate(() => /brightness\(0\)/.test(getComputedStyle(document.querySelector('#shapes-game .shapes-picture img')).filter));
+      await page.click('#shapes-game [data-shapes="clearer"]');
+      const blurry = await page.evaluate(() => /blur/.test(getComputedStyle(document.querySelector('#shapes-game .shapes-picture img')).filter));
+      await a11y(page, 'GISS, blurry');
+      for (let n = 0; n < 10; n++) {
+        await page.click('#shapes-game [data-shapes-pick]');
+        await page.click('#shapes-game [data-shapes="next"]');
+      }
+      const end = await page.textContent('#shapes-game');
+      await page.click('#games-tab-quiz');
+      return black && blurry && /points out of 30/.test(end);
     })());
     check('the birds got wrong wait in Practise your mistakes, and it quizzes just them', Number(practice) >= 1 && /Practising the birds you've got wrong/.test(practised), practice + ' to practise');
 
@@ -449,6 +515,7 @@ const routeTop = page => page.evaluate(() => {
         trip: { from: '2026-10-20', to: '2026-10-25', countries: ['ES'], birds: ['Upupa epops', 'Merops apiaster', 'Otis tarda'] } } };
     const asked = [];
     let flySent = null;
+    const gameSent = {};
     let planFails = false;
     await page.route('https://lyrebird.lifelist.workers.dev/**', route => {
       const ask = JSON.parse(route.request().postData() || '{}');
@@ -473,6 +540,11 @@ const routeTop = page => page.evaluate(() => {
         species: ['hoopoe', 'eubeat1', 'eurrob1', 'emu1', 'laukoo1', 'notacode'] }) });
       // Today's Flyway with friends: theirs (no hints, slower) and yours, as sent
       if (ask.op === 'flyway') { flySent = ask; return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) }); }
+      // Field notes and Pecking Order with friends: theirs, and yours as sent
+      if (ask.op === 'score') { gameSent[ask.game] = ask; return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) }); }
+      if (ask.op === 'scores') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, game: ask.game, results: ask.game === 'notes'
+        ? [{ code: FRIEND.code, clues: 1, seconds: 600, bird: (gameSent.notes || {}).bird || '' }].concat(gameSent.notes ? [{ code: gameSent.notes.code, clues: gameSent.notes.clues, seconds: gameSent.notes.seconds, bird: gameSent.notes.bird }] : [])
+        : [{ code: FRIEND.code, best: 1 }].concat(gameSent.sizes ? [{ code: gameSent.sizes.code, best: gameSent.sizes.best }] : []) }) });
       if (ask.op === 'flyways') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, day: ask.day,
         results: [{ code: FRIEND.code, seconds: 900, hints: 0, board: flyBoard }].concat(flySent ? [{ code: flySent.code, seconds: flySent.seconds, hints: flySent.hints, board: flySent.board }] : []) }) });
       if (ask.op === 'mine') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, code: ask.code }) });
@@ -526,6 +598,23 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#cmp-tab-one');
       return /A test friend/.test(row) && walls >= 2 && /\b0$/.test(there.trim()) && /\b2$/.test(anywhere.trim());
     })());
+    check('Field notes and Pecking Order with friends: your results are sent; fewest clues and longest streaks come first', await (async () => {
+      await page.evaluate(() => localStorage.setItem('lifelist.share', JSON.stringify({ code: 'ROBIN-TEST-0001', editKey: '0'.repeat(32), name: 'Me', species: 1, updated: Date.now() })));
+      await page.click('#section-nav a[href="#quiz-plate"]');
+      await page.click('#games-tab-quiz'); await page.click('#games-tab-notes');
+      await page.waitForSelector('#notes-friends .fly-board-list li', { timeout: 10000 });
+      const notesRows = await page.$$eval('#notes-friends .fly-board-list li', l => l.map(x => x.textContent));
+      await page.click('#games-tab-sizes');
+      await page.waitForSelector('#sizes-friends .fly-board-list li', { timeout: 10000 });
+      const sizesRows = await page.$$eval('#sizes-friends .fly-board-list li', l => l.map(x => x.textContent));
+      await page.click('#games-tab-quiz');
+      await page.evaluate(() => localStorage.removeItem('lifelist.share'));
+      await page.click('#section-nav a[href="#friends-plate"]');
+      // The friend named it on the first clue; the checks took two. Their best streak is 1; the checks' is at least that
+      const s = gameSent.sizes || {};
+      return gameSent.notes && gameSent.notes.clues === 2 && notesRows.length === 2 && /^1.*A test friend.*1 clue/.test(notesRows[0]) && /^2.*You.*2 clues/.test(notesRows[1]) &&
+        (!s.best || (sizesRows.length === 2 && sizesRows.some(r => /You/.test(r))));
+    })(), JSON.stringify(gameSent));
     check('today\'s Flyway with friends: your finish is sent, and fewer hints rank above a quicker time with more', await (async () => {
       await page.evaluate(() => localStorage.setItem('lifelist.share', JSON.stringify({ code: 'ROBIN-TEST-0001', editKey: '0'.repeat(32), name: 'Me', species: 1, updated: Date.now() })));
       await page.click('#section-nav a[href="#quiz-plate"]');
