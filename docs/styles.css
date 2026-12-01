@@ -1659,7 +1659,7 @@ body.loaded .masthead .source-line { margin-top: 2px; }
    phone only the one just found, popping up over its word and fading */
 .fly-sticker { position: absolute; z-index: 3; width: 96px; height: 96px; padding: 0; border: 0; background: none; cursor: pointer;
   transform: translateY(-50%) rotate(var(--turn)); filter: drop-shadow(0 3px 5px rgba(42, 39, 33, 0.25)); }
-.fly-sticker img { display: block; width: 100%; height: 100%; }
+.fly-sticker img { display: block; width: 100%; height: 100%; object-fit: contain; }   /* the pictures aren't square: keep each one's shape */
 .fly-sticker.left { right: calc(100% + 18px + var(--out, 0px)); }
 .fly-sticker.right { left: calc(100% + 18px + var(--out, 0px)); }
 .fly-sticker:hover { transform: translateY(-50%) rotate(0deg) scale(1.1); }
