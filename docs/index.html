@@ -405,6 +405,9 @@
           <button type="button" role="tab" id="ch-tab-sizes" data-tab="sizes" aria-controls="ch-sizes" class="kind-time">
             <span class="fbox-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v15M8 20h8M5 7h14M12 4l-1 3h2z"/><path d="M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/></svg></span>
             <strong>Pecking Order</strong><span class="fbox-desc">Best streaks</span></button>
+          <button type="button" role="tab" id="ch-tab-giss" data-tab="giss" aria-controls="ch-giss" class="kind-shape">
+            <span class="fbox-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path class="solid" d="M2.6 8.6l3-1.1a3.4 3.4 0 0 1 6.3.4c3.2.3 6.6 2.1 8.6 5.2l2.4 3.7-3.8-1.1c-1.5 1.8-3.9 2.9-6.6 2.9-3.6 0-6.2-2.3-6.2-5.4 0-1.5.5-2.8 1.3-3.8z"/><path d="M10.5 17.8v3M13.5 17.8v3M9.5 20.8h2M12.5 20.8h2" stroke="#1f2a22"/></svg></span>
+            <strong>GISS</strong><span class="fbox-desc">Today's results</span></button>
         </div>
         <div id="ch-quizzes" role="tabpanel" aria-labelledby="ch-tab-quizzes">
           <section id="friend-quizzes" class="friend-quizzes" aria-label="Your friends' quizzes" hidden></section>
@@ -415,6 +418,9 @@
         </div>
         <div id="ch-notes" role="tabpanel" aria-labelledby="ch-tab-notes" hidden>
           <section id="friend-notes" class="flyway-friends" aria-label="Today's Field notes with your friends"></section>
+        </div>
+        <div id="ch-giss" role="tabpanel" aria-labelledby="ch-tab-giss" hidden>
+          <section id="friend-giss" class="flyway-friends" aria-label="Today's GISS with your friends"></section>
         </div>
         <div id="ch-sizes" role="tabpanel" aria-labelledby="ch-tab-sizes" hidden>
           <section id="friend-sizes" class="flyway-friends" aria-label="Longest Pecking Order streaks with your friends"></section>
@@ -525,6 +531,7 @@
       <div id="games-shapes" class="bird-game" role="tabpanel" aria-labelledby="games-tab-shapes" hidden>
         <p class="caption"><abbr title="General impression of size and shape">GISS</abbr> stands for general impression of size and shape: how birders know a bird from a quick look. Name each one from its shape: the sooner you know it, the more points.</p>
         <div id="shapes-game" class="quiz-game shapes-game"></div>
+        <section id="shapes-friends" class="flyway-friends" aria-label="Today's GISS with your friends" hidden></section>
       </div>
     </section>
 
@@ -668,6 +675,7 @@
         <p id="totals-credit" hidden>Species totals for states, provinces and counties: <a href="https://ebird.org">eBird</a> (Cornell Lab of Ornithology).</p>
         <p>Maps: outlines from <a href="https://www.naturalearthdata.com/">Natural Earth</a>, drawn with <a href="https://leafletjs.com/">Leaflet</a>; trip routes and Explore on Esri's topographic and satellite maps.
           Charts: <a href="https://www.chartjs.org/">Chart.js</a>. Posters: jsPDF. Reordering: SortableJS.</p>
+        <p>How the bird families are related (Field notes' tree, the bird wheel): the <a href="https://opentreeoflife.org">Open Tree of Life</a> synthetic tree (opentree16.1; Hinchliff et al. 2015, <i>PNAS</i> 112: 12764–12769), CC0.</p>
         <p>AI: OpenAI's GPT-OSS 120B on <a href="https://groq.com">Groq</a>, with Google Gemini as the backup.</p>
       </div>
     </details>

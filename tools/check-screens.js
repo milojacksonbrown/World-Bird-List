@@ -177,6 +177,27 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#stats [data-stat="list:families"]');                       // and closes again
       return threats >= 1 && have >= 20 && /Not seen yet|every one/.test(missing) && gaps >= 10 && /Families you haven't seen yet/.test(head) && await page.evaluate(() => document.querySelector('#count-detail').hidden);
     })());
+    check('the bird wheel: every family round a wheel, a slice zooms in, a family shows your stickers of it and its relatives (and surprises only where they apply), no name cut short', await (async () => {
+      await page.click('#stats [data-stat="list:families"]');
+      await page.click('#fam-tab-wheel');
+      await page.waitForSelector('#bird-wheel .wheel-slice', { timeout: 15000 });
+      const slices = await page.locator('#bird-wheel .wheel-slice').count();
+      await page.click('#bird-wheel .wheel-kids [data-wheel]');                           // the biggest group, from the list beside it
+      const zoomed = /zoom out/.test(await page.textContent('#bird-wheel .wheel'));
+      // No surprises on the whole wheel; a family (picked by its slice) shows your stickers of it, its relatives, and its surprise
+      const atTop = await page.locator('#bird-wheel .wheel-surprise').count();
+      await page.click('#bird-wheel [data-wheel-out]');                                    // back out, then to the falcons' group
+      await page.click('#bird-wheel .wheel-kids [data-wheel="group:Falcons and parrots"]');
+      await page.click('#bird-wheel .wheel-slice[data-wheel="Falconidae"]');
+      await page.waitForSelector('#bird-wheel .wheel-info .friend-wall', { timeout: 5000 });
+      const falcons = await page.textContent('#bird-wheel .wheel-info'), stickers = await page.locator('#bird-wheel .wheel-info .friend-wall li').count();
+      // Names on the slices are never cut short
+      const cut = await page.evaluate(() => [...document.querySelectorAll('#bird-wheel textPath')].some(t => /…/.test(t.textContent)));
+      await a11y(page, 'the bird wheel');
+      await page.click('#fam-tab-have');
+      await page.click('#stats [data-stat="list:families"]');
+      return slices > 250 && zoomed && atTop === 0 && stickers >= 1 && /Falcons/.test(falcons) && /parrots/.test(falcons) && /Closest relatives/.test(falcons) && /Surprising relatives/.test(falcons) && !cut;
+    })());
     check('the year card says what its numbers are', /species seen this year/.test(await page.textContent('#glance')));
     check('a goal for the year: set it, and see how far there is to go', await (async () => {
       await page.fill('#milestones [data-goal-form] input', '700');
@@ -205,8 +226,13 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#section-nav a[href="#quiz-plate"]');
       await page.click('#quiz-daily-start');
       await page.waitForSelector('#quiz-game .quiz-option', { timeout: 10000 });
+      let fallback = 0;
       for (let k = 0; k < 10; k++) {
-        if (await page.locator('#quiz-game .quiz-sound').count()) byEar++;
+        if (await page.locator('#quiz-game .quiz-sound').count()) {
+          byEar++;
+          // (outside services are blocked here, so no recording plays: each offers another, or a skip that doesn't count)
+          if (await page.locator('#quiz-game .sound-fallback button').count()) fallback++;
+        }
         await page.click('#quiz-game .quiz-option[data-n="0"]');
         await page.click('#quiz-game .quiz-next');
       }
@@ -223,7 +249,7 @@ const routeTop = page => page.evaluate(() => {
         await page.click('#quiz-reset');
       }
       await page.click('#section-nav a[href="#count-plate"]');
-      return byEar === 5 && /out of 10/.test(result) && /1 day in a row/.test(result) && /Done today/.test(state) && /1 day in a row/.test(state);
+      return fallback === byEar && byEar === 5 && /out of 10/.test(result) && /1 day in a row/.test(result) && /Done today/.test(state) && /1 day in a row/.test(state);
     })());
     let flyBoard = '', flyWhy = '';                                      // today's flyway word, for the friends leaderboard check further on
     check('Flyway: today\'s board can be played to the end (the first word dragged, the rest tapped), with a streak and a result to send', await (async () => {
@@ -303,8 +329,9 @@ const routeTop = page => page.evaluate(() => {
       await page.waitForSelector('#flyway-game .fly-archive', { timeout: 10000 });
       // Open "Earlier boards" (it stays open if the board is drawn again meanwhile) and pick the first earlier day
       await page.click('#flyway-game .fly-archive summary');
-      await page.locator('#flyway-game [data-fly-day]').first().waitFor({ state: 'visible', timeout: 10000 });
-      await page.locator('#flyway-game [data-fly-day]').first().click();
+      // (the oldest: the newest may be the board just finished above, which can't be played again)
+      await page.locator('#flyway-game [data-fly-day]').last().waitFor({ state: 'visible', timeout: 10000 });
+      await page.locator('#flyway-game [data-fly-day]').last().click();
       await page.waitForSelector('#flyway-game .fly-past', { timeout: 10000 });
       const past = await page.evaluate(() => !document.querySelector('#flyway-game .fly-done') && document.querySelectorAll('#flyway-game .fly-cell.flock, #flyway-game .fly-cell.span').length === 0);
       await page.click('#flyway-game .fly-cell[data-r="0"][data-c="0"]');
@@ -331,10 +358,10 @@ const routeTop = page => page.evaluate(() => {
     check('Field notes: a wrong guess lands on the tree and fewer birds fit; a hint costs a try; naming it ends the day with a streak', await (async () => {
       await page.click('#section-nav a[href="#quiz-plate"]');
       await page.click('#games-tab-notes');
-      await page.waitForSelector('#notes-game .ntree', { timeout: 15000 });
+      await page.waitForSelector('#notes-game .gtree', { timeout: 15000 });
       const noHints = (await page.locator('#notes-game .notes-clues li').count()) === 0;
       const fitText = t => Number((t.match(/([\d,]+) birds still fit/) || [, '0'])[1].replace(/,/g, ''));
-      const fit = async () => fitText(await page.textContent('#notes-game .ntree-mystery'));
+      const fit = async () => fitText(await page.textContent('#notes-game .gtree-mystery'));
       const fit1 = await fit();
       // Find out today's bird (I give up shows it), then start the day again: nothing was sent, so Reset clears it
       await page.click('#notes-game [data-notes="giveup"]');
@@ -348,10 +375,10 @@ const routeTop = page => page.evaluate(() => {
       const free = /isn't a bird name I know/.test(await page.textContent('#notes-game .notes-say')) && /^0 tries/.test(await page.textContent('#notes-game .notes-tries'));
       await page.fill('#notes-input', wrong);
       await page.click('#notes-game form button[type="submit"]');
-      const onTree = (await page.textContent('#notes-game .ntree-off')).includes(wrong) && /^1 try/.test(await page.textContent('#notes-game .notes-tries'));
+      const onTree = (await page.textContent('#notes-game .gtree')).includes(wrong) && /^1 try/.test(await page.textContent('#notes-game .notes-tries'));
       const fit2 = await fit();
       // The wrong guess hangs off the tree in red (or orange if it's close); typing offers every bird by that name, those that still fit first
-      const red = await page.evaluate(() => !!document.querySelector('#notes-game .ntree-guess.wrong, #notes-game .ntree-guess.close'));
+      const red = await page.evaluate(() => !!document.querySelector('#notes-game .gtree-leaf.far, #notes-game .gtree-leaf.near'));
       await page.fill('#notes-input', 'gull');
       await page.waitForSelector('#notes-suggest:not([hidden])', { timeout: 5000 });
       const tags = await page.$$eval('#notes-suggest .notes-fit-tag', l => l.map(x => x.textContent));
@@ -365,20 +392,20 @@ const routeTop = page => page.evaluate(() => {
       const done = await page.textContent('#notes-game');
       await a11y(page, 'Field notes, named');
       await page.click('#games-tab-quiz');
-      const green = await page.evaluate(() => !!document.querySelector('#notes-game .ntree-mystery.found'));
+      const green = await page.evaluate(() => !!document.querySelector('#notes-game .gtree.complete'));
       return noHints && fit1 > fit2 && fit2 > 0 && free && onTree && red && order && hint && green && /Got it in 3 tries/.test(done) && /⬜🟨🟩/.test(done) && /1 day in a row/.test(done);
     })(), notesBird);
     check('Field notes from your list: one of your own birds, any time, with nothing sent; another one after; today\'s bird kept as it was', await (async () => {
       await page.click('#games-tab-notes');
       await page.check('#notes-game input[name="notes-mode"][value="mine"]');
       await page.waitForFunction(() => /one of your birds/.test(document.querySelector('#notes-game .notes-head').textContent), null, { timeout: 5000 });
-      const fresh = (await page.locator('#notes-game .ntree').count()) === 1 && (await page.locator('#notes-game .notes-clues li').count()) === 0 && await page.locator('#notes-friends').isHidden();
+      const fresh = (await page.locator('#notes-game .gtree').count()) === 1 && (await page.locator('#notes-game .notes-clues li').count()) === 0 && await page.locator('#notes-friends').isHidden();
       await page.click('#notes-game [data-notes="giveup"]');
       await page.click('#notes-game [data-notes="giveup-yes"]');
       const mineBird = (await page.textContent('#notes-game .notes-was .bird-link')).trim();
       const mine = await page.locator('#notes-game [data-notes="another"]').count() === 1 && !(await page.locator('#notes-game [data-notes="copy"]').count());
       await page.click('#notes-game [data-notes="another"]');
-      const again = (await page.locator('#notes-game .ntree').count()) === 1 && !(await page.locator('#notes-game .notes-answer').count());
+      const again = (await page.locator('#notes-game .gtree').count()) === 1 && !(await page.locator('#notes-game .notes-answer').count());
       // Back to today's bird: still named, as it was left
       await page.check('#notes-game input[name="notes-mode"][value="daily"]');
       await page.waitForSelector('#notes-game .notes-answer', { timeout: 5000 });
@@ -405,7 +432,7 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#games-tab-quiz');
       return hidden && shown && /streak ends at/.test(verdict) && best === right && fresh;
     })());
-    check('GISS: a black shape, then blurry, then clear; ten birds, points for each, and a score at the end', await (async () => {
+    check('GISS: a black shape, then blurry, then clear; today\'s ten, points for each, a score and a streak; practice alongside, today\'s result kept', await (async () => {
       await page.click('#games-tab-shapes');
       await page.waitForSelector('#shapes-game .shapes-picture', { timeout: 15000 });
       const black = await page.evaluate(() => /brightness\(0\)/.test(getComputedStyle(document.querySelector('#shapes-game .shapes-picture img')).filter));
@@ -417,8 +444,15 @@ const routeTop = page => page.evaluate(() => {
         await page.click('#shapes-game [data-shapes="next"]');
       }
       const end = await page.textContent('#shapes-game');
+      // Today's ten: once a day (the result stays), with a streak; practice, any time
+      const daily = /1 day in a row/.test(end) && /⬛|🟩|🟨|🟧/.test(end);
+      await page.check('#shapes-game input[name="giss-mode"][value="practice"]');
+      await page.waitForSelector('#shapes-game .shapes-picture', { timeout: 5000 });
+      const practice = !/Today's ten ·/.test(await page.textContent('#shapes-game .quiz-top')) && await page.locator('#shapes-game input[name="shapes-from"]').count() === 2;
+      await page.check('#shapes-game input[name="giss-mode"][value="daily"]');
+      const kept = /points out of 30/.test(await page.textContent('#shapes-game'));
       await page.click('#games-tab-quiz');
-      return black && blurry && /points out of 30/.test(end);
+      return black && blurry && /points out of 30/.test(end) && daily && practice && kept;
     })());
     check('the birds got wrong wait in Practise your mistakes, and it quizzes just them', Number(practice) >= 1 && /Practising the birds you've got wrong/.test(practised), practice + ' to practise');
 
@@ -575,6 +609,8 @@ const routeTop = page => page.evaluate(() => {
       if (ask.op === 'flyway') { flySent = ask; return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) }); }
       // Field notes and Pecking Order with friends: theirs, and yours as sent
       if (ask.op === 'score') { gameSent[ask.game] = ask; return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) }); }
+      if (ask.op === 'scores' && ask.game === 'giss') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, game: 'giss', day: ask.day,
+        results: [{ code: FRIEND.code, points: 30, seconds: 200 }].concat(gameSent.giss ? [{ code: gameSent.giss.code, points: gameSent.giss.points, seconds: gameSent.giss.seconds }] : []) }) });
       if (ask.op === 'scores') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, game: ask.game, results: ask.game === 'notes'
         ? [{ code: FRIEND.code, clues: 1, seconds: 600, bird: (gameSent.notes || {}).bird || '' }].concat(gameSent.notes ? [{ code: gameSent.notes.code, clues: gameSent.notes.clues, seconds: gameSent.notes.seconds, bird: gameSent.notes.bird }] : [])
         : ask.day ? [{ code: FRIEND.code, best: 2 }].concat(gameSent.sizes && gameSent.sizes.day === ask.day ? [{ code: gameSent.sizes.code, best: gameSent.sizes.today }] : [])
@@ -649,10 +685,11 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#fbox-tab-challenges');
       const board = async (tab, box) => { await page.click('#ch-tab-' + tab); await page.waitForSelector(box + ' .fly-board-list li', { timeout: 10000 });
         return { one: await page.locator('#fbox-challenges [role="tabpanel"]:not([hidden])').count() === 1, rows: await page.locator(box + ' .fly-board-list li').count() }; };
-      const chNotes = await board('notes', '#friend-notes'), chSizes = await board('sizes', '#friend-sizes'), chFly = await board('flyway', '#friend-flyway');
+      const chNotes = await board('notes', '#friend-notes'), chSizes = await board('sizes', '#friend-sizes'), chFly = await board('flyway', '#friend-flyway'), chGiss = await board('giss', '#friend-giss');
+      const gissRows = await page.$$eval('#friend-giss .fly-board-list li', l => l.map(x => x.textContent));
       await page.click('#ch-tab-quizzes');
       await page.click('#fbox-tab-compare');                    // back as it was (Friends remembers the box last open)
-      const chOk = [chNotes, chSizes, chFly].every(x => x.one && x.rows >= 1) && chNotes.rows === notesRows.length && await page.locator('#ch-quizzes').count() === 1;
+      const chOk = [chNotes, chSizes, chFly, chGiss].every(x => x.one && x.rows >= 1) && /^1.*A test friend.*30 \/ 30/.test(gissRows[0]) && gissRows.some(r => /You/.test(r)) && !!gameSent.giss && chNotes.rows === notesRows.length && await page.locator('#ch-quizzes').count() === 1;
       await page.click('#section-nav a[href="#quiz-plate"]');
       await page.evaluate(() => localStorage.removeItem('lifelist.share'));
       await page.click('#section-nav a[href="#friends-plate"]');

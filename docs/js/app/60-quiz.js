@@ -173,8 +173,11 @@
       (rec
         // By ear: the recording, and its credit (the XC number links to the species, so it's added after answering)
         ? '<div class="quiz-sound"><div class="quiz-sound-icon" aria-hidden="true">♪</div>' +
-            '<audio controls autoplay src="' + esc(rec.file) + '"></audio>' +
-            '<p class="sound-credit">' + esc(rec.type) + ' · recording ' + esc(rec.credit.replace(/^XC\d+ /, '')) + '</p></div>' +
+            '<audio controls autoplay preload="auto" src="' + esc(rec.file) + '"></audio>' +
+            '<p class="sound-credit">' + esc(rec.type) + ' · recording ' + esc(rec.credit.replace(/^XC\d+ /, '')) + '</p>' +
+            // Not every recording plays everywhere (a large WAV on a phone, say): another of the bird's, or a free skip
+            '<p class="sound-fallback">' + (quizOtherRecording(sp) ? '<button type="button" class="text-button" data-sound-other>Not playing? Try another recording</button>'
+              : '<button type="button" class="text-button" data-sound-skip>Not playing? Skip this bird (it won\'t count)</button>') + '</p></div>' +
           '<figure class="quiz-picture quiz-reveal" hidden><img src="' + esc(st.full) + '" alt="" width="300" height="300"></figure>'
         : '<figure class="quiz-picture"><img src="' + esc(st.full) + '" alt="A bird to name" width="300" height="300"></figure>') +
       '<p class="quiz-ask">' + (rec ? 'Which bird is singing?' : 'What\'s this bird?') + '</p>' +
@@ -191,7 +194,43 @@
         (quiz.i + 1 < quiz.birds.length ? 'Next bird' : 'See your score') + '</button></div>';
     const input = $('#quiz-input');
     if (input) input.focus({ preventScroll: true });
+    // A recording that can't be played (the browser says so): straight on to the bird's other one
+    // (only for this question's own recording, still on screen: an earlier one can report failing after it's gone)
+    const audio = $('#quiz-game .quiz-sound audio'), asked = quiz.i, round = quiz;
+    if (audio) audio.addEventListener('error', () => { if (quiz === round && quiz.i === asked && audio.isConnected && !quiz.answered) quizSoundFallback(); }, { once: true });
   }
+
+  // ---------- Sounds that won't play ----------
+  // xeno-canto sends each recording whole (it can't be fetched a piece at a time), and about one in ten is a large WAV,
+  // so a recording can fail to load or play, more often on a phone. The bird's other recording is tried, then a skip.
+  /** The bird's next recording not yet tried on this question, or null. */
+  function quizOtherRecording(sp) {
+    const tried = (quiz.tried = quiz.tried || {})[quiz.i] || [String((quiz.recordings[quiz.i] || {}).id)];
+    return ((soundsData || {})[sp.sci] || []).find(r => !tried.includes(String(r.id))) || null;   // (the recordings, loaded for the quiz)
+  }
+  function quizSoundFallback() {
+    if (!quiz.recordings || !quiz.recordings[quiz.i]) return;          // a question by picture: nothing to swap
+    const sp = quiz.birds[quiz.i], other = quizOtherRecording(sp);
+    if (other) {
+      quiz.tried[quiz.i] = (quiz.tried[quiz.i] || [String(quiz.recordings[quiz.i].id)]).concat([String(other.id)]);
+      quiz.recordings[quiz.i] = other;
+      quizQuestion();
+      return;
+    }
+    const box = $('#quiz-game .sound-fallback');
+    if (box) box.innerHTML = 'This bird\'s recordings won\'t play here. <button type="button" class="text-button" data-sound-skip>Skip it (it won\'t count)</button>';
+  }
+  /** A bird whose recordings won't play: left out of the round altogether, as if it had never been asked. */
+  function quizSkipBird() {
+    ['birds', 'recordings', 'allOptions'].forEach(k => { if (Array.isArray(quiz[k])) quiz[k].splice(quiz.i, 1); });
+    if (quiz.tried) { const t = {}; Object.keys(quiz.tried).forEach(k => { const n = +k; if (n < quiz.i) t[n] = quiz.tried[k]; else if (n > quiz.i) t[n - 1] = quiz.tried[k]; }); quiz.tried = t; }
+    $('#quiz-game').querySelectorAll('audio').forEach(a => a.pause());
+    if (quiz.i >= quiz.birds.length) quizEnd(); else quizQuestion();
+  }
+  $('#quiz-game').addEventListener('click', e => {
+    if (e.target.closest('[data-sound-other]')) quizSoundFallback();
+    else if (e.target.closest('[data-sound-skip]')) quizSkipBird();
+  });
 
   /** A wrong answer: the bird you picked beside the right one, each with its fact file, to see how they differ. */
   function quizCompare(picked, right) {

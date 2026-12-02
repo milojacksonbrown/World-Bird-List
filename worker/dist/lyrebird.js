@@ -1587,7 +1587,7 @@ function checkRequest_(b) {
     // score: your result in Field notes (a day's mystery bird: clues needed, and letters of its name shown after them; seconds) or Pecking Order (your best
     // streak, kept if it beats the last, and, with a day, your best that day); scores: your friends' results in one of them (Pecking Order: with a day,
     // that day's best streaks; without, the best ever)
-    const gameOk = b.game === 'notes' || b.game === 'sizes';
+    const gameOk = b.game === 'notes' || b.game === 'sizes' || b.game === 'giss';
     if (op === 'score') {
       if (!(codeOk && keyOk)) return { problem: 'A code and its edit key are needed.' };
       if (!gameOk) return { problem: 'That isn\'t a game Lyrebird keeps scores for.' };
@@ -1596,16 +1596,21 @@ function checkRequest_(b) {
           !(typeof b.bird === 'string' && /^[A-Z][a-z]+ [a-z-]+$/.test(b.bird))) return { problem: 'The Field notes result isn\'t in the expected form.' };
         return { problem: '', action: 'share', op, game: 'notes', code: b.code, editKey: b.editKey, day: b.day, clues: b.clues, seconds: b.seconds, bird: b.bird };
       }
+      // GISS: a day's ten silhouettes (points out of 30, seconds); only the first finish counts
+      if (b.game === 'giss') {
+        if (!dayOk || !Number.isInteger(b.points) || b.points < 0 || b.points > 30 || !Number.isInteger(b.seconds) || b.seconds < 1 || b.seconds > 86400) return { problem: 'The GISS result isn\'t in the expected form.' };
+        return { problem: '', action: 'share', op, game: 'giss', code: b.code, editKey: b.editKey, day: b.day, points: b.points, seconds: b.seconds };
+      }
       if (!Number.isInteger(b.best) || b.best < 1 || b.best > 10000) return { problem: 'The streak isn\'t in the expected form.' };
       const daily = b.day != null || b.today != null;
       if (daily && (!dayOk || !Number.isInteger(b.today) || b.today < 1 || b.today > b.best)) return { problem: 'Today\'s streak isn\'t in the expected form.' };
       return { problem: '', action: 'share', op, game: 'sizes', code: b.code, editKey: b.editKey, best: b.best, ...(daily ? { day: b.day, today: b.today } : {}) };
     }
     if (op === 'scores') {
-      const ok = gameOk && (b.game === 'notes' ? dayOk : b.day == null || dayOk) && Array.isArray(b.codes) && b.codes.length >= 1 && b.codes.length <= LYREBIRD.SHARE_MANY &&
+      const ok = gameOk && (b.game === 'sizes' ? b.day == null || dayOk : dayOk) && Array.isArray(b.codes) && b.codes.length >= 1 && b.codes.length <= LYREBIRD.SHARE_MANY &&
         b.codes.every(c => typeof c === 'string' && SHARE_CODE_.test(c));
       return ok ? { problem: '', action: 'share', op, game: b.game, ...(b.day != null ? { day: b.day } : {}), codes: [...new Set(b.codes)] }
-        : { problem: 'Give a game (and, for Field notes, a day) and 1 to ' + LYREBIRD.SHARE_MANY + ' sharing codes.' };
+        : { problem: 'Give a game (and, for Field notes and GISS, a day) and 1 to ' + LYREBIRD.SHARE_MANY + ' sharing codes.' };
     }
     if (op === 'flyways') {
       const ok = dayOk && Array.isArray(b.codes) && b.codes.length >= 1 && b.codes.length <= LYREBIRD.SHARE_MANY && b.codes.every(c => typeof c === 'string' && SHARE_CODE_.test(c));
@@ -2720,7 +2725,11 @@ async function shareW_(req, env) {
     if (o.problem) return o.problem;
     if (!(await takeW_(env, 'SCORE_', LYREBIRD.QUIZ_CAP))) return { ok: false, error: 'limit', message: 'Please try again tomorrow.' };
     const now = Date.now();
-    if (req.game === 'notes') {
+    if (req.game === 'giss') {
+      // A day's GISS: points (a) and seconds (b); only the first finish counts, kept a month
+      await env.DB.prepare('INSERT OR IGNORE INTO scores (code, game, day, a, b, bird, at) VALUES (?1, \'giss\', ?2, ?3, ?4, \'\', ?5)').bind(req.code, req.day, req.points, req.seconds, now).run();
+      await env.DB.prepare('DELETE FROM scores WHERE game = \'giss\' AND at < ?1').bind(now - 31 * 86400000).run();
+    } else if (req.game === 'notes') {
       // Only the first finish of a day counts
       await env.DB.prepare('INSERT OR IGNORE INTO scores (code, game, day, a, b, bird, at) VALUES (?1, \'notes\', ?2, ?3, ?4, ?5, ?6)').bind(req.code, req.day, req.clues, req.seconds, req.bird, now).run();
       await env.DB.prepare('DELETE FROM scores WHERE game = \'notes\' AND at < ?1').bind(now - 31 * 86400000).run();
@@ -2738,7 +2747,7 @@ async function shareW_(req, env) {
   if (req.op === 'scores') {
     const marks = req.codes.map((_, k) => '?' + (k + 3)).join(',');
     const rows = (await env.DB.prepare('SELECT code, a, b, bird FROM scores WHERE game = ?1 AND day = ?2 AND code IN (' + marks + ')').bind(req.game, req.day || '', ...req.codes).all()).results || [];
-    return { ok: true, game: req.game, ...(req.day ? { day: req.day } : {}), results: rows.map(r => (req.game === 'notes' ? { code: r.code, clues: r.a, seconds: r.b, bird: r.bird } : { code: r.code, best: r.a })) };
+    return { ok: true, game: req.game, ...(req.day ? { day: req.day } : {}), results: rows.map(r => (req.game === 'notes' ? { code: r.code, clues: r.a, seconds: r.b, bird: r.bird } : req.game === 'giss' ? { code: r.code, points: r.a, seconds: r.b } : { code: r.code, best: r.a })) };
   }
   if (req.op === 'flyways') {
     const marks = req.codes.map((_, k) => '?' + (k + 2)).join(',');

@@ -372,6 +372,19 @@ test('wants and look: changed on a shared list on their own, by its owner, witho
   assert.equal(got.summary.birds.length, 1);                                                          // the list itself unchanged
 });
 
+test('GISS: a day\'s points and time, kept by their owner only, the first finish counting, read back by day', async () => {
+  const { post } = await setup();
+  const a = await post({ action: 'share', op: 'put', summary: { name: 'A', birds: [['eurrob1', '', 'GB']] } });
+  const send = x => post(Object.assign({ action: 'share', op: 'score', game: 'giss', code: a.code, editKey: a.editKey, day: '2026-12-02' }, x));
+  assert.equal((await send({ points: 24, seconds: 80 })).ok, true);
+  await send({ points: 30, seconds: 10 });                                          // a second go: not counted
+  assert.equal((await send({ points: 31, seconds: 10, day: '2026-12-03' })).error, 'bad-request');
+  assert.equal((await post({ action: 'share', op: 'score', game: 'giss', code: a.code, editKey: '0'.repeat(32), day: '2026-12-02', points: 1, seconds: 5 })).error, 'not-allowed');
+  const got = await post({ action: 'share', op: 'scores', game: 'giss', day: '2026-12-02', codes: [a.code] });
+  assert.deepEqual(got.results.map(r => [r.points, r.seconds]), [[24, 80]]);
+  assert.equal((await post({ action: 'share', op: 'scores', game: 'giss', codes: [a.code] })).error, 'bad-request');   // a day is needed
+});
+
 test('Pecking Order: a best streak for each day as well as the best ever, both only going up, read back by day', async () => {
   const { post } = await setup();
   const a = await post({ action: 'share', op: 'put', summary: { name: 'A', birds: [['eurrob1', '', 'GB']] } });

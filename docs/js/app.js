@@ -358,7 +358,8 @@
       const shown = gapsAll ? gaps : gaps.slice(0, GAPS_FIRST), shownHave = famsAll ? have : have.slice(0, GAPS_FIRST);
       box.innerHTML = '<div class="sub-tabs" role="tablist" aria-label="Families" data-remember="lifelist.tab.families">' +
           '<button type="button" role="tab" id="fam-tab-have" data-tab="have" aria-controls="fam-have">Your families <span class="tab-count">' + num(have.length) + '</span></button>' +
-          '<button type="button" role="tab" id="fam-tab-gaps" data-tab="gaps" aria-controls="fam-gaps">Not seen yet <span class="tab-count">' + num(gaps.length) + '</span></button></div>' +
+          '<button type="button" role="tab" id="fam-tab-gaps" data-tab="gaps" aria-controls="fam-gaps">Not seen yet <span class="tab-count">' + num(gaps.length) + '</span></button>' +
+          '<button type="button" role="tab" id="fam-tab-wheel" data-tab="wheel" aria-controls="fam-wheel">Bird wheel</button></div>' +
         '<div id="fam-have" role="tabpanel" aria-labelledby="fam-tab-have"><h3>Your family collections</h3>' +
           '<p class="ai-note">How much of each family you\'ve seen, the closest to complete first' + (complete ? ': ' + num(complete) + ' complete' : '') + '. Open one for the birds you\'re missing.</p>' +
           '<ul class="fam-list">' + shownHave.map(f => '<li><details data-fam="' + esc(f.family) + '"><summary><span class="fam-name">' + esc(f.familyEn) + ' <i>' + esc(f.family) + '</i></span>' +
@@ -372,7 +373,10 @@
           return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 40) + '<span><span class="gap-name">' + esc(g.familyEn) + ' <i>' + esc(g.family) + '</i>' +
             (g.near.length ? '<span class="gap-near">Where you\'ve birded</span>' : '') + '</span>' +
             '<span class="gap-where">' + num(g.species) + ' species · ' + esc(g.regions.join(', ') || 'Worldwide') + ' · e.g. ' + birdButton(sp.sci, esc(sp.common)) + '</span></span></li>'; }).join('') + '</ul>' +
-        (gaps.length > GAPS_FIRST ? '<p class="count-detail-more"><button type="button" class="text-button" data-gaps-all>' + (gapsAll ? 'Show fewer' : 'Show all ' + num(gaps.length)) + '</button></p>' : '') + '</div>';
+        (gaps.length > GAPS_FIRST ? '<p class="count-detail-more"><button type="button" class="text-button" data-gaps-all>' + (gapsAll ? 'Show fewer' : 'Show all ' + num(gaps.length)) + '</button></p>' : '') + '</div>' +
+        // The bird wheel: every family, as the family tree arranges them (app.js: 67-wheel), drawn when its tab is chosen
+        '<div id="fam-wheel" role="tabpanel" aria-labelledby="fam-tab-wheel"><h3>The bird wheel</h3><div id="bird-wheel" class="bird-wheel"></div></div>';
+      box.querySelector('.sub-tabs').addEventListener('subtab', e => { if (e.detail === 'wheel') drawWheel(); });
       restoreSubTab(box.querySelector('.sub-tabs'));
     }
     redrawTrail();
@@ -2722,8 +2726,11 @@
       (rec
         // By ear: the recording, and its credit (the XC number links to the species, so it's added after answering)
         ? '<div class="quiz-sound"><div class="quiz-sound-icon" aria-hidden="true">♪</div>' +
-            '<audio controls autoplay src="' + esc(rec.file) + '"></audio>' +
-            '<p class="sound-credit">' + esc(rec.type) + ' · recording ' + esc(rec.credit.replace(/^XC\d+ /, '')) + '</p></div>' +
+            '<audio controls autoplay preload="auto" src="' + esc(rec.file) + '"></audio>' +
+            '<p class="sound-credit">' + esc(rec.type) + ' · recording ' + esc(rec.credit.replace(/^XC\d+ /, '')) + '</p>' +
+            // Not every recording plays everywhere (a large WAV on a phone, say): another of the bird's, or a free skip
+            '<p class="sound-fallback">' + (quizOtherRecording(sp) ? '<button type="button" class="text-button" data-sound-other>Not playing? Try another recording</button>'
+              : '<button type="button" class="text-button" data-sound-skip>Not playing? Skip this bird (it won\'t count)</button>') + '</p></div>' +
           '<figure class="quiz-picture quiz-reveal" hidden><img src="' + esc(st.full) + '" alt="" width="300" height="300"></figure>'
         : '<figure class="quiz-picture"><img src="' + esc(st.full) + '" alt="A bird to name" width="300" height="300"></figure>') +
       '<p class="quiz-ask">' + (rec ? 'Which bird is singing?' : 'What\'s this bird?') + '</p>' +
@@ -2740,7 +2747,43 @@
         (quiz.i + 1 < quiz.birds.length ? 'Next bird' : 'See your score') + '</button></div>';
     const input = $('#quiz-input');
     if (input) input.focus({ preventScroll: true });
+    // A recording that can't be played (the browser says so): straight on to the bird's other one
+    // (only for this question's own recording, still on screen: an earlier one can report failing after it's gone)
+    const audio = $('#quiz-game .quiz-sound audio'), asked = quiz.i, round = quiz;
+    if (audio) audio.addEventListener('error', () => { if (quiz === round && quiz.i === asked && audio.isConnected && !quiz.answered) quizSoundFallback(); }, { once: true });
   }
+
+  // ---------- Sounds that won't play ----------
+  // xeno-canto sends each recording whole (it can't be fetched a piece at a time), and about one in ten is a large WAV,
+  // so a recording can fail to load or play, more often on a phone. The bird's other recording is tried, then a skip.
+  /** The bird's next recording not yet tried on this question, or null. */
+  function quizOtherRecording(sp) {
+    const tried = (quiz.tried = quiz.tried || {})[quiz.i] || [String((quiz.recordings[quiz.i] || {}).id)];
+    return ((soundsData || {})[sp.sci] || []).find(r => !tried.includes(String(r.id))) || null;   // (the recordings, loaded for the quiz)
+  }
+  function quizSoundFallback() {
+    if (!quiz.recordings || !quiz.recordings[quiz.i]) return;          // a question by picture: nothing to swap
+    const sp = quiz.birds[quiz.i], other = quizOtherRecording(sp);
+    if (other) {
+      quiz.tried[quiz.i] = (quiz.tried[quiz.i] || [String(quiz.recordings[quiz.i].id)]).concat([String(other.id)]);
+      quiz.recordings[quiz.i] = other;
+      quizQuestion();
+      return;
+    }
+    const box = $('#quiz-game .sound-fallback');
+    if (box) box.innerHTML = 'This bird\'s recordings won\'t play here. <button type="button" class="text-button" data-sound-skip>Skip it (it won\'t count)</button>';
+  }
+  /** A bird whose recordings won't play: left out of the round altogether, as if it had never been asked. */
+  function quizSkipBird() {
+    ['birds', 'recordings', 'allOptions'].forEach(k => { if (Array.isArray(quiz[k])) quiz[k].splice(quiz.i, 1); });
+    if (quiz.tried) { const t = {}; Object.keys(quiz.tried).forEach(k => { const n = +k; if (n < quiz.i) t[n] = quiz.tried[k]; else if (n > quiz.i) t[n - 1] = quiz.tried[k]; }); quiz.tried = t; }
+    $('#quiz-game').querySelectorAll('audio').forEach(a => a.pause());
+    if (quiz.i >= quiz.birds.length) quizEnd(); else quizQuestion();
+  }
+  $('#quiz-game').addEventListener('click', e => {
+    if (e.target.closest('[data-sound-other]')) quizSoundFallback();
+    else if (e.target.closest('[data-sound-skip]')) quizSkipBird();
+  });
 
   /** A wrong answer: the bird you picked beside the right one, each with its fact file, to see how they differ. */
   function quizCompare(picked, right) {
@@ -3279,8 +3322,15 @@
   let notesPool = null, sizesPool = null, knownPool = null;
 
   /** The trait data and the pools of birds the games draw from (fetched once). false if the traits couldn't be had. */
+  // How the bird families are related (the Open Tree of Life), for Field notes and the bird wheel: fetched once
+  let treeIdx = null, treeLoading = null;
+  function loadTree() {
+    treeLoading = treeLoading || fetch('data/tree.json').then(r => (r.ok ? r.json() : null)).catch(() => null)
+      .then(t => { treeIdx = t && t.tree ? treeIndex_(t.tree) : null; return treeIdx; });
+    return treeLoading;
+  }
   async function gamesReady() {
-    await loadTraits();
+    await Promise.all([loadTraits(), loadTree()]);
     if (!traits || !traits.size) return false;
     notesPool = notesPool || notesPool_(checklist, traits, hasSticker);
     sizesPool = sizesPool || sizesPool_(checklist, traits, hasSticker);
@@ -3381,39 +3431,63 @@
   const notesShown = () => notes.all.slice(0, notes.done ? notes.all.length : notes.hints);
   function notesFitList() {
     const answer = checklist.species[notes.i], guesses = notes.guesses.map(g => checklist.species[g]);
-    return notesCandidates(notesStillFit_(checklist, traits, notes.all.slice(0, notes.hints), answer, guesses));
+    return notesCandidates(notesStillFit_(checklist, traits, notes.all.slice(0, notes.hints), answer, guesses, treeIdx));
   }
 
+  /** What a wrong guess says: from the real tree when it's loaded, else from the checklist's order, family and genus. */
+  const notesSay = (g, sp) => (treeIdx && treeIdx.tip.has(sp.family) && treeIdx.tip.has(g.family) ? notesTreeFeedback_(treeIdx, g, sp, traits) : notesFeedback_(g, sp, traits));
+  let notesOrderOf = null;                                       // family -> its order, for where an order's branch begins
   /**
-   * The tree, left to right: Birds, then the mystery bird's order, family and genus as far as the guesses (or the family
-   * hint) have placed it, in green; each wrong guess hangs below the branch where it parts from the mystery bird, in
-   * red, or orange if it's close (the same family or genus); the mystery bird at the end (green once it's named).
+   * The tree, growing upwards: roots ("all birds") at the bottom; the trunk is the mystery bird's line of ancestors
+   * (from the real family tree), green as far as the guesses have placed it, then dashed up to the "?"; each wrong
+   * guess grows a branch off the trunk where it parts from the mystery bird (low for a distant bird, high for a close
+   * one), red, or orange if it's close; the order, family and genus are named on the trunk once known.
    */
   function notesTree(sp) {
     const guesses = notes.guesses.map(g => checklist.species[g]), latest = notes.guesses[notes.guesses.length - 1];
     const familyHint = notes.all.slice(0, notes.hints).some(c => c.kind === 'family');
-    const depth = notes.done ? 3 : Math.max(notesDepth_(sp, guesses), familyHint ? 2 : 0);
-    const branches = notesBranches_(sp).slice(0, depth + 1);
+    const useTree = !!(treeIdx && treeIdx.tip.has(sp.family) && guesses.every(g => treeIdx.tip.has(g.family)));
+    // The line: positions 0 (all birds) to top (its family), then its genus (top + 1)
+    const line = useTree ? treeLineage_(treeIdx, sp.family) : [0, 1, 2];
+    const top = line.length - 1;
+    const split = g => useTree ? notesSplit_(treeIdx, g, sp) : (() => { const l = notesShared_(g, sp); return { at: l === 3 ? top + 1 : l === 2 ? top : l === 1 ? 1 : 0, kind: l === 3 ? 'genus' : l === 2 ? 'family' : l === 1 ? 'near' : 'far' }; })();
+    const known = notes.done ? top + 1 : Math.max(familyHint ? top : 0, ...guesses.map(g => split(g).at), 0);
+    // Where its order's branch begins: the lowest point on the line with only its order's families above it
+    if (!notesOrderOf) { notesOrderOf = new Map(); checklist.species.forEach(x => notesOrderOf.set(x.family, x.order)); }
+    const orderAt = useTree ? line.findIndex(n => treeIdx.tips[n].every(f => notesOrderOf.get(f) === sp.order)) : 1;
+    const label = at => at === top + 1 ? 'Genus <i>' + esc(notesGenus_(sp)) + '</i>'
+      : at === top ? 'Family · ' + esc(sp.familyEn || sp.family) + ' <i>' + esc(sp.family) + '</i>'
+      : at === orderAt ? 'Order · ' + esc(((NOTES_ORDER_EN_[sp.order] || sp.order).charAt(0).toUpperCase() + (NOTES_ORDER_EN_[sp.order] || sp.order).slice(1))) + ' <i>' + esc(sp.order) + '</i>' : '';
+    // The heights shown: the ground, each branching, and the order, family and genus once they're known
+    const at = new Set([0]);
+    guesses.forEach(g => at.add(split(g).at));
+    if (orderAt >= 0 && orderAt <= known) at.add(orderAt);
+    if (known >= top) at.add(top);
+    if (known >= top + 1) at.add(top + 1);
+    const rows = [...at].filter(a => a <= known).sort((a, b) => b - a);
     const fit = notes.done ? 0 : notesFitList().length;
-    const label = b => b.level === 0 ? 'Birds' : b.level === 3 ? 'Genus <i>' + esc(b.latin) + '</i>'
-      : esc(b.name.charAt(0).toUpperCase() + b.name.slice(1)) + ' <i>' + esc(b.latin) + '</i>';
-    const kind = ['Order', 'Family', 'Genus'];
-    const step = (b, k) => {
-      // The guesses that part from the mystery bird here: a guess that went as far as the family or genus is close
-      const off = guesses.filter(g => notesShared_(g, sp) === b.level);
-      return '<li class="ntree-step on">' + (b.level ? '<span class="ntree-rank">' + kind[b.level - 1] + '</span>' : '<span class="ntree-rank">Start</span>') +
-        '<span class="ntree-node">' + label(b) + '</span>' +
-        (off.length ? '<ul class="ntree-off">' + off.map(g => {
-          const close = b.level >= 2, why = notesFeedback_(g, sp, traits).split('. ').slice(1).join('. ');
-          return '<li class="ntree-guess ' + (close ? 'close' : 'wrong') + (g.i === latest && !notes.done ? ' latest' : '') + '">' + birdIcon(g.sci, g.family, g.order, 22) +
-            '<span><span class="ntree-name">' + esc(g.common) + '</span>' + (why ? '<span class="ntree-why">' + esc(why) + '</span>' : '') + '</span></li>';
-        }).join('') + '</ul>' : '') + '</li>';
+    const leaf = (g, side) => {
+      const k = split(g).kind, why = notesSay(g, sp);
+      const limb = side === 'right' ? 'M0 26 C 18 26, 14 8, 34 8' : 'M34 26 C 16 26, 20 8, 0 8';
+      return '<div class="gtree-leaf ' + (k === 'far' ? 'far' : 'near') + (g.i === latest && !notes.done ? ' latest' : '') + '">' +
+        '<svg class="gtree-limb" viewBox="0 0 34 30" aria-hidden="true"><path d="' + limb + '"/></svg>' +
+        '<span class="gtree-pill">' + birdIcon(g.sci, g.family, g.order, 22) + '<span><span class="gtree-name">' + esc(g.common) + '</span><span class="gtree-why">' + esc(why) + '</span></span></span></div>';
     };
-    const end = '<li class="ntree-step ntree-mystery' + (notes.done && !notes.gaveUp ? ' found' : '') + '"><span class="ntree-rank">' + (notes.done ? 'Species' : 'Mystery bird') + '</span>' +
-      '<span class="ntree-node">' + (notes.done ? esc(sp.common) + ' <i>' + esc(sp.sci) + '</i>'
-        : '<strong>?</strong> ' + (fit <= 1 ? 'only one bird fits' : '<strong>' + num(fit) + '</strong> birds still fit')) + '</span></li>';
-    return '<div class="ntree" aria-label="Where the mystery bird sits among the birds guessed"><ol class="ntree-path' + (notes.done && !notes.gaveUp ? ' complete' : '') + '">' + branches.map(step).join('') + end + '</ol>' +
-      '<p class="ntree-key"><span class="on">the mystery bird\'s branch</span><span class="close">close: same family or genus</span><span class="wrong">a different branch</span></p></div>';
+    const body = rows.map((a, r) => {
+      const off = guesses.filter(g => split(g).at === a), side = r % 2 ? 'left' : 'right', other = side === 'left' ? 'right' : 'left';
+      const lab = a ? label(a) : '';
+      const leaves = off.map(g => leaf(g, side)).join('');
+      const sides = { [side]: leaves, [other]: lab ? '<span class="gtree-label">' + lab + '</span>' : '' };
+      return '<div class="gtree-row' + (off.length ? ' branching' : '') + '"><div class="gtree-side left">' + sides.left + '</div><div class="gtree-trunk"><span class="gtree-knot"></span></div>' +
+        '<div class="gtree-side right">' + sides.right + '</div></div>';
+    }).join('');
+    const crown = notes.done
+      ? '<div class="gtree-crown found">' + gamePic(sp, 72, 'gtree-bird', sp.common) + '<span class="gtree-label found">' + esc(sp.common) + ' <i>' + esc(sp.sci) + '</i></span></div>'
+      : '<div class="gtree-crown"><span class="gtree-mystery"><strong>?</strong> ' + (fit <= 1 ? 'only one bird fits' : '<strong>' + num(fit) + '</strong> birds still fit') + '</span></div>';
+    return '<div class="gtree' + (notes.done && !notes.gaveUp ? ' complete' : '') + '" role="img" aria-label="' + esc('The tree so far: ' + (guesses.length ? guesses.map(g => g.common + ', ' + notesSay(g, sp).split('. ')[0].toLowerCase()).join('; ') : 'no guesses yet')) + '">' +
+      crown + (notes.done ? '' : '<div class="gtree-unknown" aria-hidden="true"></div>') + body +
+      '<div class="gtree-ground"><span>All birds</span></div></div>' +
+      '<p class="ntree-key"><span class="on">the mystery bird\'s line</span><span class="close">close: a neighbouring family, or the same family or genus</span><span class="wrong">a more distant branch</span></p>';
   }
 
   async function renderNotes(say) {
@@ -3460,7 +3534,7 @@
       '<label><input type="radio" name="notes-mode" value="daily"' + (notes.mine ? '' : ' checked') + '> Today\'s bird <span class="quiz-optional">(everyone\'s)</span></label>' +
       '<label><input type="radio" name="notes-mode" value="mine"' + (notes.mine ? ' checked' : '') + (enoughMine ? '' : ' disabled') + '> From your list <span class="quiz-optional">(any time)</span></label></fieldset>';
     box.innerHTML = modes + '<p class="notes-head"><strong>Field notes</strong> · ' + (notes.mine ? 'one of your birds' : esc(date)) + '</p>' +
-      '<p class="caption notes-intro">Guess the mystery bird. Each guess lands on the tree beside it: the further down it goes with the mystery bird, the closer you are. Stuck? Take a hint. Every guess and hint is a try: the fewer, the better.</p>' +
+      '<p class="caption notes-intro">Guess the mystery bird. Each guess grows a branch on its family tree, where it parts from the mystery bird: the higher up, the closer the relative. Stuck? Take a hint. Every guess and hint is a try: the fewer, the better.</p>' +
       notesTree(sp) + hints + '<p class="notes-say" aria-live="polite">' + (say || '') + '</p>' + body;
     if (!notes.done) { const input = $('#notes-input'); if (input && say !== undefined) input.focus({ preventScroll: true }); }
   }
@@ -3540,7 +3614,7 @@
     notes.guesses.push(named);
     notes.log.push('g');
     notesSave();
-    renderNotes('Not the ' + esc(checklist.species[named].common) + '. ' + esc(notesFeedback_(checklist.species[named], sp, traits)));
+    renderNotes('Not the ' + esc(checklist.species[named].common) + '. ' + esc(notesSay(checklist.species[named], sp)));
   });
   $('#notes-game').addEventListener('click', async e => {
     const pick = e.target.closest('[data-notes-guess]');
@@ -3686,8 +3760,11 @@
   }
 
   // ---------- GISS: name the shape ----------
-  const SHAPES_LENGTH = 10;
-  let shapes = null;                    // { from, birds, options, k, stage, score, picked (index or null) }
+  // Two ways to play: today's ten (the same for everyone, once a day, with a streak and a board with friends), or
+  // practice, as often as you like, from your lifers or from well-known birds.
+  const SHAPES_LENGTH = 10, GISS_DAYS_KEY = 'lifelist.gissDays', GISS_STREAK_KEY = 'lifelist.gissStreak', GISS_MODE_KEY = 'lifelist.gissMode';
+  let gissMode = flyRead(GISS_MODE_KEY) === 'practice' ? 'practice' : 'daily';
+  let shapes = null;                    // { daily, day, from, birds, options, k, stage, score, picked (index or null), got: [points], started, done, seconds, sent }
   function shapesPool(from) {
     if (from === 'lifers' && current) {
       const mine = quizPool_(current.d.lifers, checklist, stickers).map(sp => sp.i);
@@ -3695,23 +3772,53 @@
     }
     return knownPool;
   }
+  const gissToday = () => isoDay_(new Date());
+  function gissSave() {
+    if (!shapes || !shapes.daily) return;
+    const days = flyRead(GISS_DAYS_KEY) || {};
+    days[shapes.day] = { k: shapes.k, stage: shapes.stage, score: shapes.score, picked: shapes.picked, got: shapes.got, started: shapes.started, done: !!shapes.done, seconds: shapes.seconds || 0, sent: !!shapes.sent };
+    Object.keys(days).sort().slice(0, -60).forEach(k => delete days[k]);
+    flyWrite(GISS_DAYS_KEY, days);
+  }
+  /** Today's ten (where you left them), or a fresh practice round. */
+  function gissStart(fresh) {
+    if (gissMode === 'daily') {
+      const day = gissToday(), round = gissDaily_(knownPool, checklist, day), saved = (flyRead(GISS_DAYS_KEY) || {})[day];
+      shapes = Object.assign({ daily: true, day, from: 'known', birds: round.birds, options: round.options, k: 0, stage: 0, score: 0, picked: null, got: [], started: Date.now() }, saved || {});
+      return;
+    }
+    const rec = flyRead(SHAPES_KEY) || { best: 0, from: 'lifers' };
+    const from = fresh && fresh.from ? fresh.from : (shapes && !shapes.daily && shapes.from) || rec.from || 'lifers';
+    const pool = shapesPool(from), round = silhouetteRound_(pool, checklist, SHAPES_LENGTH, Math.random);
+    shapes = { daily: false, from: pool === knownPool ? 'known' : 'lifers', birds: round.birds, options: round.options, k: 0, stage: 0, score: 0, picked: null, got: [] };
+  }
   async function renderShapes(fresh) {
     const box = $('#shapes-game');
     if (!current) return;
     if (!(await gamesReady())) { box.innerHTML = gamesNoData; return; }
+    if (!shapes || fresh || shapes.daily !== (gissMode === 'daily') || (shapes.daily && shapes.day !== gissToday())) gissStart(fresh);
     const rec = flyRead(SHAPES_KEY) || { best: 0, from: 'lifers' };
-    if (!shapes || fresh) {
-      const from = fresh && fresh.from ? fresh.from : (shapes && shapes.from) || rec.from || 'lifers';
-      const pool = shapesPool(from), round = silhouetteRound_(pool, checklist, SHAPES_LENGTH, Math.random);
-      shapes = { from: pool === knownPool ? 'known' : 'lifers', birds: round.birds, options: round.options, k: 0, stage: 0, score: 0, picked: null };
-    }
+    const modes = '<fieldset class="quiz-choice notes-modes"><legend class="visually-hidden">Which round</legend>' +
+      '<label><input type="radio" name="giss-mode" value="daily"' + (shapes.daily ? ' checked' : '') + '> Today\'s ten <span class="quiz-optional">(everyone\'s)</span></label>' +
+      '<label><input type="radio" name="giss-mode" value="practice"' + (shapes.daily ? '' : ' checked') + '> Practice <span class="quiz-optional">(any time)</span></label></fieldset>';
     const enoughLifers = quizPool_(current.d.lifers, checklist, stickers).length >= 12;
-    const choose = '<fieldset class="quiz-choice shapes-from"><legend>Birds from</legend>' +
+    const choose = shapes.daily ? '' : '<fieldset class="quiz-choice shapes-from"><legend>Birds from</legend>' +
       '<label><input type="radio" name="shapes-from" value="lifers"' + (shapes.from === 'lifers' ? ' checked' : '') + (enoughLifers ? '' : ' disabled') + '> Your lifers</label>' +
       '<label><input type="radio" name="shapes-from" value="known"' + (shapes.from === 'known' ? ' checked' : '') + '> Well-known birds</label></fieldset>';
+    const max = SHAPES_LENGTH * SILHOUETTE_POINTS[0];
     if (shapes.k >= shapes.birds.length) {
-      const best = Math.max(rec.best || 0, shapes.score), max = SHAPES_LENGTH * SILHOUETTE_POINTS[0];
-      box.innerHTML = '<div class="quiz-result"><p class="quiz-ask">' + num(shapes.score) + ' points out of ' + num(max) + '</p>' +
+      if (shapes.daily) {
+        const pattern = gissPattern_(shapes.got), streak = flyRead(GISS_STREAK_KEY);
+        const date = new Date(shapes.day + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+        const text = 'Life List GISS, ' + date + ': ' + pattern + ' (' + shapes.score + '/' + max + ')';
+        box.innerHTML = modes + '<div class="quiz-result"><p class="quiz-ask">' + num(shapes.score) + ' points out of ' + num(max) + '</p>' +
+          '<p class="fly-pattern">' + pattern + '</p>' +
+          (streak && streak.last === shapes.day ? '<p>' + num(streak.streak) + ' day' + (streak.streak === 1 ? '' : 's') + ' in a row. Ten new shapes tomorrow; practise any time.</p>' : '') +
+          '<p><button type="button" class="button" data-shapes="copy" data-text="' + esc(text) + '">Copy your result</button> <span class="giss-copied ai-note" aria-live="polite"></span></p></div>';
+        return;
+      }
+      const best = Math.max(rec.best || 0, shapes.score);
+      box.innerHTML = modes + '<div class="quiz-result"><p class="quiz-ask">' + num(shapes.score) + ' points out of ' + num(max) + '</p>' +
         (shapes.score > (rec.best || 0) && shapes.score ? '<p class="quiz-right">Your best yet!</p>' : '<p>Your best: ' + num(best) + '.</p>') +
         '<button type="button" class="button primary" data-shapes="again">Play again</button></div>' + choose;
       return;
@@ -3723,53 +3830,118 @@
       return '<button type="button" class="button quiz-option' + cls + '" data-shapes-pick="' + i + '"' + (answered ? ' disabled' : '') + '>' + esc(o.common) + '</button>';
     }).join('');
     const right = answered && shapes.picked === sp.i, got = right ? SILHOUETTE_POINTS[shapes.stage] : 0;
-    box.innerHTML = '<p class="quiz-top"><span>Bird ' + num(shapes.k + 1) + ' of ' + num(shapes.birds.length) + '</span><span>' + num(shapes.score) + ' points</span></p>' +
+    box.innerHTML = modes + '<p class="quiz-top"><span>' + (shapes.daily ? 'Today\'s ten · ' : '') + 'Bird ' + num(shapes.k + 1) + ' of ' + num(shapes.birds.length) + '</span><span>' + num(shapes.score) + ' points</span></p>' +
       '<figure class="quiz-picture shapes-picture stage-' + stage + '">' + gamePic(sp, 300, 'shapes-pic', answered ? sp.common : 'A bird\'s silhouette to name') + '</figure>' +
       '<p class="quiz-ask">' + (answered ? (right ? 'Right! +' + got + (got === 1 ? ' point' : ' points') : 'It\'s the ' + esc(sp.common)) : ['Whose shape is this?', 'A little clearer…', 'Now in full'][stage]) + '</p>' +
       '<div class="quiz-options">' + buttons + '</div>' +
       '<p class="shapes-actions">' + (answered
         ? '<button type="button" class="button primary" data-shapes="next">' + (shapes.k + 1 < shapes.birds.length ? 'Next bird' : 'See your score') + '</button> ' + gameLink(sp)
         : shapes.stage < 2 ? '<button type="button" class="button" data-shapes="clearer">Show it clearer (' + SILHOUETTE_POINTS[shapes.stage + 1] + (SILHOUETTE_POINTS[shapes.stage + 1] === 1 ? ' point' : ' points') + ' then)</button>' : '') + '</p>' +
-      '<p class="ai-note">' + SILHOUETTE_POINTS.join(', ') + ' points for a bird named from its shape, a blurry picture or the clear one.</p>' + choose;
+      '<p class="ai-note">' + SILHOUETTE_POINTS.join(', ') + ' points for a bird named from its shape, a blurry picture or the clear one.' + (shapes.daily ? ' Today\'s ten are the same for everyone, once a day.' : '') + '</p>' + choose;
     if (answered) { const next = box.querySelector('[data-shapes="next"]'); if (next) next.focus({ preventScroll: true }); }
   }
-  $('#shapes-game').addEventListener('click', e => {
+  function gissFinish() {
+    if (shapes.daily) {
+      shapes.done = true;
+      shapes.seconds = Math.max(1, Math.round((Date.now() - (shapes.started || Date.now())) / 1000));
+      flyWrite(GISS_STREAK_KEY, dailyAfter_(flyRead(GISS_STREAK_KEY), shapes.day, 1));
+      gissSave();
+      setTimeout(gissSend, 0);
+    } else {
+      const rec = flyRead(SHAPES_KEY) || { best: 0 };
+      flyWrite(SHAPES_KEY, Object.assign(rec, { best: Math.max(rec.best || 0, shapes.score), from: shapes.from }));
+    }
+  }
+  $('#shapes-game').addEventListener('click', async e => {
     const pick = e.target.closest('[data-shapes-pick]'), go = e.target.closest('[data-shapes]');
     if (pick && shapes && shapes.picked === null) {
       shapes.picked = +pick.dataset.shapesPick;
-      if (shapes.picked === shapes.birds[shapes.k]) shapes.score += SILHOUETTE_POINTS[shapes.stage];
+      const pts = shapes.picked === shapes.birds[shapes.k] ? SILHOUETTE_POINTS[shapes.stage] : 0;
+      shapes.score += pts;
+      shapes.got = (shapes.got || []).concat([pts]);
+      gissSave();
       renderShapes();
-    } else if (go && go.dataset.shapes === 'clearer') { shapes.stage = Math.min(2, shapes.stage + 1); renderShapes(); }
+    } else if (go && go.dataset.shapes === 'clearer') { shapes.stage = Math.min(2, shapes.stage + 1); gissSave(); renderShapes(); }
     else if (go && go.dataset.shapes === 'next') {
       shapes.k++; shapes.stage = 0; shapes.picked = null;
-      if (shapes.k >= shapes.birds.length) { const rec = flyRead(SHAPES_KEY) || { best: 0 }; flyWrite(SHAPES_KEY, Object.assign(rec, { best: Math.max(rec.best || 0, shapes.score), from: shapes.from })); }
+      if (shapes.k >= shapes.birds.length) gissFinish(); else gissSave();
       renderShapes();
     } else if (go && go.dataset.shapes === 'again') renderShapes(true);
+    else if (go && go.dataset.shapes === 'copy') {
+      try { await navigator.clipboard.writeText(go.dataset.text); $('#shapes-game .giss-copied').textContent = 'Copied: send it to a friend.'; }
+      catch (err) { $('#shapes-game .giss-copied').textContent = go.dataset.text; }
+    }
   });
   $('#shapes-game').addEventListener('change', e => {
+    if (e.target.name === 'giss-mode') {
+      gissMode = e.target.value === 'practice' ? 'practice' : 'daily';
+      flyWrite(GISS_MODE_KEY, gissMode);
+      shapes = null;
+      renderShapes();
+      gissFriends();
+      return;
+    }
     if (e.target.name !== 'shapes-from') return;
     const rec = flyRead(SHAPES_KEY) || { best: 0 };
     flyWrite(SHAPES_KEY, Object.assign(rec, { from: e.target.value }));
     renderShapes({ from: e.target.value });
   });
 
+  async function gissSend() {
+    const mine = readStore(SHARE_KEY, null);
+    if (!mine || !shapes || !shapes.daily || !shapes.done || shapes.sent) return;
+    try {
+      const reply = await askLyrebird({ action: 'share', op: 'score', game: 'giss', code: mine.code, editKey: mine.editKey, day: shapes.day, points: shapes.score, seconds: shapes.seconds });
+      if (reply && reply.ok) { shapes.sent = true; gissSave(); }
+    } catch (e) { /* sent next time */ }
+    gissFriends();
+  }
+  // Today's board with friends: under the game (on today's ten), and in Friends' Challenges
+  async function gissFriends() {
+    const here = $('#shapes-friends'), boxes = [here, $('#friend-giss')];
+    if (!current || !(await gamesReady())) return;
+    const codes = gamesCodes(boxes, 'GISS');
+    here.hidden = gissMode !== 'daily';
+    if (!codes) return;
+    const day = gissToday(), saved = (flyRead(GISS_DAYS_KEY) || {})[day];
+    if (saved && saved.done && !saved.sent && shapes && shapes.daily && shapes.day === day) { gissSend(); return; }
+    let list = null;
+    try {
+      const reply = await askLyrebird({ action: 'share', op: 'scores', game: 'giss', day, codes });
+      if (!reply || !reply.ok) throw new Error('no answer');
+      list = gissRank_(reply.results);
+    } catch (e) { list = null; }
+    const html = gamesBoard('Today\'s GISS with friends', list,
+      r => '<span class="fly-hint-count">' + num(r.points) + ' / 30</span><span class="fly-time">' + flyTime(r.seconds) + '</span>',
+      list ? 'No one has played today\'s ten yet.' : 'Today\'s results couldn\'t be fetched just now.') +
+      '<p class="ai-note">Most points first; the quickest among equals. Only your first go counts.</p>';
+    boxes.forEach(b => { b.innerHTML = html; });
+    boxes[1].hidden = false;
+    here.hidden = gissMode !== 'daily';
+  }
+
   // Friends' Challenges: each board fetched when its tab is chosen
   $('#challenge-tabs').addEventListener('subtab', e => {
     if (e.detail === 'flyway') flyFriends();
     if (e.detail === 'notes') notesFriends();
     if (e.detail === 'sizes') sizesFriends();
+    if (e.detail === 'giss') gissFriends();
   });
 
   // Each game is drawn when its tab is chosen; the section's Reset button starts the one on screen again
   $('#games-tabs').addEventListener('subtab', e => {
     if (e.detail === 'notes') { renderNotes(); notesFriends(); }
     if (e.detail === 'sizes') { renderSizes(); sizesFriends(); }
-    if (e.detail === 'shapes') renderShapes();
+    if (e.detail === 'shapes') { renderShapes(); gissFriends(); }
   });
   $('#quiz-reset').addEventListener('click', () => {
     const on = name => $('#games-tab-' + name).getAttribute('aria-selected') === 'true';
     if (on('sizes')) renderSizes(true);
-    if (on('shapes')) renderShapes(true);
+    if (on('shapes')) {
+      // Today's ten start again (unless the result's been sent: it stays on the board); practice, a new round
+      if (shapes && shapes.daily && !shapes.sent) { const days = flyRead(GISS_DAYS_KEY) || {}; delete days[shapes.day]; flyWrite(GISS_DAYS_KEY, days); shapes = null; renderShapes(); }
+      else if (shapes && !shapes.daily) renderShapes(true);
+    }
     if (on('notes') && notes && notes.mine) { notesStart(true).then(() => renderNotes('A new bird.')); return; }
     if (on('notes') && notes && !notes.sent) {
       // Today's bird from the first clue again (a result already sent stays on the board with friends)
@@ -3779,6 +3951,155 @@
       notes = null;
       renderNotes('Started again.');
     }
+  });
+  // ===== Part: the bird wheel, in Families. (docs/js/app/67-wheel.js) =====
+  // Every bird family on one wheel: big groups in the middle ring, their orders, then the families round the edge,
+  // in the order the family tree (the Open Tree of Life) puts them, so neighbouring slices are relatives. Each slice
+  // fills with colour as you see more of it. Tap a slice to zoom in; a family lists its birds. The data and the rules
+  // are in docs/js/birdgames.js (wheelData_); the family tree is loaded by Field notes' loadTree.
+  let wheelFocus = 'birds';             // the slice zoomed into (a key from wheelData_)
+  let wheelFamily = '';                 // a family whose birds are listed beside the wheel
+  const WHEEL_HUES = [28, 200, 340, 265, 95, 45, 185, 5, 150, 310, 220];
+
+  /** A slice of a ring, as an SVG path: from angle a0 to a1 (radians, clockwise from the top), radii r0 to r1. */
+  function wheelArc(a0, a1, r0, r1) {
+    const p = (a, r) => (260 + r * Math.sin(a)).toFixed(1) + ' ' + (260 - r * Math.cos(a)).toFixed(1), big = a1 - a0 > Math.PI ? 1 : 0;
+    // A whole ring (one slice all the way round): two half circles each way, as an arc can't start and end at one point
+    if (a1 - a0 >= Math.PI * 2 - 1e-3) {
+      return 'M' + p(0, r1) + 'A' + r1 + ' ' + r1 + ' 0 1 1 ' + p(Math.PI, r1) + 'A' + r1 + ' ' + r1 + ' 0 1 1 ' + p(0, r1) + 'Z' +
+        'M' + p(0, r0) + 'A' + r0 + ' ' + r0 + ' 0 1 0 ' + p(Math.PI, r0) + 'A' + r0 + ' ' + r0 + ' 0 1 0 ' + p(0, r0) + 'Z';
+    }
+    return 'M' + p(a0, r1) + 'A' + r1 + ' ' + r1 + ' 0 ' + big + ' 1 ' + p(a1, r1) + 'L' + p(a1, r0) + 'A' + r0 + ' ' + r0 + ' 0 ' + big + ' 0 ' + p(a0, r0) + 'Z';
+  }
+  /** A slice's colour: its group's hue, paler the less of it you've seen. */
+  const wheelFill = (hue, node) => { const share = node.species ? node.seen / node.species : 0; return 'hsl(' + hue + ', ' + (share ? 48 : 22) + '%, ' + (93 - 45 * Math.sqrt(share)).toFixed(0) + '%)'; };
+  /** How much of the wheel a slice takes: its families' species, gently evened out (the songbirds would fill half of it otherwise). */
+  const wheelWeight = n => (n.level === 'family' ? Math.sqrt(n.species) : n.children.reduce((t, c) => t + wheelWeight(c), 0));
+
+  async function drawWheel() {
+    const box = $('#bird-wheel');
+    if (!box || !current) return;
+    await loadTree();
+    if (!treeIdx) { box.innerHTML = '<p class="ai-note">The family tree couldn\'t be fetched just now. Try again in a moment.</p>'; return; }
+    const root = wheelData_(treeIdx, checklist, new Set(current.d.lifers.map(l => l.i)));
+    const all = [], hueOf = new Map();
+    const walk = (n, up, hue) => { n.up = up; n.hue = hue; all.push(n); (n.children || []).forEach((c, k) => walk(c, n, up ? hue : WHEEL_HUES[k % WHEEL_HUES.length])); };
+    walk(root, null, 0);
+    root.children.forEach(g => hueOf.set(g.key, g.hue));
+    const focus = all.find(n => n.key === wheelFocus) || root;
+    // The rings below the slice zoomed into: up to three
+    const rings = [], r0 = 78, width = focus.level === 'root' ? 58 : focus.level === 'group' ? 80 : 150;
+    const lay = (n, a0, a1, depth) => {
+      if (depth > 0) rings.push({ n, a0, a1, depth });
+      if (!n.children || depth >= 3) return;
+      // The big groups share the whole wheel more evenly still (the songbirds are well over half the families)
+      const weigh = c => (c.level === 'group' ? Math.sqrt(c.species) : wheelWeight(c));
+      const total = n.children.reduce((t, c) => t + weigh(c), 0);
+      let a = a0;
+      n.children.forEach(c => { const span = (a1 - a0) * weigh(c) / total; lay(c, a, a + span, depth + 1); a += span; });
+    };
+    lay(focus, 0, Math.PI * 2, 0);
+    // Names on the slices only where the whole name fits, curved along the slice (upright on the lower half); every
+    // slice is named in the middle when pointed at or tabbed to, and in the list beside the wheel
+    const defs = [];
+    const slices = rings.map(({ n, a0, a1, depth }, k) => {
+      const ri = r0 + (depth - 1) * width, ro = ri + width - 2, mid = (a0 + a1) / 2, rm = (ri + ro) / 2;
+      const full = n.level === 'order' ? n.name.charAt(0).toUpperCase() + n.name.slice(1) : n.name;
+      const short = full.split(/,| and /)[0].trim();
+      const room = (a1 - a0) * rm - 12, fits = t => t.length * 6.4 <= room;
+      const words = fits(full) ? full : short !== full && short.length >= 4 && fits(short) ? short : '';
+      let label = '';
+      if (words && (a1 - a0) < Math.PI * 1.9) {
+        const lower = mid > Math.PI / 2 && mid < Math.PI * 1.5, p = a => (260 + rm * Math.sin(a)).toFixed(1) + ' ' + (260 - rm * Math.cos(a)).toFixed(1);
+        defs.push('<path id="wl' + k + '" d="M' + (lower ? p(a1) + 'A' + rm + ' ' + rm + ' 0 0 0 ' + p(a0) : p(a0) + 'A' + rm + ' ' + rm + ' 0 0 1 ' + p(a1)) + '"/>');
+        label = '<text dy="4"><textPath href="#wl' + k + '" startOffset="50%" text-anchor="middle">' + esc(words) + '</textPath></text>';
+      }
+      const said = n.name + (n.latin && n.level !== 'group' ? ' (' + n.latin + ')' : '') + ': ' + n.seen + ' of ' + n.species + ' species seen';
+      return '<path class="wheel-slice' + (n.key === wheelFamily ? ' on' : '') + '" d="' + wheelArc(a0, a1, ri, ro) + '" fill="' + wheelFill(n.hue, n) + '" tabindex="0" role="button" data-wheel="' + esc(n.key) + '" ' +
+        'data-name="' + esc(full) + '" data-n="' + esc(num(n.seen) + ' of ' + num(n.species)) + '" aria-label="' + esc(said) + '"></path>' + label;
+    }).join('');
+    const share = focus.species ? Math.round(focus.seen / focus.species * 100) : 0;
+    const centreName = focus.level === 'order' ? focus.name.charAt(0).toUpperCase() + focus.name.slice(1) : focus.name;
+    const centre = '<circle cx="260" cy="260" r="' + (r0 - 4) + '" class="wheel-centre"' + (focus.up ? ' tabindex="0" role="button" data-wheel-out aria-label="Zoom out"' : '') + '/>' +
+      '<text x="260" y="' + (focus.up ? 246 : 252) + '" text-anchor="middle" class="wheel-centre-name" data-default="' + esc(centreName) + '">' + esc(centreName.length > 20 ? centreName.split(/,| and /)[0] : centreName) + '</text>' +
+      '<text x="260" y="' + (focus.up ? 266 : 272) + '" text-anchor="middle" class="wheel-centre-n" data-default="' + esc(num(focus.seen) + ' of ' + num(focus.species) + ' · ' + share + '%') + '">' + num(focus.seen) + ' of ' + num(focus.species) + ' · ' + share + '%</text>' +
+      (focus.up ? '<text x="260" y="286" text-anchor="middle" class="wheel-centre-out">← zoom out</text>' : '');
+    // Surprising relatives: only those in what's on the wheel now (zoomed into, or the family picked)
+    const fam = wheelFamily && all.find(n => n.key === wheelFamily);
+    const under = n => (n.level === 'family' ? [n.key] : (n.children || []).flatMap(under));
+    const here = new Set(fam ? [fam.key] : focus.level === 'root' ? [] : under(focus));
+    const surprises = WHEEL_SURPRISES_.filter(([k]) => here.has(k));
+    const surpriseCard = surprises.length ? '<div class="wheel-surprise"><strong>Surprising relatives</strong>' + surprises.map(([, t]) => '<p>' + esc(t) + '</p>').join('') + '</div>' : '';
+    let info;
+    if (fam) {
+      const birds = checklist.species.filter(sp => sp.family === fam.key && !sp.extinct), seen = new Set(current.d.lifers.map(l => l.i));
+      const mine = birds.filter(sp => seen.has(sp.i)).map(sp => sp.i), notYet = birds.filter(sp => !seen.has(sp.i));
+      // Its nearest relatives: the families that branch off closest; where those are whole orders (as the songbirds and
+      // parrots are, for falcons), the orders are named instead
+      const near = (() => { const t = treeIdx.tip.get(fam.key); return t === undefined ? [] : treeIdx.tips[treeIdx.parent[t]].filter(f => f !== fam.key); })();
+      const orderOfFam = f => (all.find(n => n.key === f) || {}).order;
+      const nearOrders = [...new Set(near.map(orderOfFam))].filter(o => o && o !== fam.order);
+      const rel = nearOrders.length && near.length > 3 ? nearOrders.slice(0, 3).map(o => NOTES_ORDER_EN_[o] || o) : near.slice(0, 3).map(f => (all.find(n => n.key === f) || { name: f }).name);
+      info = '<h4>' + esc(fam.name) + ' <i>' + esc(fam.latin) + '</i></h4>' +
+        '<p>' + (mine.length ? 'You\'ve seen ' + num(mine.length) + ' of its ' + num(fam.species) + ' species:' : 'None of its ' + num(fam.species) + ' species seen yet.') + '</p>' +
+        (mine.length ? birdWall(mine) : '') +
+        (rel.length ? '<p class="wheel-rel">Closest relatives: ' + esc(gamesList_(rel)) + '.</p>' : '') + surpriseCard +
+        (notYet.length ? '<details class="wheel-notyet"><summary>Still to see: ' + num(notYet.length) + '</summary><ul class="wheel-birds">' +
+          notYet.slice(0, 80).map(sp => '<li>' + birdButton(sp.sci, esc(sp.common)) + '</li>').join('') +
+          (notYet.length > 80 ? '<li class="ai-note">… and ' + num(notYet.length - 80) + ' more</li>' : '') + '</ul></details>' : '') +
+        '<p><button type="button" class="text-button" data-wheel-close>Back to ' + esc(centreName) + '</button></p>';
+    } else {
+      const kids = (focus.children || []).slice().sort((a, b) => b.species - a.species);
+      info = '<h4>' + esc(centreName) + (focus.latin && focus.level !== 'root' && focus.level !== 'group' ? ' <i>' + esc(focus.latin) + '</i>' : '') + '</h4>' +
+        '<p class="ai-note">' + (focus.level === 'root'
+          ? 'Every bird family, arranged as the family tree arranges them: neighbouring slices are relatives. The middle ring is eleven big groups, then their orders, then the families round the edge. The more of a slice you\'ve seen, the deeper its colour. Point at a slice to see its name in the middle; tap it to zoom in.'
+          : 'Tap a slice (or a name below) to zoom in; a family shows the birds you\'ve seen in it. Tap the middle to zoom out.') + '</p>' + surpriseCard +
+        '<ul class="wheel-kids">' + kids.map(c => '<li><button type="button" class="text-button" data-wheel="' + esc(c.key) + '">' + esc(c.level === 'order' ? c.name.charAt(0).toUpperCase() + c.name.slice(1) : c.name) + '</button> <span class="ai-note">' + num(c.seen) + ' of ' + num(c.species) + '</span></li>').join('') + '</ul>';
+    }
+    box.innerHTML = '<div class="wheel-wrap"><svg class="wheel" viewBox="0 0 520 520" role="group" aria-label="' + esc('The bird wheel: ' + centreName) + '"><defs>' + defs.join('') + '</defs>' + slices + centre + '</svg>' +
+      '<div class="wheel-info" aria-live="polite">' + info + '</div></div>' +
+      '<p class="ai-note wheel-source">The family tree: the Open Tree of Life\'s synthesis of published studies (opentree16.1, CC0), one species for each AviList family. Slices are sized by each family\'s number of species, evened out so the smallest can still be seen.</p>';
+    // The middle names whatever slice is pointed at or tabbed to
+    const svg = box.querySelector('.wheel'), cName = svg.querySelector('.wheel-centre-name'), cN = svg.querySelector('.wheel-centre-n');
+    const show = el => { const t = el && el.dataset.name; cName.textContent = t ? (t.length > 22 ? t.split(/,| and /)[0] : t) : cName.dataset.default.length > 20 ? cName.dataset.default.split(/,| and /)[0] : cName.dataset.default; cN.textContent = t ? el.dataset.n : cN.dataset.default; };
+    ['mouseover', 'focusin'].forEach(ev => svg.addEventListener(ev, e => show(e.target.closest('.wheel-slice'))));
+    ['mouseleave', 'focusout'].forEach(ev => svg.addEventListener(ev, () => show(null)));
+  }
+
+  $('#count-detail').addEventListener('click', e => {
+    const more = e.target.closest('#bird-wheel [data-wall-more]');
+    if (more) { const wall = more.previousElementSibling; wall.classList.add('all'); more.remove(); return; }
+    const go = e.target.closest('[data-wheel]'), out = e.target.closest('[data-wheel-out]'), find = e.target.closest('[data-wheel-find]'), close = e.target.closest('[data-wheel-close]');
+    if (!go && !out && !find && !close) return;
+    if (go) {
+      const key = go.dataset.wheel;
+      if (key.startsWith('order:') || key.startsWith('group:')) { wheelFocus = key; wheelFamily = ''; }
+      else {                                                             // a family: zoomed to its order, its birds beside the wheel
+        wheelFamily = key;
+        const sp = checklist.species.find(x => x.family === key);
+        if (sp) {
+          // (an order with only this family would be one plain ring: its group instead, so it's seen among its neighbours)
+          const alone = new Set(checklist.species.filter(x => x.order === sp.order).map(x => x.family)).size === 1;
+          const g = WHEEL_GROUPS_.find(([, o]) => o.includes(sp.order));
+          wheelFocus = alone && g ? 'group:' + g[0] : 'order:' + sp.order;
+        }
+      }
+    } else if (out) {
+      wheelFamily = '';
+      wheelFocus = wheelFocus.startsWith('order:') ? (() => { const sp = checklist.species.find(x => 'order:' + x.order === wheelFocus); const g = sp && WHEEL_GROUPS_.find(([, o]) => o.includes(sp.order)); return g ? 'group:' + g[0] : 'birds'; })() : 'birds';
+    } else if (find) {
+      // A surprising relative: zoom to its order, the family picked
+      const sp = checklist.species.find(x => x.family === find.dataset.wheelFind);
+      if (sp) { wheelFocus = 'order:' + sp.order; wheelFamily = sp.family; }
+      const g = sp && WHEEL_GROUPS_.find(([, o]) => o.includes(sp.order));
+      if (g && g[1].length > 1) wheelFocus = 'group:' + g[0];           // (its group, so its relatives show too)
+    } else wheelFamily = '';
+    drawWheel().then(() => { const el = $('#bird-wheel [data-wheel="' + (wheelFamily || wheelFocus) + '"]'); if (el && e.detail === 0) el.focus(); });
+  });
+  // Slices are buttons for the keyboard too
+  $('#count-detail').addEventListener('keydown', e => {
+    const el = e.target.closest && e.target.closest('#bird-wheel [data-wheel], #bird-wheel [data-wheel-out]');
+    if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); el.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
   });
   // ===== Part: Explore: its map, pins, search, rarities, hotspots and Around me. (docs/js/app/70-explore.js) =====
   // ---------- Explore: birds reported in a place lately that aren't on your list ----------

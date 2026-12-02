@@ -236,7 +236,7 @@ function checkRequest_(b) {
     // score: your result in Field notes (a day's mystery bird: clues needed, and letters of its name shown after them; seconds) or Pecking Order (your best
     // streak, kept if it beats the last, and, with a day, your best that day); scores: your friends' results in one of them (Pecking Order: with a day,
     // that day's best streaks; without, the best ever)
-    const gameOk = b.game === 'notes' || b.game === 'sizes';
+    const gameOk = b.game === 'notes' || b.game === 'sizes' || b.game === 'giss';
     if (op === 'score') {
       if (!(codeOk && keyOk)) return { problem: 'A code and its edit key are needed.' };
       if (!gameOk) return { problem: 'That isn\'t a game Lyrebird keeps scores for.' };
@@ -245,16 +245,21 @@ function checkRequest_(b) {
           !(typeof b.bird === 'string' && /^[A-Z][a-z]+ [a-z-]+$/.test(b.bird))) return { problem: 'The Field notes result isn\'t in the expected form.' };
         return { problem: '', action: 'share', op, game: 'notes', code: b.code, editKey: b.editKey, day: b.day, clues: b.clues, seconds: b.seconds, bird: b.bird };
       }
+      // GISS: a day's ten silhouettes (points out of 30, seconds); only the first finish counts
+      if (b.game === 'giss') {
+        if (!dayOk || !Number.isInteger(b.points) || b.points < 0 || b.points > 30 || !Number.isInteger(b.seconds) || b.seconds < 1 || b.seconds > 86400) return { problem: 'The GISS result isn\'t in the expected form.' };
+        return { problem: '', action: 'share', op, game: 'giss', code: b.code, editKey: b.editKey, day: b.day, points: b.points, seconds: b.seconds };
+      }
       if (!Number.isInteger(b.best) || b.best < 1 || b.best > 10000) return { problem: 'The streak isn\'t in the expected form.' };
       const daily = b.day != null || b.today != null;
       if (daily && (!dayOk || !Number.isInteger(b.today) || b.today < 1 || b.today > b.best)) return { problem: 'Today\'s streak isn\'t in the expected form.' };
       return { problem: '', action: 'share', op, game: 'sizes', code: b.code, editKey: b.editKey, best: b.best, ...(daily ? { day: b.day, today: b.today } : {}) };
     }
     if (op === 'scores') {
-      const ok = gameOk && (b.game === 'notes' ? dayOk : b.day == null || dayOk) && Array.isArray(b.codes) && b.codes.length >= 1 && b.codes.length <= LYREBIRD.SHARE_MANY &&
+      const ok = gameOk && (b.game === 'sizes' ? b.day == null || dayOk : dayOk) && Array.isArray(b.codes) && b.codes.length >= 1 && b.codes.length <= LYREBIRD.SHARE_MANY &&
         b.codes.every(c => typeof c === 'string' && SHARE_CODE_.test(c));
       return ok ? { problem: '', action: 'share', op, game: b.game, ...(b.day != null ? { day: b.day } : {}), codes: [...new Set(b.codes)] }
-        : { problem: 'Give a game (and, for Field notes, a day) and 1 to ' + LYREBIRD.SHARE_MANY + ' sharing codes.' };
+        : { problem: 'Give a game (and, for Field notes and GISS, a day) and 1 to ' + LYREBIRD.SHARE_MANY + ' sharing codes.' };
     }
     if (op === 'flyways') {
       const ok = dayOk && Array.isArray(b.codes) && b.codes.length >= 1 && b.codes.length <= LYREBIRD.SHARE_MANY && b.codes.every(c => typeof c === 'string' && SHARE_CODE_.test(c));

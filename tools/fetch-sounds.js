@@ -7,6 +7,8 @@
 // It needs your own xeno-canto API key (free, from your account page). Run:
 //   node tools/fetch-sounds.js
 // (or, to rewrite sounds.json from the saved answers without fetching: node tools/fetch-sounds.js --rebuild)
+// Prefer MP3s: node tools/fetch-sounds.js --mp3  fetches again every species whose saved recordings aren't known to be
+// MP3s, and picks MP3s first (about 3 hours for all of them; it can be stopped and run again to carry on).
 // Second pass: node tools/fetch-sounds.js --other-names  tries the species that found nothing under
 // the scientific names other checklists use (IOC, eBird, BirdLife, from BIRDBASE): AviList has moved
 // some species to new genera, and xeno-canto may still file them under the old name.
@@ -73,8 +75,11 @@ async function search(query) {
 
 const seconds = len => { const [m, s] = String(len || '0:0').split(':').map(Number); return (m || 0) * 60 + (s || 0); };
 const usable = r => r.file && !/restricted/i.test(r.file) && seconds(r.length) >= 3;
-// Best first: quality A, then B…; a length that's easy to listen to (10 to 60 s); then the longest
-const score = r => ('ABCDE'.indexOf(r.q) < 0 ? 5 : 'ABCDE'.indexOf(r.q)) * 1000 +
+// The audio's format, from its file name: an MP3 plays everywhere and is small; a WAV can be ten times the size and
+// won't always play on a phone (xeno-canto sends each recording whole, never a piece at a time)
+const format = r => (String(r['file-name'] || '').match(/\.([a-z0-9]+)$/i) || [, ''])[1].toLowerCase();
+// Best first: an MP3 before anything else; then quality A, then B…; a length that's easy to listen to (10 to 60 s); then the longest
+const score = r => (format(r) === 'mp3' ? 0 : 10000) + ('ABCDE'.indexOf(r.q) < 0 ? 5 : 'ABCDE'.indexOf(r.q)) * 1000 +
   (seconds(r.length) >= 10 && seconds(r.length) <= 60 ? 0 : 100) - Math.min(seconds(r.length), 60);
 
 /** Up to two recordings: the best song and the best call (or the two best of whatever there is). */
@@ -88,6 +93,7 @@ function pick(recs) {
     id: r.id, type: /song/i.test(r.type) ? 'song' : /call/i.test(r.type) ? 'call' : String(r.type || 'sound').split(',')[0].trim().toLowerCase(),
     length: r.length, rec: r.rec, cnt: r.cnt, lic: String(r.lic || '').replace(/^\/\//, 'https://'),
     file: String(r.file).replace(/^\/\//, 'https://'),
+    ...(format(r) ? { fmt: format(r) } : {}),
   }));
 }
 
@@ -115,7 +121,10 @@ async function main() {
   const sample = new Set(fs.readFileSync(path.join(root, 'docs/data/sample-ebird.csv'), 'utf8').split('\n').slice(1)
     .map(l => (l.split(',')[2] || '').split(' ').slice(0, 2).join(' ')));
   const order = living.filter(s => sample.has(s)).concat(living.filter(s => !sample.has(s)));
-  const todo = order.filter(s => !(s in cache));
+  // --mp3: fetch again every species whose saved recordings were picked before formats were kept (no fmt),
+  // so each gets the best MP3 it has (WAVs can be ten times the size, and some won't play on a phone)
+  const redo = process.argv.includes('--mp3') ? s => (cache[s] || []).some(r => !r.fmt) : () => false;
+  const todo = order.filter(s => !(s in cache) || redo(s));
   console.log(living.length + ' species; ' + (living.length - todo.length) + ' already done; ' + todo.length + ' to fetch (about ' + Math.ceil(todo.length * 1.1 / 60) + ' minutes).');
   let n = 0;
   for (const sci of todo) {

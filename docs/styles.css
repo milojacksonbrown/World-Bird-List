@@ -1746,15 +1746,15 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .game-tiles strong { align-self: center; line-height: 1.2; }
 .game-tiles .fbox-desc { align-self: start; }
 @media (max-width: 760px) { .sub-tabs.game-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.sub-tabs.challenge-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }   /* Friends' Challenges: four tiles, the games' colours and icons */
+.sub-tabs.challenge-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }   /* Friends' Challenges: four tiles, the games' colours and icons */
 /* …a level below Friends' own boxes, so a little smaller: a smaller icon and name, less padding */
-.sub-tabs.challenge-tiles { gap: 8px; max-width: 620px; margin-left: auto; margin-right: auto; }
+.sub-tabs.challenge-tiles { gap: 8px; max-width: 720px; margin-left: auto; margin-right: auto; }
 .sub-tabs.challenge-tiles [role="tab"] { padding: 7px 6px; row-gap: 2px; }
 .challenge-tiles .fbox-icon { width: 28px; height: 28px; border-radius: 8px; }
 .challenge-tiles .fbox-icon svg { width: 17px; height: 17px; }
 .challenge-tiles strong { font-size: 0.88rem; }
 .challenge-tiles .fbox-desc { font-size: 0.72rem; }
-@media (max-width: 760px) { .sub-tabs.challenge-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .sub-tabs.challenge-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 420px) { .sub-tabs.game-tiles { gap: 6px; } .game-tiles .fbox-desc { display: none; } .sub-tabs.game-tiles [role="tab"] { padding: 8px 4px; } .game-tiles strong { font-size: 0.88rem; } }
 .notes-game { max-width: 820px; margin: 0 auto; }                         /* wide enough for the tree across the page… */
 .notes-game > :not(.ntree) { max-width: 520px; margin-left: auto; margin-right: auto; }   /* …the rest at a reading width */
@@ -1843,7 +1843,7 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .ntree-guess .icon { flex: none; opacity: 0.8; }
 .ntree-name { display: block; font-weight: 600; }
 .ntree-why { display: block; color: var(--ink-soft); }
-.ntree-key { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center; margin: 12px 0 0; font-size: 0.76rem; color: var(--ink-soft); }
+.ntree-key { --on: var(--green-soft); --close: #d9822b; --wrong: var(--rust); display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center; margin: 12px 0 0; font-size: 0.76rem; color: var(--ink-soft); }
 .ntree-key span::before { content: ''; display: inline-block; width: 14px; height: 0; margin-right: 5px; vertical-align: middle; border-top: 3px solid var(--wrong); }
 .ntree-key .on::before { border-top-color: var(--on); }
 .ntree-key .close::before { border-top-color: var(--close); }
@@ -1863,3 +1863,64 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .notes-sub { margin: 10px 0 6px; font: 600 1rem var(--serif); color: var(--green); }
 .notes-tries { margin: 6px 0 0; text-align: center; color: var(--ink-soft); font-size: 0.88rem; }
 .notes-left { font-weight: 400; color: var(--ink-soft); }
+.sound-fallback { margin: 4px 0 0; font-size: 0.85rem; color: var(--ink-soft); }
+/* Field notes: the tree, growing upwards. The trunk is the mystery bird's line (green as far as it's known, dashed above);
+   each guess grows a branch where it parts from it: red, or orange if it's close; the ground at the bottom */
+.gtree { --on: var(--green-soft); --close: #d9822b; --wrong: var(--rust); --bark: #8a6a44; max-width: 640px; margin: 14px auto 4px; }
+.gtree-crown { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.gtree-mystery { padding: 6px 14px; border: 2px dashed var(--ink-soft); border-radius: 999px; background: var(--paper); font-size: 0.92rem; }
+.gtree-bird { width: 72px; height: 72px; object-fit: contain; }
+.gtree-unknown { width: 0; height: 26px; margin: 0 auto; border-left: 3px dashed var(--ink-soft); }
+.gtree-row { display: grid; grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1fr); align-items: center; min-height: 40px; }
+.gtree-trunk { position: relative; align-self: stretch; }
+.gtree-trunk::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 6px; margin-left: -3px; border-radius: 3px; background: var(--on); }
+.gtree.complete .gtree-trunk::before, .gtree.complete .gtree-crown { --on: var(--green); }
+.gtree-knot { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #fff; border: 3px solid var(--on); z-index: 1; }
+.gtree-side { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; min-width: 0; }
+.gtree-side.left { align-items: flex-end; text-align: right; }
+.gtree-side.right { align-items: flex-start; }
+.gtree-label { display: inline-block; padding: 3px 9px; border: 1px solid var(--on); border-radius: 999px; background: #fff; font-size: 0.8rem; color: var(--green); line-height: 1.3; }
+.gtree-label i { font-family: var(--serif); color: var(--ink-soft); }
+.gtree-label.found { border-width: 2px; border-color: var(--green); font-weight: 600; font-size: 0.95rem; }
+.gtree-leaf { display: flex; align-items: flex-start; max-width: 100%; }
+.gtree-side.left .gtree-leaf { flex-direction: row-reverse; }
+.gtree-limb { flex: none; width: 34px; height: 30px; margin-top: -4px; }
+.gtree-limb path { fill: none; stroke: var(--wrong); stroke-width: 4; stroke-linecap: round; }
+.gtree-leaf.near .gtree-limb path { stroke: var(--close); }
+.gtree-pill { display: flex; gap: 6px; align-items: center; min-width: 0; padding: 4px 8px; border-radius: 10px; border: 2px solid var(--wrong);
+  background: color-mix(in srgb, var(--wrong) 7%, #fff); font-size: 0.8rem; line-height: 1.25; text-align: left; }
+.gtree-leaf.near .gtree-pill { border-color: var(--close); background: color-mix(in srgb, var(--close) 10%, #fff); }
+.gtree-pill .icon { flex: none; }
+.gtree-name { display: block; font-weight: 600; }
+.gtree-why { display: block; color: var(--ink-soft); }
+.gtree-leaf.latest .gtree-limb path { stroke-dasharray: 60; stroke-dashoffset: 60; animation: gtree-grow 0.5s ease forwards; }
+.gtree-leaf.latest .gtree-pill { animation: notes-in 0.5s 0.25s ease both; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 12%, transparent); }
+@keyframes gtree-grow { to { stroke-dashoffset: 0; } }
+.gtree-ground { position: relative; height: 34px; margin: 0 8%; border-top: 4px solid var(--bark); border-radius: 50% 50% 0 0 / 14px 14px 0 0; text-align: center; }
+.gtree-ground span { position: relative; top: 6px; font-size: 0.76rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--bark); }
+@media (prefers-reduced-motion: reduce) { .gtree-leaf.latest .gtree-limb path, .gtree-leaf.latest .gtree-pill { animation: none; stroke-dashoffset: 0; } }
+/* The bird wheel (Families): the wheel, and beside it what's picked */
+.wheel-wrap { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: start; }   /* the wheel on top, as big as there's room for; what's picked below */
+.wheel { width: 100%; height: auto; max-width: 520px; display: block; margin: 0 auto; }
+.wheel-slice { fill-rule: evenodd; stroke: #fff; stroke-width: 1.2; cursor: pointer; transition: filter 0.15s ease; }
+.wheel-slice:hover, .wheel-slice:focus-visible { filter: brightness(0.9) saturate(1.3); outline: none; stroke: var(--ink); stroke-width: 2; }
+.wheel-slice.on { stroke: var(--ink); stroke-width: 2.5; }
+.wheel text { font: 600 11px var(--sans); fill: var(--ink); pointer-events: none; }
+.wheel-centre { fill: #fff; stroke: var(--rule); stroke-width: 1.5; }
+.wheel-centre[data-wheel-out] { cursor: pointer; }
+.wheel-centre[data-wheel-out]:focus-visible { outline: none; stroke: var(--green-soft); stroke-width: 3; }
+.wheel .wheel-centre-name { font: 600 14px var(--serif); fill: var(--green); }
+.wheel .wheel-centre-n { font: 400 11px var(--sans); fill: var(--ink-soft); }
+.wheel .wheel-centre-out { font: 400 10px var(--sans); fill: var(--ink-soft); }
+.wheel-info h4, .wheel-surprises h4 { margin: 0 0 6px; font: 600 1.05rem var(--serif); color: var(--green); }
+.wheel-info h4 i { font-weight: 400; color: var(--ink-soft); }
+.wheel-kids, .wheel-birds, .wheel-surprises ul { list-style: none; margin: 0; padding: 0; }
+.wheel-kids li, .wheel-birds li { margin: 3px 0; }
+.wheel-birds { max-height: 340px; overflow: auto; margin-bottom: 8px; }
+.wheel-tick { display: inline-block; width: 1.2em; color: var(--green); font-weight: 700; }
+.wheel-rel { color: var(--ink-soft); }
+.wheel-surprise { margin: 10px 0; padding: 8px 12px; border-left: 3px solid var(--kind-lifer); background: var(--paper); border-radius: 6px; }
+.wheel-surprise p { margin: 4px 0 0; }
+.wheel-notyet summary { cursor: pointer; color: var(--green); font-weight: 600; margin: 8px 0 4px; }
+.wheel .wheel-slice + text, .wheel text textPath { font: 600 11px var(--sans); }
+.wheel-source { margin-top: 10px; }

@@ -147,3 +147,64 @@ test('weights read naturally', () => {
   assert.equal(g(820), '820 g');
   assert.equal(g(10600), '10.6 kg');
 });
+
+test('GISS: today\'s ten are the same for everyone that day, and different the next; most points first, then the quickest', () => {
+  const pool = run('sizesPool_(CL, TR)'), daily = run('gissDaily_');
+  const a = daily(pool, CL, '2026-12-02'), b = daily(pool, CL, '2026-12-02'), c = daily(pool, CL, '2026-12-03');
+  assert.equal(a.birds.join(), b.birds.join());
+  assert.equal(a.options.map(o => o.join('-')).join(), b.options.map(o => o.join('-')).join());
+  assert.notEqual(a.birds.join(), c.birds.join());
+  assert.equal(a.birds.length, 10);
+  const r = run('gissRank_')([{ code: 'a', points: 21, seconds: 90 }, { code: 'b', points: 24, seconds: 300 }, { code: 'c', points: 21, seconds: 60 }]);
+  assert.deepEqual(r.map(x => x.code + x.place), ['b1', 'c2', 'a3']);
+  assert.equal(run('gissPattern_')([3, 2, 1, 0]), '🟩🟨🟧⬛');
+});
+
+test('the family tree (Open Tree of Life): every AviList family on it, and relatives where the genome studies put them', () => {
+  const data = read('tree.json'), idx = run('treeIndex_')(data.tree);
+  ctx.IDX = idx;
+  const families = new Set(CL.species.map(sp => sp.family));
+  assert.equal(data.missing.length, 0, 'not on the tree: ' + data.missing.join(', '));
+  families.forEach(f => assert.ok(idx.tip.has(f), f + ' is on the tree'));
+  const split = run('notesSplit_'), kestrel = bySci('Falco tinnunculus');
+  // Falcons' nearest relatives are parrots and songbirds, not hawks; flamingos' are grebes
+  assert.equal(split(idx, bySci('Psittacula krameri'), kestrel).kind, 'near');
+  assert.equal(split(idx, bySci('Passer domesticus'), kestrel).kind, 'near');
+  assert.equal(split(idx, bySci('Buteo buteo'), kestrel).kind, 'far');
+  assert.equal(split(idx, bySci('Falco peregrinus'), kestrel).kind, 'genus');
+  assert.equal(split(idx, bySci('Tachybaptus ruficollis'), bySci('Phoenicopterus roseus')).kind, 'near');
+  assert.match(run('notesTreeFeedback_')(idx, bySci('Psittacula krameri'), kestrel, TR), /^A close relative/);
+});
+
+test('Field notes on the real tree: each guess leaves fewer birds, and never rules the answer out', () => {
+  const still = run('notesStillFit_'), clues = run('notesClues_'), idx = ctx.IDX || run('treeIndex_')(read('tree.json').tree);
+  const tries = ['Anas platyrhynchos', 'Passer domesticus', 'Buteo buteo', 'Psittacula krameri', 'Columba livia', 'Turdus merula'].map(bySci).filter(Boolean);
+  run('notesPool_(CL, TR)').slice(0, 60).forEach(i => {
+    const sp = CL.species[i], g = tries.filter(x => x.i !== sp.i);
+    let last = Infinity;
+    for (let k = 0; k <= g.length; k++) {
+      const left = still(CL, TR, [], sp, g.slice(0, k), idx);
+      assert.ok(left.includes(sp.i), sp.common + ' after ' + k + ' guesses');
+      assert.ok(left.length <= last, sp.common + ': fewer or as many');
+      last = left.length;
+    }
+    assert.ok(still(CL, TR, clues(sp, TR.get(sp.sci), CL), sp, g, idx).includes(sp.i));
+  });
+});
+
+test('the bird wheel: every living bird counted once, in eleven groups, and every "surprising relative" true to the tree', () => {
+  const idx = run('treeIndex_')(read('tree.json').tree), w = run('wheelData_')(idx, CL, new Set([bySci('Falco tinnunculus').i]));
+  assert.equal(w.children.length, 11);
+  assert.equal(w.species, CL.species.filter(sp => !sp.extinct).length);
+  const fams = w.children.flatMap(g => g.children.flatMap(o => o.children.map(f => f.key)));
+  assert.equal(new Set(fams).size, fams.length, 'no family twice');
+  assert.equal(fams.length, new Set(CL.species.filter(sp => !sp.extinct).map(sp => sp.family)).size);
+  assert.equal(w.seen, 1);
+  // Each surprise: its relatives are the ones the tree puts nearest
+  const rel = run('wheelRelatives_'), want = { Falconidae: 'Psittacidae', Phoenicopteridae: 'Podicipedidae', Trochilidae: 'Apodidae', Bucerotidae: 'Upupidae',
+    Spheniscidae: 'Diomedeidae', Pelecanidae: 'Scopidae', Columbidae: 'Pteroclidae' };
+  run('WHEEL_SURPRISES_').forEach(([fam]) => {
+    const near = rel(idx, fam, fam === 'Falconidae' ? 200 : 5);
+    assert.ok(near.includes(want[fam]), fam + ': ' + near.slice(0, 5).join(', '));
+  });
+});

@@ -32,7 +32,7 @@ Life lists are also full of questions that a spreadsheet makes awkward to answer
 - **Friends:** share your list under a code and add friends by theirs: a leaderboard, what's new on their lists, the birds on their latest trips you haven't seen, and a side-by-side comparison. [More →](documentation/friends.md)
 - **Names to check:** every eBird name that doesn't match AviList, with an AI-assisted suggestion you accept or ignore.
 - **Ask your list:** questions in plain English, answered from your own data.
-- **Test yourself:** a quiz on your own lifers, by picture or by ear, on any group you name; Flyway, a daily word-search of birds; Field notes, a daily mystery bird a clue at a time; Pecking Order, a streak of size questions; and GISS, birds named from their shapes.
+- **Test yourself:** a quiz on your own lifers, by picture or by ear, on any group you name; Flyway, a daily word-search of birds; Field notes, a daily mystery bird found on its family tree; Pecking Order, a streak of size questions; and GISS, ten bird shapes a day (and practice); plus the bird wheel, every family arranged as the family tree arranges them.
 - **Milestones:** your first lifer, every 100th (and your 10th, 50th, 150th, 250th and 750th), your first and 100th family, each new country, and a note when a new file passes one.
 - **An app for the field:** install it on a phone ("Add to Home Screen"); it keeps a copy of the site, and your list if you tick the box, so it works without signal.
 - **Bird names in 45 languages.**
@@ -93,6 +93,7 @@ npm install && npm run check:screens   # the screens, in a real browser
 - **Bird descriptions:** [Wikipedia](https://en.wikipedia.org), CC BY-SA 4.0, each credited and linked in the fact file, fetched when it opens. The habits paragraph under it is written by code from AVONET and BIRDBASE.
 - **Bird illustrations:** [huashu-bird-sticker](https://github.com/alchaincyf/huashu-bird-sticker) v2.3.6 by Huashu (Bird Album), CC BY 4.0. AI-generated; resized for the icons.
 - **Bird traits:** AVONET (Tobias, J.A. et al. 2022, *Ecology Letters* 25: 581–597, https://doi.org/10.1111/ele.13898) and BIRDBASE v2025.1 (Şekercioğlu, Ç.H. et al. 2025, *Scientific Data*, https://doi.org/10.1038/s41597-025-05615-3), both CC BY 4.0, joined to AviList and converted to a smaller format. Wingspans: Fox, M.R., Brunton, E.A. & Shephard, J.M. (2026) Avian wingspan database: empirical and predicted wingspan for 10,618 flighted bird species, figshare, https://doi.org/10.6084/m9.figshare.32089083, CC BY 4.0.
+- **Family tree:** the [Open Tree of Life](https://opentreeoflife.org) synthetic tree (opentree16.1; Hinchliff et al. 2015, *PNAS* 112: 12764–12769), CC0, one species for each AviList family (`tools/fetch-tree.js`).
 - **AI:** OpenAI's GPT-OSS 120B on Groq, with Google Gemini as the backup, through Lyrebird.
 
 ## Rights

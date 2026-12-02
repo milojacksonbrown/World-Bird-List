@@ -167,7 +167,8 @@
       const shown = gapsAll ? gaps : gaps.slice(0, GAPS_FIRST), shownHave = famsAll ? have : have.slice(0, GAPS_FIRST);
       box.innerHTML = '<div class="sub-tabs" role="tablist" aria-label="Families" data-remember="lifelist.tab.families">' +
           '<button type="button" role="tab" id="fam-tab-have" data-tab="have" aria-controls="fam-have">Your families <span class="tab-count">' + num(have.length) + '</span></button>' +
-          '<button type="button" role="tab" id="fam-tab-gaps" data-tab="gaps" aria-controls="fam-gaps">Not seen yet <span class="tab-count">' + num(gaps.length) + '</span></button></div>' +
+          '<button type="button" role="tab" id="fam-tab-gaps" data-tab="gaps" aria-controls="fam-gaps">Not seen yet <span class="tab-count">' + num(gaps.length) + '</span></button>' +
+          '<button type="button" role="tab" id="fam-tab-wheel" data-tab="wheel" aria-controls="fam-wheel">Bird wheel</button></div>' +
         '<div id="fam-have" role="tabpanel" aria-labelledby="fam-tab-have"><h3>Your family collections</h3>' +
           '<p class="ai-note">How much of each family you\'ve seen, the closest to complete first' + (complete ? ': ' + num(complete) + ' complete' : '') + '. Open one for the birds you\'re missing.</p>' +
           '<ul class="fam-list">' + shownHave.map(f => '<li><details data-fam="' + esc(f.family) + '"><summary><span class="fam-name">' + esc(f.familyEn) + ' <i>' + esc(f.family) + '</i></span>' +
@@ -181,7 +182,10 @@
           return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 40) + '<span><span class="gap-name">' + esc(g.familyEn) + ' <i>' + esc(g.family) + '</i>' +
             (g.near.length ? '<span class="gap-near">Where you\'ve birded</span>' : '') + '</span>' +
             '<span class="gap-where">' + num(g.species) + ' species · ' + esc(g.regions.join(', ') || 'Worldwide') + ' · e.g. ' + birdButton(sp.sci, esc(sp.common)) + '</span></span></li>'; }).join('') + '</ul>' +
-        (gaps.length > GAPS_FIRST ? '<p class="count-detail-more"><button type="button" class="text-button" data-gaps-all>' + (gapsAll ? 'Show fewer' : 'Show all ' + num(gaps.length)) + '</button></p>' : '') + '</div>';
+        (gaps.length > GAPS_FIRST ? '<p class="count-detail-more"><button type="button" class="text-button" data-gaps-all>' + (gapsAll ? 'Show fewer' : 'Show all ' + num(gaps.length)) + '</button></p>' : '') + '</div>' +
+        // The bird wheel: every family, as the family tree arranges them (app.js: 67-wheel), drawn when its tab is chosen
+        '<div id="fam-wheel" role="tabpanel" aria-labelledby="fam-tab-wheel"><h3>The bird wheel</h3><div id="bird-wheel" class="bird-wheel"></div></div>';
+      box.querySelector('.sub-tabs').addEventListener('subtab', e => { if (e.detail === 'wheel') drawWheel(); });
       restoreSubTab(box.querySelector('.sub-tabs'));
     }
     redrawTrail();

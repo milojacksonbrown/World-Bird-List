@@ -303,7 +303,11 @@ async function shareW_(req, env) {
     if (o.problem) return o.problem;
     if (!(await takeW_(env, 'SCORE_', LYREBIRD.QUIZ_CAP))) return { ok: false, error: 'limit', message: 'Please try again tomorrow.' };
     const now = Date.now();
-    if (req.game === 'notes') {
+    if (req.game === 'giss') {
+      // A day's GISS: points (a) and seconds (b); only the first finish counts, kept a month
+      await env.DB.prepare('INSERT OR IGNORE INTO scores (code, game, day, a, b, bird, at) VALUES (?1, \'giss\', ?2, ?3, ?4, \'\', ?5)').bind(req.code, req.day, req.points, req.seconds, now).run();
+      await env.DB.prepare('DELETE FROM scores WHERE game = \'giss\' AND at < ?1').bind(now - 31 * 86400000).run();
+    } else if (req.game === 'notes') {
       // Only the first finish of a day counts
       await env.DB.prepare('INSERT OR IGNORE INTO scores (code, game, day, a, b, bird, at) VALUES (?1, \'notes\', ?2, ?3, ?4, ?5, ?6)').bind(req.code, req.day, req.clues, req.seconds, req.bird, now).run();
       await env.DB.prepare('DELETE FROM scores WHERE game = \'notes\' AND at < ?1').bind(now - 31 * 86400000).run();
@@ -321,7 +325,7 @@ async function shareW_(req, env) {
   if (req.op === 'scores') {
     const marks = req.codes.map((_, k) => '?' + (k + 3)).join(',');
     const rows = (await env.DB.prepare('SELECT code, a, b, bird FROM scores WHERE game = ?1 AND day = ?2 AND code IN (' + marks + ')').bind(req.game, req.day || '', ...req.codes).all()).results || [];
-    return { ok: true, game: req.game, ...(req.day ? { day: req.day } : {}), results: rows.map(r => (req.game === 'notes' ? { code: r.code, clues: r.a, seconds: r.b, bird: r.bird } : { code: r.code, best: r.a })) };
+    return { ok: true, game: req.game, ...(req.day ? { day: req.day } : {}), results: rows.map(r => (req.game === 'notes' ? { code: r.code, clues: r.a, seconds: r.b, bird: r.bird } : req.game === 'giss' ? { code: r.code, points: r.a, seconds: r.b } : { code: r.code, best: r.a })) };
   }
   if (req.op === 'flyways') {
     const marks = req.codes.map((_, k) => '?' + (k + 2)).join(',');

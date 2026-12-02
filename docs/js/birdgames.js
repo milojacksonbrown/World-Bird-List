@@ -182,10 +182,15 @@ function notesFits_(sp, t, shown) {
   });
 }
 
-/** The living birds that still fit the hints taken and the guesses made (species numbers). */
-function notesStillFit_(checklist, traits, shown, answer, guesses) {
+/** The living birds that still fit the hints taken and the guesses made (species numbers); on the real tree, given its index. */
+function notesStillFit_(checklist, traits, shown, answer, guesses, idx) {
+  guesses = guesses || [];
+  // On the real tree: where each guess parts from the mystery bird is worked out once, not once a bird
+  const pre = idx && answer ? guesses.map(g => ({ g, kind: notesSplit_(idx, g, answer).kind, m: treeMrca_(idx, answer.family, g.family), genus: notesGenus_(g) })) : null;
+  const treeFits = sp => sp.i === answer.i || pre.every(({ g, kind, m, genus }) => g.i !== sp.i && (kind === 'genus' ? notesGenus_(sp) === genus
+    : kind === 'family' ? sp.family === g.family && notesGenus_(sp) !== genus : sp.family !== g.family && treeMrca_(idx, sp.family, g.family) === m));
   return checklist.species.filter(sp => !sp.extinct && notesFits_(sp, traits && traits.get(sp.sci), shown) &&
-    (!answer || notesTreeFits_(sp, answer, guesses || []))).map(sp => sp.i);
+    (!answer || (pre ? treeFits(sp) : notesTreeFits_(sp, answer, guesses)))).map(sp => sp.i);
 }
 
 /**
@@ -311,5 +316,186 @@ function silhouetteRound_(pool, checklist, n, rnd) {
   return { birds, options };
 }
 
-if (typeof module !== 'undefined') module.exports = { NOTES_FIRST, NOTES_CHOSEN_, gamesKnown_, gamesSeed_, gamesShuffle_, gamesDays_, notesPool_, notesBird_, notesClues_,
-  notesLetters_, notesFits_, notesStillFit_, NOTES_ORDER_EN_, notesGenus_, notesShared_, notesBranches_, notesDepth_, notesTreeFits_, notesReveal_, notesHidden_, notesFeedback_, notesRank_, notesPattern_, SIZE_MEASURES_, sizesPool_, sizesRound_, sizesRank_, SILHOUETTE_POINTS, silhouetteRound_, gamesGrams_ };
+/** Today's GISS: ten birds and their names to pick from, the same for everyone that day. */
+function gissDaily_(pool, checklist, day) {
+  return silhouetteRound_(pool, checklist, 10, gamesSeed_('giss ' + day));
+}
+
+/** GISS results ranked: most points first, then the quickest; equal results share a place. */
+function gissRank_(results) {
+  const list = results.slice().sort((x, y) => y.points - x.points || x.seconds - y.seconds);
+  let place = 0;
+  return list.map((r, k) => { if (!k || r.points !== list[k - 1].points || r.seconds !== list[k - 1].seconds) place = k + 1; return Object.assign({ place }, r); });
+}
+
+/** A finished GISS round as squares, one a bird: 🟩 named from its shape, 🟨 once blurry, 🟧 once clear, ⬛ missed. */
+function gissPattern_(got) {
+  return got.map(p => ({ 3: '🟩', 2: '🟨', 1: '🟧' }[p] || '⬛')).join('');
+}
+
+// ---------- The real tree: how the bird families are related (docs/data/tree.json, from the Open Tree of Life) ----------
+
+/**
+ * The family tree, indexed: each node numbered, with its parent and how many families sit under it, and each
+ * family's tip. tree.json holds it as nested lists (a family's name at each tip).
+ * @return {{parent: number[], families: number[], tip: Map<string, number>, tips: string[][]}}
+ */
+function treeIndex_(tree) {
+  const parent = [], families = [], tip = new Map(), tips = [];
+  const walk = (n, up) => {
+    const id = parent.length;
+    parent.push(up); families.push(0); tips.push(null);
+    if (Array.isArray(n)) { const under = []; n.forEach(k => { const c = walk(k, id); under.push(...tips[c]); }); tips[id] = under; }
+    else { tip.set(n, id); tips[id] = [n]; }
+    families[id] = tips[id].length;
+    return id;
+  };
+  walk(tree, -1);
+  return { parent, families, tip, tips };
+}
+
+/** A family's line of ancestors, from the root of the tree to its own tip (node numbers); worked out once a family. */
+function treeLineage_(idx, family) {
+  const memo = idx.lines || (idx.lines = new Map());
+  if (memo.has(family)) return memo.get(family);
+  const out = [];
+  for (let n = idx.tip.has(family) ? idx.tip.get(family) : -1; n >= 0; n = idx.parent[n]) out.unshift(n);
+  memo.set(family, out);
+  return out;
+}
+
+/** The last ancestor two families share (a node number), or -1 if either isn't on the tree; worked out once a pair. */
+function treeMrca_(idx, a, b) {
+  const memo = idx.mrcas || (idx.mrcas = new Map()), key = a < b ? a + '|' + b : b + '|' + a;
+  if (memo.has(key)) return memo.get(key);
+  const la = treeLineage_(idx, a), lb = new Set(treeLineage_(idx, b));
+  let m = -1;
+  for (let k = la.length - 1; k >= 0; k--) if (lb.has(la[k])) { m = la[k]; break; }
+  memo.set(key, m);
+  return m;
+}
+
+/**
+ * Where a guess parts from the mystery bird, on the mystery bird's line: a position on its lineage (0, the root; the
+ * family's tip is lineage.length - 1; its genus one more), how close that is, and in words.
+ *   genus: the same genus; family: the same family, another genus; near: another family, but one of the two nearest
+ *   branchings above the mystery bird's family (falcons, for a parrot? no: for a falcon, parrots and songbirds are);
+ *   far: further back.
+ */
+function notesSplit_(idx, guess, answer) {
+  const line = treeLineage_(idx, answer.family), top = line.length - 1;
+  if (notesGenus_(guess) === notesGenus_(answer)) return { at: top + 1, kind: 'genus' };
+  if (guess.family === answer.family) return { at: top, kind: 'family' };
+  const m = treeMrca_(idx, guess.family, answer.family), at = line.indexOf(m);
+  if (at < 0) return { at: 0, kind: 'far' };                                  // (a family not on the tree)
+  return { at, kind: top - at <= 2 ? 'near' : 'far', steps: top - at };
+}
+
+/** How far up its line the guesses (and the family hint) have placed the mystery bird. */
+function notesKnown_(idx, answer, guesses, familyHint) {
+  const top = treeLineage_(idx, answer.family).length - 1;
+  return guesses.reduce((d, g) => Math.max(d, notesSplit_(idx, g, answer).at), familyHint ? top : 0);
+}
+
+/**
+ * Whether a bird could still be the mystery bird, from the guesses on the real tree: it isn't one of them, and it
+ * parts from each guess exactly where the mystery bird does (the same genus or family, or the same last shared
+ * ancestor). The answer always could.
+ */
+function notesTreeFitsIdx_(idx, sp, answer, guesses) {
+  if (sp.i === answer.i) return true;
+  return guesses.every(g => {
+    if (g.i === sp.i) return false;
+    const kind = notesSplit_(idx, g, answer).kind;
+    if (kind === 'genus') return notesGenus_(sp) === notesGenus_(g);
+    if (kind === 'family') return sp.family === g.family && notesGenus_(sp) !== notesGenus_(g);
+    return sp.family !== g.family && treeMrca_(idx, sp.family, g.family) === treeMrca_(idx, answer.family, g.family);
+  });
+}
+
+/** What a wrong guess tells you, from the real tree, and whether the mystery bird is heavier or lighter. */
+function notesTreeFeedback_(idx, guess, answer, traits) {
+  const split = notesSplit_(idx, guess, answer);
+  const parts = [split.kind === 'genus' ? 'Same genus, different bird.' : split.kind === 'family' ? 'Same family, different genus.'
+    : split.kind === 'near' ? 'A close relative: a neighbouring family.' : split.steps <= 4 ? 'Related, but further back.' : 'A distant branch.'];
+  const a = traits && traits.get(answer.sci), g = traits && traits.get(guess.sci);
+  if (a && g && a.mass && g.mass) {
+    const r = a.mass / g.mass;
+    parts.push(r > 1.25 ? 'The mystery bird is heavier.' : r < 0.8 ? 'The mystery bird is lighter.' : 'About the same weight.');
+  }
+  return parts.join(' ');
+}
+
+// ---------- The bird wheel: every family, arranged as the family tree arranges them ----------
+
+// The wheel's inner ring: eleven big groups most birdwatchers would recognise, each a run of related orders
+const WHEEL_GROUPS_ = [
+  ['Ostriches, emus and tinamous', ['Struthioniformes', 'Rheiformes', 'Tinamiformes', 'Casuariiformes', 'Apterygiformes']],
+  ['Waterfowl and gamebirds', ['Anseriformes', 'Galliformes']],
+  ['Pigeons, cuckoos and kin', ['Columbiformes', 'Pterocliformes', 'Mesitornithiformes', 'Cuculiformes', 'Otidiformes', 'Musophagiformes']],
+  ['Swifts, hummingbirds and nightjars', ['Caprimulgiformes', 'Steatornithiformes', 'Nyctibiiformes', 'Podargiformes', 'Aegotheliformes', 'Apodiformes']],
+  ['Cranes, rails and allies', ['Gruiformes', 'Opisthocomiformes']],
+  ['Waders, gulls and auks', ['Charadriiformes']],
+  ['Waterbirds and seabirds', ['Phoenicopteriformes', 'Podicipediformes', 'Phaethontiformes', 'Eurypygiformes', 'Gaviiformes', 'Sphenisciformes',
+    'Procellariiformes', 'Ciconiiformes', 'Suliformes', 'Pelecaniformes']],
+  ['Hawks, eagles and owls', ['Cathartiformes', 'Accipitriformes', 'Strigiformes']],
+  ['Kingfishers, woodpeckers and kin', ['Coliiformes', 'Leptosomiformes', 'Trogoniformes', 'Bucerotiformes', 'Coraciiformes', 'Piciformes']],
+  ['Falcons and parrots', ['Cariamiformes', 'Falconiformes', 'Psittaciformes']],
+  ['Songbirds', ['Passeriformes']],
+];
+
+// Relatives the tree shows that most people wouldn't guess (each checked against tree.json in the tests)
+const WHEEL_SURPRISES_ = [
+  ['Falconidae', 'Falcons are closer to parrots and songbirds than to hawks and eagles: their hooked beaks evolved separately.'],
+  ['Phoenicopteridae', 'Flamingos\' closest relatives are the grebes.'],
+  ['Trochilidae', 'Hummingbirds are the swifts\' closest relatives.'],
+  ['Bucerotidae', 'Hornbills are close kin of the hoopoes.'],
+  ['Spheniscidae', 'Penguins sit beside the albatrosses and petrels.'],
+  ['Pelecanidae', 'Pelicans\' nearest relatives are the Hamerkop and the Shoebill.'],
+  ['Columbidae', 'Pigeons and doves are closest to the sandgrouse and mesites.'],
+];
+
+/**
+ * The wheel's rings, as a tree: big groups, then orders, then families, in the family tree's order (so neighbouring
+ * slices are relatives). Each node: { key, level, name, latin, species (living), seen, children }.
+ * @param {Set<number>} seen  your species numbers
+ */
+function wheelData_(idx, checklist, seen) {
+  const groupOf = new Map();
+  WHEEL_GROUPS_.forEach(([name, orders]) => orders.forEach(o => groupOf.set(o, name)));
+  const fam = new Map();
+  checklist.species.forEach(sp => {
+    if (sp.extinct) return;
+    const f = fam.get(sp.family) || { key: sp.family, level: 'family', name: sp.familyEn || sp.family, latin: sp.family, order: sp.order, species: 0, seen: 0 };
+    f.species++; if (seen && seen.has(sp.i)) f.seen++;
+    fam.set(sp.family, f);
+  });
+  // Families in the tree's order (a family not on the tree goes at the end of its order)
+  const order = idx ? idx.tips[0].filter(f => fam.has(f)) : [];
+  fam.forEach((f, k) => { if (!order.includes(k)) order.push(k); });
+  const root = { key: 'birds', level: 'root', name: 'All birds', latin: 'Aves', species: 0, seen: 0, children: [] };
+  const byGroup = new Map(), byOrder = new Map();
+  order.forEach(k => {
+    const f = fam.get(k), gName = groupOf.get(f.order) || 'Other birds';
+    let g = byGroup.get(gName);
+    if (!g) { g = { key: 'group:' + gName, level: 'group', name: gName, latin: '', species: 0, seen: 0, children: [] }; byGroup.set(gName, g); root.children.push(g); }
+    let o = byOrder.get(f.order);
+    if (!o) { o = { key: 'order:' + f.order, level: 'order', name: NOTES_ORDER_EN_[f.order] || f.order, latin: f.order, species: 0, seen: 0, children: [] }; byOrder.set(f.order, o); g.children.push(o); }
+    o.children.push(f);
+    [o, g, root].forEach(x => { x.species += f.species; x.seen += f.seen; });
+  });
+  return root;
+}
+
+/** A family's nearest relatives on the tree: the families that branch off closest to it (up to n). */
+function wheelRelatives_(idx, family, n) {
+  if (!idx || !idx.tip.has(family)) return [];
+  const out = [];
+  for (let t = idx.parent[idx.tip.get(family)]; t >= 0 && out.length < n; t = idx.parent[t]) {
+    idx.tips[t].forEach(f => { if (f !== family && !out.includes(f) && out.length < n) out.push(f); });
+  }
+  return out;
+}
+
+if (typeof module !== 'undefined') module.exports = { WHEEL_GROUPS_, WHEEL_SURPRISES_, wheelData_, wheelRelatives_, treeIndex_, treeLineage_, treeMrca_, notesSplit_, notesKnown_, notesTreeFitsIdx_, notesTreeFeedback_, NOTES_FIRST, NOTES_CHOSEN_, gamesKnown_, gamesSeed_, gamesShuffle_, gamesDays_, notesPool_, notesBird_, notesClues_,
+  notesLetters_, notesFits_, notesStillFit_, NOTES_ORDER_EN_, notesGenus_, notesShared_, notesBranches_, notesDepth_, notesTreeFits_, notesReveal_, notesHidden_, notesFeedback_, notesRank_, notesPattern_, SIZE_MEASURES_, sizesPool_, sizesRound_, sizesRank_, SILHOUETTE_POINTS, silhouetteRound_, gissDaily_, gissRank_, gissPattern_, gamesGrams_ };

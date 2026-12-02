@@ -7,8 +7,15 @@
   let notesPool = null, sizesPool = null, knownPool = null;
 
   /** The trait data and the pools of birds the games draw from (fetched once). false if the traits couldn't be had. */
+  // How the bird families are related (the Open Tree of Life), for Field notes and the bird wheel: fetched once
+  let treeIdx = null, treeLoading = null;
+  function loadTree() {
+    treeLoading = treeLoading || fetch('data/tree.json').then(r => (r.ok ? r.json() : null)).catch(() => null)
+      .then(t => { treeIdx = t && t.tree ? treeIndex_(t.tree) : null; return treeIdx; });
+    return treeLoading;
+  }
   async function gamesReady() {
-    await loadTraits();
+    await Promise.all([loadTraits(), loadTree()]);
     if (!traits || !traits.size) return false;
     notesPool = notesPool || notesPool_(checklist, traits, hasSticker);
     sizesPool = sizesPool || sizesPool_(checklist, traits, hasSticker);
@@ -109,39 +116,63 @@
   const notesShown = () => notes.all.slice(0, notes.done ? notes.all.length : notes.hints);
   function notesFitList() {
     const answer = checklist.species[notes.i], guesses = notes.guesses.map(g => checklist.species[g]);
-    return notesCandidates(notesStillFit_(checklist, traits, notes.all.slice(0, notes.hints), answer, guesses));
+    return notesCandidates(notesStillFit_(checklist, traits, notes.all.slice(0, notes.hints), answer, guesses, treeIdx));
   }
 
+  /** What a wrong guess says: from the real tree when it's loaded, else from the checklist's order, family and genus. */
+  const notesSay = (g, sp) => (treeIdx && treeIdx.tip.has(sp.family) && treeIdx.tip.has(g.family) ? notesTreeFeedback_(treeIdx, g, sp, traits) : notesFeedback_(g, sp, traits));
+  let notesOrderOf = null;                                       // family -> its order, for where an order's branch begins
   /**
-   * The tree, left to right: Birds, then the mystery bird's order, family and genus as far as the guesses (or the family
-   * hint) have placed it, in green; each wrong guess hangs below the branch where it parts from the mystery bird, in
-   * red, or orange if it's close (the same family or genus); the mystery bird at the end (green once it's named).
+   * The tree, growing upwards: roots ("all birds") at the bottom; the trunk is the mystery bird's line of ancestors
+   * (from the real family tree), green as far as the guesses have placed it, then dashed up to the "?"; each wrong
+   * guess grows a branch off the trunk where it parts from the mystery bird (low for a distant bird, high for a close
+   * one), red, or orange if it's close; the order, family and genus are named on the trunk once known.
    */
   function notesTree(sp) {
     const guesses = notes.guesses.map(g => checklist.species[g]), latest = notes.guesses[notes.guesses.length - 1];
     const familyHint = notes.all.slice(0, notes.hints).some(c => c.kind === 'family');
-    const depth = notes.done ? 3 : Math.max(notesDepth_(sp, guesses), familyHint ? 2 : 0);
-    const branches = notesBranches_(sp).slice(0, depth + 1);
+    const useTree = !!(treeIdx && treeIdx.tip.has(sp.family) && guesses.every(g => treeIdx.tip.has(g.family)));
+    // The line: positions 0 (all birds) to top (its family), then its genus (top + 1)
+    const line = useTree ? treeLineage_(treeIdx, sp.family) : [0, 1, 2];
+    const top = line.length - 1;
+    const split = g => useTree ? notesSplit_(treeIdx, g, sp) : (() => { const l = notesShared_(g, sp); return { at: l === 3 ? top + 1 : l === 2 ? top : l === 1 ? 1 : 0, kind: l === 3 ? 'genus' : l === 2 ? 'family' : l === 1 ? 'near' : 'far' }; })();
+    const known = notes.done ? top + 1 : Math.max(familyHint ? top : 0, ...guesses.map(g => split(g).at), 0);
+    // Where its order's branch begins: the lowest point on the line with only its order's families above it
+    if (!notesOrderOf) { notesOrderOf = new Map(); checklist.species.forEach(x => notesOrderOf.set(x.family, x.order)); }
+    const orderAt = useTree ? line.findIndex(n => treeIdx.tips[n].every(f => notesOrderOf.get(f) === sp.order)) : 1;
+    const label = at => at === top + 1 ? 'Genus <i>' + esc(notesGenus_(sp)) + '</i>'
+      : at === top ? 'Family · ' + esc(sp.familyEn || sp.family) + ' <i>' + esc(sp.family) + '</i>'
+      : at === orderAt ? 'Order · ' + esc(((NOTES_ORDER_EN_[sp.order] || sp.order).charAt(0).toUpperCase() + (NOTES_ORDER_EN_[sp.order] || sp.order).slice(1))) + ' <i>' + esc(sp.order) + '</i>' : '';
+    // The heights shown: the ground, each branching, and the order, family and genus once they're known
+    const at = new Set([0]);
+    guesses.forEach(g => at.add(split(g).at));
+    if (orderAt >= 0 && orderAt <= known) at.add(orderAt);
+    if (known >= top) at.add(top);
+    if (known >= top + 1) at.add(top + 1);
+    const rows = [...at].filter(a => a <= known).sort((a, b) => b - a);
     const fit = notes.done ? 0 : notesFitList().length;
-    const label = b => b.level === 0 ? 'Birds' : b.level === 3 ? 'Genus <i>' + esc(b.latin) + '</i>'
-      : esc(b.name.charAt(0).toUpperCase() + b.name.slice(1)) + ' <i>' + esc(b.latin) + '</i>';
-    const kind = ['Order', 'Family', 'Genus'];
-    const step = (b, k) => {
-      // The guesses that part from the mystery bird here: a guess that went as far as the family or genus is close
-      const off = guesses.filter(g => notesShared_(g, sp) === b.level);
-      return '<li class="ntree-step on">' + (b.level ? '<span class="ntree-rank">' + kind[b.level - 1] + '</span>' : '<span class="ntree-rank">Start</span>') +
-        '<span class="ntree-node">' + label(b) + '</span>' +
-        (off.length ? '<ul class="ntree-off">' + off.map(g => {
-          const close = b.level >= 2, why = notesFeedback_(g, sp, traits).split('. ').slice(1).join('. ');
-          return '<li class="ntree-guess ' + (close ? 'close' : 'wrong') + (g.i === latest && !notes.done ? ' latest' : '') + '">' + birdIcon(g.sci, g.family, g.order, 22) +
-            '<span><span class="ntree-name">' + esc(g.common) + '</span>' + (why ? '<span class="ntree-why">' + esc(why) + '</span>' : '') + '</span></li>';
-        }).join('') + '</ul>' : '') + '</li>';
+    const leaf = (g, side) => {
+      const k = split(g).kind, why = notesSay(g, sp);
+      const limb = side === 'right' ? 'M0 26 C 18 26, 14 8, 34 8' : 'M34 26 C 16 26, 20 8, 0 8';
+      return '<div class="gtree-leaf ' + (k === 'far' ? 'far' : 'near') + (g.i === latest && !notes.done ? ' latest' : '') + '">' +
+        '<svg class="gtree-limb" viewBox="0 0 34 30" aria-hidden="true"><path d="' + limb + '"/></svg>' +
+        '<span class="gtree-pill">' + birdIcon(g.sci, g.family, g.order, 22) + '<span><span class="gtree-name">' + esc(g.common) + '</span><span class="gtree-why">' + esc(why) + '</span></span></span></div>';
     };
-    const end = '<li class="ntree-step ntree-mystery' + (notes.done && !notes.gaveUp ? ' found' : '') + '"><span class="ntree-rank">' + (notes.done ? 'Species' : 'Mystery bird') + '</span>' +
-      '<span class="ntree-node">' + (notes.done ? esc(sp.common) + ' <i>' + esc(sp.sci) + '</i>'
-        : '<strong>?</strong> ' + (fit <= 1 ? 'only one bird fits' : '<strong>' + num(fit) + '</strong> birds still fit')) + '</span></li>';
-    return '<div class="ntree" aria-label="Where the mystery bird sits among the birds guessed"><ol class="ntree-path' + (notes.done && !notes.gaveUp ? ' complete' : '') + '">' + branches.map(step).join('') + end + '</ol>' +
-      '<p class="ntree-key"><span class="on">the mystery bird\'s branch</span><span class="close">close: same family or genus</span><span class="wrong">a different branch</span></p></div>';
+    const body = rows.map((a, r) => {
+      const off = guesses.filter(g => split(g).at === a), side = r % 2 ? 'left' : 'right', other = side === 'left' ? 'right' : 'left';
+      const lab = a ? label(a) : '';
+      const leaves = off.map(g => leaf(g, side)).join('');
+      const sides = { [side]: leaves, [other]: lab ? '<span class="gtree-label">' + lab + '</span>' : '' };
+      return '<div class="gtree-row' + (off.length ? ' branching' : '') + '"><div class="gtree-side left">' + sides.left + '</div><div class="gtree-trunk"><span class="gtree-knot"></span></div>' +
+        '<div class="gtree-side right">' + sides.right + '</div></div>';
+    }).join('');
+    const crown = notes.done
+      ? '<div class="gtree-crown found">' + gamePic(sp, 72, 'gtree-bird', sp.common) + '<span class="gtree-label found">' + esc(sp.common) + ' <i>' + esc(sp.sci) + '</i></span></div>'
+      : '<div class="gtree-crown"><span class="gtree-mystery"><strong>?</strong> ' + (fit <= 1 ? 'only one bird fits' : '<strong>' + num(fit) + '</strong> birds still fit') + '</span></div>';
+    return '<div class="gtree' + (notes.done && !notes.gaveUp ? ' complete' : '') + '" role="img" aria-label="' + esc('The tree so far: ' + (guesses.length ? guesses.map(g => g.common + ', ' + notesSay(g, sp).split('. ')[0].toLowerCase()).join('; ') : 'no guesses yet')) + '">' +
+      crown + (notes.done ? '' : '<div class="gtree-unknown" aria-hidden="true"></div>') + body +
+      '<div class="gtree-ground"><span>All birds</span></div></div>' +
+      '<p class="ntree-key"><span class="on">the mystery bird\'s line</span><span class="close">close: a neighbouring family, or the same family or genus</span><span class="wrong">a more distant branch</span></p>';
   }
 
   async function renderNotes(say) {
@@ -188,7 +219,7 @@
       '<label><input type="radio" name="notes-mode" value="daily"' + (notes.mine ? '' : ' checked') + '> Today\'s bird <span class="quiz-optional">(everyone\'s)</span></label>' +
       '<label><input type="radio" name="notes-mode" value="mine"' + (notes.mine ? ' checked' : '') + (enoughMine ? '' : ' disabled') + '> From your list <span class="quiz-optional">(any time)</span></label></fieldset>';
     box.innerHTML = modes + '<p class="notes-head"><strong>Field notes</strong> · ' + (notes.mine ? 'one of your birds' : esc(date)) + '</p>' +
-      '<p class="caption notes-intro">Guess the mystery bird. Each guess lands on the tree beside it: the further down it goes with the mystery bird, the closer you are. Stuck? Take a hint. Every guess and hint is a try: the fewer, the better.</p>' +
+      '<p class="caption notes-intro">Guess the mystery bird. Each guess grows a branch on its family tree, where it parts from the mystery bird: the higher up, the closer the relative. Stuck? Take a hint. Every guess and hint is a try: the fewer, the better.</p>' +
       notesTree(sp) + hints + '<p class="notes-say" aria-live="polite">' + (say || '') + '</p>' + body;
     if (!notes.done) { const input = $('#notes-input'); if (input && say !== undefined) input.focus({ preventScroll: true }); }
   }
@@ -268,7 +299,7 @@
     notes.guesses.push(named);
     notes.log.push('g');
     notesSave();
-    renderNotes('Not the ' + esc(checklist.species[named].common) + '. ' + esc(notesFeedback_(checklist.species[named], sp, traits)));
+    renderNotes('Not the ' + esc(checklist.species[named].common) + '. ' + esc(notesSay(checklist.species[named], sp)));
   });
   $('#notes-game').addEventListener('click', async e => {
     const pick = e.target.closest('[data-notes-guess]');
@@ -414,8 +445,11 @@
   }
 
   // ---------- GISS: name the shape ----------
-  const SHAPES_LENGTH = 10;
-  let shapes = null;                    // { from, birds, options, k, stage, score, picked (index or null) }
+  // Two ways to play: today's ten (the same for everyone, once a day, with a streak and a board with friends), or
+  // practice, as often as you like, from your lifers or from well-known birds.
+  const SHAPES_LENGTH = 10, GISS_DAYS_KEY = 'lifelist.gissDays', GISS_STREAK_KEY = 'lifelist.gissStreak', GISS_MODE_KEY = 'lifelist.gissMode';
+  let gissMode = flyRead(GISS_MODE_KEY) === 'practice' ? 'practice' : 'daily';
+  let shapes = null;                    // { daily, day, from, birds, options, k, stage, score, picked (index or null), got: [points], started, done, seconds, sent }
   function shapesPool(from) {
     if (from === 'lifers' && current) {
       const mine = quizPool_(current.d.lifers, checklist, stickers).map(sp => sp.i);
@@ -423,23 +457,53 @@
     }
     return knownPool;
   }
+  const gissToday = () => isoDay_(new Date());
+  function gissSave() {
+    if (!shapes || !shapes.daily) return;
+    const days = flyRead(GISS_DAYS_KEY) || {};
+    days[shapes.day] = { k: shapes.k, stage: shapes.stage, score: shapes.score, picked: shapes.picked, got: shapes.got, started: shapes.started, done: !!shapes.done, seconds: shapes.seconds || 0, sent: !!shapes.sent };
+    Object.keys(days).sort().slice(0, -60).forEach(k => delete days[k]);
+    flyWrite(GISS_DAYS_KEY, days);
+  }
+  /** Today's ten (where you left them), or a fresh practice round. */
+  function gissStart(fresh) {
+    if (gissMode === 'daily') {
+      const day = gissToday(), round = gissDaily_(knownPool, checklist, day), saved = (flyRead(GISS_DAYS_KEY) || {})[day];
+      shapes = Object.assign({ daily: true, day, from: 'known', birds: round.birds, options: round.options, k: 0, stage: 0, score: 0, picked: null, got: [], started: Date.now() }, saved || {});
+      return;
+    }
+    const rec = flyRead(SHAPES_KEY) || { best: 0, from: 'lifers' };
+    const from = fresh && fresh.from ? fresh.from : (shapes && !shapes.daily && shapes.from) || rec.from || 'lifers';
+    const pool = shapesPool(from), round = silhouetteRound_(pool, checklist, SHAPES_LENGTH, Math.random);
+    shapes = { daily: false, from: pool === knownPool ? 'known' : 'lifers', birds: round.birds, options: round.options, k: 0, stage: 0, score: 0, picked: null, got: [] };
+  }
   async function renderShapes(fresh) {
     const box = $('#shapes-game');
     if (!current) return;
     if (!(await gamesReady())) { box.innerHTML = gamesNoData; return; }
+    if (!shapes || fresh || shapes.daily !== (gissMode === 'daily') || (shapes.daily && shapes.day !== gissToday())) gissStart(fresh);
     const rec = flyRead(SHAPES_KEY) || { best: 0, from: 'lifers' };
-    if (!shapes || fresh) {
-      const from = fresh && fresh.from ? fresh.from : (shapes && shapes.from) || rec.from || 'lifers';
-      const pool = shapesPool(from), round = silhouetteRound_(pool, checklist, SHAPES_LENGTH, Math.random);
-      shapes = { from: pool === knownPool ? 'known' : 'lifers', birds: round.birds, options: round.options, k: 0, stage: 0, score: 0, picked: null };
-    }
+    const modes = '<fieldset class="quiz-choice notes-modes"><legend class="visually-hidden">Which round</legend>' +
+      '<label><input type="radio" name="giss-mode" value="daily"' + (shapes.daily ? ' checked' : '') + '> Today\'s ten <span class="quiz-optional">(everyone\'s)</span></label>' +
+      '<label><input type="radio" name="giss-mode" value="practice"' + (shapes.daily ? '' : ' checked') + '> Practice <span class="quiz-optional">(any time)</span></label></fieldset>';
     const enoughLifers = quizPool_(current.d.lifers, checklist, stickers).length >= 12;
-    const choose = '<fieldset class="quiz-choice shapes-from"><legend>Birds from</legend>' +
+    const choose = shapes.daily ? '' : '<fieldset class="quiz-choice shapes-from"><legend>Birds from</legend>' +
       '<label><input type="radio" name="shapes-from" value="lifers"' + (shapes.from === 'lifers' ? ' checked' : '') + (enoughLifers ? '' : ' disabled') + '> Your lifers</label>' +
       '<label><input type="radio" name="shapes-from" value="known"' + (shapes.from === 'known' ? ' checked' : '') + '> Well-known birds</label></fieldset>';
+    const max = SHAPES_LENGTH * SILHOUETTE_POINTS[0];
     if (shapes.k >= shapes.birds.length) {
-      const best = Math.max(rec.best || 0, shapes.score), max = SHAPES_LENGTH * SILHOUETTE_POINTS[0];
-      box.innerHTML = '<div class="quiz-result"><p class="quiz-ask">' + num(shapes.score) + ' points out of ' + num(max) + '</p>' +
+      if (shapes.daily) {
+        const pattern = gissPattern_(shapes.got), streak = flyRead(GISS_STREAK_KEY);
+        const date = new Date(shapes.day + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+        const text = 'Life List GISS, ' + date + ': ' + pattern + ' (' + shapes.score + '/' + max + ')';
+        box.innerHTML = modes + '<div class="quiz-result"><p class="quiz-ask">' + num(shapes.score) + ' points out of ' + num(max) + '</p>' +
+          '<p class="fly-pattern">' + pattern + '</p>' +
+          (streak && streak.last === shapes.day ? '<p>' + num(streak.streak) + ' day' + (streak.streak === 1 ? '' : 's') + ' in a row. Ten new shapes tomorrow; practise any time.</p>' : '') +
+          '<p><button type="button" class="button" data-shapes="copy" data-text="' + esc(text) + '">Copy your result</button> <span class="giss-copied ai-note" aria-live="polite"></span></p></div>';
+        return;
+      }
+      const best = Math.max(rec.best || 0, shapes.score);
+      box.innerHTML = modes + '<div class="quiz-result"><p class="quiz-ask">' + num(shapes.score) + ' points out of ' + num(max) + '</p>' +
         (shapes.score > (rec.best || 0) && shapes.score ? '<p class="quiz-right">Your best yet!</p>' : '<p>Your best: ' + num(best) + '.</p>') +
         '<button type="button" class="button primary" data-shapes="again">Play again</button></div>' + choose;
       return;
@@ -451,53 +515,118 @@
       return '<button type="button" class="button quiz-option' + cls + '" data-shapes-pick="' + i + '"' + (answered ? ' disabled' : '') + '>' + esc(o.common) + '</button>';
     }).join('');
     const right = answered && shapes.picked === sp.i, got = right ? SILHOUETTE_POINTS[shapes.stage] : 0;
-    box.innerHTML = '<p class="quiz-top"><span>Bird ' + num(shapes.k + 1) + ' of ' + num(shapes.birds.length) + '</span><span>' + num(shapes.score) + ' points</span></p>' +
+    box.innerHTML = modes + '<p class="quiz-top"><span>' + (shapes.daily ? 'Today\'s ten · ' : '') + 'Bird ' + num(shapes.k + 1) + ' of ' + num(shapes.birds.length) + '</span><span>' + num(shapes.score) + ' points</span></p>' +
       '<figure class="quiz-picture shapes-picture stage-' + stage + '">' + gamePic(sp, 300, 'shapes-pic', answered ? sp.common : 'A bird\'s silhouette to name') + '</figure>' +
       '<p class="quiz-ask">' + (answered ? (right ? 'Right! +' + got + (got === 1 ? ' point' : ' points') : 'It\'s the ' + esc(sp.common)) : ['Whose shape is this?', 'A little clearer…', 'Now in full'][stage]) + '</p>' +
       '<div class="quiz-options">' + buttons + '</div>' +
       '<p class="shapes-actions">' + (answered
         ? '<button type="button" class="button primary" data-shapes="next">' + (shapes.k + 1 < shapes.birds.length ? 'Next bird' : 'See your score') + '</button> ' + gameLink(sp)
         : shapes.stage < 2 ? '<button type="button" class="button" data-shapes="clearer">Show it clearer (' + SILHOUETTE_POINTS[shapes.stage + 1] + (SILHOUETTE_POINTS[shapes.stage + 1] === 1 ? ' point' : ' points') + ' then)</button>' : '') + '</p>' +
-      '<p class="ai-note">' + SILHOUETTE_POINTS.join(', ') + ' points for a bird named from its shape, a blurry picture or the clear one.</p>' + choose;
+      '<p class="ai-note">' + SILHOUETTE_POINTS.join(', ') + ' points for a bird named from its shape, a blurry picture or the clear one.' + (shapes.daily ? ' Today\'s ten are the same for everyone, once a day.' : '') + '</p>' + choose;
     if (answered) { const next = box.querySelector('[data-shapes="next"]'); if (next) next.focus({ preventScroll: true }); }
   }
-  $('#shapes-game').addEventListener('click', e => {
+  function gissFinish() {
+    if (shapes.daily) {
+      shapes.done = true;
+      shapes.seconds = Math.max(1, Math.round((Date.now() - (shapes.started || Date.now())) / 1000));
+      flyWrite(GISS_STREAK_KEY, dailyAfter_(flyRead(GISS_STREAK_KEY), shapes.day, 1));
+      gissSave();
+      setTimeout(gissSend, 0);
+    } else {
+      const rec = flyRead(SHAPES_KEY) || { best: 0 };
+      flyWrite(SHAPES_KEY, Object.assign(rec, { best: Math.max(rec.best || 0, shapes.score), from: shapes.from }));
+    }
+  }
+  $('#shapes-game').addEventListener('click', async e => {
     const pick = e.target.closest('[data-shapes-pick]'), go = e.target.closest('[data-shapes]');
     if (pick && shapes && shapes.picked === null) {
       shapes.picked = +pick.dataset.shapesPick;
-      if (shapes.picked === shapes.birds[shapes.k]) shapes.score += SILHOUETTE_POINTS[shapes.stage];
+      const pts = shapes.picked === shapes.birds[shapes.k] ? SILHOUETTE_POINTS[shapes.stage] : 0;
+      shapes.score += pts;
+      shapes.got = (shapes.got || []).concat([pts]);
+      gissSave();
       renderShapes();
-    } else if (go && go.dataset.shapes === 'clearer') { shapes.stage = Math.min(2, shapes.stage + 1); renderShapes(); }
+    } else if (go && go.dataset.shapes === 'clearer') { shapes.stage = Math.min(2, shapes.stage + 1); gissSave(); renderShapes(); }
     else if (go && go.dataset.shapes === 'next') {
       shapes.k++; shapes.stage = 0; shapes.picked = null;
-      if (shapes.k >= shapes.birds.length) { const rec = flyRead(SHAPES_KEY) || { best: 0 }; flyWrite(SHAPES_KEY, Object.assign(rec, { best: Math.max(rec.best || 0, shapes.score), from: shapes.from })); }
+      if (shapes.k >= shapes.birds.length) gissFinish(); else gissSave();
       renderShapes();
     } else if (go && go.dataset.shapes === 'again') renderShapes(true);
+    else if (go && go.dataset.shapes === 'copy') {
+      try { await navigator.clipboard.writeText(go.dataset.text); $('#shapes-game .giss-copied').textContent = 'Copied: send it to a friend.'; }
+      catch (err) { $('#shapes-game .giss-copied').textContent = go.dataset.text; }
+    }
   });
   $('#shapes-game').addEventListener('change', e => {
+    if (e.target.name === 'giss-mode') {
+      gissMode = e.target.value === 'practice' ? 'practice' : 'daily';
+      flyWrite(GISS_MODE_KEY, gissMode);
+      shapes = null;
+      renderShapes();
+      gissFriends();
+      return;
+    }
     if (e.target.name !== 'shapes-from') return;
     const rec = flyRead(SHAPES_KEY) || { best: 0 };
     flyWrite(SHAPES_KEY, Object.assign(rec, { from: e.target.value }));
     renderShapes({ from: e.target.value });
   });
 
+  async function gissSend() {
+    const mine = readStore(SHARE_KEY, null);
+    if (!mine || !shapes || !shapes.daily || !shapes.done || shapes.sent) return;
+    try {
+      const reply = await askLyrebird({ action: 'share', op: 'score', game: 'giss', code: mine.code, editKey: mine.editKey, day: shapes.day, points: shapes.score, seconds: shapes.seconds });
+      if (reply && reply.ok) { shapes.sent = true; gissSave(); }
+    } catch (e) { /* sent next time */ }
+    gissFriends();
+  }
+  // Today's board with friends: under the game (on today's ten), and in Friends' Challenges
+  async function gissFriends() {
+    const here = $('#shapes-friends'), boxes = [here, $('#friend-giss')];
+    if (!current || !(await gamesReady())) return;
+    const codes = gamesCodes(boxes, 'GISS');
+    here.hidden = gissMode !== 'daily';
+    if (!codes) return;
+    const day = gissToday(), saved = (flyRead(GISS_DAYS_KEY) || {})[day];
+    if (saved && saved.done && !saved.sent && shapes && shapes.daily && shapes.day === day) { gissSend(); return; }
+    let list = null;
+    try {
+      const reply = await askLyrebird({ action: 'share', op: 'scores', game: 'giss', day, codes });
+      if (!reply || !reply.ok) throw new Error('no answer');
+      list = gissRank_(reply.results);
+    } catch (e) { list = null; }
+    const html = gamesBoard('Today\'s GISS with friends', list,
+      r => '<span class="fly-hint-count">' + num(r.points) + ' / 30</span><span class="fly-time">' + flyTime(r.seconds) + '</span>',
+      list ? 'No one has played today\'s ten yet.' : 'Today\'s results couldn\'t be fetched just now.') +
+      '<p class="ai-note">Most points first; the quickest among equals. Only your first go counts.</p>';
+    boxes.forEach(b => { b.innerHTML = html; });
+    boxes[1].hidden = false;
+    here.hidden = gissMode !== 'daily';
+  }
+
   // Friends' Challenges: each board fetched when its tab is chosen
   $('#challenge-tabs').addEventListener('subtab', e => {
     if (e.detail === 'flyway') flyFriends();
     if (e.detail === 'notes') notesFriends();
     if (e.detail === 'sizes') sizesFriends();
+    if (e.detail === 'giss') gissFriends();
   });
 
   // Each game is drawn when its tab is chosen; the section's Reset button starts the one on screen again
   $('#games-tabs').addEventListener('subtab', e => {
     if (e.detail === 'notes') { renderNotes(); notesFriends(); }
     if (e.detail === 'sizes') { renderSizes(); sizesFriends(); }
-    if (e.detail === 'shapes') renderShapes();
+    if (e.detail === 'shapes') { renderShapes(); gissFriends(); }
   });
   $('#quiz-reset').addEventListener('click', () => {
     const on = name => $('#games-tab-' + name).getAttribute('aria-selected') === 'true';
     if (on('sizes')) renderSizes(true);
-    if (on('shapes')) renderShapes(true);
+    if (on('shapes')) {
+      // Today's ten start again (unless the result's been sent: it stays on the board); practice, a new round
+      if (shapes && shapes.daily && !shapes.sent) { const days = flyRead(GISS_DAYS_KEY) || {}; delete days[shapes.day]; flyWrite(GISS_DAYS_KEY, days); shapes = null; renderShapes(); }
+      else if (shapes && !shapes.daily) renderShapes(true);
+    }
     if (on('notes') && notes && notes.mine) { notesStart(true).then(() => renderNotes('A new bird.')); return; }
     if (on('notes') && notes && !notes.sent) {
       // Today's bird from the first clue again (a result already sent stays on the board with friends)
