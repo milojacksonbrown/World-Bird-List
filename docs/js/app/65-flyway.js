@@ -8,7 +8,7 @@
   let flyPick = [];                     // the squares traced so far: [[row, col], …]
   let flyDragging = false, flyMoved = false;
   let flyJust = -1, flySweep = false, flyArrive = false;
-  let flyGiveUpAsk = false;             // "I give up" pressed once: asking to be sure   // …and the board just finished (the bird lands, the eggs hatch)   // the word just found (its sticker pops); the flyway just found (it lights up)
+  let flyGiveUpAsk = false, flyOpening = false;             // "I give up" pressed once: asking to be sure   // …and the board just finished (the bird lands, the eggs hatch)   // the word just found (its sticker pops); the flyway just found (it lights up)
   let flyThemes = null;
   const flyToday = () => isoDay_(new Date());
   const flyRead = k => { try { return JSON.parse(localStorage.getItem(k)) || null; } catch (e) { return null; } };
@@ -26,10 +26,37 @@
   }
   function flySave() {
     const days = flyDays();
+    flyClockBank();
     days[fly.day] = { board: flyBoardSig(fly.p), found: [...fly.found], order: fly.order, levels: fly.levels, hints: fly.hints, started: fly.started, done: fly.done, seconds: fly.seconds, sent: !!fly.sent,
+      opened: !!fly.opened, active: fly.active || 0,
       ...(fly.gaveUp ? { gaveUp: true, revealed: fly.revealed } : {}) };
     flyWrite(FLY_DAYS_KEY, days);
   }
+
+  // ---------- The clock: only while the board's revealed and on screen ----------
+  // It runs from the moment "Reveal" is pressed, and pauses whenever the board isn't in front of you: another tab or
+  // section, another app, the phone put down. (It used to run from the board's first opening, so a look in the morning
+  // and a finish in the evening counted all day.)
+  /** Adds the time since the clock last started to the total (and keeps it running if it was). */
+  function flyClockBank() {
+    if (!fly || fly.runFrom === null || fly.runFrom === undefined) return;
+    const now = Date.now();
+    fly.active = (fly.active || 0) + Math.max(0, (now - fly.runFrom) / 1000);
+    fly.runFrom = now;
+  }
+  /** Whether the board is in front of you: Test yourself open on the Flyway tab, the page showing. */
+  const flyOnScreen = () => !document.hidden && !!$('#games-flyway') && !$('#games-flyway').hidden && !!$('#quiz-plate').offsetParent;
+  /** Starts or pauses the clock to match what's on screen. */
+  function flyClockTick() {
+    if (!fly) return;
+    const run = fly.opened && !fly.done && flyOnScreen();
+    if (run && (fly.runFrom === null || fly.runFrom === undefined)) fly.runFrom = Date.now();
+    else if (!run && fly.runFrom !== null && fly.runFrom !== undefined) { flyClockBank(); fly.runFrom = null; flySave(); }
+  }
+  /** The seconds the board has been played for, now. */
+  const flySeconds = () => { flyClockBank(); return Math.max(1, Math.round(fly.active || 0)); };
+  document.addEventListener('visibilitychange', flyClockTick);
+  setInterval(flyClockTick, 2000);                                  // (leaving the tab or section is noticed within a couple of seconds)
 
   /** A found bird's sticker while the board's being played: the picture only (no name, even on hover). */
   const flyPic = (sp, size) => { const st = stickerFor_(sp, stickers); return st ? '<span class="icon sticker"><img src="' + esc(st.thumb) + '" width="' + size + '" height="' + size + '" alt=""></span>' : ''; };
@@ -61,7 +88,10 @@
     // Progress saved for this day, if it's for this very board (a board can change: new bird data, a new order of rounds)
     const saved = flyDays()[day] || {}, s = saved.board === flyBoardSig(p) ? saved : {};
     const b = { day, p, found: new Set(s.found || []), order: s.order || [], levels: s.levels || {}, hints: s.hints || 0,
-      started: s.started || Date.now(), done: !!s.done, seconds: s.seconds || 0, sent: !!s.sent, gaveUp: !!s.gaveUp, revealed: s.revealed || [] };
+      started: s.started || Date.now(), done: !!s.done, seconds: s.seconds || 0, sent: !!s.sent, gaveUp: !!s.gaveUp, revealed: s.revealed || [],
+      // The clock: only time spent with the board open on screen counts (active, in seconds), from when it's revealed.
+      // (A board saved before there was a reveal, part played, is taken as revealed; its time starts again from now)
+      opened: !!s.opened || !!s.done || (s.found || []).length > 0, active: s.active || 0, runFrom: null };
     // The bird flying the route to its nest: any bird with a picture, a different one each day (the same all day)
     const pick = seeded('flyway traveller ' + day), withSticker = checklist.species.filter(sp => !sp.extinct && stickerFor_(sp, stickers));
     b.traveller = withSticker.length ? withSticker[Math.floor(pick() * withSticker.length)].i : (p && p.words.find(w => !w.span).i);
@@ -73,7 +103,7 @@
     if (fly && fly.day === want) return fly;
     fly = await flywayBoard(want);
     fly.past = want !== flyToday();
-    if (!fly.done && !(flyDays()[want] || {}).started) flySave();         // the clock starts when a board is first opened
+    if (!fly.done && !(flyDays()[want] || {}).started) flySave();
     flyPick = [];
     return fly;
   }
@@ -145,6 +175,16 @@
     const cellWord = new Map();
     p.words.forEach((w, k) => w.cells.forEach(([r, c], n) => cellWord.set(r + ',' + c, { k, n })));
     const picked = new Set(flyPick.map(([r, c]) => r + ',' + c));
+    // Not revealed yet: the nest and a button, the clue and letters hidden until it's pressed (the clock starts then)
+    if (!f.opened && !done) {
+      box.innerHTML = flyHow() +
+        (f.past ? '<p class="fly-past">' + esc(date(new Date(f.day + 'T12:00:00'))) + '\'s board, from the archive · <button type="button" class="text-button" data-fly="today">Back to today\'s</button></p>' : '') +
+        '<div class="fly-cover' + (flyOpening ? ' opening' : '') + '"><span class="fly-home fly-cover-nest' + (flyOpening ? ' hatching' : '') + '" aria-hidden="true">' + flyNest(true) + '</span>' +
+        '<p class="fly-cover-say">' + (f.past ? 'This board' : 'Today\'s flyway') + ' is waiting. The clock starts when you reveal it, and only runs while it\'s on your screen.</p>' +
+        '<button type="button" class="button primary" data-fly="reveal">' + (f.past ? 'Reveal this flyway' : 'Reveal today\'s flyway') + '</button></div>' + flyArchive(f);
+      return;
+    }
+    flyClockTick();
     const line = (cells, cls) => '<polyline class="' + cls + '"' + (/sweep/.test(cls) ? ' pathLength="1"' : '') + ' points="' + cells.map(([r, c]) => (c * 100 + 50) + ',' + (r * 100 + 50)).join(' ') + '"/>';
     box.innerHTML = flyHow() +
       (f.past ? '<p class="fly-past">' + esc(date(new Date(f.day + 'T12:00:00'))) + '\'s board, from the archive · <button type="button" class="text-button" data-fly="today">Back to today\'s</button></p>' : '') +
@@ -274,7 +314,7 @@
         if (!left) {                                                   // the board's done
           f.done = true;
           flyArrive = true;
-          f.seconds = Math.max(1, Math.round((Date.now() - f.started) / 1000));
+          f.seconds = flySeconds();
           if (!f.past) { flyWrite(FLY_STREAK_KEY, dailyAfter_(flyRead(FLY_STREAK_KEY), f.day, 1)); setTimeout(flySend, 0); }   // onto today's board with friends
         }
       }
@@ -349,6 +389,13 @@
     if (!b || !fly) return;
     const what = b.dataset.fly;
     if (what === 'check') flyCheck();
+    else if (what === 'reveal' && !flyOpening) {
+      // The eggs wobble and hatch, the nest fades, and the board appears: the clock starts now
+      flyOpening = true;
+      renderFlyway();
+      const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      setTimeout(() => { flyOpening = false; fly.opened = true; fly.runFrom = null; flySave(); renderFlyway(); flyClockTick(); }, reduce ? 0 : 1500);
+    }
     else if (what === 'clear') { flyPick = []; renderFlyway(); }
     else if (what === 'undo') { flyPick.pop(); renderFlyway(); }
     else if (what === 'today') { await flywayToday(flyToday()); renderFlyway(); }
@@ -362,7 +409,7 @@
       left.forEach(k => fly.found.add(k));
       fly.order = fly.order.concat(left);
       fly.gaveUp = true; fly.done = true;
-      fly.seconds = Math.max(1, Math.round((Date.now() - fly.started) / 1000));
+      fly.seconds = flySeconds();
       flyPick = [];
       flySave();
       renderFlyway('Here are the answers. A new board tomorrow.');

@@ -255,6 +255,15 @@ const routeTop = page => page.evaluate(() => {
     check('Flyway: today\'s board can be played to the end (the first word dragged, the rest tapped), with a streak and a result to send', await (async () => {
       await page.click('#section-nav a[href="#quiz-plate"]');
       await page.click('#games-tab-flyway');
+      // Hidden until it's revealed (the clock starts then); a look away from the tab doesn't count
+      await page.waitForSelector('#flyway-game [data-fly="reveal"]', { timeout: 15000 });
+      const covered = (await page.locator('#flyway-game .fly-cell').count()) === 0 && (await page.locator('#flyway-game .fly-clue').count()) === 0;
+      await page.click('#flyway-game [data-fly="reveal"]');
+      await page.waitForSelector('#flyway-game .fly-cell', { timeout: 15000 });
+      const revealedAt = Date.now();
+      await page.click('#games-tab-quiz');
+      await page.waitForTimeout(6000);                                                    // away: the clock is paused
+      await page.click('#games-tab-flyway');
       await page.waitForSelector('#flyway-game .fly-cell', { timeout: 15000 });
       const ok = await page.evaluate(() => document.querySelectorAll('#flyway-game .fly-cell').length === 48);
       // Every path through a set of squares, each step to a neighbour (a hint outlines a word's squares, not their order)
@@ -305,6 +314,9 @@ const routeTop = page => page.evaluate(() => {
         }
       }
       const done = await page.textContent('#flyway-game').catch(() => '');
+      // The time taken leaves out the six seconds away
+      const took = await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('lifelist.flywayDays') || '{}'), t = Object.keys(d).sort().pop(); return d[t] && d[t].seconds; });
+      const paused = took >= 1 && took <= (Date.now() - revealedAt) / 1000 - 4;
       // The names and fact files open up only now it's done (while playing, a found bird was just its word and sticker)
       flyBoard = (await page.textContent('#flyway-game .fly-found li.span strong').catch(() => '')).trim();
       await a11y(page, 'Flyway, finished');
@@ -318,8 +330,8 @@ const routeTop = page => page.evaluate(() => {
       });
       // (every word's squares were tried both ways round: backwards is turned away, never counted)
       const unlocked = await page.locator('#flyway-game .fly-found .bird-link').count() >= 3;
-      flyWhy = Object.entries({ ok, backwards, locked, unlocked, complete: /Flyway complete/.test(done), streak: /1 day in a row/.test(done), hatched: hatched === 1, pattern: /^[🟩🟨⭐🟡]+$/u.test(pattern.trim()), apart }).filter(([, v]) => !v).map(([k]) => k).join(', ');
-      return ok && backwards && locked && unlocked && /Flyway complete/.test(done) && /1 day in a row/.test(done) && /Copy your result/.test(done) && hatched === 1 && /^[🟩🟨⭐🟡]+$/u.test(pattern.trim()) && apart;
+      flyWhy = Object.entries({ covered, paused, ok, backwards, locked, unlocked, complete: /Flyway complete/.test(done), streak: /1 day in a row/.test(done), hatched: hatched === 1, pattern: /^[🟩🟨⭐🟡]+$/u.test(pattern.trim()), apart }).filter(([, v]) => !v).map(([k]) => k).join(', ');
+      return covered && paused && ok && backwards && locked && unlocked && /Flyway complete/.test(done) && /1 day in a row/.test(done) && /Copy your result/.test(done) && hatched === 1 && /^[🟩🟨⭐🟡]+$/u.test(pattern.trim()) && apart;
     })(), flyWhy && 'not: ' + flyWhy);
     check('Flyway\'s archive: an earlier board plays, apart from today\'s; Undo takes back a letter; I give up shows the answers; Reset starts it again', await (async () => {
       // Three days after launch, so there are earlier boards (today's own board, finished above, is then one of them)
@@ -333,6 +345,8 @@ const routeTop = page => page.evaluate(() => {
       await page.locator('#flyway-game [data-fly-day]').last().waitFor({ state: 'visible', timeout: 10000 });
       await page.locator('#flyway-game [data-fly-day]').last().click();
       await page.waitForSelector('#flyway-game .fly-past', { timeout: 10000 });
+      await page.click('#flyway-game [data-fly="reveal"]');                             // an earlier board is revealed too
+      await page.waitForSelector('#flyway-game .fly-cell', { timeout: 10000 });
       const past = await page.evaluate(() => !document.querySelector('#flyway-game .fly-done') && document.querySelectorAll('#flyway-game .fly-cell.flock, #flyway-game .fly-cell.span').length === 0);
       await page.click('#flyway-game .fly-cell[data-r="0"][data-c="0"]');
       const n0 = (await page.textContent('#flyway-game .fly-picking')).trim().length;
@@ -346,8 +360,9 @@ const routeTop = page => page.evaluate(() => {
         document.querySelectorAll('#flyway-game .fly-cell.flock, #flyway-game .fly-cell.span').length === 48 && /⬜/.test(document.querySelector('#flyway-game .fly-pattern').textContent));
       // Reset starts the board again
       await page.click('#quiz-reset');
-      await page.waitForFunction(() => /Started again/.test(document.querySelector('#flyway-game .fly-say').textContent), null, { timeout: 5000 });
-      const reset = await page.evaluate(() => !document.querySelector('#flyway-game .fly-done') && document.querySelectorAll('#flyway-game .fly-cell.flock, #flyway-game .fly-cell.span').length === 0);
+      // (started again from the start: the cover, and the clock waits for Reveal)
+      await page.waitForSelector('#flyway-game [data-fly="reveal"]', { timeout: 5000 });
+      const reset = await page.evaluate(() => !document.querySelector('#flyway-game .fly-done') && document.querySelectorAll('#flyway-game .fly-cell').length === 0);
       await page.click('#flyway-game [data-fly="today"]');
       const back = await page.waitForFunction(() => !document.querySelector('#flyway-game .fly-past'), null, { timeout: 5000 }).then(() => 1, () => 0);
       await page.clock.setFixedTime(new Date());                 // back to the real day, for the checks after this one

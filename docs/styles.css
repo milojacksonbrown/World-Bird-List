@@ -1924,3 +1924,18 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .wheel-notyet summary { cursor: pointer; color: var(--green); font-weight: 600; margin: 8px 0 4px; }
 .wheel .wheel-slice + text, .wheel text textPath { font: 600 11px var(--sans); }
 .wheel-source { margin-top: 10px; }
+/* Flyway's cover: the nest and "Reveal", until the clock starts. Pressed, the eggs wobble and hatch, and the cover fades */
+.fly-cover { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 420px; margin: 10px auto 14px; padding: 26px 18px 22px;
+  border: 1px solid var(--rule); border-radius: 18px; background: var(--card-raised); box-shadow: var(--card-shadow); text-align: center; }
+.fly-cover .fly-cover-nest { position: static; display: block; filter: none; }
+.fly-cover .fly-cover-nest svg { width: 104px; height: 104px; }
+.fly-cover-nest:not(.hatching) .eggs { display: inline; }
+.fly-cover-nest:not(.hatching) .chicks { display: none; }
+.fly-cover-nest.hatching { animation: fly-nest-wobble 0.5s ease-in-out 0s; }
+.fly-cover-nest.hatching .eggs { display: inline; animation: fly-eggs-crack 0.3s ease 0.45s forwards; }
+.fly-cover-nest.hatching .chicks { animation: fly-hatch 0.5s cubic-bezier(.3, 1.6, .5, 1) 0.6s both; }
+.fly-cover.opening { animation: fly-cover-out 0.4s ease 1.1s forwards; }
+.fly-cover.opening .button { visibility: hidden; }
+@keyframes fly-cover-out { to { opacity: 0; transform: scale(0.97); } }
+.fly-cover-say { margin: 0; color: var(--ink-soft); font-size: 0.92rem; max-width: 30em; }
+@media (prefers-reduced-motion: reduce) { .fly-cover-nest.hatching, .fly-cover-nest.hatching .eggs, .fly-cover-nest.hatching .chicks, .fly-cover.opening { animation: none; } }
