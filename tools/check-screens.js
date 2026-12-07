@@ -977,10 +977,15 @@ const routeTop = page => page.evaluate(() => {
     await page.evaluate(() => scrollTo(0, document.querySelector('#section-nav').getBoundingClientRect().bottom + scrollY + 300));
     await page.waitForTimeout(600);
     // The tab bar at the bottom: Home and the three groups; a group opens where you were last in it
-    check('a phone has a tab bar of Home and the three groups at the bottom, and a group carries on where you were in it', await (async () => {
+    check('a phone has a tab bar of Home and the three groups at the bottom, centred, and a group carries on where you were in it', await (async () => {
       const tabs = await page.$$eval('.tab-bar .tab-label', l => l.map(x => x.textContent));
       const shown = await page.evaluate(() => { const r = document.querySelector('.tab-bar').getBoundingClientRect(); return r.height > 30 && Math.abs(r.bottom - innerHeight) < 2; });
       const strip = await page.evaluate(() => getComputedStyle(document.querySelector('.mini-nav')).display === 'none');
+      // Centred, however many tabs: the same margin either side, and every tab the same width
+      const centred = await page.evaluate(() => {
+        const r = [...document.querySelectorAll('.tab-bar .tab')].map(t => t.getBoundingClientRect());
+        return Math.abs(r[0].left - (innerWidth - r[r.length - 1].right)) < 2 && r.every(x => Math.abs(x.width - r[0].width) < 2);
+      });
       await goTo(page, 'friends-plate');
       await page.click('.tab-bar [data-tab-group="1"]');                                     // Go birding
       await page.waitForTimeout(500);
@@ -993,7 +998,7 @@ const routeTop = page => page.evaluate(() => {
       const home = await page.evaluate(() => location.hash === '#home-plate' && document.querySelector('.tab-bar [data-tab-home]').classList.contains('here'));
       await goTo(page, 'lifers-plate');
       await page.waitForTimeout(300);
-      return tabs.join() === 'Home,Your birds,Go birding,Play & share' && shown && strip && straight && remembered && home;
+      return tabs.join() === 'Home,Your birds,Go birding,Play & share' && shown && strip && centred && straight && remembered && home;
     })());
     await page.click('#lifers .bird-link');
     await page.waitForSelector('#factfile[open] .ff-about', { timeout: 20000 });
