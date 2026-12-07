@@ -1,4 +1,4 @@
-# Trip generator
+# Your trips
 
 Back to the [short README](../README.md).
 

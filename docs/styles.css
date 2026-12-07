@@ -1977,3 +1977,69 @@ body.loaded .masthead .source-line { margin-top: 2px; }
   .gtree-pill .icon { display: none; }
   .gtree-limb { width: 22px; }
 }
+
+/* ---------- The sections in three groups (and a corner for your data) ---------- */
+/* In the menu: a small heading before each group (the top bar: a label in line; the sidebar and phones: a heading) */
+.nav-group { margin: 0; align-self: center; padding: 0 2px 0 8px; font: 600 0.72rem var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
+.nav-group.nav-data { margin-left: 6px; padding-left: 10px; border-left: 1px solid var(--rule); }
+.section-nav a[href="#unmatched-plate"] { font-size: 0.82rem; padding-top: 3px; padding-bottom: 3px; }
+.section-nav a[href="#unmatched-plate"] .nav-badge { width: 26px; height: 26px; }
+@media (min-width: 760px) and (max-width: 1279px) { .section-nav.stuck .nav-group { display: none; } }
+@media (min-width: 1280px) {
+  .nav-group { align-self: stretch; padding: 10px 4px 2px; }
+  .nav-group:first-child { padding-top: 0; }
+  .nav-group.nav-data { margin: 6px 0 0; padding: 10px 4px 2px; border-left: 0; border-top: 1px solid var(--rule); }
+}
+@media (max-width: 560px) { .nav-group { grid-column: 1 / -1; padding: 6px 2px 0; } .nav-group.nav-data { margin: 4px 0 0; padding-left: 2px; border-left: 0; border-top: 1px solid var(--rule); } }
+/* On the first screen: the tiles under the same three headings, and your data in a line below */
+.preview-group { margin: 18px 0 8px; font: 600 0.8rem var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); text-align: center; }
+.preview-data { margin: 16px 0 0; text-align: center; font-size: 0.88rem; color: var(--ink-soft); }
+.preview-data button { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); font: inherit; color: var(--ink); cursor: pointer; }
+.preview-data button .nav-badge { width: 24px; height: 24px; }
+.preview-data button span:last-child { display: none; }
+/* ---------- Phones: the tab bar at the bottom (in place of the strip of pictures at the top) ---------- */
+.tab-bar { display: none; }
+@media (max-width: 759px) {
+  :root { --tabbar-h: 62px; }
+  .mini-nav { display: none !important; }
+  body:has(.tab-bar:not([hidden])) { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px)); }
+  .tab-bar:not([hidden]) { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
+    background: rgba(244, 238, 225, 0.97); border-top: 1px solid var(--rule); box-shadow: 0 -2px 12px rgba(42, 39, 33, 0.12); }
+  .tab-row { display: grid; grid-template-columns: 1fr 1fr 1fr 0.6fr; gap: 4px; }
+  .tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: 600 0.72rem var(--sans); cursor: pointer; }
+  .tab .nav-badge { width: 30px; height: 30px; }
+  .tab .nav-icon { width: 21px; height: 21px; }
+  .tab-icon { display: grid; place-items: center; width: 30px; height: 30px; font-size: 1.1rem; color: var(--ink-soft); }
+  .tab.here { background: var(--green); color: var(--paper); }
+  .tab.here .nav-badge { background: var(--card); }
+  .tab.here .tab-icon { color: var(--paper); }
+  .tab:focus-visible { outline: 2px solid var(--green-soft); outline-offset: 1px; }
+  .tab-sheet { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 6px); padding: 10px; border: 1px solid var(--rule); border-radius: 16px; background: var(--card);
+    box-shadow: 0 -6px 20px rgba(42, 39, 33, 0.18); display: grid; grid-template-columns: 1fr 1fr; gap: 6px; animation: notes-in 0.2s ease both; }
+  .tab-sheet[hidden] { display: none; }
+  .tab-sheet-title { grid-column: 1 / -1; margin: 0 0 2px; font: 600 0.72rem var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
+  .tab-sheet a { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 6px; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); color: var(--ink); text-decoration: none; font-size: 0.88rem; }
+  .tab-sheet a.here { background: var(--green); border-color: var(--green); color: var(--paper); }
+  .tab-sheet a .nav-badge { width: 28px; height: 28px; }
+  /* What sticks to the bottom of a game (Flyway's buttons, Field notes' guess box) sits above the bar; Field notes' strip at the very top */
+  .fly-actions { bottom: calc(var(--tabbar-h) + 8px) !important; }
+  .notes-bar:not(.done) { bottom: calc(var(--tabbar-h) + 8px) !important; }
+  .notes-status { top: 8px !important; }
+}
+@media (max-width: 759px) and (prefers-reduced-motion: reduce) { .tab-sheet { animation: none; } }
+/* At a glance: today's games */
+.glance-card.today { cursor: default; text-align: left; }
+.today-games { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+.today-game { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); font: inherit; color: var(--ink); cursor: pointer; text-align: left; }
+.today-game:hover, .today-game:focus-visible { border-color: var(--green-soft); }
+.today-name { font-weight: 600; font-size: 0.86rem; }
+.today-state { font-size: 0.78rem; color: var(--ink-soft); }
+.today-game.played { background: color-mix(in srgb, var(--green-soft) 10%, var(--card)); }
+.today-game.played .today-state { color: var(--green); font-weight: 600; }
+/* Shorter intros: the detail folded away under "How it works" */
+.how-it-works { margin: 6px 0 10px; }
+.how-it-works > summary { cursor: pointer; width: fit-content; font-size: 0.85rem; font-weight: 600; color: var(--green); list-style: none; }
+.how-it-works > summary::-webkit-details-marker { display: none; }
+.how-it-works > summary::after { content: ' ▾'; font-size: 0.75rem; }
+.how-it-works[open] > summary::after { content: ' ▴'; }
+.how-it-works > p { margin-top: 6px; }

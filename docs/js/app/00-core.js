@@ -87,7 +87,7 @@
       notes.push('<strong>This file has no State/Province column</strong>, so countries, the map and places are empty. It may be one of eBird\'s shorter downloads, ' +
         'such as the life list, rather than <strong>Download my data</strong>, which has every column.');
     } else if (!sample && t.missing.length) {
-      notes.push('This file has no ' + t.missing.join(' or ') + ' column, so the Trip generator and Explore\'s map have less to go on.');
+      notes.push('This file has no ' + t.missing.join(' or ') + ' column, so Your trips and Explore\'s map have less to go on.');
     }
     if (t.undated) {
       notes.push('<strong>' + num(t.undated) + ' record' + (t.undated === 1 ? ' has a date' : 's have dates') + ' this page couldn\'t read</strong>' +
@@ -165,7 +165,7 @@
     renderRegions(d);
     renderCharts(d);
     renderMap(d);
-    setupDayOut(d);                            // Trip generator: its choices, nothing shown until one is picked
+    setupDayOut(d);                            // Your trips: its choices, nothing shown until one is picked
     renderGlance(d);                           // at a glance: latest lifer, this year, latest trip
     renderOnThisDay(d);                        // Through the years: this date in earlier years
     yibYear = null; renderYearInBirds(d);       // and a year's highlights, the latest year first

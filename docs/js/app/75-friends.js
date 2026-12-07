@@ -212,7 +212,7 @@
     return bestsCache;
   }
 
-  /** Your latest trip (the one the Trip generator opens on), as friends will see it. */
+  /** Your latest trip (the one Your trips opens on), as friends will see it. */
   function myTrip() {
     const o = latestOuting_(current.d.outings);
     if (!o) return null;

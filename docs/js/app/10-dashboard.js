@@ -26,7 +26,7 @@
   // ---------- At a glance: three cards at the top, each a way into its section ----------
   function renderGlance(d) {
     const box = $('#glance'), o = d.outings || {}, lifer = d.lifers[0], year = (o.years || [])[0];
-    const newest = latestOuting_(o);                      // the same outing the Trip generator opens on
+    const newest = latestOuting_(o);                      // the same outing Your trips opens on
     const yearLifers = year ? d.lifers.filter(l => new Date(l.date).getFullYear() === year.year).length : 0;
     const KIND = { lifer: 'lifer', year: 'time', trip: 'place' };       // the top edge: what kind of thing each card is
     const card = (cls, label, body, attrs) => '<button type="button" class="glance-card ' + cls + ' kind-' + KIND[cls] + '" ' + attrs + '><span class="glance-label">' + esc(label) + '</span>' + body + '</button>';
@@ -47,14 +47,41 @@
       'data-glance-go="' + latest.from + '|' + latest.to + '"'));
     else if (day) cards.push(card('trip', 'Latest day out', '<span class="glance-main">' + esc(shortDay(day.date)) + '</span><span class="glance-sub">' + num(day.species) + ' species</span>',
       'data-glance-go="' + day.date + '|' + day.date + '"'));
-    box.innerHTML = cards.join('');
-    box.hidden = !cards.length;
+    box.innerHTML = cards.join('') + '<div id="today-card" class="glance-card today kind-time"></div>';
+    box.hidden = false;
+    renderToday();
   }
+
+  // ---------- Today: the daily games, each done or not yet, a press from playing ----------
+  // The games that bring people back each day, gathered on the first screen rather than left inside Test yourself
+  function renderToday() {
+    const box = $('#today-card');
+    if (!box) return;
+    const day = isoDay_(new Date()), read = k => { try { return JSON.parse(localStorage.getItem(k)) || null; } catch (e) { return null; } };
+    const quiz = read('lifelist.dailyQuiz'), fly = (read('lifelist.flywayDays') || {})[day], notes = (read('lifelist.notesDays') || {})[day], giss = (read('lifelist.gissDays') || {})[day];
+    const games = [
+      ['quiz', 'Quiz', quiz && quiz.scores && quiz.scores[day] !== undefined ? quiz.scores[day] + '/10' : ''],
+      ['flyway', 'Flyway', fly && fly.done ? (fly.gaveUp ? 'given up' : '✓') : fly && fly.found && fly.found.length ? 'started' : ''],
+      ['notes', 'Field notes', notes && notes.done ? (notes.gaveUp ? 'given up' : '✓') : notes && notes.guesses && notes.guesses.length ? 'started' : ''],
+      ['shapes', 'GISS', giss && giss.done ? giss.score + '/30' : giss && giss.k ? 'started' : ''],
+    ];
+    const left = games.filter(g => !/✓|\/|given up/.test(g[2])).length;
+    box.innerHTML = '<span class="glance-label">Today\'s games</span><span class="glance-sub">' + (left ? num(left) + ' of 4 still to play' : 'All four played: new ones tomorrow') + '</span>' +
+      '<span class="today-games">' + games.map(([tab, name, state]) =>
+        '<button type="button" class="today-game' + (state && !/started/.test(state) ? ' played' : '') + '" data-today="' + tab + '">' +
+          '<span class="today-name">' + esc(name) + '</span><span class="today-state">' + esc(state || 'not yet') + '</span></button>').join('') + '</span>';
+  }
+  $('#glance').addEventListener('click', e => {
+    const b = e.target.closest('[data-today]');
+    if (!b) return;
+    showSection('quiz-plate', { push: true, scroll: true });
+    chooseSubTab($('#games-tabs'), b.dataset.today);
+  });
   $('#glance').addEventListener('click', e => {
     const c = e.target.closest('.glance-card');
     if (!c) return;
     if (c.dataset.sci) { openFactFile(c.dataset.sci, c); return; }
-    if (c.dataset.glanceGo) {                       // the year or the trip, in the Trip generator
+    if (c.dataset.glanceGo) {                       // the year or the trip, in Your trips
       const [from, to] = c.dataset.glanceGo.split('|');
       showDayOut(from, to);
       goToSection($('#day-plate'));
@@ -73,14 +100,14 @@
         '<span>' + yearsAgo(Number(x.date.slice(0, 4))) + (x.country ? ', in ' + esc(countryName(x.country)) : '') + ': ' + num(x.species) + ' species</span></li>').join('') + '</ul>' : '') +
       (t.lifers.length ? '<p class="otd-lifers-head">Lifers on this date:</p><ul class="otd-lifers">' + t.lifers.map(l => { const sp = checklist.species[l.i];
         return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 36) + '<span>' + birdButton(sp.sci, esc(sp.common)) + '<span class="since-when">' + l.date.getFullYear() + '</span></span></li>'; }).join('') + '</ul>' : '') +
-      (t.days.length ? '<p class="ai-note">A date opens that day in the Trip generator.</p>' : '');
+      (t.days.length ? '<p class="ai-note">A date opens that day in Your trips.</p>' : '');
   }
   $('#on-this-day').addEventListener('click', e => {
     const b = e.target.closest('[data-otd-day]');
     if (b) { showDayOut(b.dataset.otdDay, b.dataset.otdDay); goToSection($('#day-plate')); }
   });
 
-  // ---------- Your year in birds: a year's highlights, with its card made by the Trip generator ----------
+  // ---------- Your year in birds: a year's highlights, with its card made by Your trips ----------
   let yibYear = null;
   function renderYearInBirds(d) {
     const box = $('#year-in-birds'), years = ((d.outings && d.outings.years) || []).map(y => y.year);
@@ -106,12 +133,12 @@
         row('Countries', y.countries.length && esc(y.countries.map(countryName).join(', '))) +
       '</dl>' +
       '<p><button type="button" class="button small" data-yib-card="' + yibYear + '-01-01|' + yibYear + '-12-31">Make a card of ' + yibYear + '</button> ' +
-        '<span class="ai-note">Opens the year in the Trip generator: its route, sticker wall and a card to save or share.</span></p>';
+        '<span class="ai-note">Opens the year in Your trips: its route, sticker wall and a card to save or share.</span></p>';
   }
   $('#year-in-birds').addEventListener('change', e => { if (e.target.matches('[data-yib-year]')) { yibYear = Number(e.target.value); renderYearInBirds(current.d); renderCalendar(current.d); } });
 
   // ---------- A year of days out as a calendar: a row per month, a square per day, darker for more species ----------
-  // The same year as Year in birds. A square opens that day in the Trip generator; the busiest days are buttons too
+  // The same year as Year in birds. A square opens that day in Your trips; the busiest days are buttons too
   // (for keyboards and screen readers, which get the calendar as one described picture).
   const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function renderCalendar(d) {
@@ -128,7 +155,7 @@
       '</div></div>' +
       '<p class="cal-key" aria-hidden="true">Fewer <span class="cal-d l1"></span><span class="cal-d l2"></span><span class="cal-d l3"></span><span class="cal-d l4"></span> more species</p>' +
       (c.top.length ? '<p class="cal-top">Busiest days: ' + c.top.map(x => '<button type="button" class="text-button" data-cal-day="' + x.date + '">' + esc(day(x.date)) + '</button> (' + num(x.species) + ')').join(', ') + '</p>' : '') +
-      '<p class="ai-note">Each square is a day; a coloured one opens that day in the Trip generator.</p>';
+      '<p class="ai-note">Each square is a day; a coloured one opens that day in Your trips.</p>';
   }
   $('#years-calendar').addEventListener('change', e => { if (e.target.matches('[data-cal-year]')) { yibYear = Number(e.target.value); renderCalendar(current.d); renderYearInBirds(current.d); } });
   $('#years-calendar').addEventListener('click', e => {

@@ -199,6 +199,15 @@ const routeTop = page => page.evaluate(() => {
       return slices > 250 && zoomed && atTop === 0 && stickers >= 1 && /Falcons/.test(falcons) && /parrots/.test(falcons) && /Closest relatives/.test(falcons) && /Surprising relatives/.test(falcons) && !cut;
     })());
     check('the year card says what its numbers are', /species seen this year/.test(await page.textContent('#glance')));
+    check('at a glance has today\'s games: four, each played or not yet, opening Test yourself on that game', await (async () => {
+      const games = await page.$$eval('#today-card .today-game', l => l.map(b => b.dataset.today + ':' + b.querySelector('.today-state').textContent));
+      await page.click('#today-card [data-today="notes"]');
+      await page.waitForTimeout(500);
+      const opened = await page.evaluate(() => location.hash === '#quiz-plate' && document.querySelector('#games-tab-notes').getAttribute('aria-selected') === 'true');
+      await page.click('#games-tab-quiz');
+      await page.click('#section-nav a[href="#count-plate"]');
+      return games.length === 4 && games.every(g => /:(not yet|started|✓|given up|\d+\/\d+)$/.test(g)) && opened;
+    })());
     check('a goal for the year: set it, and see how far there is to go', await (async () => {
       await page.fill('#milestones [data-goal-form] input', '700');
       await page.click('#milestones [data-goal-form] button[type="submit"]');
@@ -206,7 +215,7 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#milestones [data-goal-clear]');
       return /Your \d{4} goal/.test(t) && /to go/.test(t) && /an even pace/.test(t);
     })());
-    check('the calendar, and your year in birds: its highlights, and a card from the Trip generator', await (async () => {
+    check('the calendar, and your year in birds: its highlights, and a card from Your trips', await (async () => {
       await page.click('#section-nav a[href="#years-plate"]');
       await page.click('#years-tab-calendar');
       const days = await page.locator('#years-calendar .cal-d[data-cal-day]').count();
@@ -943,7 +952,23 @@ const routeTop = page => page.evaluate(() => {
     await page.waitForTimeout(700);
     await page.evaluate(() => scrollTo(0, document.querySelector('#section-nav').getBoundingClientRect().bottom + scrollY + 300));
     await page.waitForTimeout(600);
-    check('the strip of section pictures slides in on a phone', await page.evaluate(() => document.querySelector('.mini-nav').classList.contains('show')));
+    // The tab bar at the bottom: three groups and your data; a group with more than one section opens a list of them
+    check('a phone has a tab bar of the three groups at the bottom, and a group opens a list of its sections', await (async () => {
+      const tabs = await page.$$eval('.tab-bar .tab-label', l => l.map(x => x.textContent));
+      const shown = await page.evaluate(() => { const r = document.querySelector('.tab-bar').getBoundingClientRect(); return r.height > 30 && Math.abs(r.bottom - innerHeight) < 2; });
+      const strip = await page.evaluate(() => getComputedStyle(document.querySelector('.mini-nav')).display === 'none');
+      await page.click('.tab-bar [data-tab-group="2"]');                                     // Play & share
+      const sheet = await page.$$eval('.tab-sheet a', l => l.map(a => a.textContent.trim()));
+      await page.click('.tab-sheet a[href="#quiz-plate"]');
+      await page.waitForTimeout(500);
+      const opened = await page.evaluate(() => location.hash === '#quiz-plate' && document.querySelector('.tab-bar [data-tab-group="2"]').classList.contains('here') && document.querySelector('.tab-sheet').hidden);
+      await page.click('.tab-bar [data-tab-group="1"]');                                     // Go birding: one section, straight there
+      await page.waitForTimeout(500);
+      const straight = await page.evaluate(() => location.hash === '#explore-plate');
+      await page.evaluate(() => { location.hash = 'lifers-plate'; });
+      await page.waitForTimeout(600);
+      return tabs.join() === 'Your birds,Go birding,Play & share,Data' && shown && strip && sheet.join() === 'Friends,Test yourself' && opened && straight;
+    })());
     await page.click('#lifers .bird-link');
     await page.waitForSelector('#factfile[open] .ff-about', { timeout: 20000 });
     const gapsPhone = await closeGaps(page);

@@ -121,7 +121,7 @@
     if (v === 'fewer') $('#lifers-title').scrollIntoView({ block: 'nearest' });
   });
 
-  // ---------- Trip generator: one day's checklists (or a trip's) put back together ----------
+  // ---------- Your trips: one day's checklists (or a trip's) put back together ----------
   // A picture of the day rather than a table: the stops on a map in the order you went, the species
   // adding up through the day, and every bird as its sticker, lifers ringed in gold. Worked out in the
   // browser from the export (dayReport_ in dashboard-data.js); only the optional write-up leaves it.
@@ -199,7 +199,7 @@
   }
 
   // Reset: nothing chosen and nothing shown (no report, map or write-up), the dropdown and dates cleared
-  /** The Trip generator with nothing chosen: how it starts, and what Reset goes back to. */
+  /** The Your trips with nothing chosen: how it starts, and what Reset goes back to. */
   function clearDayOut() {
     dayMapRun++;                                         // a map still loading stops itself
     if (dayMap) { dayMap.remove(); dayMap = null; }
@@ -318,7 +318,7 @@
       // And again at the end, once you've seen it all: the same card, from a bigger button
       '<div class="day-share-end"><button type="button" class="button primary share-button" data-day-act="image">' + SHARE_ICON + 'Share this ' +
         (single ? 'day' : 'trip') + '</button><p>A card for your phone, or a poster to print.</p></div>';
-    drawDayMap(r).catch(e => console.error('Trip generator: the map could not be drawn', e));
+    drawDayMap(r).catch(e => console.error('Your trips: the map could not be drawn', e));
     redrawTrail();
   }
 

@@ -88,7 +88,7 @@
       notes.push('<strong>This file has no State/Province column</strong>, so countries, the map and places are empty. It may be one of eBird\'s shorter downloads, ' +
         'such as the life list, rather than <strong>Download my data</strong>, which has every column.');
     } else if (!sample && t.missing.length) {
-      notes.push('This file has no ' + t.missing.join(' or ') + ' column, so the Trip generator and Explore\'s map have less to go on.');
+      notes.push('This file has no ' + t.missing.join(' or ') + ' column, so Your trips and Explore\'s map have less to go on.');
     }
     if (t.undated) {
       notes.push('<strong>' + num(t.undated) + ' record' + (t.undated === 1 ? ' has a date' : 's have dates') + ' this page couldn\'t read</strong>' +
@@ -166,7 +166,7 @@
     renderRegions(d);
     renderCharts(d);
     renderMap(d);
-    setupDayOut(d);                            // Trip generator: its choices, nothing shown until one is picked
+    setupDayOut(d);                            // Your trips: its choices, nothing shown until one is picked
     renderGlance(d);                           // at a glance: latest lifer, this year, latest trip
     renderOnThisDay(d);                        // Through the years: this date in earlier years
     yibYear = null; renderYearInBirds(d);       // and a year's highlights, the latest year first
@@ -217,7 +217,7 @@
   // ---------- At a glance: three cards at the top, each a way into its section ----------
   function renderGlance(d) {
     const box = $('#glance'), o = d.outings || {}, lifer = d.lifers[0], year = (o.years || [])[0];
-    const newest = latestOuting_(o);                      // the same outing the Trip generator opens on
+    const newest = latestOuting_(o);                      // the same outing Your trips opens on
     const yearLifers = year ? d.lifers.filter(l => new Date(l.date).getFullYear() === year.year).length : 0;
     const KIND = { lifer: 'lifer', year: 'time', trip: 'place' };       // the top edge: what kind of thing each card is
     const card = (cls, label, body, attrs) => '<button type="button" class="glance-card ' + cls + ' kind-' + KIND[cls] + '" ' + attrs + '><span class="glance-label">' + esc(label) + '</span>' + body + '</button>';
@@ -238,14 +238,41 @@
       'data-glance-go="' + latest.from + '|' + latest.to + '"'));
     else if (day) cards.push(card('trip', 'Latest day out', '<span class="glance-main">' + esc(shortDay(day.date)) + '</span><span class="glance-sub">' + num(day.species) + ' species</span>',
       'data-glance-go="' + day.date + '|' + day.date + '"'));
-    box.innerHTML = cards.join('');
-    box.hidden = !cards.length;
+    box.innerHTML = cards.join('') + '<div id="today-card" class="glance-card today kind-time"></div>';
+    box.hidden = false;
+    renderToday();
   }
+
+  // ---------- Today: the daily games, each done or not yet, a press from playing ----------
+  // The games that bring people back each day, gathered on the first screen rather than left inside Test yourself
+  function renderToday() {
+    const box = $('#today-card');
+    if (!box) return;
+    const day = isoDay_(new Date()), read = k => { try { return JSON.parse(localStorage.getItem(k)) || null; } catch (e) { return null; } };
+    const quiz = read('lifelist.dailyQuiz'), fly = (read('lifelist.flywayDays') || {})[day], notes = (read('lifelist.notesDays') || {})[day], giss = (read('lifelist.gissDays') || {})[day];
+    const games = [
+      ['quiz', 'Quiz', quiz && quiz.scores && quiz.scores[day] !== undefined ? quiz.scores[day] + '/10' : ''],
+      ['flyway', 'Flyway', fly && fly.done ? (fly.gaveUp ? 'given up' : '✓') : fly && fly.found && fly.found.length ? 'started' : ''],
+      ['notes', 'Field notes', notes && notes.done ? (notes.gaveUp ? 'given up' : '✓') : notes && notes.guesses && notes.guesses.length ? 'started' : ''],
+      ['shapes', 'GISS', giss && giss.done ? giss.score + '/30' : giss && giss.k ? 'started' : ''],
+    ];
+    const left = games.filter(g => !/✓|\/|given up/.test(g[2])).length;
+    box.innerHTML = '<span class="glance-label">Today\'s games</span><span class="glance-sub">' + (left ? num(left) + ' of 4 still to play' : 'All four played: new ones tomorrow') + '</span>' +
+      '<span class="today-games">' + games.map(([tab, name, state]) =>
+        '<button type="button" class="today-game' + (state && !/started/.test(state) ? ' played' : '') + '" data-today="' + tab + '">' +
+          '<span class="today-name">' + esc(name) + '</span><span class="today-state">' + esc(state || 'not yet') + '</span></button>').join('') + '</span>';
+  }
+  $('#glance').addEventListener('click', e => {
+    const b = e.target.closest('[data-today]');
+    if (!b) return;
+    showSection('quiz-plate', { push: true, scroll: true });
+    chooseSubTab($('#games-tabs'), b.dataset.today);
+  });
   $('#glance').addEventListener('click', e => {
     const c = e.target.closest('.glance-card');
     if (!c) return;
     if (c.dataset.sci) { openFactFile(c.dataset.sci, c); return; }
-    if (c.dataset.glanceGo) {                       // the year or the trip, in the Trip generator
+    if (c.dataset.glanceGo) {                       // the year or the trip, in Your trips
       const [from, to] = c.dataset.glanceGo.split('|');
       showDayOut(from, to);
       goToSection($('#day-plate'));
@@ -264,14 +291,14 @@
         '<span>' + yearsAgo(Number(x.date.slice(0, 4))) + (x.country ? ', in ' + esc(countryName(x.country)) : '') + ': ' + num(x.species) + ' species</span></li>').join('') + '</ul>' : '') +
       (t.lifers.length ? '<p class="otd-lifers-head">Lifers on this date:</p><ul class="otd-lifers">' + t.lifers.map(l => { const sp = checklist.species[l.i];
         return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 36) + '<span>' + birdButton(sp.sci, esc(sp.common)) + '<span class="since-when">' + l.date.getFullYear() + '</span></span></li>'; }).join('') + '</ul>' : '') +
-      (t.days.length ? '<p class="ai-note">A date opens that day in the Trip generator.</p>' : '');
+      (t.days.length ? '<p class="ai-note">A date opens that day in Your trips.</p>' : '');
   }
   $('#on-this-day').addEventListener('click', e => {
     const b = e.target.closest('[data-otd-day]');
     if (b) { showDayOut(b.dataset.otdDay, b.dataset.otdDay); goToSection($('#day-plate')); }
   });
 
-  // ---------- Your year in birds: a year's highlights, with its card made by the Trip generator ----------
+  // ---------- Your year in birds: a year's highlights, with its card made by Your trips ----------
   let yibYear = null;
   function renderYearInBirds(d) {
     const box = $('#year-in-birds'), years = ((d.outings && d.outings.years) || []).map(y => y.year);
@@ -297,12 +324,12 @@
         row('Countries', y.countries.length && esc(y.countries.map(countryName).join(', '))) +
       '</dl>' +
       '<p><button type="button" class="button small" data-yib-card="' + yibYear + '-01-01|' + yibYear + '-12-31">Make a card of ' + yibYear + '</button> ' +
-        '<span class="ai-note">Opens the year in the Trip generator: its route, sticker wall and a card to save or share.</span></p>';
+        '<span class="ai-note">Opens the year in Your trips: its route, sticker wall and a card to save or share.</span></p>';
   }
   $('#year-in-birds').addEventListener('change', e => { if (e.target.matches('[data-yib-year]')) { yibYear = Number(e.target.value); renderYearInBirds(current.d); renderCalendar(current.d); } });
 
   // ---------- A year of days out as a calendar: a row per month, a square per day, darker for more species ----------
-  // The same year as Year in birds. A square opens that day in the Trip generator; the busiest days are buttons too
+  // The same year as Year in birds. A square opens that day in Your trips; the busiest days are buttons too
   // (for keyboards and screen readers, which get the calendar as one described picture).
   const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function renderCalendar(d) {
@@ -319,7 +346,7 @@
       '</div></div>' +
       '<p class="cal-key" aria-hidden="true">Fewer <span class="cal-d l1"></span><span class="cal-d l2"></span><span class="cal-d l3"></span><span class="cal-d l4"></span> more species</p>' +
       (c.top.length ? '<p class="cal-top">Busiest days: ' + c.top.map(x => '<button type="button" class="text-button" data-cal-day="' + x.date + '">' + esc(day(x.date)) + '</button> (' + num(x.species) + ')').join(', ') + '</p>' : '') +
-      '<p class="ai-note">Each square is a day; a coloured one opens that day in the Trip generator.</p>';
+      '<p class="ai-note">Each square is a day; a coloured one opens that day in Your trips.</p>';
   }
   $('#years-calendar').addEventListener('change', e => { if (e.target.matches('[data-cal-year]')) { yibYear = Number(e.target.value); renderCalendar(current.d); renderYearInBirds(current.d); } });
   $('#years-calendar').addEventListener('click', e => {
@@ -688,7 +715,7 @@
     if (v === 'fewer') $('#lifers-title').scrollIntoView({ block: 'nearest' });
   });
 
-  // ---------- Trip generator: one day's checklists (or a trip's) put back together ----------
+  // ---------- Your trips: one day's checklists (or a trip's) put back together ----------
   // A picture of the day rather than a table: the stops on a map in the order you went, the species
   // adding up through the day, and every bird as its sticker, lifers ringed in gold. Worked out in the
   // browser from the export (dayReport_ in dashboard-data.js); only the optional write-up leaves it.
@@ -766,7 +793,7 @@
   }
 
   // Reset: nothing chosen and nothing shown (no report, map or write-up), the dropdown and dates cleared
-  /** The Trip generator with nothing chosen: how it starts, and what Reset goes back to. */
+  /** The Your trips with nothing chosen: how it starts, and what Reset goes back to. */
   function clearDayOut() {
     dayMapRun++;                                         // a map still loading stops itself
     if (dayMap) { dayMap.remove(); dayMap = null; }
@@ -885,7 +912,7 @@
       // And again at the end, once you've seen it all: the same card, from a bigger button
       '<div class="day-share-end"><button type="button" class="button primary share-button" data-day-act="image">' + SHARE_ICON + 'Share this ' +
         (single ? 'day' : 'trip') + '</button><p>A card for your phone, or a poster to print.</p></div>';
-    drawDayMap(r).catch(e => console.error('Trip generator: the map could not be drawn', e));
+    drawDayMap(r).catch(e => console.error('Your trips: the map could not be drawn', e));
     redrawTrail();
   }
 
@@ -2413,6 +2440,47 @@
   document.body.append(miniNav);
   const miniLinks = [...miniNav.querySelectorAll('a')];
 
+  // ---------- Phones: a tab bar at the bottom, one tab a group ----------
+  // Your birds, Go birding, Play & share (and a small one for your data), from the menu's own groups, so the two can't
+  // disagree. A group with one section goes straight there; one with more opens a short list of them above the bar.
+  // (It takes the place of the strip of pictures at the top.)
+  const navGroups = [];
+  [...$('#section-nav').children].forEach(el => {
+    if (el.classList.contains('nav-group')) navGroups.push({ name: el.textContent.trim(), data: el.classList.contains('nav-data'), links: [] });
+    else if (el.matches('a') && navGroups.length) navGroups[navGroups.length - 1].links.push(el);
+  });
+  const groupOf = id => navGroups.find(g => g.links.some(a => a.getAttribute('href') === '#' + id));
+  const tabBar = document.createElement('nav');
+  tabBar.className = 'tab-bar';
+  tabBar.setAttribute('aria-label', 'Sections, by group');
+  tabBar.hidden = true;
+  tabBar.innerHTML = '<div class="tab-sheet" hidden></div><div class="tab-row">' + navGroups.map((g, k) => {
+    const first = g.links[0];
+    return '<button type="button" class="tab' + (g.data ? ' tab-data' : '') + '" data-tab-group="' + k + '"' + (g.links.length > 1 ? ' aria-expanded="false"' : '') + ' style="' + esc(first.getAttribute('style') || '') + '">' +
+      (g.data ? '<span class="tab-icon" aria-hidden="true">⚙</span>' : first.querySelector('.nav-badge').outerHTML) + '<span class="tab-label">' + esc(g.data ? 'Data' : g.name) + '</span></button>';
+  }).join('') + '</div>';
+  document.body.append(tabBar);
+  const tabSheet = tabBar.querySelector('.tab-sheet');
+  const closeSheet = () => { tabSheet.hidden = true; tabBar.querySelectorAll('[aria-expanded]').forEach(b => b.setAttribute('aria-expanded', 'false')); };
+  tabBar.addEventListener('click', e => {
+    const b = e.target.closest('[data-tab-group]');
+    if (!b) return;
+    const g = navGroups[+b.dataset.tabGroup];
+    if (g.links.length === 1) { closeSheet(); showSection(g.links[0].getAttribute('href').slice(1), { push: true, scroll: true }); return; }
+    const open = b.getAttribute('aria-expanded') === 'true';
+    closeSheet();
+    if (open) return;
+    tabSheet.innerHTML = '<p class="tab-sheet-title">' + esc(g.name) + '</p>' + g.links.filter(a => !a.hidden).map(a =>
+      '<a href="' + a.getAttribute('href') + '" style="' + esc(a.getAttribute('style') || '') + '"' + (a.classList.contains('here') ? ' aria-current="true" class="here"' : '') + '>' +
+      a.querySelector('.nav-badge').outerHTML + '<span>' + esc(a.textContent.trim()) + '</span></a>').join('');
+    tabSheet.hidden = false;
+    b.setAttribute('aria-expanded', 'true');
+    const firstLink = tabSheet.querySelector('a');
+    if (firstLink && e.detail === 0) firstLink.focus();                  // (opened from the keyboard: into the list)
+  });
+  document.addEventListener('click', e => { if (!tabSheet.hidden && !e.target.closest('.tab-bar')) closeSheet(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !tabSheet.hidden) { closeSheet(); tabBar.querySelector('.tab[aria-expanded]')?.focus(); } });
+
   const navLinks = [...document.querySelectorAll('#section-nav a')];
   navLinks.forEach(a => { a.title = a.textContent.trim(); });    // its name as a tooltip, for when only the pictures show
 
@@ -2440,7 +2508,12 @@
       a.classList.toggle('here', a.getAttribute('href') === '#' + id);
       if (a.classList.contains('here')) miniNav.scrollTo({ left: a.offsetLeft - miniNav.clientWidth / 2 + a.offsetWidth / 2, behavior: 'smooth' });
     });
-    if (location.hash !== '#' + id) history[opts.push ? 'pushState' : 'replaceState'](null, '', '#' + id);
+    tabBar.hidden = false;
+    closeSheet();
+    const here = groupOf(id);
+    tabBar.querySelectorAll('[data-tab-group]').forEach(b => { const on = navGroups[+b.dataset.tabGroup] === here; b.classList.toggle('here', on); b.toggleAttribute('aria-current', on); });
+    if (id === 'count-plate' && typeof renderToday === 'function') renderToday();     // the daily games, as they stand now
+        if (location.hash !== '#' + id) history[opts.push ? 'pushState' : 'replaceState'](null, '', '#' + id);
     renderPager(id);
     if (changed) sectionShown(id);
     if (opts.scroll) {
@@ -2482,7 +2555,7 @@
     if (!$('#dashboard').hidden && SECTIONS.includes(id)) showSection(id, { scroll: true });
   });
   document.addEventListener('click', e => {
-    const a = e.target.closest('#section-nav a, .mini-nav a, #section-pager a');
+    const a = e.target.closest('#section-nav a, .mini-nav a, #section-pager a, .tab-sheet a');
     if (!a || $('#dashboard').hidden) return;
     e.preventDefault();                                  // no jump to a hidden element: open it instead
     showSection(a.getAttribute('href').slice(1), { push: true, scroll: true });
@@ -5433,7 +5506,7 @@
     return bestsCache;
   }
 
-  /** Your latest trip (the one the Trip generator opens on), as friends will see it. */
+  /** Your latest trip (the one Your trips opens on), as friends will see it. */
   function myTrip() {
     const o = latestOuting_(current.d.outings);
     if (!o) return null;

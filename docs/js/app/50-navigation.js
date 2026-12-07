@@ -43,6 +43,47 @@
   document.body.append(miniNav);
   const miniLinks = [...miniNav.querySelectorAll('a')];
 
+  // ---------- Phones: a tab bar at the bottom, one tab a group ----------
+  // Your birds, Go birding, Play & share (and a small one for your data), from the menu's own groups, so the two can't
+  // disagree. A group with one section goes straight there; one with more opens a short list of them above the bar.
+  // (It takes the place of the strip of pictures at the top.)
+  const navGroups = [];
+  [...$('#section-nav').children].forEach(el => {
+    if (el.classList.contains('nav-group')) navGroups.push({ name: el.textContent.trim(), data: el.classList.contains('nav-data'), links: [] });
+    else if (el.matches('a') && navGroups.length) navGroups[navGroups.length - 1].links.push(el);
+  });
+  const groupOf = id => navGroups.find(g => g.links.some(a => a.getAttribute('href') === '#' + id));
+  const tabBar = document.createElement('nav');
+  tabBar.className = 'tab-bar';
+  tabBar.setAttribute('aria-label', 'Sections, by group');
+  tabBar.hidden = true;
+  tabBar.innerHTML = '<div class="tab-sheet" hidden></div><div class="tab-row">' + navGroups.map((g, k) => {
+    const first = g.links[0];
+    return '<button type="button" class="tab' + (g.data ? ' tab-data' : '') + '" data-tab-group="' + k + '"' + (g.links.length > 1 ? ' aria-expanded="false"' : '') + ' style="' + esc(first.getAttribute('style') || '') + '">' +
+      (g.data ? '<span class="tab-icon" aria-hidden="true">⚙</span>' : first.querySelector('.nav-badge').outerHTML) + '<span class="tab-label">' + esc(g.data ? 'Data' : g.name) + '</span></button>';
+  }).join('') + '</div>';
+  document.body.append(tabBar);
+  const tabSheet = tabBar.querySelector('.tab-sheet');
+  const closeSheet = () => { tabSheet.hidden = true; tabBar.querySelectorAll('[aria-expanded]').forEach(b => b.setAttribute('aria-expanded', 'false')); };
+  tabBar.addEventListener('click', e => {
+    const b = e.target.closest('[data-tab-group]');
+    if (!b) return;
+    const g = navGroups[+b.dataset.tabGroup];
+    if (g.links.length === 1) { closeSheet(); showSection(g.links[0].getAttribute('href').slice(1), { push: true, scroll: true }); return; }
+    const open = b.getAttribute('aria-expanded') === 'true';
+    closeSheet();
+    if (open) return;
+    tabSheet.innerHTML = '<p class="tab-sheet-title">' + esc(g.name) + '</p>' + g.links.filter(a => !a.hidden).map(a =>
+      '<a href="' + a.getAttribute('href') + '" style="' + esc(a.getAttribute('style') || '') + '"' + (a.classList.contains('here') ? ' aria-current="true" class="here"' : '') + '>' +
+      a.querySelector('.nav-badge').outerHTML + '<span>' + esc(a.textContent.trim()) + '</span></a>').join('');
+    tabSheet.hidden = false;
+    b.setAttribute('aria-expanded', 'true');
+    const firstLink = tabSheet.querySelector('a');
+    if (firstLink && e.detail === 0) firstLink.focus();                  // (opened from the keyboard: into the list)
+  });
+  document.addEventListener('click', e => { if (!tabSheet.hidden && !e.target.closest('.tab-bar')) closeSheet(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !tabSheet.hidden) { closeSheet(); tabBar.querySelector('.tab[aria-expanded]')?.focus(); } });
+
   const navLinks = [...document.querySelectorAll('#section-nav a')];
   navLinks.forEach(a => { a.title = a.textContent.trim(); });    // its name as a tooltip, for when only the pictures show
 
@@ -70,7 +111,12 @@
       a.classList.toggle('here', a.getAttribute('href') === '#' + id);
       if (a.classList.contains('here')) miniNav.scrollTo({ left: a.offsetLeft - miniNav.clientWidth / 2 + a.offsetWidth / 2, behavior: 'smooth' });
     });
-    if (location.hash !== '#' + id) history[opts.push ? 'pushState' : 'replaceState'](null, '', '#' + id);
+    tabBar.hidden = false;
+    closeSheet();
+    const here = groupOf(id);
+    tabBar.querySelectorAll('[data-tab-group]').forEach(b => { const on = navGroups[+b.dataset.tabGroup] === here; b.classList.toggle('here', on); b.toggleAttribute('aria-current', on); });
+    if (id === 'count-plate' && typeof renderToday === 'function') renderToday();     // the daily games, as they stand now
+        if (location.hash !== '#' + id) history[opts.push ? 'pushState' : 'replaceState'](null, '', '#' + id);
     renderPager(id);
     if (changed) sectionShown(id);
     if (opts.scroll) {
@@ -112,7 +158,7 @@
     if (!$('#dashboard').hidden && SECTIONS.includes(id)) showSection(id, { scroll: true });
   });
   document.addEventListener('click', e => {
-    const a = e.target.closest('#section-nav a, .mini-nav a, #section-pager a');
+    const a = e.target.closest('#section-nav a, .mini-nav a, #section-pager a, .tab-sheet a');
     if (!a || $('#dashboard').hidden) return;
     e.preventDefault();                                  // no jump to a hidden element: open it instead
     showSection(a.getAttribute('href').slice(1), { push: true, scroll: true });
