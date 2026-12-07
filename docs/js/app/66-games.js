@@ -65,7 +65,7 @@
   const notesTries = () => notes.guesses.length + notes.hints + (notes.letters || 0) + (notes.done && !notes.gaveUp ? 1 : 0);
   const notesToday = () => isoDay_(new Date());
   const notesKeep = () => ({ v: NOTES_CLUES_V, i: notes.i, hints: notes.hints, letters: notes.letters || 0, guesses: notes.guesses, log: notes.log,
-    started: notes.started, done: notes.done, gaveUp: !!notes.gaveUp, seconds: notes.seconds });
+    started: notes.started, done: notes.done, gaveUp: !!notes.gaveUp, seconds: notes.seconds, revealed: notes.revealed || 0 });
   function notesSave() {
     if (notes.mine) { flyWrite(NOTES_MINE_KEY, notesKeep()); return; }
     const days = flyRead(NOTES_KEY) || {};
@@ -171,10 +171,10 @@
       : '<div class="gtree-crown">' +
         // Once you've reached its family, its picture, blurred (its colours, not its shape: everyone knows a parrot's
         // shape), less blurred once you've reached its genus (free: earned by getting close, so the last guesses aren't blind)
-        (known >= top ? '<span class="gtree-shadow ' + (known > top ? 'genus' : 'family') + '" title="' + (known > top ? 'Its colours, less blurred: you\'ve found its genus' : 'Its colours, blurred: you\'ve found its family') + '">' +
+        (known >= top ? '<span class="gtree-shadow ' + (known > top ? 'genus' : 'family') + '" title="' + (known > top ? 'You\'ve found its genus' : 'You\'ve found its family') + '">' +
           gamePic(sp, 96, 'gtree-shadow-pic', known > top ? 'The mystery bird, a little blurred' : 'The mystery bird, very blurred') + '</span>' : '') +
         '<span class="gtree-mystery"><strong>?</strong> ' + (fit <= 1 ? 'only one bird fits' : '<strong>' + num(fit) + '</strong> birds still fit') + '</span>' +
-        (known >= top ? '<span class="gtree-shadow-note">' + (known > top ? 'Its genus found: its colours, a little blurred' : 'Its family found: its colours, blurred') + '</span>' : '') + '</div>';
+        (known >= top ? '<span class="gtree-shadow-note">' + (known > top ? 'Genus found: a little clearer' : 'Family found: a blurry clue') + '</span>' : '') + '</div>';
     return '<div class="gtree' + (notes.done && !notes.gaveUp ? ' complete' : '') + '" role="img" aria-label="' + esc('The tree so far: ' + (guesses.length ? guesses.map(g => g.common + ', ' + notesSay(g, sp).split('. ')[0].toLowerCase()).join('; ') : 'no guesses yet')) + '">' +
       crown + (notes.done ? '' : '<div class="gtree-unknown" aria-hidden="true"></div>') + body +
       '<div class="gtree-ground"><span>All birds</span></div></div>' +
@@ -237,7 +237,7 @@
       '<label><input type="radio" name="notes-mode" value="daily"' + (notes.mine ? '' : ' checked') + '> Today\'s bird <span class="quiz-optional">(everyone\'s)</span></label>' +
       '<label><input type="radio" name="notes-mode" value="mine"' + (notes.mine ? ' checked' : '') + (enoughMine ? '' : ' disabled') + '> From your list <span class="quiz-optional">(any time)</span></label></fieldset>';
     box.innerHTML = modes + '<p class="notes-head"><strong>Field notes</strong> · ' + (notes.mine ? 'one of your birds' : esc(date)) + '</p>' +
-      '<p class="caption notes-intro">Guess the mystery bird. Each guess grows a branch on its family tree, where it parts from the mystery bird: the higher up, the closer the relative. Stuck? Take a hint. Every guess and hint is a try: the fewer, the better.</p>' +
+      '<p class="caption notes-intro">Name the mystery bird in as few tries as you can. Each wrong guess branches off its family tree, and the higher the branch, the closer you are. Hints help, but they count as tries too.</p>' +
       // (on a phone, a strip pinned at the top: how many birds still fit, what's known, the tries so far)
       (notes.done ? '' : '<p class="notes-status" aria-hidden="true"><strong>?</strong> ' + notesStatus(sp) + '</p>') +
       notesTree(sp) + hints +
@@ -246,6 +246,47 @@
       '<div class="notes-bar' + (notes.done ? ' done' : '') + '"><p class="notes-say' + (say && notesLastKind ? ' ' + notesLastKind + ' fresh' : say ? ' fresh' : '') + '" aria-live="polite">' + (say || '') + '</p>' + body + '</div>';
     notesLastKind = '';
     if (!notes.done) { const input = $('#notes-input'); if (input && say !== undefined) input.focus({ preventScroll: true }); }
+    // Its picture, newly unblurred a step (its family reached, then its genus): shown big in the middle of the screen,
+    // so it isn't missed down at the guess box, then it flies to its place at the top of the tree. Once per step per bird,
+    // and only straight after a guess or hint (not when you come back to a game in progress)
+    const shadow = box.querySelector('.gtree-shadow'), level = shadow ? (shadow.classList.contains('genus') ? 2 : 1) : 0;
+    if (level > (notes.revealed || 0)) {
+      notes.revealed = level;
+      notesSave();
+      if (say !== undefined && !notes.done) notesRevealPop(sp, level, shadow);
+    }
+  }
+
+  /** The pop-up: the blurred picture, big, with what's been found; it closes on a tap, a key or after a moment. */
+  function notesRevealPop(sp, level, target) {
+    document.querySelectorAll('.notes-reveal').forEach(x => x.remove());
+    const kind = level === 2 ? 'genus' : 'family';
+    const pop = document.createElement('div');
+    pop.className = 'notes-reveal';
+    pop.setAttribute('role', 'status');
+    pop.innerHTML = '<div class="notes-reveal-card ' + kind + '"><span class="notes-reveal-pic">' + gamePic(sp, 200, '', 'The mystery bird, ' + (level === 2 ? 'a little' : 'very') + ' blurred') + '</span>' +
+      '<p class="notes-reveal-title">' + (level === 2 ? 'Right genus: <i>' + esc(notesGenus_(sp)) + '</i>' : 'You\'ve found its family') + '</p>' +
+      '<p class="notes-reveal-sub">' + (level === 2 ? 'Here it is, a little clearer' : esc(sp.familyEn || sp.family) + '. Here\'s a blurry look at it') + '</p></div>';
+    document.body.append(pop);
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timer);
+      document.removeEventListener('keydown', close, true);
+      const pic = pop.querySelector('.notes-reveal-pic'), to = target && target.isConnected && target.getBoundingClientRect(), from = pic.getBoundingClientRect();
+      pop.classList.add('closing');
+      // Flies to its place at the top of the tree (if that's on screen), shrinking as it goes; else it just fades
+      if (!calm && to && to.width && to.bottom > 0 && to.top < innerHeight && pic.animate) {
+        const dx = to.left + to.width / 2 - (from.left + from.width / 2), dy = to.top + to.height / 2 - (from.top + from.height / 2);
+        pic.animate([{ transform: 'none' }, { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + (to.width / from.width) + ')' }], { duration: 520, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+      }
+      setTimeout(() => pop.remove(), calm ? 200 : 540);
+    };
+    const timer = setTimeout(close, 2600);
+    pop.addEventListener('click', close);
+    document.addEventListener('keydown', close, true);         // typing the next guess closes it too
   }
 
   /** The next hint; after the last (the name), one more of its letters. */
