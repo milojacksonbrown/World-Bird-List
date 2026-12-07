@@ -177,9 +177,9 @@
     redrawTrail();                             // the page is taller now: redraw the decorative route
     warmUp();                                  // fetch what fact files and questions need, in the background
     // Then just one section: the one the address names (a link, or a preview tile), else the one that was open,
-    // else The count; a new file brings it into view
+    // else Home; a new file brings it into view
     const linked = location.hash.slice(1);
-    showSection(!keepPlace && SECTIONS.includes(linked) ? linked : keepPlace ? openSection : 'count-plate', { scroll: !keepPlace });
+    showSection(!keepPlace && SECTIONS.includes(linked) ? linked : keepPlace ? openSection : 'home-plate', { scroll: !keepPlace });
   }
 
   // "Load another file": the title area opens again, with the upload buttons, at the top of the page
@@ -238,13 +238,99 @@
       'data-glance-go="' + latest.from + '|' + latest.to + '"'));
     else if (day) cards.push(card('trip', 'Latest day out', '<span class="glance-main">' + esc(shortDay(day.date)) + '</span><span class="glance-sub">' + num(day.species) + ' species</span>',
       'data-glance-go="' + day.date + '|' + day.date + '"'));
-    box.innerHTML = cards.join('') + '<div id="today-card" class="glance-card today kind-time"></div>';
+    box.innerHTML = cards.join('');
     box.hidden = false;
-    renderToday();
+    renderHome();
   }
 
+  // ---------- Home: three doors, one a group, each with its headline and what's new today ----------
+  // The first screen once a list is loaded: Your birds (the count and the latest lifer), Go birding (your saved
+  // places) and Play & share (today's four games, and your friends). A door opens its group's first section;
+  // the buttons inside it go straight to the thing they name. Drawn again each time Home is opened, so today's
+  // games are as they stand now.
+  function renderHome() {
+    const box = $('#home-doors');
+    if (!box || !current) return;
+    const d = current.d, t = d.totals, lifer = d.lifers[0];
+    const link = href => $('#section-nav a[href="' + href + '"]');
+    // A section's own badge, in its own colours (the count's red line, Test yourself's yellow bulb), whatever the door's colour
+    const badge = href => { const a = link(href); return a ? a.querySelector('.nav-badge').outerHTML.replace('<span class="nav-badge"', '<span class="nav-badge" style="' + esc(a.getAttribute('style') || '') + '"') : ''; };
+    const plural = (n, one, many) => num(n) + ' ' + (n === 1 ? one : many);
+    // A door: its name (to the group, where you were last), what's new there (a small flag), and its headline
+    // Its top edge follows the colour key: gold for Your birds (your lifers), purple for Play & share (today's games),
+    // and green for Go birding: a small bend (green is "species" in the key), for the outdoors
+    const KIND = { 'count-plate': 'kind-lifer', 'explore-plate': 'kind-species', 'quiz-plate': 'kind-time' };
+    const door = (first, name, news, body, cls) => '<div class="home-door ' + KIND[first] + (cls ? ' ' + cls : '') + '" data-door="' + first + '">' +
+      '<button type="button" class="home-door-go" data-door-group="' + first + '">' + badge('#' + first) + '<span class="home-door-name">' + esc(name) + '</span>' +
+        (news ? '<span class="home-news">' + esc(news) + '</span>' : '') + '<span class="home-door-arrow" aria-hidden="true">→</span></button>' +
+      body + '</div>';
+    let places = [];
+    try { places = JSON.parse(localStorage.getItem('lifelist.places')) || []; } catch (e) { places = []; }
+    const fn = typeof friendsNews === 'function' ? friendsNews() : { friends: 0, fresh: 0, trips: 0, forMe: 0 };
+    const friendNews = [fn.fresh && plural(fn.fresh, 'friend with new birds', 'friends with new birds'), fn.trips && plural(fn.trips, 'new trip', 'new trips'),
+      fn.forMe && plural(fn.forMe, 'quiz for you', 'quizzes for you')].filter(Boolean);
+    const unmatched = d.unmatched.length;
+    $('#home-date').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    box.innerHTML =
+      door('count-plate', 'Your birds', '',
+        '<div class="home-birds"><div class="home-figures"><span class="home-big">' + num(t.species) + '</span><span class="home-main">species</span>' +
+          '<span class="home-sub">' + plural(t.families, 'family', 'families') + ' · ' + plural(t.countries, 'country', 'countries') + '</span>' +
+          (unmatched ? '<button type="button" class="home-chip home-names" data-door-go="unmatched-plate">' + badge('#unmatched-plate') + '<span>Check ' + plural(unmatched, 'name', 'names') + '</span></button>' : '') +
+        '</div>' +
+        (lifer ? '<button type="button" class="home-lifer" data-home-sci="' + esc(lifer.sci) + '">' + birdIcon(lifer.sci, lifer.familyLatin, lifer.order, 132) +
+          '<span class="home-chip-label">Latest lifer</span><span class="home-lifer-name">' + esc(lifer.common) + '</span>' +
+          '<span class="home-sub">' + esc(date(lifer.date)) + '</span></button>' : '') + '</div>', 'has-lifer') +
+      door('explore-plate', 'Go birding', '',
+        (places.length
+          ? '<span class="home-big">' + num(places.length) + '</span><span class="home-main">saved place' + (places.length === 1 ? '' : 's') + '</span>' +
+            '<span class="home-sub">See what\'s about, and what would be new for you</span>' +
+            '<span class="home-chips">' + places.slice(0, 3).map(p => '<button type="button" class="home-chip" data-home-place="' + esc(p.key) + '">' + esc(p.name) + '</button>').join('') + '</span>'
+          : '<span class="home-main">Where next?</span><span class="home-sub">See what\'s been seen anywhere in the world lately, and what would be new for you</span>') +
+        '<span class="home-chips"><button type="button" class="home-chip" data-home-explore="find">🔍 Find birds</button>' +
+          '<button type="button" class="home-chip" data-home-explore="near">📍 Around me</button>' +
+          '<button type="button" class="home-chip" data-home-explore="plan">🗺️ Plan a trip</button></span>') +
+      door('quiz-plate', 'Play & share', friendNews.join(' · '), '<div id="today-card" class="home-today"></div>' +
+        '<button type="button" class="home-chip home-friends" data-door-go="friends-plate">' + badge('#friends-plate') +
+          '<span>' + (fn.friends ? plural(fn.friends, 'friend', 'friends') + ': compare and challenge' : 'Share your list with friends') + '</span></button>');
+    renderToday();
+  }
+  $('#home-doors').addEventListener('click', e => {
+    const sci = e.target.closest('[data-home-sci]'), place = e.target.closest('[data-home-place]'), game = e.target.closest('[data-today]');
+    const xp = e.target.closest('[data-home-explore]');
+    if (sci) { openFactFile(sci.dataset.homeSci, sci); return; }
+    if (place) {
+      let p = null;
+      try { p = (JSON.parse(localStorage.getItem('lifelist.places')) || []).find(x => x.key === place.dataset.homePlace); } catch (e) { p = null; }
+      showSection('explore-plate', { push: true, scroll: true });
+      chooseSubTab($('#explore-tabs'), 'find');
+      if (p && p.spot) exploreHotspot(p.spot); else if (p) exploreGo(p.region);
+      return;
+    }
+    if (xp) {
+      showSection('explore-plate', { push: true, scroll: true });
+      chooseSubTab($('#explore-tabs'), xp.dataset.homeExplore === 'plan' ? 'plan' : 'find');
+      if (xp.dataset.homeExplore === 'near') $('#explore-near').click();
+      else if (xp.dataset.homeExplore === 'find') $('#explore-search').focus({ preventScroll: true });
+      return;
+    }
+    if (game) {
+      showSection('quiz-plate', { push: true, scroll: true });
+      chooseSubTab($('#games-tabs'), game.dataset.today);
+      return;
+    }
+    const direct = e.target.closest('[data-door-go]');
+    if (direct) { showSection(direct.dataset.doorGo, { push: true, scroll: true }); return; }
+    // The door's name, or anywhere else on it: its group, at the section you were last on there
+    const door = e.target.closest('[data-door-group]') || (!e.target.closest('button, a') && e.target.closest('[data-door]'));
+    if (door) showSection(groupStart(groupOf(door.dataset.doorGroup || door.dataset.door)), { push: true, scroll: true });
+  });
+
   // ---------- Today: the daily games, each done or not yet, a press from playing ----------
-  // The games that bring people back each day, gathered on the first screen rather than left inside Test yourself
+  // The games that bring people back each day, on Home's Play & share door rather than left inside Test yourself
+  // Each game's icon and colour, borrowed from its tile in Test yourself, so the two always match
+  const gameTile = tab => $('#games-tab-' + tab);
+  const gameIcon = tab => { const i = gameTile(tab) && gameTile(tab).querySelector('.fbox-icon'); return i ? i.outerHTML : ''; };
+  const gameKind = tab => { const t = gameTile(tab); return t ? [...t.classList].filter(c => c.startsWith('kind-')).join(' ') : ''; };
   function renderToday() {
     const box = $('#today-card');
     if (!box) return;
@@ -257,17 +343,22 @@
       ['shapes', 'GISS', giss && giss.done ? giss.score + '/30' : giss && giss.k ? 'started' : ''],
     ];
     const left = games.filter(g => !/✓|\/|given up/.test(g[2])).length;
-    box.innerHTML = '<span class="glance-label">Today\'s games</span><span class="glance-sub">' + (left ? num(left) + ' of 4 still to play' : 'All four played: new ones tomorrow') + '</span>' +
+    // The same on Test yourself's tiles: a tick on each of today's games once it's played
+    games.forEach(([tab, , state]) => {
+      const tile = $('#games-tab-' + tab);
+      if (!tile) return;
+      let flag = tile.querySelector('.game-today');
+      if (!flag) { flag = document.createElement('span'); flag.className = 'game-today'; tile.append(flag); }
+      const played = state && !/started/.test(state);
+      flag.textContent = played ? 'Today ✓' : state === 'started' ? 'Today: started' : 'Today: not yet';
+      flag.classList.toggle('played', !!played);
+    });
+    box.innerHTML = '<span class="home-big">' + num(4 - left) + ' of 4</span><span class="home-main">of today\'s games played</span>' +
+      '<span class="home-sub">' + (left ? 'New ones each day' : 'All four played: new ones tomorrow') + '</span>' +
       '<span class="today-games">' + games.map(([tab, name, state]) =>
-        '<button type="button" class="today-game' + (state && !/started/.test(state) ? ' played' : '') + '" data-today="' + tab + '">' +
+        '<button type="button" class="today-game ' + gameKind(tab) + (state && !/started/.test(state) ? ' played' : '') + '" data-today="' + tab + '">' + gameIcon(tab) +
           '<span class="today-name">' + esc(name) + '</span><span class="today-state">' + esc(state || 'not yet') + '</span></button>').join('') + '</span>';
   }
-  $('#glance').addEventListener('click', e => {
-    const b = e.target.closest('[data-today]');
-    if (!b) return;
-    showSection('quiz-plate', { push: true, scroll: true });
-    chooseSubTab($('#games-tabs'), b.dataset.today);
-  });
   $('#glance').addEventListener('click', e => {
     const c = e.target.closest('.glance-card');
     if (!c) return;
@@ -2440,46 +2531,45 @@
   document.body.append(miniNav);
   const miniLinks = [...miniNav.querySelectorAll('a')];
 
-  // ---------- Phones: a tab bar at the bottom, one tab a group ----------
-  // Your birds, Go birding, Play & share (and a small one for your data), from the menu's own groups, so the two can't
-  // disagree. A group with one section goes straight there; one with more opens a short list of them above the bar.
-  // (It takes the place of the strip of pictures at the top.)
+  // ---------- The groups: Your birds, Go birding, Play & share (and your data), from the menu's own headings ----------
+  // Home's doors move between groups; the buttons at the top of a section show just its group's sections, after a
+  // way back Home. Each group remembers the section you were last on, so going back to it carries on where you were.
   const navGroups = [];
   [...$('#section-nav').children].forEach(el => {
-    if (el.classList.contains('nav-group')) navGroups.push({ name: el.textContent.trim(), data: el.classList.contains('nav-data'), links: [] });
+    if (el.classList.contains('nav-group')) navGroups.push({ name: el.textContent.trim(), head: el, data: el.classList.contains('nav-data'), links: [] });
     else if (el.matches('a') && navGroups.length) navGroups[navGroups.length - 1].links.push(el);
   });
   const groupOf = id => navGroups.find(g => g.links.some(a => a.getAttribute('href') === '#' + id));
+  const GROUP_LAST_KEY = 'lifelist.groupLast';
+  const lastIn = (() => { try { return JSON.parse(localStorage.getItem(GROUP_LAST_KEY)) || {}; } catch (e) { return {}; } })();
+  /** A group's section to open: the one you were last on there, else its first. */
+  function groupStart(g) {
+    const last = lastIn[g.name], ok = id => g.links.some(a => a.getAttribute('href') === '#' + id && !a.hidden);
+    return last && ok(last) ? last : (g.links.find(a => !a.hidden) || g.links[0]).getAttribute('href').slice(1);
+  }
+
+  // ---------- Phones: a tab bar at the bottom: Home, then a tab a group ----------
+  // Each goes to its group (where you were last); the buttons at the top of the section move within it.
+  const homeLink = $('#section-nav a[href="#home-plate"]');
+  const tabGroups = navGroups.filter(g => !g.data);
   const tabBar = document.createElement('nav');
   tabBar.className = 'tab-bar';
-  tabBar.setAttribute('aria-label', 'Sections, by group');
+  tabBar.setAttribute('aria-label', 'Home and the groups');
   tabBar.hidden = true;
-  tabBar.innerHTML = '<div class="tab-sheet" hidden></div><div class="tab-row">' + navGroups.map((g, k) => {
-    const first = g.links[0];
-    return '<button type="button" class="tab' + (g.data ? ' tab-data' : '') + '" data-tab-group="' + k + '"' + (g.links.length > 1 ? ' aria-expanded="false"' : '') + ' style="' + esc(first.getAttribute('style') || '') + '">' +
-      (g.data ? '<span class="tab-icon" aria-hidden="true">⚙</span>' : first.querySelector('.nav-badge').outerHTML) + '<span class="tab-label">' + esc(g.data ? 'Data' : g.name) + '</span></button>';
-  }).join('') + '</div>';
+  tabBar.innerHTML = '<div class="tab-row">' +
+    '<button type="button" class="tab tab-home" data-tab-home style="' + esc(homeLink.getAttribute('style') || '') + '">' + homeLink.querySelector('.nav-badge').outerHTML + '<span class="tab-label">Home</span></button>' +
+    tabGroups.map(g => {
+      // Its picture: the group's first section's, except Play & share, which has Test yourself's bulb, as on Home's door
+      const first = (g.links.find(a => a.getAttribute('href') === '#quiz-plate')) || g.links[0];
+      return '<button type="button" class="tab" data-tab-group="' + navGroups.indexOf(g) + '" style="' + esc(first.getAttribute('style') || '') + '">' +
+        first.querySelector('.nav-badge').outerHTML + '<span class="tab-label">' + esc(g.name) + '</span></button>';
+    }).join('') + '</div>';
   document.body.append(tabBar);
-  const tabSheet = tabBar.querySelector('.tab-sheet');
-  const closeSheet = () => { tabSheet.hidden = true; tabBar.querySelectorAll('[aria-expanded]').forEach(b => b.setAttribute('aria-expanded', 'false')); };
   tabBar.addEventListener('click', e => {
+    if (e.target.closest('[data-tab-home]')) { showSection('home-plate', { push: true, scroll: true }); return; }
     const b = e.target.closest('[data-tab-group]');
-    if (!b) return;
-    const g = navGroups[+b.dataset.tabGroup];
-    if (g.links.length === 1) { closeSheet(); showSection(g.links[0].getAttribute('href').slice(1), { push: true, scroll: true }); return; }
-    const open = b.getAttribute('aria-expanded') === 'true';
-    closeSheet();
-    if (open) return;
-    tabSheet.innerHTML = '<p class="tab-sheet-title">' + esc(g.name) + '</p>' + g.links.filter(a => !a.hidden).map(a =>
-      '<a href="' + a.getAttribute('href') + '" style="' + esc(a.getAttribute('style') || '') + '"' + (a.classList.contains('here') ? ' aria-current="true" class="here"' : '') + '>' +
-      a.querySelector('.nav-badge').outerHTML + '<span>' + esc(a.textContent.trim()) + '</span></a>').join('');
-    tabSheet.hidden = false;
-    b.setAttribute('aria-expanded', 'true');
-    const firstLink = tabSheet.querySelector('a');
-    if (firstLink && e.detail === 0) firstLink.focus();                  // (opened from the keyboard: into the list)
+    if (b) showSection(groupStart(navGroups[+b.dataset.tabGroup]), { push: true, scroll: true });
   });
-  document.addEventListener('click', e => { if (!tabSheet.hidden && !e.target.closest('.tab-bar')) closeSheet(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !tabSheet.hidden) { closeSheet(); tabBar.querySelector('.tab[aria-expanded]')?.focus(); } });
 
   const navLinks = [...document.querySelectorAll('#section-nav a')];
   navLinks.forEach(a => { a.title = a.textContent.trim(); });    // its name as a tooltip, for when only the pictures show
@@ -2490,14 +2580,14 @@
   // the one before. Every way of going to a section comes through showSection.
   const SECTIONS = navLinks.map(a => a.getAttribute('href').slice(1));
   const holderOf = id => id === 'count-plate' ? $('.top-pair') : $('#' + id);   // what's shown for it
-  let openSection = 'count-plate';
+  let openSection = 'home-plate';
   const isSection = id => SECTIONS.includes(id) && $('#' + id) && !$('#' + id).hidden;
   const sectionName = id => ((navLinks.find(a => a.getAttribute('href') === '#' + id) || {}).textContent || '').trim();
 
   /** Opens a section. opts.push: a new entry in the history (a click); opts.scroll: bring it into view. */
   function showSection(id, opts) {
     opts = opts || {};
-    if (!isSection(id)) id = 'count-plate';
+    if (!isSection(id)) id = 'home-plate';
     const changed = id !== openSection || !$('main').classList.contains('single');
     openSection = id;
     $('main').classList.add('single');
@@ -2509,11 +2599,19 @@
       if (a.classList.contains('here')) miniNav.scrollTo({ left: a.offsetLeft - miniNav.clientWidth / 2 + a.offsetWidth / 2, behavior: 'smooth' });
     });
     tabBar.hidden = false;
-    closeSheet();
     const here = groupOf(id);
+    // The buttons: Home, then this group's sections only (none on Home itself: its doors are the way on)
+    $('#section-nav').classList.toggle('at-home', id === 'home-plate');
+    navLinks.forEach(a => a.classList.toggle('off-group', a !== homeLink && !(here && here.links.includes(a))));
+    navGroups.forEach(g => g.head.classList.toggle('off-group', g !== here));
+    const hereLink = navLinks.find(a => a.classList.contains('here')), nav = $('#section-nav');     // in view, if the row scrolls sideways
+    if (hereLink && nav.scrollWidth > nav.clientWidth) { const r = hereLink.getBoundingClientRect(); nav.scrollTo({ left: nav.scrollLeft + r.left - nav.getBoundingClientRect().left - nav.clientWidth / 2 + r.width / 2 }); }
+    if (here) { lastIn[here.name] = id; try { localStorage.setItem(GROUP_LAST_KEY, JSON.stringify(lastIn)); } catch (e) { /* not remembered */ } }
     tabBar.querySelectorAll('[data-tab-group]').forEach(b => { const on = navGroups[+b.dataset.tabGroup] === here; b.classList.toggle('here', on); b.toggleAttribute('aria-current', on); });
-    if (id === 'count-plate' && typeof renderToday === 'function') renderToday();     // the daily games, as they stand now
-        if (location.hash !== '#' + id) history[opts.push ? 'pushState' : 'replaceState'](null, '', '#' + id);
+    const home = tabBar.querySelector('[data-tab-home]');
+    home.classList.toggle('here', id === 'home-plate'); home.toggleAttribute('aria-current', id === 'home-plate');
+    if (id === 'home-plate' && typeof renderHome === 'function') renderHome();     // today's games and your places, as they stand now
+    if (location.hash !== '#' + id) history[opts.push ? 'pushState' : 'replaceState'](null, '', '#' + id);
     renderPager(id);
     if (changed) sectionShown(id);
     if (opts.scroll) {
@@ -2540,9 +2638,9 @@
     });
   }
 
-  /** Under the open section: the ones either side of it, to move through them without going back up. */
+  /** Under the open section: the ones either side of it in its group, to move through them without going back up. */
   function renderPager(id) {
-    const open = SECTIONS.filter(isSection), at = open.indexOf(id);
+    const g = groupOf(id), open = SECTIONS.filter(sid => isSection(sid) && g && groupOf(sid) === g), at = open.indexOf(id);
     const link = (sid, dir) => sid ? '<a href="#' + sid + '" class="pager-' + dir + '">' + (dir === 'prev' ? '<span aria-hidden="true">←</span> ' : '') +
       '<span class="pager-label">' + (dir === 'prev' ? 'Previous' : 'Next') + '</span><span class="pager-name">' + esc(sectionName(sid)) + '</span>' +
       (dir === 'next' ? ' <span aria-hidden="true">→</span>' : '') + '</a>' : '<span></span>';
@@ -2555,7 +2653,7 @@
     if (!$('#dashboard').hidden && SECTIONS.includes(id)) showSection(id, { scroll: true });
   });
   document.addEventListener('click', e => {
-    const a = e.target.closest('#section-nav a, .mini-nav a, #section-pager a, .tab-sheet a');
+    const a = e.target.closest('#section-nav a, .mini-nav a, #section-pager a');
     if (!a || $('#dashboard').hidden) return;
     e.preventDefault();                                  // no jump to a hidden element: open it instead
     showSection(a.getAttribute('href').slice(1), { push: true, scroll: true });
@@ -3381,17 +3479,22 @@
   // A finished board is sent to Lyrebird with your code (only the first finish counts); friends' results come back by theirs.
   // Hints are sent in halves (a first letter is half a hint).
   const flyTime = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  let flySending = false;                                          // a send on its way: never two at once
   async function flySend() {
     const mine = readStore(SHARE_KEY, null), b = fly;
-    if (!mine || !b || !b.done || b.sent || b.past || b.gaveUp) return;     // a board given up on isn't sent
+    if (!mine || !b || !b.done || b.sent || b.past || b.gaveUp || flySending) return;     // a board given up on isn't sent
+    flySending = true;
     try {
       const reply = await askLyrebird({ action: 'share', op: 'flyway', code: mine.code, editKey: mine.editKey, day: b.day, seconds: b.seconds, hints: b.hints, board: b.p.span });
       if (reply && reply.ok) { b.sent = true; flySave(); }
     } catch (e) { /* sent next time the board is opened */ }
+    flySending = false;
     flyFriends();
   }
   let flyResults = null;                                           // { day, list } of today's results, ranked
+  let flyAsk = 0;                                                  // the latest look: an older answer arriving after it isn't drawn
   async function flyFriends() {
+    const ask = ++flyAsk;
     const boxes = [$('#flyway-friends'), $('#friend-flyway')], mine = readStore(SHARE_KEY, null), friends = readStore(FRIENDS_KEY, []);
     if (!current) return;
     if (!mine || !friends.length) {
@@ -3401,11 +3504,13 @@
     }
     const today = await flywayBoard(flyToday());
     if (today.done && !today.sent && !today.gaveUp && fly && fly.day === today.day) { flySend(); return; }   // not sent yet (offline when it was finished): sent first
+    if (flySending) return;                                        // the send redraws the board once it's done
     try {
       const reply = await askLyrebird({ action: 'share', op: 'flyways', day: today.day, codes: friends.map(x => x.code).concat([mine.code]).slice(0, 50) });
       if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
       flyResults = { day: today.day, list: flywayRank_(reply.results.filter(r => r.board === today.p.span)) };
     } catch (e) { flyResults = null; }
+    if (ask !== flyAsk) return;                                    // a newer look has begun (after a send, say): its answer is the one to show
     const who = code => code === mine.code ? { name: 'You', you: true } : (friends.find(x => x.code === code) || { name: 'A friend' });
     const html = '<h3>Today\'s Flyway with friends</h3>' + (flyResults && flyResults.list.length
       ? '<ol class="fly-board-list">' + flyResults.list.map(r => {
@@ -6041,6 +6146,13 @@
     redrawTrail();
   }
   /** The tiles (with a badge where there's something new) and the open box; none until you have a friend. */
+  /** What's new from friends, for Home's Play & share door: lists with new birds, trips not looked at, quizzes sent to you. */
+  function friendsNews() {
+    const friends = readStore(FRIENDS_KEY, []), mine = readStore(SHARE_KEY, null);
+    if (!current || !friends.length) return { friends: friends.length, fresh: 0, trips: 0, forMe: 0 };
+    return { friends: friends.length, fresh: friends.filter(hasNew).length, trips: unseenTrips().length,
+      forMe: mine ? quizOriginals().filter(q => (q.quiz.to || []).includes(mine.code) && !triedIt(q)).length : 0 };
+  }
   function renderBoxes() {
     const friends = readStore(FRIENDS_KEY, []), has = !!current && friends.length > 0, mine = readStore(SHARE_KEY, null);
     $('#friend-boxes').hidden = !has;

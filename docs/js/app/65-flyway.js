@@ -432,17 +432,22 @@
   // A finished board is sent to Lyrebird with your code (only the first finish counts); friends' results come back by theirs.
   // Hints are sent in halves (a first letter is half a hint).
   const flyTime = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  let flySending = false;                                          // a send on its way: never two at once
   async function flySend() {
     const mine = readStore(SHARE_KEY, null), b = fly;
-    if (!mine || !b || !b.done || b.sent || b.past || b.gaveUp) return;     // a board given up on isn't sent
+    if (!mine || !b || !b.done || b.sent || b.past || b.gaveUp || flySending) return;     // a board given up on isn't sent
+    flySending = true;
     try {
       const reply = await askLyrebird({ action: 'share', op: 'flyway', code: mine.code, editKey: mine.editKey, day: b.day, seconds: b.seconds, hints: b.hints, board: b.p.span });
       if (reply && reply.ok) { b.sent = true; flySave(); }
     } catch (e) { /* sent next time the board is opened */ }
+    flySending = false;
     flyFriends();
   }
   let flyResults = null;                                           // { day, list } of today's results, ranked
+  let flyAsk = 0;                                                  // the latest look: an older answer arriving after it isn't drawn
   async function flyFriends() {
+    const ask = ++flyAsk;
     const boxes = [$('#flyway-friends'), $('#friend-flyway')], mine = readStore(SHARE_KEY, null), friends = readStore(FRIENDS_KEY, []);
     if (!current) return;
     if (!mine || !friends.length) {
@@ -452,11 +457,13 @@
     }
     const today = await flywayBoard(flyToday());
     if (today.done && !today.sent && !today.gaveUp && fly && fly.day === today.day) { flySend(); return; }   // not sent yet (offline when it was finished): sent first
+    if (flySending) return;                                        // the send redraws the board once it's done
     try {
       const reply = await askLyrebird({ action: 'share', op: 'flyways', day: today.day, codes: friends.map(x => x.code).concat([mine.code]).slice(0, 50) });
       if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
       flyResults = { day: today.day, list: flywayRank_(reply.results.filter(r => r.board === today.p.span)) };
     } catch (e) { flyResults = null; }
+    if (ask !== flyAsk) return;                                    // a newer look has begun (after a send, say): its answer is the one to show
     const who = code => code === mine.code ? { name: 'You', you: true } : (friends.find(x => x.code === code) || { name: 'A friend' });
     const html = '<h3>Today\'s Flyway with friends</h3>' + (flyResults && flyResults.list.length
       ? '<ol class="fly-board-list">' + flyResults.list.map(r => {

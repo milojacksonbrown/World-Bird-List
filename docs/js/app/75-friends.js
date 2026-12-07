@@ -747,6 +747,13 @@
     redrawTrail();
   }
   /** The tiles (with a badge where there's something new) and the open box; none until you have a friend. */
+  /** What's new from friends, for Home's Play & share door: lists with new birds, trips not looked at, quizzes sent to you. */
+  function friendsNews() {
+    const friends = readStore(FRIENDS_KEY, []), mine = readStore(SHARE_KEY, null);
+    if (!current || !friends.length) return { friends: friends.length, fresh: 0, trips: 0, forMe: 0 };
+    return { friends: friends.length, fresh: friends.filter(hasNew).length, trips: unseenTrips().length,
+      forMe: mine ? quizOriginals().filter(q => (q.quiz.to || []).includes(mine.code) && !triedIt(q)).length : 0 };
+  }
   function renderBoxes() {
     const friends = readStore(FRIENDS_KEY, []), has = !!current && friends.length > 0, mine = readStore(SHARE_KEY, null);
     $('#friend-boxes').hidden = !has;

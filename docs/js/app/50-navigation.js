@@ -43,46 +43,45 @@
   document.body.append(miniNav);
   const miniLinks = [...miniNav.querySelectorAll('a')];
 
-  // ---------- Phones: a tab bar at the bottom, one tab a group ----------
-  // Your birds, Go birding, Play & share (and a small one for your data), from the menu's own groups, so the two can't
-  // disagree. A group with one section goes straight there; one with more opens a short list of them above the bar.
-  // (It takes the place of the strip of pictures at the top.)
+  // ---------- The groups: Your birds, Go birding, Play & share (and your data), from the menu's own headings ----------
+  // Home's doors move between groups; the buttons at the top of a section show just its group's sections, after a
+  // way back Home. Each group remembers the section you were last on, so going back to it carries on where you were.
   const navGroups = [];
   [...$('#section-nav').children].forEach(el => {
-    if (el.classList.contains('nav-group')) navGroups.push({ name: el.textContent.trim(), data: el.classList.contains('nav-data'), links: [] });
+    if (el.classList.contains('nav-group')) navGroups.push({ name: el.textContent.trim(), head: el, data: el.classList.contains('nav-data'), links: [] });
     else if (el.matches('a') && navGroups.length) navGroups[navGroups.length - 1].links.push(el);
   });
   const groupOf = id => navGroups.find(g => g.links.some(a => a.getAttribute('href') === '#' + id));
+  const GROUP_LAST_KEY = 'lifelist.groupLast';
+  const lastIn = (() => { try { return JSON.parse(localStorage.getItem(GROUP_LAST_KEY)) || {}; } catch (e) { return {}; } })();
+  /** A group's section to open: the one you were last on there, else its first. */
+  function groupStart(g) {
+    const last = lastIn[g.name], ok = id => g.links.some(a => a.getAttribute('href') === '#' + id && !a.hidden);
+    return last && ok(last) ? last : (g.links.find(a => !a.hidden) || g.links[0]).getAttribute('href').slice(1);
+  }
+
+  // ---------- Phones: a tab bar at the bottom: Home, then a tab a group ----------
+  // Each goes to its group (where you were last); the buttons at the top of the section move within it.
+  const homeLink = $('#section-nav a[href="#home-plate"]');
+  const tabGroups = navGroups.filter(g => !g.data);
   const tabBar = document.createElement('nav');
   tabBar.className = 'tab-bar';
-  tabBar.setAttribute('aria-label', 'Sections, by group');
+  tabBar.setAttribute('aria-label', 'Home and the groups');
   tabBar.hidden = true;
-  tabBar.innerHTML = '<div class="tab-sheet" hidden></div><div class="tab-row">' + navGroups.map((g, k) => {
-    const first = g.links[0];
-    return '<button type="button" class="tab' + (g.data ? ' tab-data' : '') + '" data-tab-group="' + k + '"' + (g.links.length > 1 ? ' aria-expanded="false"' : '') + ' style="' + esc(first.getAttribute('style') || '') + '">' +
-      (g.data ? '<span class="tab-icon" aria-hidden="true">⚙</span>' : first.querySelector('.nav-badge').outerHTML) + '<span class="tab-label">' + esc(g.data ? 'Data' : g.name) + '</span></button>';
-  }).join('') + '</div>';
+  tabBar.innerHTML = '<div class="tab-row">' +
+    '<button type="button" class="tab tab-home" data-tab-home style="' + esc(homeLink.getAttribute('style') || '') + '">' + homeLink.querySelector('.nav-badge').outerHTML + '<span class="tab-label">Home</span></button>' +
+    tabGroups.map(g => {
+      // Its picture: the group's first section's, except Play & share, which has Test yourself's bulb, as on Home's door
+      const first = (g.links.find(a => a.getAttribute('href') === '#quiz-plate')) || g.links[0];
+      return '<button type="button" class="tab" data-tab-group="' + navGroups.indexOf(g) + '" style="' + esc(first.getAttribute('style') || '') + '">' +
+        first.querySelector('.nav-badge').outerHTML + '<span class="tab-label">' + esc(g.name) + '</span></button>';
+    }).join('') + '</div>';
   document.body.append(tabBar);
-  const tabSheet = tabBar.querySelector('.tab-sheet');
-  const closeSheet = () => { tabSheet.hidden = true; tabBar.querySelectorAll('[aria-expanded]').forEach(b => b.setAttribute('aria-expanded', 'false')); };
   tabBar.addEventListener('click', e => {
+    if (e.target.closest('[data-tab-home]')) { showSection('home-plate', { push: true, scroll: true }); return; }
     const b = e.target.closest('[data-tab-group]');
-    if (!b) return;
-    const g = navGroups[+b.dataset.tabGroup];
-    if (g.links.length === 1) { closeSheet(); showSection(g.links[0].getAttribute('href').slice(1), { push: true, scroll: true }); return; }
-    const open = b.getAttribute('aria-expanded') === 'true';
-    closeSheet();
-    if (open) return;
-    tabSheet.innerHTML = '<p class="tab-sheet-title">' + esc(g.name) + '</p>' + g.links.filter(a => !a.hidden).map(a =>
-      '<a href="' + a.getAttribute('href') + '" style="' + esc(a.getAttribute('style') || '') + '"' + (a.classList.contains('here') ? ' aria-current="true" class="here"' : '') + '>' +
-      a.querySelector('.nav-badge').outerHTML + '<span>' + esc(a.textContent.trim()) + '</span></a>').join('');
-    tabSheet.hidden = false;
-    b.setAttribute('aria-expanded', 'true');
-    const firstLink = tabSheet.querySelector('a');
-    if (firstLink && e.detail === 0) firstLink.focus();                  // (opened from the keyboard: into the list)
+    if (b) showSection(groupStart(navGroups[+b.dataset.tabGroup]), { push: true, scroll: true });
   });
-  document.addEventListener('click', e => { if (!tabSheet.hidden && !e.target.closest('.tab-bar')) closeSheet(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !tabSheet.hidden) { closeSheet(); tabBar.querySelector('.tab[aria-expanded]')?.focus(); } });
 
   const navLinks = [...document.querySelectorAll('#section-nav a')];
   navLinks.forEach(a => { a.title = a.textContent.trim(); });    // its name as a tooltip, for when only the pictures show
@@ -93,14 +92,14 @@
   // the one before. Every way of going to a section comes through showSection.
   const SECTIONS = navLinks.map(a => a.getAttribute('href').slice(1));
   const holderOf = id => id === 'count-plate' ? $('.top-pair') : $('#' + id);   // what's shown for it
-  let openSection = 'count-plate';
+  let openSection = 'home-plate';
   const isSection = id => SECTIONS.includes(id) && $('#' + id) && !$('#' + id).hidden;
   const sectionName = id => ((navLinks.find(a => a.getAttribute('href') === '#' + id) || {}).textContent || '').trim();
 
   /** Opens a section. opts.push: a new entry in the history (a click); opts.scroll: bring it into view. */
   function showSection(id, opts) {
     opts = opts || {};
-    if (!isSection(id)) id = 'count-plate';
+    if (!isSection(id)) id = 'home-plate';
     const changed = id !== openSection || !$('main').classList.contains('single');
     openSection = id;
     $('main').classList.add('single');
@@ -112,11 +111,19 @@
       if (a.classList.contains('here')) miniNav.scrollTo({ left: a.offsetLeft - miniNav.clientWidth / 2 + a.offsetWidth / 2, behavior: 'smooth' });
     });
     tabBar.hidden = false;
-    closeSheet();
     const here = groupOf(id);
+    // The buttons: Home, then this group's sections only (none on Home itself: its doors are the way on)
+    $('#section-nav').classList.toggle('at-home', id === 'home-plate');
+    navLinks.forEach(a => a.classList.toggle('off-group', a !== homeLink && !(here && here.links.includes(a))));
+    navGroups.forEach(g => g.head.classList.toggle('off-group', g !== here));
+    const hereLink = navLinks.find(a => a.classList.contains('here')), nav = $('#section-nav');     // in view, if the row scrolls sideways
+    if (hereLink && nav.scrollWidth > nav.clientWidth) { const r = hereLink.getBoundingClientRect(); nav.scrollTo({ left: nav.scrollLeft + r.left - nav.getBoundingClientRect().left - nav.clientWidth / 2 + r.width / 2 }); }
+    if (here) { lastIn[here.name] = id; try { localStorage.setItem(GROUP_LAST_KEY, JSON.stringify(lastIn)); } catch (e) { /* not remembered */ } }
     tabBar.querySelectorAll('[data-tab-group]').forEach(b => { const on = navGroups[+b.dataset.tabGroup] === here; b.classList.toggle('here', on); b.toggleAttribute('aria-current', on); });
-    if (id === 'count-plate' && typeof renderToday === 'function') renderToday();     // the daily games, as they stand now
-        if (location.hash !== '#' + id) history[opts.push ? 'pushState' : 'replaceState'](null, '', '#' + id);
+    const home = tabBar.querySelector('[data-tab-home]');
+    home.classList.toggle('here', id === 'home-plate'); home.toggleAttribute('aria-current', id === 'home-plate');
+    if (id === 'home-plate' && typeof renderHome === 'function') renderHome();     // today's games and your places, as they stand now
+    if (location.hash !== '#' + id) history[opts.push ? 'pushState' : 'replaceState'](null, '', '#' + id);
     renderPager(id);
     if (changed) sectionShown(id);
     if (opts.scroll) {
@@ -143,9 +150,9 @@
     });
   }
 
-  /** Under the open section: the ones either side of it, to move through them without going back up. */
+  /** Under the open section: the ones either side of it in its group, to move through them without going back up. */
   function renderPager(id) {
-    const open = SECTIONS.filter(isSection), at = open.indexOf(id);
+    const g = groupOf(id), open = SECTIONS.filter(sid => isSection(sid) && g && groupOf(sid) === g), at = open.indexOf(id);
     const link = (sid, dir) => sid ? '<a href="#' + sid + '" class="pager-' + dir + '">' + (dir === 'prev' ? '<span aria-hidden="true">←</span> ' : '') +
       '<span class="pager-label">' + (dir === 'prev' ? 'Previous' : 'Next') + '</span><span class="pager-name">' + esc(sectionName(sid)) + '</span>' +
       (dir === 'next' ? ' <span aria-hidden="true">→</span>' : '') + '</a>' : '<span></span>';
@@ -158,7 +165,7 @@
     if (!$('#dashboard').hidden && SECTIONS.includes(id)) showSection(id, { scroll: true });
   });
   document.addEventListener('click', e => {
-    const a = e.target.closest('#section-nav a, .mini-nav a, #section-pager a, .tab-sheet a');
+    const a = e.target.closest('#section-nav a, .mini-nav a, #section-pager a');
     if (!a || $('#dashboard').hidden) return;
     e.preventDefault();                                  // no jump to a hidden element: open it instead
     showSection(a.getAttribute('href').slice(1), { push: true, scroll: true });

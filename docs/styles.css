@@ -616,7 +616,7 @@ body:not(.loaded) .change-file { display: none; }
 .section-nav a[hidden] { display: none; }
 /* On wider screens the buttons stay at the top of the window while you scroll; once they're
    stuck there, they shrink to their pictures (the name on hover) except the section you're reading */
-@media (min-width: 760px) and (max-width: 1279px) {
+@media (min-width: 760px) {
   .section-nav { position: sticky; top: 8px; z-index: 5; box-shadow: 0 2px 10px rgba(42, 39, 33, 0.08); }
   .section-nav.stuck { padding: 6px 10px; gap: 6px; }
   .section-nav.stuck a { padding: 4px; }
@@ -627,11 +627,14 @@ body:not(.loaded) .change-file { display: none; }
 }
 @keyframes nav-compact { from { opacity: 0.55; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .section-nav.stuck { animation: none; } }
-/* Phones: two neat columns of tiles rather than a ragged wrap */
-@media (max-width: 560px) {
-  .section-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .section-nav a { padding: 5px 10px 5px 5px; font-size: 0.88rem; }
-  .section-nav .names-lang { grid-column: 1 / -1; justify-self: center; }
+/* Phones: one row, scrolling sideways if a group has more sections than fit */
+@media (max-width: 759px) {
+  .section-nav { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; margin-top: 16px; padding: 8px; gap: 6px; }
+  .section-nav::-webkit-scrollbar { display: none; }
+  .section-nav a { flex: none; padding: 4px 10px 4px 4px; font-size: 0.86rem; }
+  .section-nav .nav-badge { width: 28px; height: 28px; }
+  .section-nav .nav-group { display: none; }
+  .section-nav .nav-home { display: none; }        /* the tab bar's Home does it */
 }
 @media (prefers-reduced-motion: reduce) { .section-nav a, .section-nav .nav-badge { transition: none; } }
 .plate { scroll-margin-top: 76px; }
@@ -1059,27 +1062,8 @@ main:not(.single) .section-pager { display: none; }
 .pager-name { font: 600 1.05rem var(--serif); color: var(--green); }
 @media (prefers-reduced-motion: reduce) { .section-pager a { transition: none; } }
 
-/* ---------- wide screens: the buttons as a sidebar on the left, the open section beside it ----------
-   From 1280 px, so there's still a margin either side for the bird stickers (below that, the top bar) */
-@media (min-width: 1280px) {
-  main:not([hidden]) {
-    max-width: 1100px; display: grid; grid-template-columns: 186px minmax(0, 1fr); column-gap: 22px; align-items: start;
-  }
-  main > :not(.section-nav) { grid-column: 2; }
-  .section-nav {
-    grid-column: 1; grid-row: 1 / span 30; position: sticky; top: 16px; z-index: 5; margin: 32px 0 32px;
-    flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 6px; padding: 12px;
-    max-height: calc(100vh - 32px); overflow-y: auto; box-shadow: 0 2px 10px rgba(42, 39, 33, 0.08);
-  }
-  .section-nav a { white-space: normal; line-height: 1.2; }
-  .section-nav .names-lang { flex-direction: column; align-items: flex-start; margin: 8px 4px 2px; gap: 4px; }
-  .section-nav .names-lang select { max-width: 100%; width: 100%; }
-  /* Nothing sticks to the top now, so maps beside lists sit near the top of the window */
-  .explore-split:not(:has(> .explore-result:empty)) .explore-mapcol, .day-split .day-route { top: 16px; }
-  .explore-split:not(:has(> .explore-result:empty)) .explore-map { height: min(600px, calc(100vh - 70px)); }
-  .day-split .day-map { height: min(600px, calc(100vh - 130px)); }
-  .plate { scroll-margin-top: 16px; }
-}
+/* ---------- wide screens: the open section a little wider, with room either side for the bird stickers ---------- */
+@media (min-width: 1280px) { main:not([hidden]) { max-width: 1100px; } }
 
 /* ---------- fact file: About the bird (Wikipedia, and its habits from the trait data) ---------- */
 .ff-about .ff-wiki p:first-child { margin: 0; line-height: 1.55; }
@@ -1981,16 +1965,9 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 /* ---------- The sections in three groups (and a corner for your data) ---------- */
 /* In the menu: a small heading before each group (the top bar: a label in line; the sidebar and phones: a heading) */
 .nav-group { margin: 0; align-self: center; padding: 0 2px 0 8px; font: 600 0.72rem var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
-.nav-group.nav-data { margin-left: 6px; padding-left: 10px; border-left: 1px solid var(--rule); }
 .section-nav a[href="#unmatched-plate"] { font-size: 0.82rem; padding-top: 3px; padding-bottom: 3px; }
 .section-nav a[href="#unmatched-plate"] .nav-badge { width: 26px; height: 26px; }
-@media (min-width: 760px) and (max-width: 1279px) { .section-nav.stuck .nav-group { display: none; } }
-@media (min-width: 1280px) {
-  .nav-group { align-self: stretch; padding: 10px 4px 2px; }
-  .nav-group:first-child { padding-top: 0; }
-  .nav-group.nav-data { margin: 6px 0 0; padding: 10px 4px 2px; border-left: 0; border-top: 1px solid var(--rule); }
-}
-@media (max-width: 560px) { .nav-group { grid-column: 1 / -1; padding: 6px 2px 0; } .nav-group.nav-data { margin: 4px 0 0; padding-left: 2px; border-left: 0; border-top: 1px solid var(--rule); } }
+@media (min-width: 760px) { .section-nav.stuck .nav-group { display: none; } }
 /* On the first screen: the tiles under the same three headings, and your data in a line below */
 .preview-group { margin: 18px 0 8px; font: 600 0.8rem var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); text-align: center; }
 .preview-data { margin: 16px 0 0; text-align: center; font-size: 0.88rem; color: var(--ink-soft); }
@@ -2005,7 +1982,7 @@ body.loaded .masthead .source-line { margin-top: 2px; }
   body:has(.tab-bar:not([hidden])) { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px)); }
   .tab-bar:not([hidden]) { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
     background: rgba(244, 238, 225, 0.97); border-top: 1px solid var(--rule); box-shadow: 0 -2px 12px rgba(42, 39, 33, 0.12); }
-  .tab-row { display: grid; grid-template-columns: 1fr 1fr 1fr 0.6fr; gap: 4px; }
+  .tab-row { display: grid; grid-template-columns: 0.8fr 1fr 1fr 1fr 0.6fr; gap: 2px; }
   .tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: 600 0.72rem var(--sans); cursor: pointer; }
   .tab .nav-badge { width: 30px; height: 30px; }
   .tab .nav-icon { width: 21px; height: 21px; }
@@ -2027,7 +2004,7 @@ body.loaded .masthead .source-line { margin-top: 2px; }
   .notes-status { top: 8px !important; }
 }
 @media (max-width: 759px) and (prefers-reduced-motion: reduce) { .tab-sheet { animation: none; } }
-/* At a glance: today's games */
+/* Home's Play & share door: today's games */
 .glance-card.today { cursor: default; text-align: left; }
 .today-games { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
 .today-game { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); font: inherit; color: var(--ink); cursor: pointer; text-align: left; }
@@ -2043,3 +2020,72 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .how-it-works > summary::after { content: ' ▾'; font-size: 0.75rem; }
 .how-it-works[open] > summary::after { content: ' ▴'; }
 .how-it-works > p { margin-top: 6px; }
+
+/* ---------- Home: three doors (Your birds, Go birding, Play & share), each with its headline ---------- */
+.home-date { margin-top: -4px; }
+.home-doors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.home-door { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 16px 16px; border: 1px solid var(--rule); border-top: 4px solid var(--accent, var(--rule));
+  border-radius: 16px; background: var(--card); cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s; }
+.home-door:hover { border-color: var(--green-soft); border-top-color: var(--accent, var(--green-soft)); box-shadow: 0 4px 14px rgba(42, 39, 33, 0.1); transform: translateY(-2px); }
+.home-door-go { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 8px; padding: 0; border: 0; background: none; font: 600 1.25rem var(--serif); color: var(--green); cursor: pointer; text-align: left; }
+.home-door-go .nav-badge { width: 40px; height: 40px; flex: none; }
+.home-door-name { flex: 1; }
+.home-door-arrow { color: var(--ink-soft); font-size: 1.1rem; }
+.home-door-go:focus-visible { outline: 2px solid var(--green-soft); outline-offset: 3px; border-radius: 8px; }
+.home-big { font: 600 2.4rem/1 var(--serif); color: var(--green); }
+.home-main { font: 600 1rem var(--serif); color: var(--ink); }
+.home-sub { font-size: 0.86rem; color: var(--ink-soft); }
+.home-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.home-chip { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; padding: 5px 12px 5px 6px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card);
+  font: inherit; font-size: 0.88rem; color: var(--ink); cursor: pointer; text-align: left; }
+.home-chips .home-chip { margin-top: 0; padding-left: 12px; }
+.home-chip:hover, .home-chip:focus-visible { border-color: var(--green-soft); }
+.home-chip .icon, .home-chip .nav-badge { width: 32px; height: 32px; flex: none; }
+.home-chip-label { display: block; font: 600 0.68rem var(--sans); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-soft); }
+.home-today { display: flex; flex-direction: column; gap: 2px; width: 100%; }
+.home-today .today-games { margin-top: 10px; }
+@media (max-width: 860px) { .home-doors { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .home-door { transition: none; } .home-door:hover { transform: none; } }
+
+/* ---------- The section buttons: just the open group's sections, after a way back Home ---------- */
+/* (Home's doors are the way between groups; the buttons move between the sections of one) */
+.section-nav .off-group { display: none !important; }
+.section-nav.at-home { display: none; }
+.section-nav .nav-home { padding-right: 12px; }
+.section-nav .nav-home::before { content: "←"; margin: 0 -3px 0 4px; color: var(--ink-soft); }
+.section-nav .nav-home + .nav-group { margin-left: 4px; padding-left: 10px; border-left: 1px solid var(--rule); }
+.mini-nav { display: none !important; }
+/* The bird-names language, now in the footer */
+.colophon .names-lang { margin: 0 0 10px; }
+/* Home's Your birds door: the figures, with the latest lifer's sticker filling the space beside them */
+.home-birds { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; width: 100%; align-items: center; }
+.home-figures { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.home-lifer { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 4px; border: 0; border-radius: 14px; background: none; font: inherit; color: var(--ink); cursor: pointer; text-align: center; max-width: 150px; }
+.home-lifer .icon { width: 132px; height: 132px; margin-bottom: 2px; transition: transform 0.2s ease; }
+.home-lifer .icon img { width: 100%; height: 100%; object-fit: contain; }
+.home-lifer:hover .icon, .home-lifer:focus-visible .icon { transform: rotate(-3deg) scale(1.04); }
+.home-lifer:focus-visible { outline: 2px solid var(--green-soft); }
+.home-lifer-name { font: 600 1rem var(--serif); color: var(--green); line-height: 1.2; }
+.home-door.has-lifer { grid-row: span 1; }
+.home-news { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--gold, #c9a227); color: #2a2721; font: 600 0.72rem var(--sans); }
+.home-chips .home-chip { white-space: nowrap; }
+/* Test yourself's tiles: today's tick on each daily game */
+.game-today { display: block; margin-top: 4px; font: 600 0.72rem var(--sans); color: var(--ink-soft); }
+.game-today.played { color: var(--green); }
+/* Phones: once a list is loaded the title shrinks, so Home's doors sit higher */
+@media (max-width: 759px) {
+  body.loaded .masthead { padding-top: 14px; padding-bottom: 0; }
+  body.loaded .masthead .kicker { display: none; }
+  body.loaded .masthead h1 { font-size: 2.1rem; margin: 0; }
+  .home-lifer .icon { width: 104px; height: 104px; }
+}
+.home-door { border-top-width: 5px; background: color-mix(in srgb, var(--accent) 7%, var(--card)); }
+.home-door .home-chip, .home-door .today-game:not(.played) { background: var(--card); }
+/* Home's game buttons: each with its game's icon, as on Test yourself's tiles */
+.today-game { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: center; }
+.today-game .fbox-icon { grid-row: 1 / 3; width: 30px; height: 30px; border-radius: 8px; }
+.today-game .fbox-icon svg { width: 19px; height: 19px; }
+.today-game .fbox-icon svg .solid { fill: #1f2a22; stroke: none; }
+.today-game .fbox-icon svg .solid-accent { fill: var(--accent); stroke: none; }
+.today-game .fbox-icon svg .egg { fill: #fff; stroke-width: 1.4; }
+.today-game.played { border-color: color-mix(in srgb, var(--green-soft) 50%, var(--rule)); }

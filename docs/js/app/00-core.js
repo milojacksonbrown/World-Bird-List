@@ -176,9 +176,9 @@
     redrawTrail();                             // the page is taller now: redraw the decorative route
     warmUp();                                  // fetch what fact files and questions need, in the background
     // Then just one section: the one the address names (a link, or a preview tile), else the one that was open,
-    // else The count; a new file brings it into view
+    // else Home; a new file brings it into view
     const linked = location.hash.slice(1);
-    showSection(!keepPlace && SECTIONS.includes(linked) ? linked : keepPlace ? openSection : 'count-plate', { scroll: !keepPlace });
+    showSection(!keepPlace && SECTIONS.includes(linked) ? linked : keepPlace ? openSection : 'home-plate', { scroll: !keepPlace });
   }
 
   // "Load another file": the title area opens again, with the upload buttons, at the top of the page

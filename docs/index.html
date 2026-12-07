@@ -152,7 +152,8 @@
 
     <!-- Buttons to jump to each section; the one you're reading is highlighted (app.js) -->
     <!-- The sections in three groups (and a corner for your data): the order here is the order of the sections, Previous/Next and the phone's tab bar (app.js: 50-navigation) -->
-    <nav id="section-nav" class="section-nav" aria-label="Sections">
+    <nav id="section-nav" class="section-nav" aria-label="This group's sections">
+      <a href="#home-plate" class="nav-home" style="--tint:#d3e4c8;--accent:#b23a28"><span class="nav-badge"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M6.5 10.5h11V20h-11z"/><path d="M6.5 10.5V20h11v-9.5"/><path class="gk" d="M3.5 11.5 12 4.2l8.5 7.3-1.4 1.2L12 6.8l-7.1 5.9z"/><circle class="g" cx="12" cy="13.6" r="2"/><circle cx="12" cy="13.6" r="2"/><path class="k" d="M10.3 17.4h3.4"/><path d="M12 20v2.5"/></svg></span><span class="nav-label">Home</span></a>
       <p class="nav-group" data-group="Your birds">Your birds</p>
       <a href="#count-plate" style="--tint:#f4e6b0;--accent:#b23a28"><span class="nav-badge"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="3" y="3.5" width="18" height="17" rx="2"/><path d="M3.5 3.5v17h17"/><path d="M7 20.5v-4M11 20.5v-6.5M15 20.5v-5M19 20.5v-8.5" opacity=".35"/><path class="k" d="M5.5 16 10 11.5l3.2 2.6L19.5 7"/><path class="k" d="M16 6.6h3.6v3.6"/></svg></span><span class="nav-label">The count</span></a>
       <a href="#world-plate" style="--tint:#d3e4c8;--accent:#74b083"><span class="nav-badge"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="12" cy="12" r="9"/><path class="g" d="M7.5 6.5c1.5.8 1.2 2.4 2.6 2.6 1.3.2 1.5 1.6.6 2.4-1 .9-2.6.2-3.4 1.4-.6.9-.3 2.2-1.4 2.6M14 4c-.3 1.6 1 2 2.2 1.9 1.4-.1 2.5.9 2.3 2.3M14.5 13.5c1.2-.4 2.5.3 2.6 1.6.1 1.4-1 2.6-2.3 3"/><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.2 3 3.2 15 0 18M12 3c-3.2 3-3.2 15 0 18"/></svg></span><span class="nav-label">Where in the world</span></a>
@@ -167,10 +168,14 @@
       <a href="#quiz-plate" style="--tint:#f4e6b0;--accent:#c9a227"><span class="nav-badge"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="g" d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2v.5h5v-.5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z" opacity=".55"/><path d="M9.2 18h5.6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2v.5h5v-.5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/><path d="M12 6.5a3 3 0 0 0-2.6 1.6"/><path class="k" d="M3 4.5l1.6 1.2M21 4.5l-1.6 1.2M2 11h2M20 11h2"/></svg></span><span class="nav-label">Test yourself</span></a>
       <p class="nav-group nav-data" data-group="Your data">Your data</p>
       <a href="#unmatched-plate" style="--tint:#dde3dc;--accent:#c9a227"><span class="nav-badge"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="3.5" y="4.5" width="12" height="16.5" rx="1.5"/><rect x="3.5" y="4.5" width="12" height="16.5" rx="1.5"/><path class="gk" d="M7.5 3h4v3h-4z"/><path d="M6.5 16h4.5"/><path class="k" d="M6.5 11l1.3 1.3 2.4-2.6"/><path class="g" d="M21 9.6l-6.6 6.6-.9 2.9 2.9-.9 6.6-6.6z" opacity=".9"/><path d="M21 9.6l-6.6 6.6-.9 2.9 2.9-.9 6.6-6.6zM19.3 11.3l1.8 1.8"/></svg></span><span class="nav-label">Names to check</span></a>
-      <label class="names-lang" hidden>Bird names in
-        <select id="names-lang"><option value="">English only</option></select>
-      </label>
     </nav>
+
+    <!-- Home: three doors, one a group (Your birds, Go birding, Play & share), each with what's new today (app.js: 10-dashboard) -->
+    <section id="home-plate" class="plate home" aria-labelledby="home-title">
+      <h2 id="home-title">Home</h2>
+      <p id="home-date" class="caption home-date"></p>
+      <div id="home-doors" class="home-doors"></div>
+    </section>
 
     <!-- The count, with "at a glance" beside it on wide screens (latest lifer, this year, latest trip; app.js) -->
     <div class="top-pair">
@@ -677,6 +682,9 @@
   </dialog>
 
   <footer class="colophon">
+    <p><label class="names-lang" hidden>Bird names in
+      <select id="names-lang"><option value="">English only</option></select>
+    </label></p>
     <p>Your eBird file is read in your browser and is never uploaded. Not affiliated with eBird or AviList.
       <button type="button" class="text-button" data-fold="privacy">Privacy and your data</button></p>
     <!-- About, Privacy and Accessibility, folded away until wanted, one open at a time (app.js redraws the route when one opens or closes) -->
