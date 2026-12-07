@@ -25,6 +25,7 @@
 
   let checklist = null, matching = null, countries = null, stickers = null;
   let charts = [], map = null, countryLayer = null, countryShapes = null;
+  let mapFor = null, mapDrawnFor = null;              // the list the world map is for, and the one it was last drawn for (it's drawn when first looked at)
   let stateLayer = null, zoomed = null;                 // zoomed: {cc, name} of the country whose regions are shown
   const regionFiles = new Map();                        // cc -> its docs/data/regions file (null if it didn't load)
   let regionTotals;                                     // species recorded per region, from eBird (tools/fetch-region-totals.js); null if absent
@@ -165,7 +166,7 @@
     $('#dashboard').hidden = false;     // must be visible before the map and charts measure their size
     renderRegions(d);
     renderCharts(d);
-    renderMap(d);
+    mapFor = d;                                // the world map: drawn when Where in the world is first opened, not now (a big file, many shapes)
     setupDayOut(d);                            // Your trips: its choices, nothing shown until one is picked
     renderGlance(d);                           // at a glance: latest lifer, this year, latest trip
     renderOnThisDay(d);                        // Through the years: this date in earlier years
@@ -294,6 +295,56 @@
           '<span>' + (fn.friends ? plural(fn.friends, 'friend', 'friends') + ': compare and challenge' : 'Share your list with friends') + '</span></button>');
     renderToday();
   }
+  // ---------- A first-visit tour of Home: a pointer on each door in turn (and the tab bar on a phone), shown once ----------
+  // Next or Skip; Escape skips; going anywhere else ends it. Remembered in this browser, so it's only ever seen once.
+  const TOUR_KEY = 'lifelist.toured';
+  let tourEnd = null;
+  function homeTour() {
+    try { if (localStorage.getItem(TOUR_KEY)) return; } catch (e) { return; }
+    if (tourEnd || $('#home-plate').offsetParent === null) return;
+    const dlg = $('#names-dialog');
+    if (dlg && dlg.open) { dlg.addEventListener('close', () => setTimeout(homeTour, 400), { once: true }); return; }    // after Names to check
+    const door = id => $('#home-doors [data-door="' + id + '"]');
+    const steps = [
+      { el: () => door('count-plate'), title: 'Your birds', text: 'Your count, your maps, your lifers and your trips.' },
+      { el: () => door('explore-plate'), title: 'Go birding', text: 'See what\'s about anywhere in the world, and plan a trip.' },
+      { el: () => door('quiz-plate'), title: 'Play & share', text: 'Today\'s four games, and your friends.' },
+    ];
+    if (matchMedia('(max-width: 759px)').matches) steps.push({ el: () => $('.tab-bar'), above: true, title: 'Getting around', text: 'These tabs bring you back to Home, or straight to a group, where you left off.' });
+    else steps.push({ el: () => $('#home-plate h2'), title: 'Getting around', text: 'Inside a group, the buttons at the top move between its sections, and Home brings you back here.' });
+    let k = 0;
+    const clear = () => { document.querySelectorAll('.tour-tip').forEach(x => x.remove()); document.querySelectorAll('.tour-on').forEach(x => x.classList.remove('tour-on')); };
+    tourEnd = () => { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* shown again next time */ } clear(); document.removeEventListener('keydown', onKey); tourEnd = null; };
+    const onKey = e => { if (e.key === 'Escape') tourEnd(); };
+    document.addEventListener('keydown', onKey);
+    const show = () => {
+      clear();
+      const st = steps[k], el = st.el();
+      if (!el) { tourEnd(); return; }
+      el.classList.add('tour-on');
+      const tip = document.createElement('div');
+      tip.className = 'tour-tip' + (st.above ? ' above' : '');
+      tip.setAttribute('role', 'dialog');
+      tip.setAttribute('aria-label', 'A quick tour, ' + (k + 1) + ' of ' + steps.length);
+      tip.innerHTML = '<p><strong>' + esc(st.title) + '.</strong> ' + esc(st.text) + '</p><p class="tour-actions"><span class="tour-count">' + (k + 1) + ' of ' + steps.length + '</span>' +
+        (k < steps.length - 1 ? '<button type="button" class="text-button" data-tour="skip">Skip</button>' : '') +
+        '<button type="button" class="button small primary" data-tour="next">' + (k < steps.length - 1 ? 'Next' : 'Got it') + '</button></p>';
+      el.append(tip);
+      if (!st.above) el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      tip.querySelector('[data-tour="next"]').focus({ preventScroll: true });
+    };
+    document.addEventListener('click', function onClick(e) {
+      const b = e.target.closest('[data-tour]');
+      if (!tourEnd) { document.removeEventListener('click', onClick, true); return; }
+      if (!b) return;
+      e.preventDefault(); e.stopPropagation();
+      if (b.dataset.tour === 'skip' || k === steps.length - 1) tourEnd(); else { k++; show(); }
+    }, true);
+    show();
+  }
+  /** Going anywhere but Home ends the tour (it isn't offered again). */
+  function endHomeTour() { if (tourEnd) tourEnd(); }
+
   $('#home-doors').addEventListener('click', e => {
     const sci = e.target.closest('[data-home-sci]'), place = e.target.closest('[data-home-place]'), game = e.target.closest('[data-today]');
     const xp = e.target.closest('[data-home-explore]');
@@ -318,6 +369,7 @@
       chooseSubTab($('#games-tabs'), game.dataset.today);
       return;
     }
+    if (e.target.closest('.tour-tip')) return;                 // the tour's own words: not a way through the door
     const direct = e.target.closest('[data-door-go]');
     if (direct) { showSection(direct.dataset.doorGo, { push: true, scroll: true }); return; }
     // The door's name, or anywhere else on it: its group, at the section you were last on there
@@ -336,28 +388,33 @@
     if (!box) return;
     const day = isoDay_(new Date()), read = k => { try { return JSON.parse(localStorage.getItem(k)) || null; } catch (e) { return null; } };
     const quiz = read('lifelist.dailyQuiz'), fly = (read('lifelist.flywayDays') || {})[day], notes = (read('lifelist.notesDays') || {})[day], giss = (read('lifelist.gissDays') || {})[day];
+    // Each game today: its result once finished (a score, or the time taken), with a tick; nothing at all until then
+    const time = t => Math.floor((t || 0) / 60) + ':' + String(Math.round(t || 0) % 60).padStart(2, '0');
+    const quizDone = quiz && quiz.scores && quiz.scores[day] !== undefined;
     const games = [
-      ['quiz', 'Quiz', quiz && quiz.scores && quiz.scores[day] !== undefined ? quiz.scores[day] + '/10' : ''],
-      ['flyway', 'Flyway', fly && fly.done ? (fly.gaveUp ? 'given up' : '✓') : fly && fly.found && fly.found.length ? 'started' : ''],
-      ['notes', 'Field notes', notes && notes.done ? (notes.gaveUp ? 'given up' : '✓') : notes && notes.guesses && notes.guesses.length ? 'started' : ''],
-      ['shapes', 'GISS', giss && giss.done ? giss.score + '/30' : giss && giss.k ? 'started' : ''],
+      { tab: 'quiz', name: 'Quiz', done: quizDone, result: quizDone ? quiz.scores[day] + '/10' : '' },
+      { tab: 'flyway', name: 'Flyway', done: !!(fly && fly.done), gaveUp: !!(fly && fly.gaveUp), result: fly && fly.done ? time(fly.seconds) : '' },
+      { tab: 'notes', name: 'Field notes', done: !!(notes && notes.done), gaveUp: !!(notes && notes.gaveUp), result: notes && notes.done ? time(notes.seconds) : '' },
+      { tab: 'shapes', name: 'GISS', done: !!(giss && giss.done), result: giss && giss.done ? giss.score + '/30' : '' },
     ];
-    const left = games.filter(g => !/✓|\/|given up/.test(g[2])).length;
-    // The same on Test yourself's tiles: a tick on each of today's games once it's played
-    games.forEach(([tab, , state]) => {
-      const tile = $('#games-tab-' + tab);
+    const said = g => !g.done ? '' : g.gaveUp ? 'gave up' : g.result + ' ✓';
+    const left = games.filter(g => !g.done).length;
+    // The same on Test yourself's tiles
+    games.forEach(g => {
+      const tile = $('#games-tab-' + g.tab);
       if (!tile) return;
       let flag = tile.querySelector('.game-today');
       if (!flag) { flag = document.createElement('span'); flag.className = 'game-today'; tile.append(flag); }
-      const played = state && !/started/.test(state);
-      flag.textContent = played ? 'Today ✓' : state === 'started' ? 'Today: started' : 'Today: not yet';
-      flag.classList.toggle('played', !!played);
+      flag.textContent = g.done ? 'Today: ' + said(g) : '';
+      flag.hidden = !g.done;
+      flag.classList.toggle('played', g.done && !g.gaveUp);
     });
     box.innerHTML = '<span class="home-big">' + num(4 - left) + ' of 4</span><span class="home-main">of today\'s games played</span>' +
       '<span class="home-sub">' + (left ? 'New ones each day' : 'All four played: new ones tomorrow') + '</span>' +
-      '<span class="today-games">' + games.map(([tab, name, state]) =>
-        '<button type="button" class="today-game ' + gameKind(tab) + (state && !/started/.test(state) ? ' played' : '') + '" data-today="' + tab + '">' + gameIcon(tab) +
-          '<span class="today-name">' + esc(name) + '</span><span class="today-state">' + esc(state || 'not yet') + '</span></button>').join('') + '</span>';
+      '<span class="today-games">' + games.map(g =>
+        '<button type="button" class="today-game ' + gameKind(g.tab) + (g.done && !g.gaveUp ? ' played' : g.done ? ' gave-up' : '') + '" data-today="' + g.tab + '"' +
+          ' aria-label="' + esc(g.name + (g.done ? ': ' + (g.gaveUp ? 'gave up' : g.result + ', done') : ': not played yet')) + '">' + gameIcon(g.tab) +
+          '<span class="today-name">' + esc(g.name) + '</span>' + (g.done ? '<span class="today-state">' + esc(said(g)) + '</span>' : '') + '</button>').join('') + '</span>';
   }
   $('#glance').addEventListener('click', e => {
     const c = e.target.closest('.glance-card');
@@ -1003,7 +1060,10 @@
       // And again at the end, once you've seen it all: the same card, from a bigger button
       '<div class="day-share-end"><button type="button" class="button primary share-button" data-day-act="image">' + SHARE_ICON + 'Share this ' +
         (single ? 'day' : 'trip') + '</button><p>A card for your phone, or a poster to print.</p></div>';
-    drawDayMap(r).catch(e => console.error('Your trips: the map could not be drawn', e));
+    // Its map: now if Your trips is open; otherwise when it's first looked at (the latest trip is set up as the page
+    // loads, and its map needs the world's outlines, a big file Home doesn't use)
+    dayMapFor = r;
+    if (!$('main').classList.contains('single') ? false : $('#day-plate').classList.contains('current')) drawPendingDayMap();
     redrawTrail();
   }
 
@@ -1092,6 +1152,13 @@
 
     /** The route: each stop numbered, sized by its species, joined in order, over a street map or satellite pictures. */
   let dayMapRun = 0;                         // goes up with each drawing, so a slower, older one stops itself
+  let dayMapFor = null;                                         // the trip whose map is still to draw
+  function drawPendingDayMap() {
+    if (!dayMapFor) return;
+    const r = dayMapFor;
+    dayMapFor = null;
+    drawDayMap(r).catch(e => console.error('Your trips: the map could not be drawn', e));
+  }
   async function drawDayMap(r) {
     const run = ++dayMapRun;
     if (dayMap) { dayMap.remove(); dayMap = null; }
@@ -2115,7 +2182,7 @@
       // (Only Apps Script needs waking; the Cloudflare Worker, when there is one, answers straight away.)
       if (LYREBIRD_URL && !LYREBIRD_FAST_URL) fetch(LYREBIRD_URL, { mode: 'no-cors' }).catch(() => {});
       askTables().catch(() => {});
-      loadOtherNames(); loadRanges(); loadSounds();
+      loadOtherNames(); loadRanges();              // (not the 4 MB of recordings: they're fetched when Test yourself or a fact file is opened)
       loadCoarseWorld().catch(() => {});        // for fact files' range maps
     });
   }
@@ -2611,6 +2678,10 @@
     const home = tabBar.querySelector('[data-tab-home]');
     home.classList.toggle('here', id === 'home-plate'); home.toggleAttribute('aria-current', id === 'home-plate');
     if (id === 'home-plate' && typeof renderHome === 'function') renderHome();     // today's games and your places, as they stand now
+    if (id === 'home-plate') setTimeout(homeTour, 600); else endHomeTour();        // the first-visit tour (once only)
+    if (id === 'world-plate') drawWorldMap();
+    if (id === 'day-plate') drawPendingDayMap();
+    if (id === 'quiz-plate') loadSounds();               // the recordings, ready for a quiz by ear (fetched only once someone's here)
     if (location.hash !== '#' + id) history[opts.push ? 'pushState' : 'replaceState'](null, '', '#' + id);
     renderPager(id);
     if (changed) sectionShown(id);
@@ -2623,6 +2694,14 @@
     }
   }
 
+  /** The world map, drawn the first time Where in the world is looked at (and again for a new list): saves the page
+   *  reading a 2.5 MB file and drawing every country while it first loads, when most visits start on Home. */
+  function drawWorldMap() {
+    if (!mapFor || mapDrawnFor === mapFor) return;
+    mapDrawnFor = mapFor;
+    renderMap(mapFor).then(() => { if (map) map.invalidateSize(); redrawTrail(); });
+  }
+
   /** A section that was hidden has just appeared: maps measure themselves again, and the route redraws. */
   function sectionShown(id) {
     const holder = holderOf(id);
@@ -2630,9 +2709,10 @@
     requestAnimationFrame(() => {
       if (id === 'world-plate' && typeof map !== 'undefined' && map) map.invalidateSize();
       if (id === 'day-plate' && dayMap) dayMap.invalidateSize();
-      if (id === 'explore-plate' && xMap) {
-        xMap.invalidateSize();
-        if (!$('#explore-result').innerHTML.trim() && !exploreLast) exploreMapWorld();   // first look: the whole world, fitted to its real size
+      if (id === 'explore-plate') {
+        if (xMap) xMap.invalidateSize();
+        // First look (the map is made now, not as the page loads): the whole world, fitted to its real size
+        if (!xMap || (!$('#explore-result').innerHTML.trim() && !exploreLast)) exploreMapWorld();
       }
       redrawTrail();
     });
@@ -4414,7 +4494,7 @@
     const cc = lastState ? lastState.slice(0, 2) : 'GB';
     $('#explore-country').innerHTML = optionsHtml(R.countries);
     setPicker(R.countries.some(c => c[0] === cc) ? cc : R.countries[0][0]);
-    exploreMapWorld();
+    if ($('#explore-plate').classList.contains('current')) exploreMapWorld();   // else drawn when Explore is first opened
   }
 
   // ---------- Explore's own map: click any country, then a state (and a county where eBird has them) ----------

@@ -123,6 +123,10 @@
     const home = tabBar.querySelector('[data-tab-home]');
     home.classList.toggle('here', id === 'home-plate'); home.toggleAttribute('aria-current', id === 'home-plate');
     if (id === 'home-plate' && typeof renderHome === 'function') renderHome();     // today's games and your places, as they stand now
+    if (id === 'home-plate') setTimeout(homeTour, 600); else endHomeTour();        // the first-visit tour (once only)
+    if (id === 'world-plate') drawWorldMap();
+    if (id === 'day-plate') drawPendingDayMap();
+    if (id === 'quiz-plate') loadSounds();               // the recordings, ready for a quiz by ear (fetched only once someone's here)
     if (location.hash !== '#' + id) history[opts.push ? 'pushState' : 'replaceState'](null, '', '#' + id);
     renderPager(id);
     if (changed) sectionShown(id);
@@ -135,6 +139,14 @@
     }
   }
 
+  /** The world map, drawn the first time Where in the world is looked at (and again for a new list): saves the page
+   *  reading a 2.5 MB file and drawing every country while it first loads, when most visits start on Home. */
+  function drawWorldMap() {
+    if (!mapFor || mapDrawnFor === mapFor) return;
+    mapDrawnFor = mapFor;
+    renderMap(mapFor).then(() => { if (map) map.invalidateSize(); redrawTrail(); });
+  }
+
   /** A section that was hidden has just appeared: maps measure themselves again, and the route redraws. */
   function sectionShown(id) {
     const holder = holderOf(id);
@@ -142,9 +154,10 @@
     requestAnimationFrame(() => {
       if (id === 'world-plate' && typeof map !== 'undefined' && map) map.invalidateSize();
       if (id === 'day-plate' && dayMap) dayMap.invalidateSize();
-      if (id === 'explore-plate' && xMap) {
-        xMap.invalidateSize();
-        if (!$('#explore-result').innerHTML.trim() && !exploreLast) exploreMapWorld();   // first look: the whole world, fitted to its real size
+      if (id === 'explore-plate') {
+        if (xMap) xMap.invalidateSize();
+        // First look (the map is made now, not as the page loads): the whole world, fitted to its real size
+        if (!xMap || (!$('#explore-result').innerHTML.trim() && !exploreLast)) exploreMapWorld();
       }
       redrawTrail();
     });

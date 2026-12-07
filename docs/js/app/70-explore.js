@@ -19,7 +19,7 @@
     const cc = lastState ? lastState.slice(0, 2) : 'GB';
     $('#explore-country').innerHTML = optionsHtml(R.countries);
     setPicker(R.countries.some(c => c[0] === cc) ? cc : R.countries[0][0]);
-    exploreMapWorld();
+    if ($('#explore-plate').classList.contains('current')) exploreMapWorld();   // else drawn when Explore is first opened
   }
 
   // ---------- Explore's own map: click any country, then a state (and a county where eBird has them) ----------

@@ -103,6 +103,56 @@
           '<span>' + (fn.friends ? plural(fn.friends, 'friend', 'friends') + ': compare and challenge' : 'Share your list with friends') + '</span></button>');
     renderToday();
   }
+  // ---------- A first-visit tour of Home: a pointer on each door in turn (and the tab bar on a phone), shown once ----------
+  // Next or Skip; Escape skips; going anywhere else ends it. Remembered in this browser, so it's only ever seen once.
+  const TOUR_KEY = 'lifelist.toured';
+  let tourEnd = null;
+  function homeTour() {
+    try { if (localStorage.getItem(TOUR_KEY)) return; } catch (e) { return; }
+    if (tourEnd || $('#home-plate').offsetParent === null) return;
+    const dlg = $('#names-dialog');
+    if (dlg && dlg.open) { dlg.addEventListener('close', () => setTimeout(homeTour, 400), { once: true }); return; }    // after Names to check
+    const door = id => $('#home-doors [data-door="' + id + '"]');
+    const steps = [
+      { el: () => door('count-plate'), title: 'Your birds', text: 'Your count, your maps, your lifers and your trips.' },
+      { el: () => door('explore-plate'), title: 'Go birding', text: 'See what\'s about anywhere in the world, and plan a trip.' },
+      { el: () => door('quiz-plate'), title: 'Play & share', text: 'Today\'s four games, and your friends.' },
+    ];
+    if (matchMedia('(max-width: 759px)').matches) steps.push({ el: () => $('.tab-bar'), above: true, title: 'Getting around', text: 'These tabs bring you back to Home, or straight to a group, where you left off.' });
+    else steps.push({ el: () => $('#home-plate h2'), title: 'Getting around', text: 'Inside a group, the buttons at the top move between its sections, and Home brings you back here.' });
+    let k = 0;
+    const clear = () => { document.querySelectorAll('.tour-tip').forEach(x => x.remove()); document.querySelectorAll('.tour-on').forEach(x => x.classList.remove('tour-on')); };
+    tourEnd = () => { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* shown again next time */ } clear(); document.removeEventListener('keydown', onKey); tourEnd = null; };
+    const onKey = e => { if (e.key === 'Escape') tourEnd(); };
+    document.addEventListener('keydown', onKey);
+    const show = () => {
+      clear();
+      const st = steps[k], el = st.el();
+      if (!el) { tourEnd(); return; }
+      el.classList.add('tour-on');
+      const tip = document.createElement('div');
+      tip.className = 'tour-tip' + (st.above ? ' above' : '');
+      tip.setAttribute('role', 'dialog');
+      tip.setAttribute('aria-label', 'A quick tour, ' + (k + 1) + ' of ' + steps.length);
+      tip.innerHTML = '<p><strong>' + esc(st.title) + '.</strong> ' + esc(st.text) + '</p><p class="tour-actions"><span class="tour-count">' + (k + 1) + ' of ' + steps.length + '</span>' +
+        (k < steps.length - 1 ? '<button type="button" class="text-button" data-tour="skip">Skip</button>' : '') +
+        '<button type="button" class="button small primary" data-tour="next">' + (k < steps.length - 1 ? 'Next' : 'Got it') + '</button></p>';
+      el.append(tip);
+      if (!st.above) el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      tip.querySelector('[data-tour="next"]').focus({ preventScroll: true });
+    };
+    document.addEventListener('click', function onClick(e) {
+      const b = e.target.closest('[data-tour]');
+      if (!tourEnd) { document.removeEventListener('click', onClick, true); return; }
+      if (!b) return;
+      e.preventDefault(); e.stopPropagation();
+      if (b.dataset.tour === 'skip' || k === steps.length - 1) tourEnd(); else { k++; show(); }
+    }, true);
+    show();
+  }
+  /** Going anywhere but Home ends the tour (it isn't offered again). */
+  function endHomeTour() { if (tourEnd) tourEnd(); }
+
   $('#home-doors').addEventListener('click', e => {
     const sci = e.target.closest('[data-home-sci]'), place = e.target.closest('[data-home-place]'), game = e.target.closest('[data-today]');
     const xp = e.target.closest('[data-home-explore]');
@@ -127,6 +177,7 @@
       chooseSubTab($('#games-tabs'), game.dataset.today);
       return;
     }
+    if (e.target.closest('.tour-tip')) return;                 // the tour's own words: not a way through the door
     const direct = e.target.closest('[data-door-go]');
     if (direct) { showSection(direct.dataset.doorGo, { push: true, scroll: true }); return; }
     // The door's name, or anywhere else on it: its group, at the section you were last on there
@@ -145,28 +196,33 @@
     if (!box) return;
     const day = isoDay_(new Date()), read = k => { try { return JSON.parse(localStorage.getItem(k)) || null; } catch (e) { return null; } };
     const quiz = read('lifelist.dailyQuiz'), fly = (read('lifelist.flywayDays') || {})[day], notes = (read('lifelist.notesDays') || {})[day], giss = (read('lifelist.gissDays') || {})[day];
+    // Each game today: its result once finished (a score, or the time taken), with a tick; nothing at all until then
+    const time = t => Math.floor((t || 0) / 60) + ':' + String(Math.round(t || 0) % 60).padStart(2, '0');
+    const quizDone = quiz && quiz.scores && quiz.scores[day] !== undefined;
     const games = [
-      ['quiz', 'Quiz', quiz && quiz.scores && quiz.scores[day] !== undefined ? quiz.scores[day] + '/10' : ''],
-      ['flyway', 'Flyway', fly && fly.done ? (fly.gaveUp ? 'given up' : '✓') : fly && fly.found && fly.found.length ? 'started' : ''],
-      ['notes', 'Field notes', notes && notes.done ? (notes.gaveUp ? 'given up' : '✓') : notes && notes.guesses && notes.guesses.length ? 'started' : ''],
-      ['shapes', 'GISS', giss && giss.done ? giss.score + '/30' : giss && giss.k ? 'started' : ''],
+      { tab: 'quiz', name: 'Quiz', done: quizDone, result: quizDone ? quiz.scores[day] + '/10' : '' },
+      { tab: 'flyway', name: 'Flyway', done: !!(fly && fly.done), gaveUp: !!(fly && fly.gaveUp), result: fly && fly.done ? time(fly.seconds) : '' },
+      { tab: 'notes', name: 'Field notes', done: !!(notes && notes.done), gaveUp: !!(notes && notes.gaveUp), result: notes && notes.done ? time(notes.seconds) : '' },
+      { tab: 'shapes', name: 'GISS', done: !!(giss && giss.done), result: giss && giss.done ? giss.score + '/30' : '' },
     ];
-    const left = games.filter(g => !/✓|\/|given up/.test(g[2])).length;
-    // The same on Test yourself's tiles: a tick on each of today's games once it's played
-    games.forEach(([tab, , state]) => {
-      const tile = $('#games-tab-' + tab);
+    const said = g => !g.done ? '' : g.gaveUp ? 'gave up' : g.result + ' ✓';
+    const left = games.filter(g => !g.done).length;
+    // The same on Test yourself's tiles
+    games.forEach(g => {
+      const tile = $('#games-tab-' + g.tab);
       if (!tile) return;
       let flag = tile.querySelector('.game-today');
       if (!flag) { flag = document.createElement('span'); flag.className = 'game-today'; tile.append(flag); }
-      const played = state && !/started/.test(state);
-      flag.textContent = played ? 'Today ✓' : state === 'started' ? 'Today: started' : 'Today: not yet';
-      flag.classList.toggle('played', !!played);
+      flag.textContent = g.done ? 'Today: ' + said(g) : '';
+      flag.hidden = !g.done;
+      flag.classList.toggle('played', g.done && !g.gaveUp);
     });
     box.innerHTML = '<span class="home-big">' + num(4 - left) + ' of 4</span><span class="home-main">of today\'s games played</span>' +
       '<span class="home-sub">' + (left ? 'New ones each day' : 'All four played: new ones tomorrow') + '</span>' +
-      '<span class="today-games">' + games.map(([tab, name, state]) =>
-        '<button type="button" class="today-game ' + gameKind(tab) + (state && !/started/.test(state) ? ' played' : '') + '" data-today="' + tab + '">' + gameIcon(tab) +
-          '<span class="today-name">' + esc(name) + '</span><span class="today-state">' + esc(state || 'not yet') + '</span></button>').join('') + '</span>';
+      '<span class="today-games">' + games.map(g =>
+        '<button type="button" class="today-game ' + gameKind(g.tab) + (g.done && !g.gaveUp ? ' played' : g.done ? ' gave-up' : '') + '" data-today="' + g.tab + '"' +
+          ' aria-label="' + esc(g.name + (g.done ? ': ' + (g.gaveUp ? 'gave up' : g.result + ', done') : ': not played yet')) + '">' + gameIcon(g.tab) +
+          '<span class="today-name">' + esc(g.name) + '</span>' + (g.done ? '<span class="today-state">' + esc(said(g)) + '</span>' : '') + '</button>').join('') + '</span>';
   }
   $('#glance').addEventListener('click', e => {
     const c = e.target.closest('.glance-card');

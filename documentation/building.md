@@ -24,6 +24,10 @@ Some things I learned along the way:
 - **Make a chart answer the reader's question.** Bars scaled to my best region made Victoria look complete when I'd seen 30% of its birds. Showing species seen out of the total recorded fixed it.
 - **Keep secrets out of code**: API keys live in Script Properties, behind a middleman with a spending cap.
 
+## Keeping it quick on a phone
+
+A loaded list opens on Home, which needs only the checklist and your file. The big files wait until something uses them: the three maps (Where in the world, Your trips and Explore, which need the world's outlines, 2.5 MB) are drawn the first time their section is opened, and the bird recordings (4 MB) are fetched when Test yourself or a fact file is opened. Before this, a phone downloaded about 7 MB more as the page opened and drew three maps nobody was looking at. (The offline helper still saves the core files in the background once, so the app works without signal.)
+
 ## Project layout
 
 | Path | What it is |

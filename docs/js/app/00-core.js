@@ -24,6 +24,7 @@
 
   let checklist = null, matching = null, countries = null, stickers = null;
   let charts = [], map = null, countryLayer = null, countryShapes = null;
+  let mapFor = null, mapDrawnFor = null;              // the list the world map is for, and the one it was last drawn for (it's drawn when first looked at)
   let stateLayer = null, zoomed = null;                 // zoomed: {cc, name} of the country whose regions are shown
   const regionFiles = new Map();                        // cc -> its docs/data/regions file (null if it didn't load)
   let regionTotals;                                     // species recorded per region, from eBird (tools/fetch-region-totals.js); null if absent
@@ -164,7 +165,7 @@
     $('#dashboard').hidden = false;     // must be visible before the map and charts measure their size
     renderRegions(d);
     renderCharts(d);
-    renderMap(d);
+    mapFor = d;                                // the world map: drawn when Where in the world is first opened, not now (a big file, many shapes)
     setupDayOut(d);                            // Your trips: its choices, nothing shown until one is picked
     renderGlance(d);                           // at a glance: latest lifer, this year, latest trip
     renderOnThisDay(d);                        // Through the years: this date in earlier years

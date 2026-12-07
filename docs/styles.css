@@ -2136,3 +2136,30 @@ body.loaded .masthead .source-line { margin-top: 2px; }
   .notes-reveal.closing { opacity: 0; transition: opacity 0.2s; }
 }
 @keyframes notes-fade { from { opacity: 0; } }
+/* Home's game buttons: plain until played; then the result and a tick, shaded */
+.today-game:not(.played) { background: var(--card); }
+.today-game:not(:has(.today-state)) .today-name { grid-row: 1 / 3; align-self: center; }
+.today-game.played .today-state { color: var(--green); font-weight: 600; }
+.today-game.gave-up .today-state { color: var(--ink-soft); }
+.game-today[hidden] { display: none; }
+
+/* ---------- The first-visit tour: a pointer under each of Home's doors in turn ---------- */
+.home-door, .tab-bar, #home-plate h2 { position: relative; }
+.tab-bar { position: fixed; }
+.tour-on { z-index: 40; box-shadow: 0 0 0 3px var(--accent, var(--green-soft)), 0 8px 24px rgba(42, 39, 33, 0.18); }
+#home-plate h2.tour-on { box-shadow: none; }
+.tour-tip { position: absolute; z-index: 45; left: 50%; top: calc(100% + 12px); transform: translateX(-50%); width: min(290px, calc(100vw - 32px)); padding: 12px 14px 10px;
+  border-radius: 14px; background: var(--green); color: var(--paper); font: 400 0.92rem/1.45 var(--sans); text-align: left; cursor: default;
+  box-shadow: 0 10px 28px rgba(42, 39, 33, 0.3); animation: notes-fade 0.25s ease both; }
+.tour-tip::before { content: ""; position: absolute; left: 50%; top: -7px; width: 14px; height: 14px; margin-left: -7px; background: var(--green); transform: rotate(45deg); border-radius: 2px; }
+.tour-tip.above { top: auto; bottom: calc(100% + 12px); }
+.tour-tip.above::before { top: auto; bottom: -7px; }
+.tour-tip p { margin: 0; }
+.tour-tip strong { color: #fff; }
+.tour-actions { display: flex; align-items: center; gap: 12px; margin-top: 10px !important; }
+.tour-count { flex: 1; font-size: 0.78rem; opacity: 0.8; }
+.tour-tip .text-button { color: var(--paper); }
+.tour-tip .button.primary { background: var(--paper); color: var(--green); border-color: var(--paper); }
+/* While the tour is on, Home sits above what follows it (the footer), so the last door's pointer isn't drawn under it */
+#home-plate:has(.tour-on) { position: relative; z-index: 41; }
+#dashboard:has(.tour-on) { z-index: 2; }        /* (the page's main area and the footer share a level; the footer, coming later, would win) */

@@ -41,6 +41,8 @@ function serve() {
 /** A page at a window size, with outside services blocked and its errors collected. */
 async function openPage(browser, base, width, height, extra) {
   const context = await browser.newContext(Object.assign({ viewport: { width, height }, serviceWorkers: 'block' }, extra && extra.context));
+  // Home's first-visit tour is checked on its own (below): everywhere else it's already been seen
+  if (!(extra && extra.tour)) await context.addInitScript(() => { try { localStorage.setItem('lifelist.toured', '1'); } catch (e) { /* no storage */ } });
   if (extra && extra.init) await context.addInitScript(extra.init);
   const page = await context.newPage();
   page.errors = [];
@@ -217,7 +219,7 @@ const routeTop = page => page.evaluate(() => {
       await page.waitForTimeout(500);
       const doors = await page.$$eval('#home-doors .home-door-name', l => l.map(x => x.textContent));
       const birds = await page.textContent('#home-doors [data-door="count-plate"]');
-      const games = await page.$$eval('#today-card .today-game', l => l.map(b => b.dataset.today + ':' + b.querySelector('.today-state').textContent));
+      const games = await page.$$eval('#today-card .today-game', l => l.map(b => b.dataset.today + ':' + (b.querySelector('.today-state') || { textContent: '' }).textContent));
       await page.click('#today-card [data-today="notes"]');
       await page.waitForTimeout(500);
       const opened = await page.evaluate(() => location.hash === '#quiz-plate' && document.querySelector('#games-tab-notes').getAttribute('aria-selected') === 'true');
@@ -228,7 +230,7 @@ const routeTop = page => page.evaluate(() => {
       await page.waitForTimeout(400);
       const door = await page.evaluate(() => ['#count-plate', '#world-plate', '#years-plate', '#lifers-plate', '#day-plate', '#ask-plate'].includes(location.hash));
       return doors.join() === 'Your birds,Go birding,Play & share' && /\d+species/.test(birds.replace(/\s|,/g, '')) && /famil/.test(birds) && /countr/.test(birds) &&
-        games.length === 4 && games.every(g => /:(not yet|started|✓|given up|\d+\/\d+)$/.test(g)) && opened && door;
+        games.length === 4 && games.every(g => /:(|gave up|\d+\/\d+ ✓|\d+:\d\d ✓)$/.test(g)) && opened && door;
     })());
     check('a goal for the year: set it, and see how far there is to go', await (async () => {
       await page.fill('#milestones [data-goal-form] input', '700');
@@ -512,6 +514,14 @@ const routeTop = page => page.evaluate(() => {
       const kept = /points out of 30/.test(await page.textContent('#shapes-game'));
       await page.click('#games-tab-quiz');
       return black && blurry && /points out of 30/.test(end) && daily && practice && kept;
+    })());
+    check('Home\'s game buttons once played: the quiz and GISS scores and Flyway\'s time, each with a tick and shaded; a game not played yet shows nothing', await (async () => {
+      await goTo(page, 'home-plate');
+      await page.waitForTimeout(400);
+      const g = await page.$$eval('#today-card .today-game', l => Object.fromEntries(l.map(b => [b.dataset.today, { state: (b.querySelector('.today-state') || { textContent: '' }).textContent, played: b.classList.contains('played') }])));
+      await goTo(page, 'quiz-plate');
+      const plain = Object.values(g).every(x => x.state ? x.played || x.state === 'gave up' : !x.played);
+      return /^\d+\/10 ✓$/.test(g.quiz.state) && g.quiz.played && /^\d+\/30 ✓$/.test(g.shapes.state) && g.shapes.played && /^\d+:\d\d ✓$/.test(g.flyway.state) && g.flyway.played && plain;
     })());
     check('the birds got wrong wait in Practise your mistakes, and it quizzes just them', Number(practice) >= 1 && /Practising the birds you've got wrong/.test(practised), practice + ' to practise');
 
@@ -1070,6 +1080,29 @@ const routeTop = page => page.evaluate(() => {
     check('the button opens the browser\'s install prompt, then goes', await page.evaluate(() => window.__prompted === true) && !(await page.isVisible('#install-button')));
     check('no errors while installing', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
+    // Home's first-visit tour: a pointer on each door in turn, then the tab bar; once only
+    page = await openPage(browser, base, 375, 812, { tour: true });
+    await loadSample(page);
+    await page.waitForSelector('.tour-tip', { timeout: 5000 }).catch(() => {});
+    check('a first visit gets a short tour of Home: each door in turn, then the tab bar, and never again', await (async () => {
+      const steps = [];
+      for (let k = 0; k < 6; k++) {
+        const at = await page.evaluate(() => { const t = document.querySelector('.tour-tip'); if (!t) return null;
+          const host = t.parentElement, r = t.getBoundingClientRect();
+          return { where: host.dataset.door || (host.classList.contains('tab-bar') ? 'tabs' : host.tagName), count: t.querySelector('.tour-count').textContent, inView: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth }; });
+        if (!at) break;
+        steps.push(at);
+        await page.click('.tour-tip [data-tour="next"]');
+        await page.waitForTimeout(500);
+      }
+      const remembered = await page.evaluate(() => localStorage.getItem('lifelist.toured') === '1' && !document.querySelector('.tour-tip, .tour-on'));
+      await goTo(page, 'count-plate'); await goTo(page, 'home-plate');
+      await page.waitForTimeout(900);
+      const once = !(await page.locator('.tour-tip').count());
+      return steps.map(s => s.where).join() === 'count-plate,explore-plate,quiz-plate,tabs' && steps[0].count === '1 of 4' && steps.every(s => s.inView) && remembered && once;
+    })());
+    await page.context().close();
+
     // Friends once set up (a shared list and a friend): your code and Add a friend fold to one line, so the four boxes come first
     page = await openPage(browser, base, 375, 812, { init: () => {
       localStorage.setItem('lifelist.share', JSON.stringify({ code: 'ROBIN-TEST-0001', editKey: '0'.repeat(32), name: 'Me', species: 1, updated: Date.now() }));

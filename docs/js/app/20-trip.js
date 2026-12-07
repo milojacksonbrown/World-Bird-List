@@ -318,7 +318,10 @@
       // And again at the end, once you've seen it all: the same card, from a bigger button
       '<div class="day-share-end"><button type="button" class="button primary share-button" data-day-act="image">' + SHARE_ICON + 'Share this ' +
         (single ? 'day' : 'trip') + '</button><p>A card for your phone, or a poster to print.</p></div>';
-    drawDayMap(r).catch(e => console.error('Your trips: the map could not be drawn', e));
+    // Its map: now if Your trips is open; otherwise when it's first looked at (the latest trip is set up as the page
+    // loads, and its map needs the world's outlines, a big file Home doesn't use)
+    dayMapFor = r;
+    if (!$('main').classList.contains('single') ? false : $('#day-plate').classList.contains('current')) drawPendingDayMap();
     redrawTrail();
   }
 
@@ -407,6 +410,13 @@
 
     /** The route: each stop numbered, sized by its species, joined in order, over a street map or satellite pictures. */
   let dayMapRun = 0;                         // goes up with each drawing, so a slower, older one stops itself
+  let dayMapFor = null;                                         // the trip whose map is still to draw
+  function drawPendingDayMap() {
+    if (!dayMapFor) return;
+    const r = dayMapFor;
+    dayMapFor = null;
+    drawDayMap(r).catch(e => console.error('Your trips: the map could not be drawn', e));
+  }
   async function drawDayMap(r) {
     const run = ++dayMapRun;
     if (dayMap) { dayMap.remove(); dayMap = null; }

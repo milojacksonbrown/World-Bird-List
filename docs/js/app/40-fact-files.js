@@ -137,7 +137,7 @@
       // (Only Apps Script needs waking; the Cloudflare Worker, when there is one, answers straight away.)
       if (LYREBIRD_URL && !LYREBIRD_FAST_URL) fetch(LYREBIRD_URL, { mode: 'no-cors' }).catch(() => {});
       askTables().catch(() => {});
-      loadOtherNames(); loadRanges(); loadSounds();
+      loadOtherNames(); loadRanges();              // (not the 4 MB of recordings: they're fetched when Test yourself or a fact file is opened)
       loadCoarseWorld().catch(() => {});        // for fact files' range maps
     });
   }
