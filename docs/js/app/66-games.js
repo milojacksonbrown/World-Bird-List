@@ -168,11 +168,29 @@
     }).join('');
     const crown = notes.done
       ? '<div class="gtree-crown found">' + gamePic(sp, 72, 'gtree-bird', sp.common) + '<span class="gtree-label found">' + esc(sp.common) + ' <i>' + esc(sp.sci) + '</i></span></div>'
-      : '<div class="gtree-crown"><span class="gtree-mystery"><strong>?</strong> ' + (fit <= 1 ? 'only one bird fits' : '<strong>' + num(fit) + '</strong> birds still fit') + '</span></div>';
+      : '<div class="gtree-crown">' +
+        // Once you've reached its family, its picture, blurred (its colours, not its shape: everyone knows a parrot's
+        // shape), less blurred once you've reached its genus (free: earned by getting close, so the last guesses aren't blind)
+        (known >= top ? '<span class="gtree-shadow ' + (known > top ? 'genus' : 'family') + '" title="' + (known > top ? 'Its colours, less blurred: you\'ve found its genus' : 'Its colours, blurred: you\'ve found its family') + '">' +
+          gamePic(sp, 96, 'gtree-shadow-pic', known > top ? 'The mystery bird, a little blurred' : 'The mystery bird, very blurred') + '</span>' : '') +
+        '<span class="gtree-mystery"><strong>?</strong> ' + (fit <= 1 ? 'only one bird fits' : '<strong>' + num(fit) + '</strong> birds still fit') + '</span>' +
+        (known >= top ? '<span class="gtree-shadow-note">' + (known > top ? 'Its genus found: its colours, a little blurred' : 'Its family found: its colours, blurred') + '</span>' : '') + '</div>';
     return '<div class="gtree' + (notes.done && !notes.gaveUp ? ' complete' : '') + '" role="img" aria-label="' + esc('The tree so far: ' + (guesses.length ? guesses.map(g => g.common + ', ' + notesSay(g, sp).split('. ')[0].toLowerCase()).join('; ') : 'no guesses yet')) + '">' +
       crown + (notes.done ? '' : '<div class="gtree-unknown" aria-hidden="true"></div>') + body +
       '<div class="gtree-ground"><span>All birds</span></div></div>' +
       '<p class="ntree-key"><span class="on">the mystery bird\'s line</span><span class="close">close: a neighbouring family, or the same family or genus</span><span class="wrong">a more distant branch</span></p>';
+  }
+
+  let notesLastKind = '';                                       // how close the last guess was ('near' or 'far'), for its result's colour
+  /** The status strip: birds still fit, the furthest the tree's got (order, family or genus), and the tries so far. */
+  function notesStatus(sp) {
+    const guesses = notes.guesses.map(g => checklist.species[g]), familyHint = notes.all.slice(0, notes.hints).some(c => c.kind === 'family');
+    const useTree = !!(treeIdx && treeIdx.tip.has(sp.family) && guesses.every(g => treeIdx.tip.has(g.family)));
+    const top = useTree ? treeLineage_(treeIdx, sp.family).length - 1 : 2;
+    const known = Math.max(familyHint ? top : 0, ...guesses.map(g => (useTree ? notesSplit_(treeIdx, g, sp).at : notesShared_(g, sp) === 3 ? top + 1 : notesShared_(g, sp) === 2 ? top : notesShared_(g, sp))), 0);
+    const where = known > top ? 'Genus ' + notesGenus_(sp) : known === top ? (sp.familyEn || sp.family).split(/,| and /)[0] : guesses.some(g => g.order === sp.order) ? (NOTES_ORDER_EN_[sp.order] || sp.order) : '';
+    const fit = notesFitList().length, tries = notesTries();
+    return (fit <= 1 ? 'one bird fits' : '<strong>' + num(fit) + '</strong> still fit') + (where ? ' · ' + esc(where.charAt(0).toUpperCase() + where.slice(1)) : '') + ' · ' + (tries === 1 ? '1 try' : num(tries) + ' tries');
   }
 
   async function renderNotes(say) {
@@ -220,7 +238,13 @@
       '<label><input type="radio" name="notes-mode" value="mine"' + (notes.mine ? ' checked' : '') + (enoughMine ? '' : ' disabled') + '> From your list <span class="quiz-optional">(any time)</span></label></fieldset>';
     box.innerHTML = modes + '<p class="notes-head"><strong>Field notes</strong> · ' + (notes.mine ? 'one of your birds' : esc(date)) + '</p>' +
       '<p class="caption notes-intro">Guess the mystery bird. Each guess grows a branch on its family tree, where it parts from the mystery bird: the higher up, the closer the relative. Stuck? Take a hint. Every guess and hint is a try: the fewer, the better.</p>' +
-      notesTree(sp) + hints + '<p class="notes-say" aria-live="polite">' + (say || '') + '</p>' + body;
+      // (on a phone, a strip pinned at the top: how many birds still fit, what's known, the tries so far)
+      (notes.done ? '' : '<p class="notes-status" aria-hidden="true"><strong>?</strong> ' + notesStatus(sp) + '</p>') +
+      notesTree(sp) + hints +
+      // The guess box, its buttons, and what the last guess said: together, and on a phone fixed to the bottom of the
+      // screen, so a guess never needs a scroll; the result pops up just above the box, coloured as the tree is
+      '<div class="notes-bar' + (notes.done ? ' done' : '') + '"><p class="notes-say' + (say && notesLastKind ? ' ' + notesLastKind + ' fresh' : say ? ' fresh' : '') + '" aria-live="polite">' + (say || '') + '</p>' + body + '</div>';
+    notesLastKind = '';
     if (!notes.done) { const input = $('#notes-input'); if (input && say !== undefined) input.focus({ preventScroll: true }); }
   }
 
@@ -299,6 +323,8 @@
     notes.guesses.push(named);
     notes.log.push('g');
     notesSave();
+    const gk = treeIdx && treeIdx.tip.has(sp.family) && treeIdx.tip.has(checklist.species[named].family) ? notesSplit_(treeIdx, checklist.species[named], sp).kind : notesShared_(checklist.species[named], sp) >= 2 ? 'near' : 'far';
+    notesLastKind = gk === 'far' ? 'far' : 'near';
     renderNotes('Not the ' + esc(checklist.species[named].common) + '. ' + esc(notesSay(checklist.species[named], sp)));
   });
   $('#notes-game').addEventListener('click', async e => {

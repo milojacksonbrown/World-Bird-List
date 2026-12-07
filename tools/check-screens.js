@@ -410,11 +410,16 @@ const routeTop = page => page.evaluate(() => {
       const green = await page.evaluate(() => !!document.querySelector('#notes-game .gtree.complete'));
       return noHints && fit1 > fit2 && fit2 > 0 && free && onTree && red && order && hint && green && /Got it in 3 tries/.test(done) && /⬜🟨🟩/.test(done) && /1 day in a row/.test(done);
     })(), notesBird);
-    check('Field notes from your list: one of your own birds, any time, with nothing sent; another one after; today\'s bird kept as it was', await (async () => {
+    check('Field notes from your list: one of your own birds, any time, with nothing sent; its colours, blurred, once its family is known; another one after; today\'s bird kept as it was', await (async () => {
       await page.click('#games-tab-notes');
       await page.check('#notes-game input[name="notes-mode"][value="mine"]');
       await page.waitForFunction(() => /one of your birds/.test(document.querySelector('#notes-game .notes-head').textContent), null, { timeout: 5000 });
       const fresh = (await page.locator('#notes-game .gtree').count()) === 1 && (await page.locator('#notes-game .notes-clues li').count()) === 0 && await page.locator('#notes-friends').isHidden();
+      // Nothing at first; once its family is known (here, from the third hint), its picture, blurred (its colours to go by)
+      const noShape = (await page.locator('#notes-game .gtree-shadow').count()) === 0;
+      for (let k = 0; k < 3; k++) await page.click('#notes-game [data-notes="hint"]');
+      const shape = noShape && await page.locator('#notes-game .gtree-shadow.family img').count() === 1 &&
+        await page.evaluate(() => { const f = getComputedStyle(document.querySelector('#notes-game .gtree-shadow img')).filter; return /blur/.test(f) && !/brightness\(0\)/.test(f); });
       await page.click('#notes-game [data-notes="giveup"]');
       await page.click('#notes-game [data-notes="giveup-yes"]');
       const mineBird = (await page.textContent('#notes-game .notes-was .bird-link')).trim();
@@ -426,7 +431,7 @@ const routeTop = page => page.evaluate(() => {
       await page.waitForSelector('#notes-game .notes-answer', { timeout: 5000 });
       const daily = (await page.textContent('#notes-game .notes-was .bird-link')).trim() === notesBird;
       await page.click('#games-tab-quiz');
-      return fresh && mine && again && daily && mineBird.length > 0;
+      return fresh && shape && mine && again && daily && mineBird.length > 0;
     })());
     check('Pecking Order: two birds, their sizes shown once you pick, a streak until a wrong answer, and your best kept', await (async () => {
       await page.click('#games-tab-sizes');

@@ -1939,3 +1939,41 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 @keyframes fly-cover-out { to { opacity: 0; transform: scale(0.97); } }
 .fly-cover-say { margin: 0; color: var(--ink-soft); font-size: 0.92rem; max-width: 30em; }
 @media (prefers-reduced-motion: reduce) { .fly-cover-nest.hatching, .fly-cover-nest.hatching .eggs, .fly-cover-nest.hatching .chicks, .fly-cover.opening { animation: none; } }
+/* Field notes: the mystery bird's colours, blurred, earned by reaching its family (very blurred) and its genus (less) */
+.gtree-shadow { display: block; line-height: 0; animation: notes-in 0.6s ease both; }
+.gtree-shadow-pic { width: 96px; height: 96px; object-fit: contain; filter: blur(7px) saturate(1.15); transition: filter 0.8s ease; }   /* its colours, blurred: enough to tell a green parakeet from a red macaw */
+.gtree-shadow.genus .gtree-shadow-pic { filter: blur(3px) saturate(1.1); }
+.gtree-shadow-note { font-size: 0.76rem; color: var(--ink-soft); }
+@media (prefers-reduced-motion: reduce) { .gtree-shadow { animation: none; } .gtree-shadow-pic { transition: none; } }
+/* Field notes on a phone: what the last guess said, coloured as the tree is (orange close, red further), popping up just
+   above the guess box; the box and its buttons fixed to the bottom of the screen; a status strip pinned at the top */
+.notes-say:empty { display: none; }
+.notes-say.near, .notes-say.far { padding: 6px 10px; border-radius: 10px; border-left: 4px solid var(--rust); background: color-mix(in srgb, var(--rust) 8%, #fff); color: var(--ink); text-align: left; }
+.notes-say.near { border-left-color: #d9822b; background: color-mix(in srgb, #d9822b 12%, #fff); }
+.notes-status { display: none; }
+@media (max-width: 760px) {
+  .notes-bar:not(.done) { position: sticky; bottom: 8px; z-index: 5; padding: 8px; border: 1px solid var(--rule); border-radius: 14px; background: var(--card);
+    box-shadow: 0 6px 18px rgba(42, 39, 33, 0.18); }
+  .notes-bar .notes-say { margin: 0 0 6px; font-size: 0.85rem; }
+  .notes-bar .notes-say.fresh { animation: notes-pop 0.35s ease both; }
+  .notes-bar .notes-form { margin: 0; flex-wrap: nowrap; }                       /* the box and Guess on one row… */
+  .notes-bar .notes-pick { flex: 1 1 0; }
+  .notes-bar .notes-form .button { flex: none; padding-left: 14px; padding-right: 14px; }
+  .notes-bar .notes-actions { margin: 6px 0 0; gap: 4px 12px; font-size: 0.88rem; }            /* …the hint, I give up and the tries on another */
+  .notes-bar .notes-actions .button { min-height: 36px; padding: 4px 12px; font-size: 0.88rem; }
+  .notes-bar .notes-tries { display: inline; margin: 0; font-size: 0.78rem; }
+  .notes-bar { display: flex; flex-direction: column; }
+  .notes-bar .notes-tries { order: 3; align-self: center; margin-top: 2px; }
+  .notes-bar .notes-suggest { top: auto; bottom: calc(100% + 4px); max-height: 45vh; }   /* (the birds to pick open upwards, above the box) */
+  .notes-status { display: block; position: sticky; top: 64px; z-index: 4; margin: 0 0 8px; padding: 6px 12px; border: 1px solid var(--rule); border-radius: 999px;
+    background: var(--card); box-shadow: 0 2px 8px rgba(42, 39, 33, 0.1); text-align: center; font-size: 0.85rem; }
+  .notes-status strong { color: var(--green); }
+}
+@keyframes notes-pop { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }   /* (it pops up, and stays readable) */
+@media (prefers-reduced-motion: reduce) { .notes-bar .notes-say.fresh { animation: none; } }
+@media (max-width: 760px) {                                                       /* the tree's guesses on a phone: shorter cards */
+  .gtree-row { grid-template-columns: minmax(0, 1fr) 22px minmax(0, 1fr); }
+  .gtree-pill { padding: 4px 7px; font-size: 0.76rem; }
+  .gtree-pill .icon { display: none; }
+  .gtree-limb { width: 22px; }
+}
