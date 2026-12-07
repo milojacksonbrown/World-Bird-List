@@ -1057,6 +1057,26 @@ const routeTop = page => page.evaluate(() => {
     check('the button opens the browser\'s install prompt, then goes', await page.evaluate(() => window.__prompted === true) && !(await page.isVisible('#install-button')));
     check('no errors while installing', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
+    // Friends once set up (a shared list and a friend): your code and Add a friend fold to one line, so the four boxes come first
+    page = await openPage(browser, base, 375, 812, { init: () => {
+      localStorage.setItem('lifelist.share', JSON.stringify({ code: 'ROBIN-TEST-0001', editKey: '0'.repeat(32), name: 'Me', species: 1, updated: Date.now() }));
+      localStorage.setItem('lifelist.friends', JSON.stringify([{ code: 'SWIFT-K7Q4-M2XD', name: 'A test friend', seen: 0 }]));
+    } });
+    await loadSample(page);
+    await goTo(page, 'friends-plate');
+    await page.waitForTimeout(600);
+    check('on a phone, once you\'ve shared and have a friend, your code and Add a friend fold to one line above the four boxes', await (async () => {
+      const folded = await page.evaluate(() => {
+        const setup = document.querySelector('#friends-setup'), sum = setup.querySelector('summary').getBoundingClientRect(), boxes = document.querySelector('#friend-boxes').getBoundingClientRect();
+        return !setup.open && /ROBIN-TEST-0001/.test(setup.querySelector('summary').textContent) && /1 friend/.test(setup.querySelector('summary').textContent) &&
+          sum.height < 90 && boxes.top - sum.bottom < 60 && boxes.top < innerHeight;
+      });
+      await page.click('#friends-setup summary');
+      const opens = await page.evaluate(() => document.querySelector('#friends-setup').open && !!document.querySelector('#friend-code').offsetParent);
+      await page.screenshot({ path: path.join(SHOTS, '375-friends-set-up.png') });
+      return folded && opens;
+    })());
+    await page.context().close();
   } catch (err) {
     check('the checks ran to the end', false, err.message.split('\n')[0] + (err.stack ? ' @ ' + (err.stack.split('\n').find(l => /check-screens\.js:\d+/.test(l)) || '').trim() : ''));
   } finally {

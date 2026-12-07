@@ -754,8 +754,24 @@
     return { friends: friends.length, fresh: friends.filter(hasNew).length, trips: unseenTrips().length,
       forMe: mine ? quizOriginals().filter(q => (q.quiz.to || []).includes(mine.code) && !triedIt(q)).length : 0 };
   }
+  // Your code and Add a friend: open while you're setting up; folded into one line once you've shared your list and
+  // have a friend, so the four boxes are the first thing you see (on a phone they'd otherwise fill the screen).
+  // Folded once, as you finish setting up (or on arriving set up); after that it stays as you leave it.
+  let setupFolded = false;
+  function renderSetup(friends, mine) {
+    const box = $('#friends-setup'), ready = !!current && !!mine && friends.length > 0;
+    $('#friends-setup-summary').innerHTML = ready
+      ? '<span class="setup-code">Your code <strong>' + esc(mine.code) + '</strong></span><span class="setup-sep" aria-hidden="true">·</span>' +
+        '<span>' + num(friends.length) + ' friend' + (friends.length === 1 ? '' : 's') + '</span><span class="setup-more">Share or add a friend</span>'
+      : 'Your shared list and friends';
+    box.classList.toggle('ready', ready);
+    if (ready && !setupFolded) { box.open = false; setupFolded = true; }
+    if (!ready) { box.open = true; setupFolded = false; }
+  }
+
   function renderBoxes() {
     const friends = readStore(FRIENDS_KEY, []), has = !!current && friends.length > 0, mine = readStore(SHARE_KEY, null);
+    renderSetup(friends, mine);
     $('#friend-boxes').hidden = !has;
     BOXES.forEach(b => {
       $('#fbox-' + b).hidden = !has || b !== openBox;

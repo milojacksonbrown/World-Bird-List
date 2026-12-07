@@ -356,6 +356,9 @@
     <section id="friends-plate" class="plate" aria-labelledby="friends-title">
       <h2 id="friends-title">Friends</h2>
       <p class="caption">Compare your life list with your friends'. Share yours under a code, and add theirs.</p>
+      <!-- Your code and Add a friend: folded away once you've shared and have a friend, so the four boxes come first (app.js) -->
+      <details id="friends-setup" class="friends-setup" open>
+      <summary id="friends-setup-summary">Your shared list and friends</summary>
       <div class="friends-grid">
         <section class="friends-card kind-species" id="share-mine" aria-label="Your shared list"></section>
         <section class="friends-card kind-place" aria-labelledby="add-friend-title">
@@ -367,9 +370,9 @@
           </form>
           <p class="ai-note">When you add a friend, they're told, and you're added to their friends too (once you share your own list).</p>
           <p id="friend-note" class="ai-note" aria-live="polite"></p>
-          <ul id="friend-list" class="friend-list"></ul>
         </section>
       </div>
+      </details>
       <!-- Once you have friends: four boxes, one open at a time (app.js) -->
       <div id="friend-boxes" class="fbox-tiles" role="tablist" aria-label="Friends" hidden>
         <button type="button" role="tab" id="fbox-tab-count" aria-controls="fbox-count" aria-selected="true" data-fbox="count" class="kind-lifer">
@@ -396,6 +399,8 @@
           <button type="button" role="tab" id="cmp-tab-place" data-tab="place" aria-controls="cmp-place">By place</button>
         </div>
         <div id="cmp-one" role="tabpanel" aria-labelledby="cmp-tab-one">
+          <!-- Your friends, to pick whom to compare with (and × to remove one): here, not with Add a friend, which folds away -->
+          <ul id="friend-list" class="friend-list" aria-label="Compare with"></ul>
           <div id="friend-compare" class="friend-compare" aria-live="polite"></div>
         </div>
         <div id="cmp-place" role="tabpanel" aria-labelledby="cmp-tab-place" hidden>
