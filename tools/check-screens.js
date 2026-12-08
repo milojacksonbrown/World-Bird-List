@@ -160,6 +160,16 @@ const routeTop = page => page.evaluate(() => {
     await page.screenshot({ path: path.join(SHOTS, '1440-home.png') });
     await goTo(page, 'count-plate');
     await page.waitForTimeout(500);
+    check('Home\'s latest lifer is drawn sharp (the full-size sticker), with the others from that month a click away', await (async () => {
+      await goTo(page, 'home-plate');
+      const sharp = await page.waitForFunction(() => { const im = document.querySelector('#home-doors .home-lifer img'); return im && /cdn\.jsdelivr/.test(im.currentSrc || im.src); }, null, { timeout: 8000 }).then(() => true).catch(() => false);
+      const more = await page.textContent('#home-doors .home-more-lifers').catch(() => '');
+      if (!/^\+\d+ more that month$/.test(more.trim())) return false;
+      await page.click('#home-doors .home-more-lifers');
+      const lifers = await page.isVisible('#lifers-plate');
+      await goTo(page, 'count-plate');                                   // back where the next checks start
+      return sharp && lifers;
+    })());
     check('a section\'s buttons are Home and its own group\'s sections', await page.evaluate(() =>
       [...document.querySelectorAll('#section-nav a')].filter(a => a.offsetParent).map(a => a.textContent.trim()).join() === 'Home,The count,Where in the world,Through the years,Latest lifers,Your trips,Ask your list' &&
       [...document.querySelectorAll('#section-pager a')].every(a => ['#world-plate', '#count-plate'].includes(a.getAttribute('href')))));
@@ -692,7 +702,7 @@ const routeTop = page => page.evaluate(() => {
       if (ask.op === 'flyways') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, day: ask.day,
         results: [{ code: FRIEND.code, seconds: 900, hints: 0, board: flyBoard }].concat(flySent ? [{ code: flySent.code, seconds: flySent.seconds, hints: flySent.hints, board: flySent.board }] : []) }) });
       if (ask.op === 'mine') return route.fulfill({ contentType: 'application/json', body: JSON.stringify(Object.assign({ ok: true, code: ask.code },
-        otherGames ? { mine: { friends: [], settings: { name: 'Me' }, changed: 1, games: otherGames } } : {})) });
+        otherGames ? { mine: { friends: [], settings: { name: 'Me' }, changed: 1, games: otherGames, fixes: { at: Date.now() + 3600000, list: [['corvus cornix', 'IGNORE']] } } } : {})) });
       if (ask.op === 'keep') { keptSent = ask; return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, updated: Date.now() }) }); }
       if (ask.op === 'quizzes') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, quizzes: [fq] }) });
       route.fulfill({ contentType: 'application/json', body: JSON.stringify(ask.action === 'recent' ? near : ask.op === 'many' ? { ok: true, lists: ask.codes.map(c => (c === FRIEND.code ? FRIEND : { code: c, error: 'not-found' })) } : Object.assign({ ok: true }, FRIEND)) });
@@ -808,8 +818,9 @@ const routeTop = page => page.evaluate(() => {
       await page.evaluate(() => { Date.now = window.__realNow; });                                // time back as it was
       return soon === before && later === before + 1 && (await page.locator('#friend-board .friend-rank').count()) === 2;
     })(), manyCount);
+    let fixesArrived = false, syncLine = '';
     check('games finished on your other device show as done here (Home and Test yourself), and this device\'s are sent back', await (async () => {
-      const games = ['lifelist.dailyQuiz', 'lifelist.gissDays', 'lifelist.gissStreak', 'lifelist.notesDays', 'lifelist.share'];
+      const games = ['lifelist.dailyQuiz', 'lifelist.gissDays', 'lifelist.gissStreak', 'lifelist.notesDays', 'lifelist.share', 'lifelist.fixes', 'lifelist.fixesAt'];
       const had = await page.evaluate(keys => Object.fromEntries(keys.map(k => [k, localStorage.getItem(k)])), games);
       const today = await page.evaluate(() => isoDay_(new Date()));
       // This device: no games today, but yesterday's Field notes finished here (to send back)
@@ -832,11 +843,15 @@ const routeTop = page => page.evaluate(() => {
       const quizText = await page.textContent('#quiz-daily');
       for (let n = 0; n < 20 && !keptSent; n++) await page.waitForTimeout(200);
       const sentBack = !!(keptSent && keptSent.mine.games && keptSent.mine.games.notes && Object.keys(keptSent.mine.games.notes.days).length === 1);
+      fixesArrived = await page.evaluate(() => /corvus cornix/.test(localStorage.getItem('lifelist.fixes') || ''));
+      await goTo(page, 'friends-plate');
+      syncLine = await page.textContent('#sync-state').catch(() => '');
       await page.evaluate(had => { Date.now = window.__realNow; Object.entries(had).forEach(([k, v]) => v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v)); }, had);
       otherGames = null;
       await goTo(page, 'friends-plate');
       return home && /Done today: 7 out of 10/.test(quizText) && sentBack;
     })());
+    check('name fixes made on your other device arrive here, and Friends says this device is in step', fixesArrived && /In step with your other devices/.test(syncLine), syncLine);
     check('what\'s new at their latest update is shown', /New on A test friend/.test(await page.textContent('#friend-compare')));
     const tripBadge = await page.textContent('#fbox-tab-explore .fbox-badge');
     await page.click('#fbox-tab-explore');
@@ -1108,6 +1123,23 @@ const routeTop = page => page.evaluate(() => {
       return mine.code === 'OWL-0000-0000' && mine.editKey.length === 32 && mine.colour === 'plum' && friends.length === 1 && !location.href.includes('device');
     }));
     await page.context().close();
+    check('a list kept on this device opens by itself next time', await (async () => {
+      page = await openPage(browser, base, 1100, 800);
+      await page.check('#keep-list');
+      await page.setInputFiles('#file', { name: 'MyEBirdData.csv', mimeType: 'text/csv', buffer: fs.readFileSync(path.join(ROOT, 'data', 'sample-ebird.csv')) });
+      await page.waitForFunction(() => document.body.classList.contains('loaded'), null, { timeout: 15000 });
+      const isKept = () => page.evaluate(() => new Promise(r => { const o = indexedDB.open('lifelist', 1);
+        o.onsuccess = () => { try { const g = o.result.transaction('lists').objectStore('lists').get('mine'); g.onsuccess = () => r(!!g.result); g.onerror = () => r(false); } catch (e) { r(false); } }; o.onerror = () => r(false); }));
+      for (let n = 0; n < 20 && !(await isKept()); n++) await page.waitForTimeout(250);     // (kept in the browser's storage)
+      await page.reload();
+      let opened = false;
+      for (let n = 0; n < 60 && !opened; n++) {
+        await page.waitForTimeout(500);
+        opened = await page.evaluate(() => document.body.classList.contains('loaded') && /kept on this device/.test(document.body.textContent)).catch(() => false);
+      }
+      await page.context().close();
+      return opened;
+    })());
     let syncWhy = '';
     // Your list on all your devices: one device sends its file, locked; another with your code fetches it, unlocks it and opens it
     check('On all my devices: a file loaded on one device is sent locked, and another device with your code opens it by itself', await (async () => {

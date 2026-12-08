@@ -1216,6 +1216,11 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 /* Friends: the leaderboard, what's new, and their latest trips */
 .friend-check { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; font-size: 0.88rem; color: var(--ink-soft); }
 .friend-check input { margin-top: 3px; }
+/* In step with your other devices: a line on your shared list's card */
+.sync-state { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 4px; padding: 8px 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--rule); font-size: 0.88rem; color: var(--ink); }
+.sync-state:empty { display: none; }
+.sync-state .sync-tick { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--kind-species); color: #fff; font-size: 0.75rem; font-weight: 700; }
+.sync-state .ai-note { display: block; margin-top: 2px; }
 /* What your friends can see: four choices in one box, a short title each with what it shares underneath */
 .share-choices { margin: 14px 0 6px; padding: 10px 12px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); min-width: 0; }
 .share-choices legend { padding: 0 4px; font-weight: 600; font-size: 0.95rem; color: var(--ink); }
@@ -2070,6 +2075,8 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 /* Home's Your birds door: the figures, with the latest lifer's sticker filling the space beside them */
 .home-birds { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; width: 100%; align-items: center; }
 .home-figures { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.home-lifer-col { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.home-more-lifers { margin-top: 0; font-size: 0.8rem; padding: 3px 10px; }
 .home-lifer { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 4px; border: 0; border-radius: 14px; background: none; font: inherit; color: var(--ink); cursor: pointer; text-align: center; max-width: 150px; }
 .home-lifer .icon { width: 132px; height: 132px; margin-bottom: 2px; transition: transform 0.2s ease; }
 .home-lifer .icon img { width: 100%; height: 100%; object-fit: contain; }

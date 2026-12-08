@@ -356,6 +356,11 @@ test('your friends and settings: kept with your code, read back only with your e
   assert.deepEqual(Object.keys(g.flyway.days), ['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09']);
   assert.equal(g.flyway.streak, undefined);                              // not a streak record: dropped
   assert.deepEqual([g.giss, g.chess], [undefined, undefined]);           // too big; not a game
+  // Your name fixes, for your other devices: in their expected form only
+  const fixes = { at: 1765000000000, list: [['corvus cornix', 'Corvus cornix'], ['porphyrio melanotus', 'IGNORE'], ['bad', '<b>'], 'nope', ['corvus cornix', 'twice']] };
+  await post({ action: 'share', op: 'keep', code: a.code, editKey: a.editKey, mine: Object.assign({}, mine, { fixes }) });
+  assert.deepEqual((await post({ action: 'share', op: 'mine', code: a.code, editKey: a.editKey })).mine.fixes,
+    { at: 1765000000000, list: [['corvus cornix', 'Corvus cornix'], ['porphyrio melanotus', 'IGNORE']] });
   await post({ action: 'share', op: 'keep', code: a.code, editKey: a.editKey, mine });
   // Friends who have your code never see it
   assert.ok(!JSON.stringify(await post({ action: 'share', op: 'get', code: a.code })).includes('OWL-0000-0000'));

@@ -78,12 +78,14 @@
         '<button type="button" class="text-button" data-friends-act="device">Use on another device</button>' +
         (!isSample() ? '<button type="button" class="text-button" data-friends-act="recode">Change my code</button>' : '') +
         '<button type="button" class="text-button" data-friends-act="stop">Stop sharing</button></div>' +
+      '<p id="sync-state" class="sync-state"></p>' +
       '<div id="recode-box" hidden></div><div id="device-box" class="device-box" hidden></div>' +
       (!isSample() ? '<div class="share-look-now">' + colourPicker(mine.colour || lookOf({ you: true }).colour) + '</div>' +
         shareChoices(mine) : '') +
       '<p class="ai-note"><button type="button" class="text-button" data-fold="privacy">What\'s shared, and how to delete it</button></p>' +
       (stale ? '<p class="ai-note">This file has ' + num(current.d.lifers.length) + ' species; your shared list has ' + num(mine.species) + '. Update it so your friends see your latest.</p>' : '') +
       '<p id="share-note" class="ai-note" aria-live="polite"></p>';
+    renderSyncState();
   }
 
   // ---------- Your code's bird: picked from a wall of your own birds, or a surprise ----------
@@ -466,6 +468,39 @@
     if (changed.has('giss') && shown('shapes')) renderShapes();
     if ($('#home-plate').offsetParent) renderHome();
   }
+  // ---------- Name fixes on every device ----------
+  // The fixes you've made in Names to check travel with your settings, as one set: the most recently changed set wins,
+  // so a fix undone on one device is undone on the others too.
+  const FIXES_AT_KEY = 'lifelist.fixesAt';
+  const fixesAt = () => readStore(FIXES_AT_KEY, 0) || 0;
+  function fixesMadeHere() { putStore(FIXES_AT_KEY, Date.now()); gameFinished(); }
+  const fixesToKeep = () => fixesAt() ? { fixes: { at: fixesAt(), list: [...getFixes()] } } : {};
+  /** Your other devices' fixes: taken if newer than this device's (and the list redrawn with them). True if this device's are newer. */
+  function takeFixes(there) {
+    const at = (there && there.at) || 0;
+    if (there && at > fixesAt()) {
+      saveFixes(new Map(there.list || []), true);
+      putStore(FIXES_AT_KEY, at);
+      if (current) show(current.text, current.label, true);
+      return false;
+    }
+    return fixesAt() > at;
+  }
+
+  // ---------- Whether this device is in step with your others: a line on your shared list's card ----------
+  const SYNC_STATE_KEY = 'lifelist.syncState';
+  const agoShort = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : date(new Date(t)); };
+  function renderSyncState() {
+    const box = $('#sync-state'), state = readStore(SYNC_STATE_KEY, null);
+    if (!box) return;
+    const file = typeof syncChoice === 'function' && syncChoice() === true;
+    box.innerHTML = state && state.at
+      ? '<span class="sync-tick" aria-hidden="true">✓</span> <span><strong>In step with your other devices</strong>: friends, settings, name fixes and today\'s games' +
+        (file ? ', and your eBird file' : '') + '. Checked ' + esc(agoShort(state.at)) + '.' +
+        (file ? '' : ' <span class="ai-note">To keep your eBird file in step too, tick <em>On all my devices</em> under Load another file.</span>') + '</span>'
+      : '<span>Not checked with your other devices yet: it happens when Home, Friends or Test yourself opens.</span>';
+  }
+
   /** A game finished here: once things settle, your other devices are told (after taking in theirs, so none is lost). */
   let gamesTimer = null;
   function gameFinished() { clearTimeout(gamesTimer); gamesTimer = setTimeout(syncMine, 1500); }
@@ -477,7 +512,7 @@
     const changed = readStore(SYNC_KEY, {}).changed || Date.now();
     try {
       await askLyrebird({ action: 'share', op: 'keep', code: mine.code, editKey: mine.editKey,
-        mine: { friends: readStore(FRIENDS_KEY, []).map(f => Object.assign({ code: f.code, name: f.name, seen: f.seen || 0 }, f.tripSeen ? { tripSeen: f.tripSeen } : {})), settings: settingsOf(mine), changed, games: gamesHere() } });
+        mine: { friends: readStore(FRIENDS_KEY, []).map(f => Object.assign({ code: f.code, name: f.name, seen: f.seen || 0 }, f.tripSeen ? { tripSeen: f.tripSeen } : {})), settings: settingsOf(mine), changed, games: gamesHere(), ...fixesToKeep() } });
     } catch (e) { /* kept next time */ }
   }
   /**
@@ -500,6 +535,8 @@
     }
     if (reply.code !== mine.code) { mine.code = reply.code; putStore(SHARE_KEY, mine); }      // you changed your code elsewhere
     const here = readStore(SYNC_KEY, {}).changed || 0, there = reply.mine ? reply.mine.changed || 0 : -1;
+    putStore(SYNC_STATE_KEY, { at: Date.now() }); renderSyncState();
+    const fixesBehind = takeFixes(reply.mine && reply.mine.fixes);
     const games = takeGames(reply.mine && reply.mine.games);
     if (reply.fileMark) pullList(reply.fileMark);                            // a newer list from your other device
     sendList();                                                               // or this one's, if it's newer
@@ -508,8 +545,8 @@
       putStore(FRIENDS_KEY, reply.mine.friends);
       putStore(SHARE_KEY, Object.assign(mine, reply.mine.settings));
       putStore(SYNC_KEY, { changed: there });
-      if (games.behind) keepMine();
-    } else if (here > there || !reply.mine || games.behind) keepMine();
+      if (games.behind || fixesBehind) keepMine();
+    } else if (here > there || !reply.mine || games.behind || fixesBehind) keepMine();
   }
 
   // ---------- Using your code on another device: a link, or a device key to paste (an iPhone's app can't open links) ----------
@@ -538,6 +575,7 @@
       if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
       const list = await askLyrebird({ action: 'share', op: 'get', code: reply.code });
       const kept = reply.mine || { friends: [], settings: {} };
+      takeFixes(kept.fixes);                                                    // your name fixes, before your list arrives
       const summary = (list && list.summary) || {};
       putStore(SHARE_KEY, Object.assign({ code: reply.code, editKey, name: summary.name || '', species: summary.totals ? summary.totals.species : 0,
         updated: (list && list.updated) || Date.now(), trip: !!summary.trip }, kept.settings));

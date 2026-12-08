@@ -36,13 +36,20 @@
   function loadFixes() {
     try { return new Map(JSON.parse(localStorage.getItem(FIXES_KEY) || '[]')); } catch (e) { return new Map(); }
   }
-  function saveFixes(fixes) {
+  // fromElsewhere: fixes made on your other device, arriving (not sent back); otherwise a fix made here, which your
+  // other devices are told about (75-friends.js), the newest set of fixes winning
+  function saveFixes(fixes, fromElsewhere) {
     try { localStorage.setItem(FIXES_KEY, JSON.stringify([...fixes])); } catch (e) { status('Your browser blocked saving fixes, so they will last until you reload.'); }
     sessionFixes = fixes;
+    if (!fromElsewhere) fixesMadeHere();
   }
   let sessionFixes = null;             // fallback if storage is blocked
   const getFixes = () => { const f = loadFixes(); return f.size || !sessionFixes ? f : sessionFixes; };
 
+  // Ready once the checklist has loaded: a list can't be read before then. Anything that opens a list by itself
+  // (your kept list, one from your other device) waits for this, so it never races the page's own start
+  let appReadyNow;
+  const appReady = new Promise(resolve => { appReadyNow = resolve; });
   async function init() {
     status('Loading the AviList checklist…');
     try {
@@ -58,6 +65,7 @@
       $('#controls').hidden = false;
       status('');
       redrawTrail();                         // the footer credit just grew: redraw the route to fit
+      appReadyNow();
     } catch (e) {
       status('Sorry, the checklist could not be loaded (' + e.message + '). Please try reloading the page.');
     }

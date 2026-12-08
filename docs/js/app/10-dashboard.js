@@ -61,6 +61,8 @@
     const box = $('#home-doors');
     if (!box || !current) return;
     const d = current.d, t = d.totals, lifer = d.lifers[0];
+    const monthBefore = lifer && lifer.date ? new Date(lifer.date).getTime() - 30 * 86400000 : 0;
+    const moreLifers = lifer ? d.lifers.slice(1).filter(l => l.date && new Date(l.date).getTime() >= monthBefore).length : 0;
     const link = href => $('#section-nav a[href="' + href + '"]');
     // A section's own badge, in its own colours (the count's red line, Test yourself's yellow bulb), whatever the door's colour
     const badge = href => { const a = link(href); return a ? a.querySelector('.nav-badge').outerHTML.replace('<span class="nav-badge"', '<span class="nav-badge" style="' + esc(a.getAttribute('style') || '') + '"') : ''; };
@@ -86,9 +88,11 @@
           '<span class="home-sub">' + plural(t.families, 'family', 'families') + ' · ' + plural(t.countries, 'country', 'countries') + '</span>' +
           (unmatched ? '<button type="button" class="home-chip home-names" data-door-go="unmatched-plate">' + badge('#unmatched-plate') + '<span>Check ' + plural(unmatched, 'name', 'names') + '</span></button>' : '') +
         '</div>' +
-        (lifer ? '<button type="button" class="home-lifer" data-home-sci="' + esc(lifer.sci) + '">' + birdIcon(lifer.sci, lifer.familyLatin, lifer.order, 132) +
+        (lifer ? '<div class="home-lifer-col"><button type="button" class="home-lifer" data-home-sci="' + esc(lifer.sci) + '">' + birdIcon(lifer.sci, lifer.familyLatin, lifer.order, 132) +
           '<span class="home-chip-label">Latest lifer</span><span class="home-lifer-name">' + esc(lifer.common) + '</span>' +
-          '<span class="home-sub">' + esc(date(lifer.date)) + '</span></button>' : '') + '</div>', 'has-lifer') +
+          '<span class="home-sub">' + esc(date(lifer.date)) + '</span></button>' +
+          // The others from the 30 days before it: a way on to Latest lifers
+          (moreLifers ? '<button type="button" class="home-chip home-more-lifers" data-door-go="lifers-plate">+' + num(moreLifers) + ' more that month</button>' : '') + '</div>' : '') + '</div>', 'has-lifer') +
       door('explore-plate', 'Go birding', '',
         (places.length
           ? '<span class="home-big">' + num(places.length) + '</span><span class="home-main">saved place' + (places.length === 1 ? '' : 's') + '</span>' +
@@ -404,11 +408,31 @@
     const sp = sci && checklist.species[checklist.bySci.get(String(sci).toLowerCase())];
     const st = sp && stickerFor_(sp, stickers);
     if (st) {
-      return '<span class="icon sticker" data-shape="' + esc(shape) + '" data-size="' + size + '"><img src="' + esc(st.thumb) +
+      return '<span class="icon sticker" data-shape="' + esc(shape) + '" data-size="' + size + '"><img src="' + esc(st.thumb) + '" data-full="' + esc(st.full) +
         '" width="' + size + '" height="' + size + '" alt="" loading="lazy" decoding="async"></span>';
     }
     return '<span class="icon" title="' + esc(SHAPES[shape].label) + '">' + birdIconSvg_(shape, size) + '</span>';
   }
+  // ---------- Stickers shown big, made sharp ----------
+  // A sticker starts as the small thumbnail kept with the site (96 px: it shows at once, and without signal). Where one
+  // is drawn big (72 px or more, and more pixels than the thumbnail has on this screen), the full-size sticker is fetched
+  // as it comes into view and takes its place once loaded, so it's never blank. Small ones (lists, sticker walls) stay
+  // thumbnails, so a wall of eighty birds doesn't fetch eighty big pictures on a phone.
+  const SHARP_MIN = 72, THUMB_PX = 96;
+  const sharpen = img => {
+    const want = img.clientWidth;
+    if (!img.dataset.full || img.classList.contains('sharp') || want < SHARP_MIN || want * (window.devicePixelRatio || 1) <= THUMB_PX * 1.15) return;
+    const big = new Image(), full = img.dataset.full;
+    img.classList.add('sharp');
+    big.decoding = 'async';
+    big.onload = () => { if (img.isConnected) img.src = full; };
+    big.src = full;
+  };
+  const sharpSeen = 'IntersectionObserver' in window
+    ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && e.target.clientWidth) { sharpSeen.unobserve(e.target); sharpen(e.target); } }), { rootMargin: '200px' }) : null;
+  const sharpWatch = root => root.querySelectorAll && root.querySelectorAll('img[data-full]:not(.sharp)').forEach(img => (sharpSeen ? sharpSeen.observe(img) : sharpen(img)));
+  if ('MutationObserver' in window) new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) { if (n.matches('img[data-full]')) sharpWatch(n.parentNode); else sharpWatch(n); } }))).observe(document.body, { childList: true, subtree: true });
+
   // ---------- Map pins: a teardrop with its tip on the spot ----------
   /**
    * A Leaflet icon shaped like a map pin: `width` across, in `fill`, edged in `ring` (white, or gold for a lifer),

@@ -85,6 +85,7 @@
       const reply = await askLyrebird({ action: 'share', op: 'file', code: mine.code, editKey: mine.editKey });
       if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
       const got = await openList_(reply.data, mine.editKey);
+      await appReady;                                                          // the checklist, to read it with
       if (syncChoice() === null) setSyncChoice(true);                         // your other device chose it: this one follows
       keepSet(SYNC_MARK_KEY, reply.mark);
       lastOwnFile = { text: got.text, name: got.name };
@@ -101,6 +102,7 @@
     if (!mine || syncChoice() === false) return;
     try {
       const reply = await askLyrebird({ action: 'share', op: 'mine', code: mine.code, editKey: mine.editKey });
+      if (reply && reply.ok && reply.mine) takeFixes(reply.mine.fixes);          // your name fixes first, so your list arrives with them
       if (reply && reply.ok && reply.fileMark) pullList(reply.fileMark);
     } catch (e) { /* no signal: the list kept on this device, if any, is still there */ }
   }
@@ -121,7 +123,14 @@
   });
   showSavedChoice();
   showSyncChoice();
-  checkKeptList();
+  // Your list kept on this device opens by itself, as an app would (Load another file is still there); then, if your
+  // other devices keep a newer one, that one follows
+  (async () => {
+    const rec = window.indexedDB ? await getSaved() : null;
+    if (rec) await appReady;
+    if (rec && !current) { lastOwnFile = { text: rec.text, name: rec.name }; show(rec.text, 'Your life list, from ' + rec.name + ' (kept on this device)'); }
+    checkKeptList();
+  })();
   // Back in the app with no list open yet (one may have arrived from your other device since); with a list open,
   // the check comes with your friends and settings (syncMine)
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !current) checkKeptList(); });

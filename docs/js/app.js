@@ -37,13 +37,20 @@
   function loadFixes() {
     try { return new Map(JSON.parse(localStorage.getItem(FIXES_KEY) || '[]')); } catch (e) { return new Map(); }
   }
-  function saveFixes(fixes) {
+  // fromElsewhere: fixes made on your other device, arriving (not sent back); otherwise a fix made here, which your
+  // other devices are told about (75-friends.js), the newest set of fixes winning
+  function saveFixes(fixes, fromElsewhere) {
     try { localStorage.setItem(FIXES_KEY, JSON.stringify([...fixes])); } catch (e) { status('Your browser blocked saving fixes, so they will last until you reload.'); }
     sessionFixes = fixes;
+    if (!fromElsewhere) fixesMadeHere();
   }
   let sessionFixes = null;             // fallback if storage is blocked
   const getFixes = () => { const f = loadFixes(); return f.size || !sessionFixes ? f : sessionFixes; };
 
+  // Ready once the checklist has loaded: a list can't be read before then. Anything that opens a list by itself
+  // (your kept list, one from your other device) waits for this, so it never races the page's own start
+  let appReadyNow;
+  const appReady = new Promise(resolve => { appReadyNow = resolve; });
   async function init() {
     status('Loading the AviList checklist…');
     try {
@@ -59,6 +66,7 @@
       $('#controls').hidden = false;
       status('');
       redrawTrail();                         // the footer credit just grew: redraw the route to fit
+      appReadyNow();
     } catch (e) {
       status('Sorry, the checklist could not be loaded (' + e.message + '). Please try reloading the page.');
     }
@@ -253,6 +261,8 @@
     const box = $('#home-doors');
     if (!box || !current) return;
     const d = current.d, t = d.totals, lifer = d.lifers[0];
+    const monthBefore = lifer && lifer.date ? new Date(lifer.date).getTime() - 30 * 86400000 : 0;
+    const moreLifers = lifer ? d.lifers.slice(1).filter(l => l.date && new Date(l.date).getTime() >= monthBefore).length : 0;
     const link = href => $('#section-nav a[href="' + href + '"]');
     // A section's own badge, in its own colours (the count's red line, Test yourself's yellow bulb), whatever the door's colour
     const badge = href => { const a = link(href); return a ? a.querySelector('.nav-badge').outerHTML.replace('<span class="nav-badge"', '<span class="nav-badge" style="' + esc(a.getAttribute('style') || '') + '"') : ''; };
@@ -278,9 +288,11 @@
           '<span class="home-sub">' + plural(t.families, 'family', 'families') + ' · ' + plural(t.countries, 'country', 'countries') + '</span>' +
           (unmatched ? '<button type="button" class="home-chip home-names" data-door-go="unmatched-plate">' + badge('#unmatched-plate') + '<span>Check ' + plural(unmatched, 'name', 'names') + '</span></button>' : '') +
         '</div>' +
-        (lifer ? '<button type="button" class="home-lifer" data-home-sci="' + esc(lifer.sci) + '">' + birdIcon(lifer.sci, lifer.familyLatin, lifer.order, 132) +
+        (lifer ? '<div class="home-lifer-col"><button type="button" class="home-lifer" data-home-sci="' + esc(lifer.sci) + '">' + birdIcon(lifer.sci, lifer.familyLatin, lifer.order, 132) +
           '<span class="home-chip-label">Latest lifer</span><span class="home-lifer-name">' + esc(lifer.common) + '</span>' +
-          '<span class="home-sub">' + esc(date(lifer.date)) + '</span></button>' : '') + '</div>', 'has-lifer') +
+          '<span class="home-sub">' + esc(date(lifer.date)) + '</span></button>' +
+          // The others from the 30 days before it: a way on to Latest lifers
+          (moreLifers ? '<button type="button" class="home-chip home-more-lifers" data-door-go="lifers-plate">+' + num(moreLifers) + ' more that month</button>' : '') + '</div>' : '') + '</div>', 'has-lifer') +
       door('explore-plate', 'Go birding', '',
         (places.length
           ? '<span class="home-big">' + num(places.length) + '</span><span class="home-main">saved place' + (places.length === 1 ? '' : 's') + '</span>' +
@@ -596,11 +608,31 @@
     const sp = sci && checklist.species[checklist.bySci.get(String(sci).toLowerCase())];
     const st = sp && stickerFor_(sp, stickers);
     if (st) {
-      return '<span class="icon sticker" data-shape="' + esc(shape) + '" data-size="' + size + '"><img src="' + esc(st.thumb) +
+      return '<span class="icon sticker" data-shape="' + esc(shape) + '" data-size="' + size + '"><img src="' + esc(st.thumb) + '" data-full="' + esc(st.full) +
         '" width="' + size + '" height="' + size + '" alt="" loading="lazy" decoding="async"></span>';
     }
     return '<span class="icon" title="' + esc(SHAPES[shape].label) + '">' + birdIconSvg_(shape, size) + '</span>';
   }
+  // ---------- Stickers shown big, made sharp ----------
+  // A sticker starts as the small thumbnail kept with the site (96 px: it shows at once, and without signal). Where one
+  // is drawn big (72 px or more, and more pixels than the thumbnail has on this screen), the full-size sticker is fetched
+  // as it comes into view and takes its place once loaded, so it's never blank. Small ones (lists, sticker walls) stay
+  // thumbnails, so a wall of eighty birds doesn't fetch eighty big pictures on a phone.
+  const SHARP_MIN = 72, THUMB_PX = 96;
+  const sharpen = img => {
+    const want = img.clientWidth;
+    if (!img.dataset.full || img.classList.contains('sharp') || want < SHARP_MIN || want * (window.devicePixelRatio || 1) <= THUMB_PX * 1.15) return;
+    const big = new Image(), full = img.dataset.full;
+    img.classList.add('sharp');
+    big.decoding = 'async';
+    big.onload = () => { if (img.isConnected) img.src = full; };
+    big.src = full;
+  };
+  const sharpSeen = 'IntersectionObserver' in window
+    ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && e.target.clientWidth) { sharpSeen.unobserve(e.target); sharpen(e.target); } }), { rootMargin: '200px' }) : null;
+  const sharpWatch = root => root.querySelectorAll && root.querySelectorAll('img[data-full]:not(.sharp)').forEach(img => (sharpSeen ? sharpSeen.observe(img) : sharpen(img)));
+  if ('MutationObserver' in window) new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) { if (n.matches('img[data-full]')) sharpWatch(n.parentNode); else sharpWatch(n); } }))).observe(document.body, { childList: true, subtree: true });
+
   // ---------- Map pins: a teardrop with its tip on the spot ----------
   /**
    * A Leaflet icon shaped like a map pin: `width` across, in `fill`, edged in `ring` (white, or gold for a lifer),
@@ -5604,12 +5636,14 @@
         '<button type="button" class="text-button" data-friends-act="device">Use on another device</button>' +
         (!isSample() ? '<button type="button" class="text-button" data-friends-act="recode">Change my code</button>' : '') +
         '<button type="button" class="text-button" data-friends-act="stop">Stop sharing</button></div>' +
+      '<p id="sync-state" class="sync-state"></p>' +
       '<div id="recode-box" hidden></div><div id="device-box" class="device-box" hidden></div>' +
       (!isSample() ? '<div class="share-look-now">' + colourPicker(mine.colour || lookOf({ you: true }).colour) + '</div>' +
         shareChoices(mine) : '') +
       '<p class="ai-note"><button type="button" class="text-button" data-fold="privacy">What\'s shared, and how to delete it</button></p>' +
       (stale ? '<p class="ai-note">This file has ' + num(current.d.lifers.length) + ' species; your shared list has ' + num(mine.species) + '. Update it so your friends see your latest.</p>' : '') +
       '<p id="share-note" class="ai-note" aria-live="polite"></p>';
+    renderSyncState();
   }
 
   // ---------- Your code's bird: picked from a wall of your own birds, or a surprise ----------
@@ -5992,6 +6026,39 @@
     if (changed.has('giss') && shown('shapes')) renderShapes();
     if ($('#home-plate').offsetParent) renderHome();
   }
+  // ---------- Name fixes on every device ----------
+  // The fixes you've made in Names to check travel with your settings, as one set: the most recently changed set wins,
+  // so a fix undone on one device is undone on the others too.
+  const FIXES_AT_KEY = 'lifelist.fixesAt';
+  const fixesAt = () => readStore(FIXES_AT_KEY, 0) || 0;
+  function fixesMadeHere() { putStore(FIXES_AT_KEY, Date.now()); gameFinished(); }
+  const fixesToKeep = () => fixesAt() ? { fixes: { at: fixesAt(), list: [...getFixes()] } } : {};
+  /** Your other devices' fixes: taken if newer than this device's (and the list redrawn with them). True if this device's are newer. */
+  function takeFixes(there) {
+    const at = (there && there.at) || 0;
+    if (there && at > fixesAt()) {
+      saveFixes(new Map(there.list || []), true);
+      putStore(FIXES_AT_KEY, at);
+      if (current) show(current.text, current.label, true);
+      return false;
+    }
+    return fixesAt() > at;
+  }
+
+  // ---------- Whether this device is in step with your others: a line on your shared list's card ----------
+  const SYNC_STATE_KEY = 'lifelist.syncState';
+  const agoShort = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : date(new Date(t)); };
+  function renderSyncState() {
+    const box = $('#sync-state'), state = readStore(SYNC_STATE_KEY, null);
+    if (!box) return;
+    const file = typeof syncChoice === 'function' && syncChoice() === true;
+    box.innerHTML = state && state.at
+      ? '<span class="sync-tick" aria-hidden="true">✓</span> <span><strong>In step with your other devices</strong>: friends, settings, name fixes and today\'s games' +
+        (file ? ', and your eBird file' : '') + '. Checked ' + esc(agoShort(state.at)) + '.' +
+        (file ? '' : ' <span class="ai-note">To keep your eBird file in step too, tick <em>On all my devices</em> under Load another file.</span>') + '</span>'
+      : '<span>Not checked with your other devices yet: it happens when Home, Friends or Test yourself opens.</span>';
+  }
+
   /** A game finished here: once things settle, your other devices are told (after taking in theirs, so none is lost). */
   let gamesTimer = null;
   function gameFinished() { clearTimeout(gamesTimer); gamesTimer = setTimeout(syncMine, 1500); }
@@ -6003,7 +6070,7 @@
     const changed = readStore(SYNC_KEY, {}).changed || Date.now();
     try {
       await askLyrebird({ action: 'share', op: 'keep', code: mine.code, editKey: mine.editKey,
-        mine: { friends: readStore(FRIENDS_KEY, []).map(f => Object.assign({ code: f.code, name: f.name, seen: f.seen || 0 }, f.tripSeen ? { tripSeen: f.tripSeen } : {})), settings: settingsOf(mine), changed, games: gamesHere() } });
+        mine: { friends: readStore(FRIENDS_KEY, []).map(f => Object.assign({ code: f.code, name: f.name, seen: f.seen || 0 }, f.tripSeen ? { tripSeen: f.tripSeen } : {})), settings: settingsOf(mine), changed, games: gamesHere(), ...fixesToKeep() } });
     } catch (e) { /* kept next time */ }
   }
   /**
@@ -6026,6 +6093,8 @@
     }
     if (reply.code !== mine.code) { mine.code = reply.code; putStore(SHARE_KEY, mine); }      // you changed your code elsewhere
     const here = readStore(SYNC_KEY, {}).changed || 0, there = reply.mine ? reply.mine.changed || 0 : -1;
+    putStore(SYNC_STATE_KEY, { at: Date.now() }); renderSyncState();
+    const fixesBehind = takeFixes(reply.mine && reply.mine.fixes);
     const games = takeGames(reply.mine && reply.mine.games);
     if (reply.fileMark) pullList(reply.fileMark);                            // a newer list from your other device
     sendList();                                                               // or this one's, if it's newer
@@ -6034,8 +6103,8 @@
       putStore(FRIENDS_KEY, reply.mine.friends);
       putStore(SHARE_KEY, Object.assign(mine, reply.mine.settings));
       putStore(SYNC_KEY, { changed: there });
-      if (games.behind) keepMine();
-    } else if (here > there || !reply.mine || games.behind) keepMine();
+      if (games.behind || fixesBehind) keepMine();
+    } else if (here > there || !reply.mine || games.behind || fixesBehind) keepMine();
   }
 
   // ---------- Using your code on another device: a link, or a device key to paste (an iPhone's app can't open links) ----------
@@ -6064,6 +6133,7 @@
       if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
       const list = await askLyrebird({ action: 'share', op: 'get', code: reply.code });
       const kept = reply.mine || { friends: [], settings: {} };
+      takeFixes(kept.fixes);                                                    // your name fixes, before your list arrives
       const summary = (list && list.summary) || {};
       putStore(SHARE_KEY, Object.assign({ code: reply.code, editKey, name: summary.name || '', species: summary.totals ? summary.totals.species : 0,
         updated: (list && list.updated) || Date.now(), trip: !!summary.trip }, kept.settings));
@@ -8347,6 +8417,7 @@
       const reply = await askLyrebird({ action: 'share', op: 'file', code: mine.code, editKey: mine.editKey });
       if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
       const got = await openList_(reply.data, mine.editKey);
+      await appReady;                                                          // the checklist, to read it with
       if (syncChoice() === null) setSyncChoice(true);                         // your other device chose it: this one follows
       keepSet(SYNC_MARK_KEY, reply.mark);
       lastOwnFile = { text: got.text, name: got.name };
@@ -8363,6 +8434,7 @@
     if (!mine || syncChoice() === false) return;
     try {
       const reply = await askLyrebird({ action: 'share', op: 'mine', code: mine.code, editKey: mine.editKey });
+      if (reply && reply.ok && reply.mine) takeFixes(reply.mine.fixes);          // your name fixes first, so your list arrives with them
       if (reply && reply.ok && reply.fileMark) pullList(reply.fileMark);
     } catch (e) { /* no signal: the list kept on this device, if any, is still there */ }
   }
@@ -8383,7 +8455,14 @@
   });
   showSavedChoice();
   showSyncChoice();
-  checkKeptList();
+  // Your list kept on this device opens by itself, as an app would (Load another file is still there); then, if your
+  // other devices keep a newer one, that one follows
+  (async () => {
+    const rec = window.indexedDB ? await getSaved() : null;
+    if (rec) await appReady;
+    if (rec && !current) { lastOwnFile = { text: rec.text, name: rec.name }; show(rec.text, 'Your life list, from ' + rec.name + ' (kept on this device)'); }
+    checkKeptList();
+  })();
   // Back in the app with no list open yet (one may have arrived from your other device since); with a list open,
   // the check comes with your friends and settings (syncMine)
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !current) checkKeptList(); });

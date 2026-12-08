@@ -886,8 +886,24 @@ function checkKept_(m) {
   if (SHARE_COLOURS_.includes(s.colour)) settings.colour = s.colour;
   if (typeof s.bird === 'string' && (/^[a-z0-9]{3,12}$/.test(s.bird) || /^[A-Z][a-z]+ [a-z][a-z-]{1,40}$/.test(s.bird))) settings.bird = s.bird;
   if (s.wants != null && !checkWants_(s.wants).problem) settings.wants = checkWants_(s.wants).wants;
-  const games = checkGames_(m.games);
-  return { problem: '', mine: Object.assign({ friends, settings, changed: stamp(m.changed) }, games ? { games } : {}) };
+  const games = checkGames_(m.games), fixes = checkFixes_(m.fixes);
+  return { problem: '', mine: Object.assign({ friends, settings, changed: stamp(m.changed) }, games ? { games } : {}, fixes ? { fixes } : {}) };
+}
+
+/**
+ * Your name fixes from Names to check, so every device of yours reads your list the same way: when they last changed,
+ * and each eBird name (as the page keeps it, in lower case) with the AviList name it's counted as, or IGNORE.
+ * Up to 1,000; anything not in that form is dropped.
+ */
+function checkFixes_(f) {
+  if (!f || typeof f !== 'object' || !Array.isArray(f.list) || !(Number.isFinite(f.at) && f.at > 0 && f.at < 1e14)) return null;
+  const ok = v => typeof v === 'string' && v.length >= 3 && v.length <= 120 && !/[\u0000-\u001f<>]/.test(v);
+  const seen = new Set(), list = [];
+  f.list.slice(0, 1000).forEach(p => {
+    if (!Array.isArray(p) || p.length !== 2 || !ok(p[0]) || !ok(p[1]) || seen.has(p[0])) return;
+    seen.add(p[0]); list.push([p[0], p[1]]);
+  });
+  return { at: Math.floor(f.at), list };
 }
 
 /**
