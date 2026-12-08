@@ -1123,7 +1123,7 @@ const routeTop = page => page.evaluate(() => {
       return mine.code === 'OWL-0000-0000' && mine.editKey.length === 32 && mine.colour === 'plum' && friends.length === 1 && !location.href.includes('device');
     }));
     await page.context().close();
-    check('a list kept on this device opens by itself next time', await (async () => {
+    check('a list kept on this device opens by itself next time, with your latest lifer\'s sticker on Home', await (async () => {
       page = await openPage(browser, base, 1100, 800);
       await page.check('#keep-list');
       await page.setInputFiles('#file', { name: 'MyEBirdData.csv', mimeType: 'text/csv', buffer: fs.readFileSync(path.join(ROOT, 'data', 'sample-ebird.csv')) });
@@ -1137,8 +1137,10 @@ const routeTop = page => page.evaluate(() => {
         await page.waitForTimeout(500);
         opened = await page.evaluate(() => document.body.classList.contains('loaded') && /kept on this device/.test(document.body.textContent)).catch(() => false);
       }
+      // ...with your latest lifer's sticker on Home, not its silhouette (the stickers' list once arrived after it was drawn)
+      const sticker = await page.evaluate(() => !!document.querySelector('#home-doors .home-lifer .icon img')).catch(() => false);
       await page.context().close();
-      return opened;
+      return opened && sticker;
     })());
     let syncWhy = '';
     // Your list on all your devices: one device sends its file, locked; another with your code fetches it, unlocks it and opens it

@@ -52,12 +52,17 @@
   const appReady = new Promise(resolve => { appReadyNow = resolve; });
   async function init() {
     status('Loading the AviList checklist…');
+    // Which species have a sticker (huashu-bird-sticker); without it, the silhouettes are used. Asked for alongside the
+    // checklist, and a list that opens by itself waits for both, so your stickers are there from the first draw. If it
+    // arrives after a list is already showing (one you loaded straight away), the places with stickers are drawn again.
+    const stickersIn = fetch('data/stickers.json').then(r => r.ok ? r.json() : null).catch(() => null).then(st => {
+      stickers = st;
+      if (st && current) { renderLifers(); renderAsk(); if (typeof renderHome === 'function') renderHome(); }
+    });
     try {
       const res = await fetch('data/avilist.json');
       if (!res.ok) throw new Error('HTTP ' + res.status);
       checklist = loadChecklist_(await res.json());
-      // Which species have a sticker (huashu-bird-sticker); without it, the silhouettes are used
-      fetch('data/stickers.json').then(r => r.ok ? r.json() : null).then(st => { stickers = st; if (current) { renderLifers(); renderAsk(); } }).catch(() => {});
       // Country names for "Ask your list"; if they don't load, countries show as codes
       fetch('data/countries.json').then(r => r.ok ? r.json() : null).then(c => { countries = c && loadCountries_(c); }).catch(() => {});
       $('#citation').innerHTML = 'Checklist: ' + esc(checklist.citation).replace(/(https:\/\/doi\.org\/\S+)/, '<a href="$1">$1</a>') +
@@ -65,7 +70,7 @@
       $('#controls').hidden = false;
       status('');
       redrawTrail();                         // the footer credit just grew: redraw the route to fit
-      appReadyNow();
+      stickersIn.then(appReadyNow);
     } catch (e) {
       status('Sorry, the checklist could not be loaded (' + e.message + '). Please try reloading the page.');
     }
