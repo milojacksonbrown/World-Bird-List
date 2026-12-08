@@ -59,18 +59,25 @@
       stickers = st;
       if (st && current) { renderLifers(); renderAsk(); if (typeof renderHome === 'function') renderHome(); }
     });
+    // Country names (milestones, Ask your list, trips): the same, so "A new country: Kenya", not "KE". If they
+    // don't load, countries show as codes; if they come late, the places that name countries are drawn again.
+    const countriesIn = fetch('data/countries.json').then(r => r.ok ? r.json() : null).catch(() => null).then(c => {
+      countries = c && loadCountries_(c);
+      if (countries && current) {
+        renderMilestones(current.d, current.label, true); renderGlance(current.d); renderOnThisDay(current.d); renderAsk();
+        if (typeof renderHome === 'function') renderHome();
+      }
+    });
     try {
       const res = await fetch('data/avilist.json');
       if (!res.ok) throw new Error('HTTP ' + res.status);
       checklist = loadChecklist_(await res.json());
-      // Country names for "Ask your list"; if they don't load, countries show as codes
-      fetch('data/countries.json').then(r => r.ok ? r.json() : null).then(c => { countries = c && loadCountries_(c); }).catch(() => {});
       $('#citation').innerHTML = 'Checklist: ' + esc(checklist.citation).replace(/(https:\/\/doi\.org\/\S+)/, '<a href="$1">$1</a>') +
         '. Licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; converted to a smaller format for this site.';
       $('#controls').hidden = false;
       status('');
       redrawTrail();                         // the footer credit just grew: redraw the route to fit
-      stickersIn.then(appReadyNow);
+      Promise.all([stickersIn, countriesIn]).then(appReadyNow);
     } catch (e) {
       status('Sorry, the checklist could not be loaded (' + e.message + '). Please try reloading the page.');
     }

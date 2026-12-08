@@ -1123,7 +1123,7 @@ const routeTop = page => page.evaluate(() => {
       return mine.code === 'OWL-0000-0000' && mine.editKey.length === 32 && mine.colour === 'plum' && friends.length === 1 && !location.href.includes('device');
     }));
     await page.context().close();
-    check('a list kept on this device opens by itself next time, with your latest lifer\'s sticker on Home', await (async () => {
+    check('a list kept on this device opens by itself next time, with your latest lifer\'s sticker on Home and countries named in Milestones', await (async () => {
       page = await openPage(browser, base, 1100, 800);
       await page.check('#keep-list');
       await page.setInputFiles('#file', { name: 'MyEBirdData.csv', mimeType: 'text/csv', buffer: fs.readFileSync(path.join(ROOT, 'data', 'sample-ebird.csv')) });
@@ -1131,6 +1131,8 @@ const routeTop = page => page.evaluate(() => {
       const isKept = () => page.evaluate(() => new Promise(r => { const o = indexedDB.open('lifelist', 1);
         o.onsuccess = () => { try { const g = o.result.transaction('lists').objectStore('lists').get('mine'); g.onsuccess = () => r(!!g.result); g.onerror = () => r(false); } catch (e) { r(false); } }; o.onerror = () => r(false); }));
       for (let n = 0; n < 20 && !(await isKept()); n++) await page.waitForTimeout(250);     // (kept in the browser's storage)
+      // The country names arrive late, as on a slow connection: the list must wait for them (they once showed as "BG")
+      await page.route('**/data/countries.json', async r => { await new Promise(x => setTimeout(x, 2000)); r.continue(); });
       await page.reload();
       let opened = false;
       for (let n = 0; n < 60 && !opened; n++) {
@@ -1139,8 +1141,9 @@ const routeTop = page => page.evaluate(() => {
       }
       // ...with your latest lifer's sticker on Home, not its silhouette (the stickers' list once arrived after it was drawn)
       const sticker = await page.evaluate(() => !!document.querySelector('#home-doors .home-lifer .icon img')).catch(() => false);
+      const places = await page.evaluate(() => [...document.querySelectorAll('#milestones .milestone.kind-place .milestone-detail')].map(x => x.textContent.trim())).catch(() => []);
       await page.context().close();
-      return opened && sticker;
+      return opened && sticker && places.length > 0 && places.every(p => p.length > 2);
     })());
     let syncWhy = '';
     // Your list on all your devices: one device sends its file, locked; another with your code fetches it, unlocks it and opens it
