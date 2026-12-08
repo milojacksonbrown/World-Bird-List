@@ -419,8 +419,8 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#games-tab-quiz');
       return past && n0 === 1 && n1 === 0 && gaveUp && reset && back === 1;
     })());
-    let notesBird = '';                                     // today's Field notes bird, for the friends check further on
-    check('Field notes: a wrong guess lands on the tree and fewer birds fit; a hint costs a try; naming it ends the day with a streak', await (async () => {
+    let notesBird = '', notesSecs = 0;                      // today's Field notes bird, for the friends check further on (and its time)
+    check('Field notes: a wrong guess lands on the tree and fewer birds fit; a hint costs a try; naming it ends the day with a streak; its time counts only while it was on screen', await (async () => {
       await goTo(page, 'quiz-plate');
       await page.click('#games-tab-notes');
       await page.waitForSelector('#notes-game .gtree', { timeout: 15000 });
@@ -451,6 +451,13 @@ const routeTop = page => page.evaluate(() => {
       await page.fill('#notes-input', '');
       await page.click('#notes-game [data-notes="hint"]');
       const hint = (await page.locator('#notes-game .notes-clues li').count()) === 1 && /^2 tries/.test(await page.textContent('#notes-game .notes-tries'));
+      // The clock counts only time on screen: 20 s playing, three hours away on Home, 10 s more (it once said "750 min")
+      const six = new Date(); six.setHours(6, 0, 0, 0);       // (early in the same day, so the day and its streak don't change)
+      const at = sec => page.clock.setFixedTime(new Date(six.getTime() + sec * 1000));
+      await at(0); await page.waitForTimeout(2500);           // (the clock notices within a couple of seconds)
+      await at(20); await goTo(page, 'home-plate'); await page.waitForTimeout(2500);
+      await at(3 * 3600); await goTo(page, 'quiz-plate'); await page.waitForTimeout(2500);
+      await at(3 * 3600 + 10);
       await page.fill('#notes-input', notesBird.toLowerCase());
       await page.click('#notes-game form button[type="submit"]');
       await page.waitForSelector('#notes-game .notes-answer', { timeout: 5000 });
@@ -458,8 +465,11 @@ const routeTop = page => page.evaluate(() => {
       await a11y(page, 'Field notes, named');
       await page.click('#games-tab-quiz');
       const green = await page.evaluate(() => !!document.querySelector('#notes-game .gtree.complete'));
-      return noHints && fit1 > fit2 && fit2 > 0 && free && onTree && red && order && hint && green && /Got it in 3 tries/.test(done) && /⬜🟨🟩/.test(done) && /1 day in a row/.test(done);
-    })(), notesBird);
+      const secs = await page.evaluate(() => { const days = JSON.parse(localStorage.getItem('lifelist.notesDays')) || {}; const d = Object.values(days).find(x => x.done); return d ? d.seconds : 0; });
+      await page.clock.setFixedTime(new Date());                 // back to now, for the checks after this one
+      notesSecs = secs;
+      return secs >= 25 && secs <= 40 && noHints && fit1 > fit2 && fit2 > 0 && free && onTree && red && order && hint && green && /Got it in 3 tries/.test(done) && /⬜🟨🟩/.test(done) && /1 day in a row/.test(done);
+    })(), notesBird + ', ' + notesSecs + ' s');
     check('Field notes from your list: one of your own birds, any time, with nothing sent; its colours, blurred, once its family is known (popping up big in the middle first); another one after; today\'s bird kept as it was', await (async () => {
       await page.click('#games-tab-notes');
       await page.check('#notes-game input[name="notes-mode"][value="mine"]');

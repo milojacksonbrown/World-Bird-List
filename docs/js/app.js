@@ -3241,6 +3241,7 @@
     if (!fly) return;
     const run = fly.opened && !fly.done && flyOnScreen();
     if (run && (fly.runFrom === null || fly.runFrom === undefined)) fly.runFrom = Date.now();
+    else if (run) flyClockBank();         // (added up every tick, so a phone's clock changing, e.g. a new time zone, costs two seconds at most)
     else if (!run && fly.runFrom !== null && fly.runFrom !== undefined) { flyClockBank(); fly.runFrom = null; flySave(); }
   }
   /** The seconds the board has been played for, now. */
@@ -3739,6 +3740,42 @@
   // and every hint is a try; fewest tries wins. Two ways to play: today's bird, the same for everyone (with a streak and
   // a board with friends), or a bird from your own lifers, as often as you like (nothing kept or sent).
   const NOTES_MODE_KEY = 'lifelist.notesMode', NOTES_MINE_KEY = 'lifelist.notesMine';
+
+  // ---------- The clock for Field notes and GISS: only while the game is on screen (as Flyway's) ----------
+  // Each counts the seconds its game has been in front of you (active), pausing whenever it isn't: another tab,
+  // game or section, another app, the phone put down. (They used to count from the game's first opening, so a look
+  // in the morning and an answer in the evening said "750 min".) runFrom is when the clock last started; it's
+  // never saved, so a game picked up again later starts its clock from then.
+  /** Adds the time since the clock last started to the game's total, keeping it running. */
+  function clockBank(g) {
+    if (!g || g.runFrom === null || g.runFrom === undefined) return;
+    const now = Date.now();
+    g.active = (g.active || 0) + Math.max(0, (now - g.runFrom) / 1000);
+    g.runFrom = now;
+  }
+  /** Starts or pauses a game's clock to match whether it's on screen; a pause is saved. */
+  function clockMatch(g, onScreen, save) {
+    if (!g) return;
+    const run = !g.done && onScreen;
+    if (run && (g.runFrom === null || g.runFrom === undefined)) g.runFrom = Date.now();
+    else if (run) clockBank(g);           // (added up every tick, so a phone's clock changing, e.g. a new time zone, costs two seconds at most)
+    else if (g.runFrom !== null && g.runFrom !== undefined) { clockBank(g); g.runFrom = null; save(); }
+  }
+  /** Pauses a game's clock and saves its time, before another game takes its place (a switch of mode or round). */
+  function clockStop(g, save) {
+    if (!g || g.runFrom === null || g.runFrom === undefined) return;
+    clockBank(g); g.runFrom = null; save();
+  }
+  /** The seconds a game has been played for, now (at least one). */
+  const clockSeconds = g => { clockBank(g); return Math.max(1, Math.round(g.active || 0)); };
+  /** Whether a game's panel is in front of you: Test yourself open on its tab, the page showing. */
+  const gameOnScreen = id => !document.hidden && !!$(id) && !$(id).hidden && !!$('#quiz-plate').offsetParent;
+  function gameClocksTick() {
+    if (notes) clockMatch(notes, gameOnScreen('#games-notes'), notesSave);
+    if (shapes && shapes.daily) clockMatch(shapes, gameOnScreen('#games-shapes'), gissSave);
+  }
+  document.addEventListener('visibilitychange', gameClocksTick);
+  setInterval(gameClocksTick, 2000);                                // (leaving the tab or section is noticed within a couple of seconds)
   // The rules a saved game was played under: one saved under others starts again (unless it's finished).
   // 2: clues reordered (1 December 2026); 3: the tree, with five hints (also 1 December 2026)
   const NOTES_CLUES_V = 3;
@@ -3749,7 +3786,7 @@
   const notesTries = () => notes.guesses.length + notes.hints + (notes.letters || 0) + (notes.done && !notes.gaveUp ? 1 : 0);
   const notesToday = () => isoDay_(new Date());
   const notesKeep = () => ({ v: NOTES_CLUES_V, i: notes.i, hints: notes.hints, letters: notes.letters || 0, guesses: notes.guesses, log: notes.log,
-    started: notes.started, done: notes.done, gaveUp: !!notes.gaveUp, seconds: notes.seconds, revealed: notes.revealed || 0 });
+    started: notes.started, done: notes.done, gaveUp: !!notes.gaveUp, seconds: notes.seconds, active: notes.active || 0, revealed: notes.revealed || 0 });
   function notesSave() {
     if (notes.mine) { flyWrite(NOTES_MINE_KEY, notesKeep()); return; }
     const days = flyRead(NOTES_KEY) || {};
@@ -3762,6 +3799,7 @@
   const notesMinePool = () => quizPool_(current.d.lifers, checklist, stickers).filter(sp => { const t = traits.get(sp.sci); return t && t.mass; }).map(sp => sp.i);
   async function notesStart(fresh) {
     if (!(await gamesReady())) return null;
+    clockStop(notes, notesSave);                                 // the game being left keeps the time it was played
     if (notesMode === 'mine') {
       const pool = notesMinePool(), kept = flyRead(NOTES_MINE_KEY), saved = kept && kept.v === NOTES_CLUES_V ? kept : null;
       if (pool.length >= 5) {
@@ -3983,7 +4021,7 @@
   function notesFinish(gaveUp) {
     notes.done = true;
     notes.gaveUp = !!gaveUp;
-    notes.seconds = Math.max(1, Math.round((Date.now() - notes.started) / 1000));
+    notes.seconds = clockSeconds(notes);             // the time it was on screen, not since it was first opened
     if (!gaveUp && !notes.mine) flyWrite(NOTES_STREAK_KEY, dailyAfter_(flyRead(NOTES_STREAK_KEY), notes.day, 1));
     notesSave();
     if (!gaveUp && !notes.mine) setTimeout(notesSend, 0);
@@ -4020,6 +4058,7 @@
     if (e.target.name !== 'notes-mode') return;
     notesMode = e.target.value === 'mine' ? 'mine' : 'daily';
     flyWrite(NOTES_MODE_KEY, notesMode);
+    clockStop(notes, notesSave);                       // the game being left keeps the time it was played
     notes = null;
     await renderNotes();
     notesFriends();
@@ -4213,12 +4252,13 @@
   function gissSave() {
     if (!shapes || !shapes.daily) return;
     const days = flyRead(GISS_DAYS_KEY) || {};
-    days[shapes.day] = { k: shapes.k, stage: shapes.stage, score: shapes.score, picked: shapes.picked, got: shapes.got, started: shapes.started, done: !!shapes.done, seconds: shapes.seconds || 0, sent: !!shapes.sent };
+    days[shapes.day] = { k: shapes.k, stage: shapes.stage, score: shapes.score, picked: shapes.picked, got: shapes.got, started: shapes.started, done: !!shapes.done, seconds: shapes.seconds || 0, active: shapes.active || 0, sent: !!shapes.sent };
     Object.keys(days).sort().slice(0, -60).forEach(k => delete days[k]);
     flyWrite(GISS_DAYS_KEY, days);
   }
   /** Today's ten (where you left them), or a fresh practice round. */
   function gissStart(fresh) {
+    if (shapes && shapes.daily) clockStop(shapes, gissSave);     // today's ten keep the time they were played
     if (gissMode === 'daily') {
       const day = gissToday(), round = gissDaily_(knownPool, checklist, day), saved = (flyRead(GISS_DAYS_KEY) || {})[day];
       shapes = Object.assign({ daily: true, day, from: 'known', birds: round.birds, options: round.options, k: 0, stage: 0, score: 0, picked: null, got: [], started: Date.now() }, saved || {});
@@ -4280,7 +4320,7 @@
   function gissFinish() {
     if (shapes.daily) {
       shapes.done = true;
-      shapes.seconds = Math.max(1, Math.round((Date.now() - (shapes.started || Date.now())) / 1000));
+      shapes.seconds = clockSeconds(shapes);         // the time it was on screen, not since it was first opened
       flyWrite(GISS_STREAK_KEY, dailyAfter_(flyRead(GISS_STREAK_KEY), shapes.day, 1));
       gissSave();
       setTimeout(gissSend, 0);

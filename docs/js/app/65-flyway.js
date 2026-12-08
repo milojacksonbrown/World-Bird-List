@@ -51,6 +51,7 @@
     if (!fly) return;
     const run = fly.opened && !fly.done && flyOnScreen();
     if (run && (fly.runFrom === null || fly.runFrom === undefined)) fly.runFrom = Date.now();
+    else if (run) flyClockBank();         // (added up every tick, so a phone's clock changing, e.g. a new time zone, costs two seconds at most)
     else if (!run && fly.runFrom !== null && fly.runFrom !== undefined) { flyClockBank(); fly.runFrom = null; flySave(); }
   }
   /** The seconds the board has been played for, now. */
