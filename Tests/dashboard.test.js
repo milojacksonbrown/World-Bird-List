@@ -365,6 +365,43 @@ test('dailyAfter_: a streak of days in a row, the longest kept, a replay the sam
   assert.deepEqual([r.streak, r.best], [1, 2]);                          // a day missed: starts again
 });
 
+test('sealList_ / openList_: your file, squeezed and locked with your edit key, opens again only with it', async () => {
+  Object.assign(ctx, { crypto: globalThis.crypto, TextEncoder, TextDecoder, Response, Blob, CompressionStream, DecompressionStream, btoa, atob });
+  const text = 'Submission ID,Common Name,Date\n' + 'S1,Eurasian Robin,2026-11-27\n'.repeat(2000);
+  ctx.KEY = 'a'.repeat(32);
+  ctx.SEALED = await run('sealList_(' + JSON.stringify(text) + ', "MyEBirdData.csv", KEY)');
+  assert.ok(/^[A-Za-z0-9+/]+=*$/.test(ctx.SEALED) && ctx.SEALED.length < text.length / 10);   // base64, and much smaller
+  assert.ok(!ctx.SEALED.includes('Robin'));
+  const back = await run('openList_(SEALED, KEY)');
+  assert.deepEqual([back.text, back.name], [text, 'MyEBirdData.csv']);
+  await assert.rejects(run('openList_(SEALED, "' + 'b'.repeat(32) + '")'));                // another edit key can't open it
+  assert.equal(run('listMark_([["Common Name", "Date"], ["Robin", "2026-11-27"], ["Wren", "2026-12-01"], ["Tit", ""]])'), '2026-12-01|00000003');
+  assert.ok(run('listMark_([["Date"], ["2026-12-01"]])') < run('listMark_([["Date"], ["2026-12-01"], ["2026-11-01"]])'));
+});
+
+test('mergeStreak_: two devices\' streaks made one: the latest carries on, the longest kept, every day\'s score kept', () => {
+  ctx.A = { last: '2026-12-07', streak: 3, best: 5, scores: { '2026-12-06': 8, '2026-12-07': 9 } };
+  ctx.B = { last: '2026-12-08', streak: 4, best: 4, scores: { '2026-12-07': 9, '2026-12-08': 7 } };
+  const m = plain(run('mergeStreak_(A, B)'));
+  assert.deepEqual([m.last, m.streak, m.best], ['2026-12-08', 4, 5]);
+  assert.deepEqual(m.scores, { '2026-12-06': 8, '2026-12-07': 9, '2026-12-08': 7 });
+  assert.deepEqual(plain(run('mergeStreak_(B, A)')), m);                 // the same either way round
+  assert.deepEqual(plain(run('mergeStreak_(null, B)')), ctx.B);
+  assert.deepEqual(plain(run('mergeStreak_(A, null)')), ctx.A);
+});
+
+test('mergeGameDays_: a day finished on another device is taken in; one finished here stays; only finished days count', () => {
+  ctx.H = { '2026-12-07': { done: true, seconds: 50 }, '2026-12-08': { done: false, started: 1 } };
+  ctx.T = { '2026-12-07': { done: true, seconds: 90 }, '2026-12-08': { done: true, seconds: 70, sent: false }, '2026-12-09': { done: false } };
+  const m = plain(run('mergeGameDays_(H, T)'));
+  assert.equal(m.days['2026-12-07'].seconds, 50);                        // finished here: kept as it was
+  assert.deepEqual([m.days['2026-12-08'].seconds, m.days['2026-12-08'].sent], [70, true]);   // finished there, only started here
+  assert.equal(m.days['2026-12-09'], undefined);                          // not finished there: nothing to take
+  assert.deepEqual([m.took, m.behind], [['2026-12-08'], false]);
+  assert.equal(run('mergeGameDays_(T, {})').behind, true);                 // finished here, missing there: send it
+  assert.deepEqual(Object.keys(plain(run('finishedDays_(T)'))), ['2026-12-07', '2026-12-08']);
+});
+
 test('familyGaps_: a region counts for a family only where a tenth of its species breed (no "European" tyrant flycatchers)', () => {
   const R = ['Europe', 'S America'];
   const sp = (n, reg) => ['Genus sp' + n, 'Flycatcher ' + n, '', 0, 'LC', '', reg.reduce((b, r) => b | (1 << R.indexOf(r)), 0), 0];

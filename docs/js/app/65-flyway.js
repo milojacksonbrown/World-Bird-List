@@ -315,7 +315,7 @@
           f.done = true;
           flyArrive = true;
           f.seconds = flySeconds();
-          if (!f.past) { flyWrite(FLY_STREAK_KEY, dailyAfter_(flyRead(FLY_STREAK_KEY), f.day, 1)); setTimeout(flySend, 0); }   // onto today's board with friends
+          if (!f.past) { flyWrite(FLY_STREAK_KEY, dailyAfter_(flyRead(FLY_STREAK_KEY), f.day, 1)); setTimeout(flySend, 0); gameFinished(); }   // onto today's board with friends
         }
       }
       flySave();
@@ -412,6 +412,7 @@
       fly.seconds = flySeconds();
       flyPick = [];
       flySave();
+      if (!fly.past) gameFinished();
       renderFlyway('Here are the answers. A new board tomorrow.');
     }
     else if (what === 'hint') {

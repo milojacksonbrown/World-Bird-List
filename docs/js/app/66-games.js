@@ -303,6 +303,7 @@
     if (!gaveUp && !notes.mine) flyWrite(NOTES_STREAK_KEY, dailyAfter_(flyRead(NOTES_STREAK_KEY), notes.day, 1));
     notesSave();
     if (!gaveUp && !notes.mine) setTimeout(notesSend, 0);
+    if (!notes.mine) gameFinished();                 // and on your other devices
   }
 
   /** The birds a guess can be: any bird for today's, only your lifers when the bird is from your own list. */
@@ -599,6 +600,7 @@
       flyWrite(GISS_STREAK_KEY, dailyAfter_(flyRead(GISS_STREAK_KEY), shapes.day, 1));
       gissSave();
       setTimeout(gissSend, 0);
+      gameFinished();
     } else {
       const rec = flyRead(SHAPES_KEY) || { best: 0 };
       flyWrite(SHAPES_KEY, Object.assign(rec, { best: Math.max(rec.best || 0, shapes.score), from: shapes.from }));

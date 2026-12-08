@@ -30,11 +30,85 @@
     $('#saved-list').hidden = !rec;
     if (rec) $('#saved-about').textContent = rec.name + ', kept ' + date(new Date(rec.saved));
   }
-  /** A file of yours was read: keep it too, if the box is ticked. */
+  /** A file of yours was read: keep it too, if the box is ticked, and send it to your other devices, if that one is. */
   function ownFileRead(text, name) {
     lastOwnFile = { text, name };
     if ($('#keep-list').checked) putSaved({ text, name, saved: Date.now() }).then(showSavedChoice);
+    sendList();
   }
+
+  // ---------- Your list on all your devices ----------
+  // Your eBird file, sealed on this device with a key made from your edit key (sealList_), kept by Lyrebird with your
+  // code, and opened by your other devices with the same key. Lyrebird can't read it. The newer file always wins: a
+  // device that loads a newer file sends it; a device that sees a newer one is kept loads it.
+  const SYNC_LIST_KEY = 'lifelist.syncList', SYNC_MARK_KEY = 'lifelist.syncedMark';
+  const keepGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const keepSet = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* not kept */ } };
+  /** true (ticked), false (unticked here), or null (not chosen: on once another of your devices has a list kept). */
+  const syncChoice = () => { const v = keepGet(SYNC_LIST_KEY); return v === 'on' ? true : v === 'off' ? false : null; };
+  const setSyncChoice = on => keepSet(SYNC_LIST_KEY, on ? 'on' : 'off');
+  const syncedMark = () => keepGet(SYNC_MARK_KEY) || '';
+  const ownList = () => current && lastOwnFile && current.text === lastOwnFile.text;
+  function showSyncChoice() {
+    const mine = readStore(SHARE_KEY, null), on = syncChoice() === true;
+    $('#sync-list').checked = on;
+    $('#sync-note').innerHTML = mine ? (on ? 'Linked with your code, ' + esc(mine.code) + '.' : '')
+      : on ? 'Next, once your list is open: make your code in Friends (Play &amp; share). It\'s what links your devices.'
+      : 'Already using Life List on another device? Open its device link here, or <button type="button" class="text-button" data-device-paste>paste your device key</button>.';
+  }
+  let sendingList = false;
+  /** Sends the list open here to your other devices: if it's your own file, newer than the one kept, and you've chosen to. */
+  async function sendList() {
+    const mine = readStore(SHARE_KEY, null);
+    if (syncChoice() !== true || !ownList() || sendingList) return;
+    if (!mine) { status('To have your list on your other devices, make your code in Friends (Play & share). It\'s what links them.'); return; }
+    const mark = listMark_(current.rows);
+    if (mark <= syncedMark()) return;
+    sendingList = true;
+    try {
+      const data = await sealList_(lastOwnFile.text, lastOwnFile.name, mine.editKey);
+      const reply = await askLyrebird({ action: 'share', op: 'file', code: mine.code, editKey: mine.editKey, data, mark });
+      if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
+      if (reply.kept) { keepSet(SYNC_MARK_KEY, reply.mark); status('Your list is on your other devices now.'); }
+      else { sendingList = false; pullList(reply.mark); }                     // one of them has a newer list: that one comes here
+    } catch (e) { status('Your list couldn\'t be sent to your other devices just now (' + e.message + '). It\'ll try again next time.'); }
+    sendingList = false;
+  }
+  let pullingList = false;
+  /** Another of your devices has a list kept (its mark): if it's newer than the one here, it's opened and loaded. */
+  async function pullList(theirMark) {
+    const mine = readStore(SHARE_KEY, null);
+    if (!mine || !theirMark || syncChoice() === false || pullingList) return;
+    if (theirMark <= (ownList() ? listMark_(current.rows) : current ? syncedMark() : '')) return;
+    pullingList = true;
+    try {
+      const reply = await askLyrebird({ action: 'share', op: 'file', code: mine.code, editKey: mine.editKey });
+      if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
+      const got = await openList_(reply.data, mine.editKey);
+      if (syncChoice() === null) setSyncChoice(true);                         // your other device chose it: this one follows
+      keepSet(SYNC_MARK_KEY, reply.mark);
+      lastOwnFile = { text: got.text, name: got.name };
+      if ($('#keep-list').checked) putSaved({ text: got.text, name: got.name, saved: Date.now() }).then(showSavedChoice);
+      show(got.text, 'Your life list, from ' + got.name + ' (from your other device)', !!current);
+      status('Your latest list arrived from your other device' + (got.saved ? ' (loaded there ' + date(new Date(got.saved)) + ')' : '') + '.');
+      showSyncChoice();
+    } catch (e) { if (!current) status('Your list couldn\'t be fetched from your other devices just now (' + e.message + ').'); }
+    pullingList = false;
+  }
+  /** At the start, and when this device takes on your code: is a list kept for your devices? */
+  async function checkKeptList() {
+    const mine = readStore(SHARE_KEY, null);
+    if (!mine || syncChoice() === false) return;
+    try {
+      const reply = await askLyrebird({ action: 'share', op: 'mine', code: mine.code, editKey: mine.editKey });
+      if (reply && reply.ok && reply.fileMark) pullList(reply.fileMark);
+    } catch (e) { /* no signal: the list kept on this device, if any, is still there */ }
+  }
+  $('#sync-list').addEventListener('change', e => {
+    setSyncChoice(e.target.checked);
+    showSyncChoice();
+    if (e.target.checked) { sendList(); checkKeptList(); }
+  });
   $('#keep-list').addEventListener('change', async e => {
     if (e.target.checked) {
       if (lastOwnFile) { await putSaved(Object.assign({ saved: Date.now() }, lastOwnFile)); showSavedChoice(); }
@@ -46,6 +120,11 @@
     if (rec) { lastOwnFile = { text: rec.text, name: rec.name }; show(rec.text, 'Your life list, from ' + rec.name + ' (kept on this device)'); }
   });
   showSavedChoice();
+  showSyncChoice();
+  checkKeptList();
+  // Back in the app with no list open yet (one may have arrived from your other device since); with a list open,
+  // the check comes with your friends and settings (syncMine)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !current) checkKeptList(); });
 
   // ---------- Install the app ----------
   // Browsers don't always offer to install a site themselves (Chrome waits until it's been used a

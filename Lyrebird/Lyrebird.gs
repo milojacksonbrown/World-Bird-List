@@ -58,7 +58,8 @@ const LYREBIRD = {
   HOTSPOT_CACHE_S: 86400,
   SPECIES_LIST_CACHE_S: 604800,  // every species ever recorded in a place changes slowly: remembered for a week (Apps Script keeps 6 hours at most)  // a place's list of hotspots changes slowly: remembered for a day
   MAX_HOTSPOTS: 20000,     // most hotspots passed on for one place (the most-birded first)
-  SHARE_CAP: 300,          // shared lists saved per day, for everyone together (reading them isn't counted)
+  SHARE_CAP: 300,
+  FILE_MAX: 580000,        // your own eBird file for your other devices, sealed: up to about 3 MB before it's squeezed          // shared lists saved per day, for everyone together (reading them isn't counted)
   SHARE_MAX_BIRDS: 12000,  // most species in a shared list (every living bird is about 11,000)
   SHARE_DAYS: 365,         // a shared list not updated for a year is deleted
   SHARE_TRIP_BIRDS: 2000,
@@ -223,7 +224,16 @@ function checkRequest_(b) {
       if (l.problem) return { problem: l.problem };
       return { problem: '', action: 'share', op, code: b.code, editKey: b.editKey, ...(b.wants != null ? { wants: w.wants } : {}), ...(b.look != null ? { look: l.summary.look } : {}) };
     }
-    if (!['put', 'get', 'many', 'delete', 'recode', 'follow', 'followers', 'mine', 'keep', 'quiz', 'quizzes', 'flyway', 'flyways', 'score', 'scores'].includes(op)) return { problem: 'That isn\'t a sharing job Lyrebird knows.' };
+    if (!['put', 'get', 'many', 'delete', 'recode', 'follow', 'followers', 'mine', 'keep', 'file', 'quiz', 'quizzes', 'flyway', 'flyways', 'score', 'scores'].includes(op)) return { problem: 'That isn\'t a sharing job Lyrebird knows.' };
+    // file: your own eBird file, sealed on your device (Lyrebird can't read it), for your other devices: kept with data,
+    // fetched without. mark is its newest date and its size ("2026-11-27|00004321"), so an older file never replaces a newer one
+    if (op === 'file') {
+      if (!(codeOk && keyOk)) return { problem: 'A code and its edit key are needed.' };
+      if (b.data == null) return { problem: '', action: 'share', op, code: b.code, editKey: b.editKey };
+      if (typeof b.data !== 'string' || b.data.length < 40 || b.data.length > LYREBIRD.FILE_MAX || !/^[A-Za-z0-9+/]+=*$/.test(b.data)) return { problem: 'Your list is too big to keep for your other devices, or isn\'t in the expected form.' };
+      if (typeof b.mark !== 'string' || !/^\d{4}-\d{2}-\d{2}\|\d{8}$/.test(b.mark)) return { problem: 'The list\'s date and size aren\'t in the expected form.' };
+      return { problem: '', action: 'share', op, code: b.code, editKey: b.editKey, data: b.data, mark: b.mark };
+    }
     // flyway: your result on a day's Flyway board (only the first finish counts); flyways: your friends' results that day
     const dayOk = typeof b.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.day);
     if (op === 'flyway') {
@@ -876,7 +886,37 @@ function checkKept_(m) {
   if (SHARE_COLOURS_.includes(s.colour)) settings.colour = s.colour;
   if (typeof s.bird === 'string' && (/^[a-z0-9]{3,12}$/.test(s.bird) || /^[A-Z][a-z]+ [a-z][a-z-]{1,40}$/.test(s.bird))) settings.bird = s.bird;
   if (s.wants != null && !checkWants_(s.wants).problem) settings.wants = checkWants_(s.wants).wants;
-  return { problem: '', mine: { friends, settings, changed: stamp(m.changed) } };
+  const games = checkGames_(m.games);
+  return { problem: '', mine: Object.assign({ friends, settings, changed: stamp(m.changed) }, games ? { games } : {}) };
+}
+
+/**
+ * The day's games you've finished, kept so your other devices show them done too (only ever read back with your
+ * edit key): today's quiz record, and for Flyway, Field notes and GISS each finished day (the latest 7) and the
+ * streak. A day is kept as the page saved it, within a size limit; anything else is dropped.
+ */
+function checkGames_(g) {
+  if (!g || typeof g !== 'object' || Array.isArray(g)) return null;
+  const DAY = /^\d{4}-\d{2}-\d{2}$/, int = v => Number.isInteger(v) && v >= 0 && v <= 100000;
+  const streak = r => {
+    if (!r || typeof r !== 'object' || !DAY.test(r.last) || !int(r.streak) || !int(r.best || 0)) return null;
+    const scores = {};
+    Object.keys(r.scores && typeof r.scores === 'object' ? r.scores : {}).filter(d => DAY.test(d) && int(r.scores[d])).sort().slice(-14).forEach(d => { scores[d] = r.scores[d]; });
+    return { last: r.last, streak: r.streak, best: r.best || 0, scores };
+  };
+  const out = {};
+  if (streak(g.quiz)) out.quiz = streak(g.quiz);
+  ['flyway', 'notes', 'giss'].forEach(name => {
+    const x = g[name];
+    if (!x || typeof x !== 'object') return;
+    const days = {};
+    const all = x.days && typeof x.days === 'object' ? x.days : {};
+    const ok = d => { const rec = all[d]; return DAY.test(d) && rec && typeof rec === 'object' && !Array.isArray(rec) && rec.done === true && JSON.stringify(rec).length <= 6000; };
+    Object.keys(all).filter(ok).sort().slice(-7).forEach(d => { days[d] = all[d]; });
+    const st = streak(x.streak);
+    if (Object.keys(days).length || st) out[name] = Object.assign({ days }, st ? { streak: st } : {});
+  });
+  return Object.keys(out).length ? out : null;
 }
 
 /**

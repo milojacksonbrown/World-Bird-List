@@ -172,6 +172,10 @@ async function tables_(env) {
   // scores: the other games' results. Field notes: a day's mystery bird (a = clues needed, b = seconds), kept for a
   // month; Pecking Order: each code's best streak (a), day '' for the best ever and a date for that day's best (a month)
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS scores (code TEXT NOT NULL, game TEXT NOT NULL, day TEXT NOT NULL, a INTEGER NOT NULL, b INTEGER NOT NULL, bird TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (code, game, day))').run();
+  // files: your own eBird file, for your other devices: sealed on your device with a key made from your edit key,
+  // so what's kept here can't be read (the edit key itself is never kept). mark: its newest date and size, so an
+  // older file never replaces a newer one
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS files (code TEXT PRIMARY KEY, data TEXT NOT NULL, mark TEXT NOT NULL, updated INTEGER NOT NULL)').run();
   tablesReady = true;
 }
 
@@ -252,7 +256,8 @@ async function shareW_(req, env) {
     if (!row) return { ok: false, error: 'not-found', message: 'No list is shared under that code.' };
     if (row.keyhash !== await keyHash_(req.editKey)) return { ok: false, error: 'not-allowed', message: 'That edit key doesn\'t match this code.' };
     const kept = await env.DB.prepare('SELECT data, updated FROM kept WHERE code = ?1').bind(code).first();
-    return { ok: true, code, mine: kept ? JSON.parse(kept.data) : null, updated: kept ? kept.updated : 0 };
+    const file = await env.DB.prepare('SELECT mark FROM files WHERE code = ?1').bind(code).first();
+    return Object.assign({ ok: true, code, mine: kept ? JSON.parse(kept.data) : null, updated: kept ? kept.updated : 0 }, file ? { fileMark: file.mark } : {});
   }
   if (req.op === 'keep') {
     const o = await owned();
@@ -261,6 +266,18 @@ async function shareW_(req, env) {
     const now = Date.now();
     await env.DB.prepare('INSERT INTO kept (code, data, updated) VALUES (?1, ?2, ?3) ON CONFLICT(code) DO UPDATE SET data = ?2, updated = ?3').bind(req.code, JSON.stringify(req.mine), now).run();
     return { ok: true, updated: now };
+  }
+  if (req.op === 'file') {
+    // Your own eBird file, sealed: kept (unless what's kept is newer), or fetched for another of your devices
+    const o = await owned();
+    if (o.problem) return o.problem;
+    const had = await env.DB.prepare('SELECT data, mark, updated FROM files WHERE code = ?1').bind(req.code).first();
+    if (req.data == null) return had ? { ok: true, data: had.data, mark: had.mark, updated: had.updated } : { ok: false, error: 'not-found', message: 'No list is kept for your devices yet.' };
+    if (had && had.mark > req.mark) return { ok: true, kept: false, mark: had.mark, message: 'A newer list is already kept.' };
+    if (!(await takeW_(env, 'FILE_', LYREBIRD.SHARE_CAP * 3))) return { ok: false, error: 'limit', message: 'Please try again tomorrow.' };
+    const now = Date.now();
+    await env.DB.prepare('INSERT INTO files (code, data, mark, updated) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(code) DO UPDATE SET data = ?2, mark = ?3, updated = ?4').bind(req.code, req.data, req.mark, now).run();
+    return { ok: true, kept: true, mark: req.mark, updated: now };
   }
   if (req.op === 'patch') {
     const o = await owned();
@@ -372,6 +389,7 @@ async function shareW_(req, env) {
         await env.DB.prepare('UPDATE OR IGNORE follows SET follower = ?1 WHERE follower = ?2').bind(code, req.code).run();
         // Your friends and settings come too, and other devices with the old code are pointed to the new one
         await env.DB.prepare('UPDATE OR IGNORE kept SET code = ?1 WHERE code = ?2').bind(code, req.code).run();
+        await env.DB.prepare('UPDATE OR IGNORE files SET code = ?1 WHERE code = ?2').bind(code, req.code).run();
         await env.DB.prepare('UPDATE quizzes SET code = ?1 WHERE code = ?2').bind(code, req.code).run();
         await env.DB.prepare('UPDATE OR IGNORE flyway SET code = ?1 WHERE code = ?2').bind(code, req.code).run();
         await env.DB.prepare('UPDATE OR IGNORE scores SET code = ?1 WHERE code = ?2').bind(code, req.code).run();
@@ -388,6 +406,7 @@ async function shareW_(req, env) {
     await env.DB.prepare('DELETE FROM shares WHERE code = ?1').bind(req.code).run();
     await env.DB.prepare('DELETE FROM follows WHERE target = ?1 OR follower = ?1').bind(req.code).run();
     await env.DB.prepare('DELETE FROM kept WHERE code = ?1').bind(req.code).run();
+    await env.DB.prepare('DELETE FROM files WHERE code = ?1').bind(req.code).run();
     await env.DB.prepare('DELETE FROM quizzes WHERE code = ?1').bind(req.code).run();
     await env.DB.prepare('DELETE FROM flyway WHERE code = ?1').bind(req.code).run();
     await env.DB.prepare('DELETE FROM scores WHERE code = ?1').bind(req.code).run();

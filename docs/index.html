@@ -66,8 +66,15 @@
       <button id="saved-open" type="button" class="button">Open your saved list</button>
       <span id="saved-about"></span>
     </div>
-    <label id="keep-box" class="keep-list" hidden><input type="checkbox" id="keep-list"> Keep my list on this device, to use without signal
-      <span>(it stays in this browser; untick to remove it)</span></label>
+    <!-- Where your list is kept: this device (for no signal), and your other devices, sealed (97-offline.js) -->
+    <fieldset id="keep-box" class="share-choices keep-choices" hidden>
+      <legend>Your list on your devices</legend>
+      <label class="share-choice"><input type="checkbox" id="keep-list">
+        <span><strong>On this device</strong><span class="share-choice-detail">Opens without signal. It stays in this browser; untick to remove it.</span></span></label>
+      <label class="share-choice"><input type="checkbox" id="sync-list">
+        <span><strong>On all my devices</strong><span class="share-choice-detail">Load a new eBird file on one, and the others update by themselves. Locked on your device first, so only your devices can read it.</span></span></label>
+      <p id="sync-note" class="ai-note" aria-live="polite"></p>
+    </fieldset>
     <!-- Install the app: the browser's own prompt where there is one (Android, computers), or the steps on an iPhone (97-offline.js) -->
     <div id="install" class="install" hidden>
       <button id="install-button" type="button" class="button small install-button">
@@ -115,12 +122,12 @@
       <ol>
         <li>On eBird, go to <a href="https://ebird.org/downloadMyData">My eBird ▸ Download My Data</a> and submit the request.</li>
         <li>eBird emails you a link to a .zip file. Download it and unzip it.</li>
-        <li>Upload the <code>MyEBirdData.csv</code> file inside. It's read in your browser and never uploaded anywhere.</li>
+        <li>Upload the <code>MyEBirdData.csv</code> file inside. It's read in your browser, never uploaded (unless you choose <strong>On all my devices</strong>, and then only locked, so just your devices can read it).</li>
       </ol>
     </details>
   </header>
 
-  <div class="drop-overlay" aria-hidden="true"><p>Drop your <strong>MyEBirdData.csv</strong> here<span>It's read in your browser and never uploaded.</span></p></div>
+  <div class="drop-overlay" aria-hidden="true"><p>Drop your <strong>MyEBirdData.csv</strong> here<span>It's read in your browser, never uploaded unless you choose.</span></p></div>
 
   <!-- Before a file is chosen: what you'll get, one tile per section; each opens the sample data there (app.js) -->
   <section id="preview" class="preview" role="main" aria-labelledby="preview-title">
@@ -690,7 +697,7 @@
     <p><label class="names-lang" hidden>Bird names in
       <select id="names-lang"><option value="">English only</option></select>
     </label></p>
-    <p>Your eBird file is read in your browser and is never uploaded. Not affiliated with eBird or AviList.
+    <p>Your eBird file is read in your browser, and only ever leaves it locked, if you choose to have it on all your devices. Not affiliated with eBird or AviList.
       <button type="button" class="text-button" data-fold="privacy">Privacy and your data</button></p>
     <!-- About, Privacy and Accessibility, folded away until wanted, one open at a time (app.js redraws the route when one opens or closes) -->
     <div class="colophon-folds">
@@ -723,8 +730,13 @@
         <p class="about-intro">Life List has no accounts, no adverts and no tracking. Most of it runs entirely in your browser;
           this is everything that ever leaves it, and why.</p>
         <h3>Kept in your browser only</h3>
-        <p><strong>Your eBird file</strong> is read here and never uploaded. If you tick "Keep my list on this device", a copy is kept in
-          this browser's own storage so the site opens without signal; untick it to remove it.</p>
+        <p><strong>Your eBird file</strong> is read here. If you tick "On this device", a copy is kept in this browser's own storage so
+          the site opens without signal; untick it to remove it.</p>
+        <p><strong>On all my devices</strong> (only if you tick it): your file is locked in your browser first (AES-GCM, with a key made from
+          your sharing code's edit key), then kept by Lyrebird with your code so your other devices can fetch it and unlock it. Lyrebird
+          never has the key (it keeps only a fingerprint of your edit key), so it can't read your file, and nor can anyone with just your
+          code. It keeps one copy, the newest, with its newest date and size; Stop sharing deletes it. Anyone you give your device key to
+          could open it, so keep that to your own devices.</p>
         <p><strong>Your settings</strong> (name fixes, your friends list, which boxes are open, map styles) are kept in this browser's local
           storage. They're needed for the site to work as you left it, so there's no cookie banner: the site sets no cookies and uses no
           analytics. Clearing this site's data in your browser removes all of it.</p>

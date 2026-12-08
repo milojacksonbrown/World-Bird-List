@@ -1372,6 +1372,92 @@ function dailyAfter_(rec, day, score) {
   return { last: day, streak, best: Math.max(rec.best || 0, streak), scores };
 }
 
+// ---------- The day's games on every device ----------
+/**
+ * Two streak records ({last, streak, best, scores}) for the same game, from two devices, made one: the one
+ * played more recently carries the streak, the longest streak is kept, and every day's score is kept (the higher
+ * if both played it).
+ */
+function mergeStreak_(a, b) {
+  if (!a || !a.last) return b && b.last ? b : a || b || null;
+  if (!b || !b.last) return a;
+  const base = b.last > a.last || (b.last === a.last && (b.streak || 0) > (a.streak || 0)) ? b : a;
+  const scores = Object.assign({}, a.scores || {});
+  Object.entries(b.scores || {}).forEach(([d, v]) => { scores[d] = Math.max(v, scores[d] === undefined ? -1 : scores[d]); });
+  Object.keys(scores).sort().slice(0, -60).forEach(k => delete scores[k]);
+  return { last: base.last, streak: base.streak || 0, best: Math.max(a.best || 0, b.best || 0, base.streak || 0), scores };
+}
+
+/**
+ * Finished games from another device, taken in: a day finished there and not here (unplayed, or only started
+ * here) is taken as it was finished there; a day finished here stays as it is.
+ * @param {Object} here  this device's days ({"2026-12-08": {done, …}})
+ * @param {Object} there the other device's finished days
+ * @return {{days: Object, took: string[], behind: boolean}} the days now, which were taken, and whether this device
+ *   has a finished day the other doesn't (so it should send its own)
+ */
+function mergeGameDays_(here, there) {
+  const days = Object.assign({}, here || {}), took = [];
+  Object.entries(there || {}).forEach(([d, rec]) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !rec || !rec.done) return;
+    if (days[d] && days[d].done) return;
+    days[d] = Object.assign({}, rec, { sent: true });     // its result went to friends from the device it was played on
+    took.push(d);
+  });
+  const behind = Object.entries(days).some(([d, rec]) => rec && rec.done && !(there && there[d] && there[d].done) && !took.includes(d));
+  return { days, took, behind };
+}
+
+/** A device's finished days to send: the latest few, so what's kept stays small. */
+function finishedDays_(days, keep) {
+  const out = {};
+  Object.keys(days || {}).filter(d => days[d] && days[d].done).sort().slice(-(keep || 7)).forEach(d => { out[d] = days[d]; });
+  return out;
+}
+
+// ---------- Your eBird file on your other devices, sealed ----------
+/**
+ * How new a file is, as text that sorts: its newest observation date and its number of rows
+ * ("2026-11-27|00004321"). A later date, or the same date with more rows, is the newer file.
+ * @param {Array<Array>} rows the file's rows, read and tidied (the first is the header)
+ */
+function listMark_(rows) {
+  const head = (rows && rows[0]) || [], at = head.findIndex(h => String(h).trim() === 'Date');
+  let newest = '0000-00-00';
+  if (at >= 0) rows.forEach((r, k) => { const d = String(r[at] || ''); if (k && /^\d{4}-\d{2}-\d{2}$/.test(d) && d > newest) newest = d; });
+  return newest + '|' + String(Math.max(0, (rows || []).length - 1)).padStart(8, '0');
+}
+
+/** The key a file is sealed with: made from your edit key, which only your own devices have (Lyrebird keeps only its fingerprint). */
+async function fileKey_(editKey) {
+  const raw = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('lifelist-file|' + editKey));
+  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+const squeeze_ = async (bytes, how) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(how)).arrayBuffer());
+const toBase64_ = bytes => { let s = ''; for (let k = 0; k < bytes.length; k += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(k, k + 0x8000)); return btoa(s); };
+const fromBase64_ = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+
+/**
+ * Your eBird file, sealed for your other devices: squeezed (gzip), then locked (AES-GCM) with a key from your
+ * edit key, as text. Lyrebird keeps it but can't read it; any device with your edit key can open it.
+ * @return {Promise<string>} base64: 12 bytes of IV, then the locked bytes
+ */
+async function sealList_(text, name, editKey) {
+  const packed = await squeeze_(new TextEncoder().encode(JSON.stringify({ text, name: String(name || ''), saved: Date.now() })), new CompressionStream('gzip'));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const locked = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await fileKey_(editKey), packed));
+  const out = new Uint8Array(12 + locked.length);
+  out.set(iv); out.set(locked, 12);
+  return toBase64_(out);
+}
+
+/** Opens a sealed file: { text, name, saved }. Fails (rejects) with the wrong edit key or a damaged copy. */
+async function openList_(sealed, editKey) {
+  const bytes = fromBase64_(sealed);
+  const packed = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12) }, await fileKey_(editKey), bytes.subarray(12));
+  return JSON.parse(new TextDecoder().decode(await squeeze_(new Uint8Array(packed), new DecompressionStream('gzip'))));
+}
+
 // ---------- Finding a bird by name: the search box, and links to a fact file ----------
 /** A name for comparing: no accents, capitals, hyphens or punctuation ("Black-capped" = "black capped"). */
 const plainName_ = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim();

@@ -278,6 +278,7 @@
     if (quiz.daily) {                                  // today's quiz: the streak
       daily = dailyAfter_(readDaily(), quiz.daily, quiz.score);
       try { localStorage.setItem(DAILY_KEY, JSON.stringify(daily)); } catch (e) { /* not kept */ }
+      gameFinished();                                   // and on your other devices
     }
     if (newBest) { try { localStorage.setItem(key, String(quiz.score)); } catch (e) { /* storage blocked: no record kept */ } }
     $('#quiz-game').innerHTML =

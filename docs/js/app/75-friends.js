@@ -37,11 +37,20 @@
 
   // ---------- Your list, shared ----------
   const DEVICE_PASTE = '<p class="device-paste ai-note">Already sharing on another device (or in the app)? <button type="button" class="text-button" data-device-paste>Paste your device key</button> to use the same code and friends here.</p>';
-  const TRIP_LABEL = 'Include my latest trip: its dates, countries and birds (no places)';
-  const STATES_LABEL = 'Share the states and provinces I\'ve seen each bird in, so friends can compare our lists for a state (eBird\'s region codes only, never places)';
-  const TOGETHER_LABEL = 'Find the days my friends and I birded together (shares a scrambled fingerprint of each outing\'s day and place, never the place itself; it works with friends who tick this too)';
-  const AUTO_LABEL = 'Update my shared list by itself whenever I load a newer eBird file here';
-  const NAMES_LABEL = 'Name my best place and best checklist on the leaderboard (otherwise just their county; leave unticked if it\'s your home or garden)';
+  // What friends can see beyond your species: each a short title, with what it shares underneath. Shown
+  // together in one box, so they're easy to find when setting up and easy to change later.
+  const SHARE_CHOICES = [
+    { id: 'share-trip', key: 'trip', on: true, title: 'My latest trip', detail: 'Its dates, countries and birds, but no places' },
+    { id: 'share-states', key: 'states', on: true, title: 'States and provinces', detail: 'Where I\'ve seen each bird, by eBird\'s region codes only, so friends can compare a state' },
+    { id: 'share-together', key: 'together', on: false, title: 'Days we birded together', detail: 'A scrambled fingerprint of each outing\'s day and place, never the place itself. It works with friends who tick this too' },
+    { id: 'share-names', key: 'names', on: false, title: 'Names of my best place and checklist', detail: 'Otherwise just their county. Leave this off if it\'s your home or garden' },
+  ];
+  const shareChoices = mine => '<fieldset class="share-choices"><legend>What your friends can see</legend>' +
+    '<p class="ai-note">Your species always. Then, if you choose:</p>' +
+    SHARE_CHOICES.map(c => '<label class="share-choice"><input type="checkbox" id="' + c.id + '"' + ((mine ? mine[c.key] : c.on) ? ' checked' : '') + '>' +
+      '<span><strong>' + c.title + '</strong><span class="share-choice-detail">' + c.detail + '</span></span></label>').join('') +
+    '</fieldset>';
+  const AUTO_NOTE = 'Your shared list updates by itself whenever you load a newer eBird file.';
   function renderShareMine() {
     const box = $('#share-mine'), mine = readStore(SHARE_KEY, null);
     if (!mine) {
@@ -51,12 +60,8 @@
           '<form id="share-form" class="friend-form"><label for="share-name">Display name</label><div class="friend-form-row">' +
           '<input id="share-name" type="text" maxlength="40" autocomplete="nickname" placeholder="e.g. Milo">' +
           '<button type="submit" class="button primary">Create my code</button></div>' +
-          birdPicker() + colourPicker('green') +
-          '<label class="friend-check"><input type="checkbox" id="share-auto" checked> ' + AUTO_LABEL + '</label>' +
-          '<label class="friend-check"><input type="checkbox" id="share-trip" checked> ' + TRIP_LABEL + '</label>' +
-          '<label class="friend-check"><input type="checkbox" id="share-names"> ' + NAMES_LABEL + '</label>' +
-          '<label class="friend-check"><input type="checkbox" id="share-states" checked> ' + STATES_LABEL + '</label>' +
-          '<label class="friend-check"><input type="checkbox" id="share-together"> ' + TOGETHER_LABEL + '</label></form>' +
+          shareChoices(null) + birdPicker() + colourPicker('green') +
+          '<p class="ai-note">' + AUTO_NOTE + '</p></form>' +
           '<p id="share-note" class="ai-note" aria-live="polite"></p>' + DEVICE_PASTE);
       return;
     }
@@ -64,7 +69,8 @@
     box.innerHTML = '<h3>Your shared list</h3>' +
       '<p class="share-code-big">' + avatar(lookOf({ you: true }), 44, mine.name) + '<span class="share-code">' + esc(mine.code) + '</span></p>' +
       '<p class="ai-note">Shared as <strong>' + esc(mine.name) + '</strong>, ' + num(mine.species) + ' species' +
-        (mine.trip && mine.tripText ? ' and your latest trip (' + esc(mine.tripText) + ')' : '') + ', updated ' + esc(date(new Date(mine.updated))) + '.</p>' +
+        (mine.trip && mine.tripText ? ' and your latest trip (' + esc(mine.tripText) + ')' : '') + ', updated ' + esc(date(new Date(mine.updated))) + '.' +
+        (!isSample() ? ' ' + AUTO_NOTE : '') + '</p>' +
       '<div class="share-mine-actions">' +
         '<button type="button" class="button small" data-friends-act="copy">Copy link</button>' +
         (navigator.share ? '<button type="button" class="button small" data-friends-act="send">' + SHARE_ICON + 'Send…</button>' : '') +
@@ -74,11 +80,7 @@
         '<button type="button" class="text-button" data-friends-act="stop">Stop sharing</button></div>' +
       '<div id="recode-box" hidden></div><div id="device-box" class="device-box" hidden></div>' +
       (!isSample() ? '<div class="share-look-now">' + colourPicker(mine.colour || lookOf({ you: true }).colour) + '</div>' +
-        '<label class="friend-check"><input type="checkbox" id="share-auto"' + (mine.autoUpdate ? ' checked' : '') + '> ' + AUTO_LABEL + '</label>' +
-        '<label class="friend-check"><input type="checkbox" id="share-trip"' + (mine.trip ? ' checked' : '') + '> ' + TRIP_LABEL + '</label>' +
-        '<label class="friend-check"><input type="checkbox" id="share-names"' + (mine.names ? ' checked' : '') + '> ' + NAMES_LABEL + '</label>' +
-        '<label class="friend-check"><input type="checkbox" id="share-states"' + (mine.states ? ' checked' : '') + '> ' + STATES_LABEL + '</label>' +
-        '<label class="friend-check"><input type="checkbox" id="share-together"' + (mine.together ? ' checked' : '') + '> ' + TOGETHER_LABEL + '</label>' : '') +
+        shareChoices(mine) : '') +
       '<p class="ai-note"><button type="button" class="text-button" data-fold="privacy">What\'s shared, and how to delete it</button></p>' +
       (stale ? '<p class="ai-note">This file has ' + num(current.d.lifers.length) + ' species; your shared list has ' + num(mine.species) + '. Update it so your friends see your latest.</p>' : '') +
       '<p id="share-note" class="ai-note" aria-live="polite"></p>';
@@ -251,11 +253,11 @@
 
   /** The date of your newest lifer in this file ("2026-11-03"), to tell a newer file from an older one. */
   const newestLifer = () => current.d.lifers.reduce((m, l) => { const d = l.date ? isoDay_(l.date) : ''; return d > m ? d : m; }, '');
-  /** A newer file loaded (more species, or a newer lifer than the list you shared): your shared list updates by itself, if you chose. */
+  /** A newer file loaded (more species, or a newer lifer than the list you shared): your shared list updates by itself. */
   let autoFor = null;
   async function autoUpdateMine() {
     const mine = readStore(SHARE_KEY, null);
-    if (!mine || !mine.autoUpdate || !current || isSample() || autoFor === current) return;
+    if (!mine || !current || isSample() || autoFor === current) return;
     autoFor = current;
     const newer = current.d.lifers.length > (mine.species || 0) || (mine.latest && newestLifer() > mine.latest);
     if (!newer) return;
@@ -279,7 +281,7 @@
     const reply = await askLyrebird(Object.assign({ action: 'share', op: 'put', summary }, code ? { code, editKey } : word ? { word } : {}));
     if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
     writeStore(SHARE_KEY, { code: reply.code, editKey: editKey || reply.editKey, name: summary.name, species: summary.totals.species,
-      trip: !!withTrip, names: !!names, together: withTogether, states: withStates, autoUpdate: !!was.autoUpdate, latest: newestLifer(), colour: lk.colour, bird: lk.bird, tripText: trip ? rangeText(trip.from, trip.to) : '', updated: reply.updated || Date.now() });
+      trip: !!withTrip, names: !!names, together: withTogether, states: withStates, latest: newestLifer(), colour: lk.colour, bird: lk.bird, tripText: trip ? rangeText(trip.from, trip.to) : '', updated: reply.updated || Date.now() });
     renderBoard();                                 // your name on the leaderboard
     renderWants();                                 // and you can choose your most-wanted birds
   }
@@ -292,24 +294,17 @@
     note.textContent = 'Making your code…';
     const word = chosenWord();
     try {
-      const auto = $('#share-auto').checked;
       await sendMine('', '', name, $('#share-trip').checked, word, $('#share-names').checked, { colour: codeColour, bird: keyOf(codeBirdI) }, $('#share-together').checked, $('#share-states').checked);
-      writeStore(SHARE_KEY, Object.assign(readStore(SHARE_KEY, {}), { autoUpdate: auto }));
+      showSyncChoice(); sendList();                                            // your list to your other devices, if you chose that
       renderShareMine();
       tellAdded(readStore(FRIENDS_KEY, []).map(f => f.code));          // friends you'd already added can now add you back
     }
     catch (err) { note.textContent = 'Sorry, your list couldn\'t be shared just now (' + err.message + ').'; }
   });
 
-  // Ticking or unticking "Include my latest trip" or "Name my best place" on a list already shared updates it straight away
+  // Ticking or unticking one of What your friends can see, on a list already shared, updates it straight away
   $('#share-mine').addEventListener('change', async e => {
     const mine = readStore(SHARE_KEY, null), id = e.target.id;
-    if (id === 'share-auto' && mine) {                // a setting of this browser's, kept with your code: nothing on the list changes
-      mine.autoUpdate = e.target.checked;
-      writeStore(SHARE_KEY, mine);
-      $('#share-note').textContent = mine.autoUpdate ? 'Your shared list will update by itself when you load a newer file.' : 'Your shared list will update only when you press Update with this file.';
-      return;
-    }
     if (!['share-trip', 'share-names', 'share-together', 'share-states'].includes(id) || !mine || isSample()) return;
     const on = e.target.checked, trip = id === 'share-trip' ? on : mine.trip, names = id === 'share-names' ? on : mine.names;
     const together = id === 'share-together' ? on : !!mine.together, states = id === 'share-states' ? on : !!mine.states;
@@ -377,7 +372,7 @@
       } catch (err) { act.disabled = false; note().textContent = 'Sorry, your code couldn\'t be changed just now (' + err.message + ').'; }
     } else if (what === 'stop') {
       // Deleting is permanent, so it asks first, in the page
-      note().innerHTML = 'Delete your shared list? Friends with your code won\'t be able to see it any more. ' +
+      note().innerHTML = 'Delete your shared list? Friends with your code won\'t be able to see it any more, and your other devices will stop keeping your list in step. ' +
         '<button type="button" class="button small" data-friends-act="stop-yes">Delete it</button> <button type="button" class="text-button" data-friends-act="stop-no">Keep it</button>';
     } else if (what === 'stop-no') {
       note().textContent = '';
@@ -386,8 +381,10 @@
         const reply = await askLyrebird({ action: 'share', op: 'delete', code: mine.code, editKey: mine.editKey });
         if (!reply || (!reply.ok && reply.error !== 'not-found')) throw new Error((reply && reply.message) || 'no answer');
         writeStore(SHARE_KEY, null);
+        try { localStorage.removeItem('lifelist.syncedMark'); } catch (e) { /* */ }
         renderShareMine();
         renderBoard();
+        showSyncChoice();
       } catch (err) { note().textContent = 'Sorry, it couldn\'t be deleted just now (' + err.message + ').'; }
     }
   });
@@ -429,7 +426,50 @@
     clearTimeout(keepTimer);
     keepTimer = setTimeout(keepMine, 1500);
   }
-  const settingsOf = m => ({ name: m.name || '', trip: !!m.trip, names: !!m.names, ...(m.together ? { together: true } : {}), ...(m.states ? { states: true } : {}), ...(m.autoUpdate ? { autoUpdate: true } : {}), ...(m.colour ? { colour: m.colour } : {}), ...(m.bird ? { bird: m.bird } : {}), ...(m.wants ? { wants: m.wants } : {}) });
+  const settingsOf = m => ({ name: m.name || '', trip: !!m.trip, names: !!m.names, ...(m.together ? { together: true } : {}), ...(m.states ? { states: true } : {}), ...(m.colour ? { colour: m.colour } : {}), ...(m.bird ? { bird: m.bird } : {}), ...(m.wants ? { wants: m.wants } : {}) });
+  // ---------- The day's games on every device ----------
+  // Finished games travel with your friends and settings, so a game played on your phone shows as done (with its
+  // result, its finished board and your streak) on your laptop too, and the other way round.
+  const GAME_STORES = { flyway: ['lifelist.flywayDays', 'lifelist.flywayStreak'], notes: ['lifelist.notesDays', 'lifelist.notesStreak'], giss: ['lifelist.gissDays', 'lifelist.gissStreak'] };
+  const QUIZ_STORE = 'lifelist.dailyQuiz';
+  const gamesHere = () => Object.assign({ quiz: readStore(QUIZ_STORE, null) },
+    Object.fromEntries(Object.entries(GAME_STORES).map(([g, [daysKey, streakKey]]) => [g, { days: finishedDays_(readStore(daysKey, {}), 7), streak: readStore(streakKey, null) }])));
+  /** Takes in your other devices' finished games; says what changed here, and whether this device has some they don't. */
+  function takeGames(there) {
+    there = there || {};
+    const changed = new Set();
+    let behind = false;
+    const sameStreak = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
+    const quizHere = readStore(QUIZ_STORE, null), quiz = mergeStreak_(quizHere, there.quiz);
+    if (!sameStreak(quiz, quizHere)) { putStore(QUIZ_STORE, quiz); changed.add('quiz'); }
+    if (!sameStreak(quiz, there.quiz)) behind = true;
+    Object.entries(GAME_STORES).forEach(([g, [daysKey, streakKey]]) => {
+      const t = there[g] || {}, m = mergeGameDays_(readStore(daysKey, {}), t.days);
+      if (m.took.length) { putStore(daysKey, m.days); changed.add(g); }
+      if (m.behind) behind = true;
+      const streakHere = readStore(streakKey, null), streak = mergeStreak_(streakHere, t.streak);
+      if (!sameStreak(streak, streakHere)) { putStore(streakKey, streak); changed.add(g); }
+      if (!sameStreak(streak, t.streak)) behind = true;
+    });
+    return { changed, behind };
+  }
+  /** Games finished on another device have arrived: a game left unfinished here shows them finished, and so does Home. */
+  function gamesArrived(changed) {
+    const doneIn = (key, day) => !!((readStore(key, {}) || {})[day] || {}).done;
+    if (changed.has('flyway') && fly && !fly.done && doneIn('lifelist.flywayDays', fly.day)) { fly = null; flyPick = []; }
+    if (changed.has('notes') && notes && !notes.mine && !notes.done && doneIn('lifelist.notesDays', notes.day)) notes = null;
+    if (changed.has('giss') && shapes && shapes.daily && !shapes.done && doneIn('lifelist.gissDays', shapes.day)) shapes = null;
+    const shown = id => !!$('#quiz-plate').offsetParent && !$('#games-' + id).hidden;
+    renderDaily();
+    if (changed.has('flyway') && shown('flyway')) renderFlyway();
+    if (changed.has('notes') && shown('notes')) renderNotes();
+    if (changed.has('giss') && shown('shapes')) renderShapes();
+    if ($('#home-plate').offsetParent) renderHome();
+  }
+  /** A game finished here: once things settle, your other devices are told (after taking in theirs, so none is lost). */
+  let gamesTimer = null;
+  function gameFinished() { clearTimeout(gamesTimer); gamesTimer = setTimeout(syncMine, 1500); }
+
   /** Sends your friends and settings to Lyrebird (only once you share a list: it's kept with your code). */
   async function keepMine() {
     const mine = readStore(SHARE_KEY, null);
@@ -437,7 +477,7 @@
     const changed = readStore(SYNC_KEY, {}).changed || Date.now();
     try {
       await askLyrebird({ action: 'share', op: 'keep', code: mine.code, editKey: mine.editKey,
-        mine: { friends: readStore(FRIENDS_KEY, []).map(f => Object.assign({ code: f.code, name: f.name, seen: f.seen || 0 }, f.tripSeen ? { tripSeen: f.tripSeen } : {})), settings: settingsOf(mine), changed } });
+        mine: { friends: readStore(FRIENDS_KEY, []).map(f => Object.assign({ code: f.code, name: f.name, seen: f.seen || 0 }, f.tripSeen ? { tripSeen: f.tripSeen } : {})), settings: settingsOf(mine), changed, games: gamesHere() } });
     } catch (e) { /* kept next time */ }
   }
   /**
@@ -447,6 +487,7 @@
   async function syncMine() {
     const mine = readStore(SHARE_KEY, null);
     if (!mine) return;
+    syncedAt = Date.now();
     let reply;
     try { reply = await askLyrebird({ action: 'share', op: 'mine', code: mine.code, editKey: mine.editKey }); } catch (e) { return; }
     if (!reply) return;
@@ -459,11 +500,16 @@
     }
     if (reply.code !== mine.code) { mine.code = reply.code; putStore(SHARE_KEY, mine); }      // you changed your code elsewhere
     const here = readStore(SYNC_KEY, {}).changed || 0, there = reply.mine ? reply.mine.changed || 0 : -1;
+    const games = takeGames(reply.mine && reply.mine.games);
+    if (reply.fileMark) pullList(reply.fileMark);                            // a newer list from your other device
+    sendList();                                                               // or this one's, if it's newer
+    if (games.changed.size) gamesArrived(games.changed);
     if (reply.mine && there > here) {
       putStore(FRIENDS_KEY, reply.mine.friends);
       putStore(SHARE_KEY, Object.assign(mine, reply.mine.settings));
       putStore(SYNC_KEY, { changed: there });
-    } else if (here > there || !reply.mine) keepMine();
+      if (games.behind) keepMine();
+    } else if (here > there || !reply.mine || games.behind) keepMine();
   }
 
   // ---------- Using your code on another device: a link, or a device key to paste (an iPhone's app can't open links) ----------
@@ -503,6 +549,8 @@
       if (have.size > kept.friends.length) changedHere();                     // this device's own friends are kept too
       deviceNote('This device now uses your code, ' + esc(reply.code) + (summary.name ? ', shared as ' + esc(summary.name) : '') + ', with your ' + num(have.size) + ' friend' + (have.size === 1 ? '' : 's') + '.');
       if (current) { renderShareMine(); refreshFriends(); }
+      showSyncChoice();
+      if (reply.fileMark) pullList(reply.fileMark);                           // your list, if your other device keeps it there
     } catch (err) { deviceNote('Sorry, that device key couldn\'t be used (' + esc(err.message) + '). Copy it again from your other device.'); }
   }
   let pendingDevice = null;
@@ -520,9 +568,10 @@
   }
 
   /** Every friend's list not yet fetched, in one request; then the leaderboard and their trips. */
-  let refreshing = false;
+  let refreshing = false, fetchedAt = 0;
   async function refreshFriends(force) {
     if (force) friendCache.clear();
+    fetchedAt = Date.now();
     await syncMine();                              // your friends and settings, as on your other devices
     const added = await addBack();
     const codes = readStore(FRIENDS_KEY, []).map(f => f.code).filter(c => !friendCache.has(c));
@@ -551,6 +600,25 @@
     renderTrips();
     renderFriendList();
     renderBoxes();
+  }
+
+  /**
+   * Friends' lists are fetched once and kept while the page is open, and an app on a phone can stay open for
+   * days. So they're fetched again when the app comes back after a while away, or when Friends or Home is opened.
+   */
+  const FRIENDS_FRESH = 15 * 60 * 1000;
+  function freshenFriends() {
+    if (!current || refreshing || !fetchedAt || Date.now() - fetchedAt < FRIENDS_FRESH) return;
+    if (!readStore(FRIENDS_KEY, []).length) return;
+    refreshFriends(true).then(() => { if (location.hash.replace('#', '') === 'home-plate' || !location.hash) renderHome(); });
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { freshenFriends(); syncSoon(); } });
+  /** Your other devices' games (and friends and settings): checked when the app comes back or a games screen opens, at most once a minute. */
+  let syncedAt = 0;
+  function syncSoon() {
+    if (!current || Date.now() - syncedAt < 60000) return;
+    syncedAt = Date.now();
+    syncMine();
   }
 
   function renderFriendList() {

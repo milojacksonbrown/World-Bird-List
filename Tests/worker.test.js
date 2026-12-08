@@ -304,6 +304,29 @@ test('shared lists: when someone adds your code, you can add them back (each tol
   assert.deepEqual((await post({ action: 'share', op: 'followers', code: a.code, editKey: a.editKey })).codes, []);
 });
 
+test('your own eBird file, sealed, for your other devices: kept with your edit key, never replaced by an older one, moved with a new code, gone when you stop sharing', async () => {
+  const { post } = await setup();
+  const a = await post({ action: 'share', op: 'put', summary: { name: 'A', birds: [['eurrob1', '2025-01-02', 'GB']] } });
+  const sealed = 'A'.repeat(100) + '==', newer = 'B'.repeat(100);
+  assert.equal((await post({ action: 'share', op: 'file', code: a.code, editKey: a.editKey })).error, 'not-found');          // nothing kept yet
+  assert.equal((await post({ action: 'share', op: 'file', code: a.code, editKey: '0'.repeat(32), data: sealed, mark: '2026-11-27|00004321' })).error, 'not-allowed');
+  assert.equal((await post({ action: 'share', op: 'file', code: a.code, editKey: a.editKey, data: sealed, mark: '2026-11-27|00004321' })).kept, true);
+  assert.equal((await post({ action: 'share', op: 'mine', code: a.code, editKey: a.editKey })).fileMark, '2026-11-27|00004321');   // other devices see there's one
+  assert.equal((await post({ action: 'share', op: 'file', code: a.code, editKey: '0'.repeat(32) })).error, 'not-allowed');        // only with your edit key
+  // An older file isn't kept over a newer one; a newer one is
+  assert.equal((await post({ action: 'share', op: 'file', code: a.code, editKey: a.editKey, data: newer, mark: '2026-10-01|00009999' })).kept, false);
+  assert.equal((await post({ action: 'share', op: 'file', code: a.code, editKey: a.editKey })).data, sealed);
+  assert.equal((await post({ action: 'share', op: 'file', code: a.code, editKey: a.editKey, data: newer, mark: '2026-12-08|00004400' })).kept, true);
+  // Not in the expected form: turned away
+  assert.equal((await post({ action: 'share', op: 'file', code: a.code, editKey: a.editKey, data: 'not base64!', mark: '2026-12-09|00000001' })).error, 'bad-request');
+  assert.equal((await post({ action: 'share', op: 'file', code: a.code, editKey: a.editKey, data: newer, mark: 'yesterday' })).error, 'bad-request');
+  // A new code takes it along; stopping sharing deletes it
+  const moved = await post({ action: 'share', op: 'recode', code: a.code, editKey: a.editKey, word: 'ROBIN' });
+  assert.equal((await post({ action: 'share', op: 'file', code: moved.code, editKey: a.editKey })).data, newer);
+  await post({ action: 'share', op: 'delete', code: moved.code, editKey: a.editKey });
+  assert.equal((await post({ action: 'share', op: 'file', code: moved.code, editKey: a.editKey })).error, 'not-found');
+});
+
 test('your friends and settings: kept with your code, read back only with your edit key, and found after a change of code', async () => {
   const { post, DB } = await setup();
   const a = await post({ action: 'share', op: 'put', summary: { name: 'A', birds: [['eurrob1', '2025-01-02', 'GB']] } });
@@ -322,6 +345,17 @@ test('your friends and settings: kept with your code, read back only with your e
   assert.equal(kept.friends[0].tripSeen, '2026-10-20|2026-10-25');
   assert.equal(kept.friends[1].tripSeen, undefined);
   assert.equal(kept.settings.autoUpdate, true);
+  // The day's finished games, for your other devices: finished days only, the latest 7, streaks in their form
+  const days = Object.fromEntries(Array.from({ length: 9 }, (_, k) => ['2026-12-0' + (k + 1), { done: true, seconds: k + 1 }]));
+  days['2026-12-10'] = { done: false };
+  const games = { quiz: { last: '2026-12-08', streak: 2, best: 3, scores: { '2026-12-08': 9, bad: 4 } }, flyway: { days, streak: { last: 'today', streak: 1 } },
+    giss: { days: { '2026-12-08': { done: true, big: 'x'.repeat(7000) } } }, chess: { days } };
+  await post({ action: 'share', op: 'keep', code: a.code, editKey: a.editKey, mine: Object.assign({}, mine, { games }) });
+  const g = (await post({ action: 'share', op: 'mine', code: a.code, editKey: a.editKey })).mine.games;
+  assert.deepEqual(g.quiz, { last: '2026-12-08', streak: 2, best: 3, scores: { '2026-12-08': 9 } });
+  assert.deepEqual(Object.keys(g.flyway.days), ['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09']);
+  assert.equal(g.flyway.streak, undefined);                              // not a streak record: dropped
+  assert.deepEqual([g.giss, g.chess], [undefined, undefined]);           // too big; not a game
   await post({ action: 'share', op: 'keep', code: a.code, editKey: a.editKey, mine });
   // Friends who have your code never see it
   assert.ok(!JSON.stringify(await post({ action: 'share', op: 'get', code: a.code })).includes('OWL-0000-0000'));

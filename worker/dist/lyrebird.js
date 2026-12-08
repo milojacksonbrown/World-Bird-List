@@ -1409,7 +1409,8 @@ const LYREBIRD = {
   HOTSPOT_CACHE_S: 86400,
   SPECIES_LIST_CACHE_S: 604800,  // every species ever recorded in a place changes slowly: remembered for a week (Apps Script keeps 6 hours at most)  // a place's list of hotspots changes slowly: remembered for a day
   MAX_HOTSPOTS: 20000,     // most hotspots passed on for one place (the most-birded first)
-  SHARE_CAP: 300,          // shared lists saved per day, for everyone together (reading them isn't counted)
+  SHARE_CAP: 300,
+  FILE_MAX: 580000,        // your own eBird file for your other devices, sealed: up to about 3 MB before it's squeezed          // shared lists saved per day, for everyone together (reading them isn't counted)
   SHARE_MAX_BIRDS: 12000,  // most species in a shared list (every living bird is about 11,000)
   SHARE_DAYS: 365,         // a shared list not updated for a year is deleted
   SHARE_TRIP_BIRDS: 2000,
@@ -1574,7 +1575,16 @@ function checkRequest_(b) {
       if (l.problem) return { problem: l.problem };
       return { problem: '', action: 'share', op, code: b.code, editKey: b.editKey, ...(b.wants != null ? { wants: w.wants } : {}), ...(b.look != null ? { look: l.summary.look } : {}) };
     }
-    if (!['put', 'get', 'many', 'delete', 'recode', 'follow', 'followers', 'mine', 'keep', 'quiz', 'quizzes', 'flyway', 'flyways', 'score', 'scores'].includes(op)) return { problem: 'That isn\'t a sharing job Lyrebird knows.' };
+    if (!['put', 'get', 'many', 'delete', 'recode', 'follow', 'followers', 'mine', 'keep', 'file', 'quiz', 'quizzes', 'flyway', 'flyways', 'score', 'scores'].includes(op)) return { problem: 'That isn\'t a sharing job Lyrebird knows.' };
+    // file: your own eBird file, sealed on your device (Lyrebird can't read it), for your other devices: kept with data,
+    // fetched without. mark is its newest date and its size ("2026-11-27|00004321"), so an older file never replaces a newer one
+    if (op === 'file') {
+      if (!(codeOk && keyOk)) return { problem: 'A code and its edit key are needed.' };
+      if (b.data == null) return { problem: '', action: 'share', op, code: b.code, editKey: b.editKey };
+      if (typeof b.data !== 'string' || b.data.length < 40 || b.data.length > LYREBIRD.FILE_MAX || !/^[A-Za-z0-9+/]+=*$/.test(b.data)) return { problem: 'Your list is too big to keep for your other devices, or isn\'t in the expected form.' };
+      if (typeof b.mark !== 'string' || !/^\d{4}-\d{2}-\d{2}\|\d{8}$/.test(b.mark)) return { problem: 'The list\'s date and size aren\'t in the expected form.' };
+      return { problem: '', action: 'share', op, code: b.code, editKey: b.editKey, data: b.data, mark: b.mark };
+    }
     // flyway: your result on a day's Flyway board (only the first finish counts); flyways: your friends' results that day
     const dayOk = typeof b.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.day);
     if (op === 'flyway') {
@@ -2227,7 +2237,37 @@ function checkKept_(m) {
   if (SHARE_COLOURS_.includes(s.colour)) settings.colour = s.colour;
   if (typeof s.bird === 'string' && (/^[a-z0-9]{3,12}$/.test(s.bird) || /^[A-Z][a-z]+ [a-z][a-z-]{1,40}$/.test(s.bird))) settings.bird = s.bird;
   if (s.wants != null && !checkWants_(s.wants).problem) settings.wants = checkWants_(s.wants).wants;
-  return { problem: '', mine: { friends, settings, changed: stamp(m.changed) } };
+  const games = checkGames_(m.games);
+  return { problem: '', mine: Object.assign({ friends, settings, changed: stamp(m.changed) }, games ? { games } : {}) };
+}
+
+/**
+ * The day's games you've finished, kept so your other devices show them done too (only ever read back with your
+ * edit key): today's quiz record, and for Flyway, Field notes and GISS each finished day (the latest 7) and the
+ * streak. A day is kept as the page saved it, within a size limit; anything else is dropped.
+ */
+function checkGames_(g) {
+  if (!g || typeof g !== 'object' || Array.isArray(g)) return null;
+  const DAY = /^\d{4}-\d{2}-\d{2}$/, int = v => Number.isInteger(v) && v >= 0 && v <= 100000;
+  const streak = r => {
+    if (!r || typeof r !== 'object' || !DAY.test(r.last) || !int(r.streak) || !int(r.best || 0)) return null;
+    const scores = {};
+    Object.keys(r.scores && typeof r.scores === 'object' ? r.scores : {}).filter(d => DAY.test(d) && int(r.scores[d])).sort().slice(-14).forEach(d => { scores[d] = r.scores[d]; });
+    return { last: r.last, streak: r.streak, best: r.best || 0, scores };
+  };
+  const out = {};
+  if (streak(g.quiz)) out.quiz = streak(g.quiz);
+  ['flyway', 'notes', 'giss'].forEach(name => {
+    const x = g[name];
+    if (!x || typeof x !== 'object') return;
+    const days = {};
+    const all = x.days && typeof x.days === 'object' ? x.days : {};
+    const ok = d => { const rec = all[d]; return DAY.test(d) && rec && typeof rec === 'object' && !Array.isArray(rec) && rec.done === true && JSON.stringify(rec).length <= 6000; };
+    Object.keys(all).filter(ok).sort().slice(-7).forEach(d => { days[d] = all[d]; });
+    const st = streak(x.streak);
+    if (Object.keys(days).length || st) out[name] = Object.assign({ days }, st ? { streak: st } : {});
+  });
+  return Object.keys(out).length ? out : null;
 }
 
 /**
@@ -2594,6 +2634,10 @@ async function tables_(env) {
   // scores: the other games' results. Field notes: a day's mystery bird (a = clues needed, b = seconds), kept for a
   // month; Pecking Order: each code's best streak (a), day '' for the best ever and a date for that day's best (a month)
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS scores (code TEXT NOT NULL, game TEXT NOT NULL, day TEXT NOT NULL, a INTEGER NOT NULL, b INTEGER NOT NULL, bird TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (code, game, day))').run();
+  // files: your own eBird file, for your other devices: sealed on your device with a key made from your edit key,
+  // so what's kept here can't be read (the edit key itself is never kept). mark: its newest date and size, so an
+  // older file never replaces a newer one
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS files (code TEXT PRIMARY KEY, data TEXT NOT NULL, mark TEXT NOT NULL, updated INTEGER NOT NULL)').run();
   tablesReady = true;
 }
 
@@ -2674,7 +2718,8 @@ async function shareW_(req, env) {
     if (!row) return { ok: false, error: 'not-found', message: 'No list is shared under that code.' };
     if (row.keyhash !== await keyHash_(req.editKey)) return { ok: false, error: 'not-allowed', message: 'That edit key doesn\'t match this code.' };
     const kept = await env.DB.prepare('SELECT data, updated FROM kept WHERE code = ?1').bind(code).first();
-    return { ok: true, code, mine: kept ? JSON.parse(kept.data) : null, updated: kept ? kept.updated : 0 };
+    const file = await env.DB.prepare('SELECT mark FROM files WHERE code = ?1').bind(code).first();
+    return Object.assign({ ok: true, code, mine: kept ? JSON.parse(kept.data) : null, updated: kept ? kept.updated : 0 }, file ? { fileMark: file.mark } : {});
   }
   if (req.op === 'keep') {
     const o = await owned();
@@ -2683,6 +2728,18 @@ async function shareW_(req, env) {
     const now = Date.now();
     await env.DB.prepare('INSERT INTO kept (code, data, updated) VALUES (?1, ?2, ?3) ON CONFLICT(code) DO UPDATE SET data = ?2, updated = ?3').bind(req.code, JSON.stringify(req.mine), now).run();
     return { ok: true, updated: now };
+  }
+  if (req.op === 'file') {
+    // Your own eBird file, sealed: kept (unless what's kept is newer), or fetched for another of your devices
+    const o = await owned();
+    if (o.problem) return o.problem;
+    const had = await env.DB.prepare('SELECT data, mark, updated FROM files WHERE code = ?1').bind(req.code).first();
+    if (req.data == null) return had ? { ok: true, data: had.data, mark: had.mark, updated: had.updated } : { ok: false, error: 'not-found', message: 'No list is kept for your devices yet.' };
+    if (had && had.mark > req.mark) return { ok: true, kept: false, mark: had.mark, message: 'A newer list is already kept.' };
+    if (!(await takeW_(env, 'FILE_', LYREBIRD.SHARE_CAP * 3))) return { ok: false, error: 'limit', message: 'Please try again tomorrow.' };
+    const now = Date.now();
+    await env.DB.prepare('INSERT INTO files (code, data, mark, updated) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(code) DO UPDATE SET data = ?2, mark = ?3, updated = ?4').bind(req.code, req.data, req.mark, now).run();
+    return { ok: true, kept: true, mark: req.mark, updated: now };
   }
   if (req.op === 'patch') {
     const o = await owned();
@@ -2794,6 +2851,7 @@ async function shareW_(req, env) {
         await env.DB.prepare('UPDATE OR IGNORE follows SET follower = ?1 WHERE follower = ?2').bind(code, req.code).run();
         // Your friends and settings come too, and other devices with the old code are pointed to the new one
         await env.DB.prepare('UPDATE OR IGNORE kept SET code = ?1 WHERE code = ?2').bind(code, req.code).run();
+        await env.DB.prepare('UPDATE OR IGNORE files SET code = ?1 WHERE code = ?2').bind(code, req.code).run();
         await env.DB.prepare('UPDATE quizzes SET code = ?1 WHERE code = ?2').bind(code, req.code).run();
         await env.DB.prepare('UPDATE OR IGNORE flyway SET code = ?1 WHERE code = ?2').bind(code, req.code).run();
         await env.DB.prepare('UPDATE OR IGNORE scores SET code = ?1 WHERE code = ?2').bind(code, req.code).run();
@@ -2810,6 +2868,7 @@ async function shareW_(req, env) {
     await env.DB.prepare('DELETE FROM shares WHERE code = ?1').bind(req.code).run();
     await env.DB.prepare('DELETE FROM follows WHERE target = ?1 OR follower = ?1').bind(req.code).run();
     await env.DB.prepare('DELETE FROM kept WHERE code = ?1').bind(req.code).run();
+    await env.DB.prepare('DELETE FROM files WHERE code = ?1').bind(req.code).run();
     await env.DB.prepare('DELETE FROM quizzes WHERE code = ?1').bind(req.code).run();
     await env.DB.prepare('DELETE FROM flyway WHERE code = ?1').bind(req.code).run();
     await env.DB.prepare('DELETE FROM scores WHERE code = ?1').bind(req.code).run();

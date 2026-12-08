@@ -122,6 +122,8 @@
     tabBar.querySelectorAll('[data-tab-group]').forEach(b => { const on = navGroups[+b.dataset.tabGroup] === here; b.classList.toggle('here', on); b.toggleAttribute('aria-current', on); });
     const home = tabBar.querySelector('[data-tab-home]');
     home.classList.toggle('here', id === 'home-plate'); home.toggleAttribute('aria-current', id === 'home-plate');
+    if (id === 'home-plate' || id === 'friends-plate') freshenFriends();           // friends' lists, if fetched a while ago
+    if (id === 'home-plate' || id === 'quiz-plate') syncSoon();                    // games finished on your other devices
     if (id === 'home-plate' && typeof renderHome === 'function') renderHome();     // today's games and your places, as they stand now
     if (id === 'home-plate') setTimeout(homeTour, 600); else endHomeTour();        // the first-visit tour (once only)
     if (id === 'world-plate') drawWorldMap();

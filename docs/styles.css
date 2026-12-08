@@ -1113,10 +1113,11 @@ main:not(.single) .section-pager { display: none; }
 
 /* ---------- your list kept on this device ---------- */
 .saved-list { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 12px; margin: 10px 0 0; font-size: 0.9rem; color: var(--ink-soft); }
-.saved-list[hidden], .keep-list[hidden] { display: none; }
-.keep-list { display: block; max-width: 34em; margin: 10px auto 0; font-size: 0.9rem; color: var(--ink); text-align: center; }
-.keep-list input { margin-right: 6px; vertical-align: -2px; }
-.keep-list span { display: block; font-size: 0.82rem; color: var(--ink-soft); }
+.saved-list[hidden], .keep-choices[hidden] { display: none; }
+/* Your list on your devices: the same box as "What your friends can see", centred under the upload buttons */
+.share-choices.keep-choices { max-width: 30em; margin: 14px auto 0; text-align: left; }
+.keep-choices #sync-note:empty { display: none; }
+.keep-choices #sync-note { margin: 6px 0 0; }
 
 /* Milestones: the filter (All, or lifers, families or countries), each chip edged in its colour */
 .milestones-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; margin-bottom: 10px; }
@@ -1215,6 +1216,15 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 /* Friends: the leaderboard, what's new, and their latest trips */
 .friend-check { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; font-size: 0.88rem; color: var(--ink-soft); }
 .friend-check input { margin-top: 3px; }
+/* What your friends can see: four choices in one box, a short title each with what it shares underneath */
+.share-choices { margin: 14px 0 6px; padding: 10px 12px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); min-width: 0; }
+.share-choices legend { padding: 0 4px; font-weight: 600; font-size: 0.95rem; color: var(--ink); }
+.share-choices > .ai-note { margin: 0 0 4px; }
+.share-choices .share-choice { display: flex; margin: 0; font-size: inherit; color: inherit; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px solid var(--rule); cursor: pointer; }
+.share-choices .share-choice:first-of-type { border-top: 0; }
+.share-choice input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--kind-species); }
+.share-choice strong { display: block; font-size: 0.92rem; color: var(--ink); }
+.share-choice-detail { display: block; font-size: 0.82rem; color: var(--ink-soft); }
 .friend-board, .friend-trips { margin: 4px 0 18px; }
 .friend-board-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .friend-board h3, .friend-trips h3 { margin: 0 0 6px; font: 600 1.1rem var(--serif); color: var(--green); }
