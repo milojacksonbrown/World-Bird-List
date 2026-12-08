@@ -28,6 +28,8 @@ Some things I learned along the way:
 
 A loaded list opens on Home, which needs only the checklist and your file. The big files wait until something uses them: the three maps (Where in the world, Your trips and Explore, which need the world's outlines, 2.5 MB) are drawn the first time their section is opened, and the bird recordings (4 MB) are fetched when Test yourself or a fact file is opened. Before this, a phone downloaded about 7 MB more as the page opened and drew three maps nobody was looking at. (The offline helper still saves the core files in the background once, so the app works without signal.)
 
+A speed test in December 2026, with a phone's slower processor and a slow 4G connection simulated, found three more things, now fixed. Through the years (four charts, the calendar and the year in birds) was drawn at every start, though it's hidden behind Home; it's now drawn when first opened, like the maps. Every number and date made a new formatter, thousands of times for the calendar; there's now one of each. And the charts asked the browser for the page's colours dozens of times, each one making it work out the whole page's layout; the colours are now read once. Together: a return visit shows your list in about 1.2 s instead of 1.5, with a third less time where taps feel sluggish, and a picked file draws in half the time. The checklist also starts downloading as the page opens (a preload) instead of after the scripts, which mostly matters on connections that are slow to answer rather than slow to download.
+
 ## Project layout
 
 | Path | What it is |

@@ -157,6 +157,9 @@ const routeTop = page => page.evaluate(() => {
     check('nothing makes the page scroll sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     check('a loaded list opens on Home', await page.evaluate(() => location.hash === '#home-plate' && !!document.querySelector('#home-plate').offsetParent && !document.querySelector('#count-plate').offsetParent));
     check('Home has no section buttons: its doors are the way on', await page.evaluate(() => !document.querySelector('#section-nav').offsetParent));
+    // Speed: a list opens on Home without drawing Through the years (its charts and calendar took half a second on a phone)
+    check('Home opens without drawing Through the years: its charts and calendar wait until it is first opened', await page.evaluate(() =>
+      !document.querySelector('#years-calendar').innerHTML && !(window.Chart && Chart.getChart(document.querySelector('#chart-years')))));
     await page.screenshot({ path: path.join(SHOTS, '1440-home.png') });
     await goTo(page, 'count-plate');
     await page.waitForTimeout(500);

@@ -8,9 +8,12 @@
   const $ = sel => document.querySelector(sel);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const num = n => Number(n).toLocaleString('en-GB');
+  // One number and one date formatter, made once: toLocaleString builds a new one on every call, and a calendar
+  // or a long list calls it thousands of times (it showed up as a fifth of a second on a phone)
+  const NUM = new Intl.NumberFormat('en-GB'), DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const num = n => NUM.format(Number(n));
   const pct = x => (x * 100).toFixed(1) + '%';
-  const date = d => d ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date unknown';
+  const date = d => d && !isNaN(d) ? DATE.format(d) : 'date unknown';     // (a broken date would make it throw)
   const status = msg => { $('#status').textContent = msg || ''; };
 
   // Country outlines: Natural Earth (public domain), pinned to a fixed release
@@ -21,11 +24,15 @@
   const COARSE_WORLD_URL = 'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_110m_admin_0_countries.geojson';
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   // Colours come from styles.css, so the charts and map match the page
-  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  // (read once each and remembered: asking the browser for its styles makes it work out the whole page's layout first,
+  // and the charts ask dozens of times; the colours never change while the page is open)
+  const cssSeen = new Map();
+  const css = name => { if (!cssSeen.has(name)) cssSeen.set(name, getComputedStyle(document.documentElement).getPropertyValue(name).trim()); return cssSeen.get(name); };
 
   let checklist = null, matching = null, countries = null, stickers = null;
   let charts = [], map = null, countryLayer = null, countryShapes = null;
   let mapFor = null, mapDrawnFor = null;              // the list the world map is for, and the one it was last drawn for (it's drawn when first looked at)
+  let yearsFor = null, yearsDrawnFor = null;          // the same for Through the years: its charts, calendar and year in birds
   let stateLayer = null, zoomed = null;                 // zoomed: {cc, name} of the country whose regions are shown
   const regionFiles = new Map();                        // cc -> its docs/data/regions file (null if it didn't load)
   let regionTotals;                                     // species recorded per region, from eBird (tools/fetch-region-totals.js); null if absent
@@ -185,13 +192,11 @@
     document.body.classList.add('loaded');
     $('#dashboard').hidden = false;     // must be visible before the map and charts measure their size
     renderRegions(d);
-    renderCharts(d);
     mapFor = d;                                // the world map: drawn when Where in the world is first opened, not now (a big file, many shapes)
     setupDayOut(d);                            // Your trips: its choices, nothing shown until one is picked
     renderGlance(d);                           // at a glance: latest lifer, this year, latest trip
     renderOnThisDay(d);                        // Through the years: this date in earlier years
-    yibYear = null; renderYearInBirds(d);       // and a year's highlights, the latest year first
-    renderCalendar(d);                         // and its days out as a calendar
+    yibYear = null; yearsFor = d;              // its charts, calendar and year in birds: drawn when first opened (drawYears)
     restoreSubTab($('#years-tabs'));           // on the tab you were last on
     renderMilestones(d, label, keepPlace);     // milestones, and any that are new since the last visit
     renderFriends();                           // Friends: your shared list, and the friend you're comparing with
@@ -2726,6 +2731,7 @@
     if (id === 'home-plate' && typeof renderHome === 'function') renderHome();     // today's games and your places, as they stand now
     if (id === 'home-plate') setTimeout(homeTour, 600); else endHomeTour();        // the first-visit tour (once only)
     if (id === 'world-plate') drawWorldMap();
+    if (id === 'years-plate') drawYears();
     if (id === 'day-plate') drawPendingDayMap();
     if (id === 'quiz-plate') loadSounds();               // the recordings, ready for a quiz by ear (fetched only once someone's here)
     if (location.hash !== '#' + id) history[opts.push ? 'pushState' : 'replaceState'](null, '', '#' + id);
@@ -2746,6 +2752,16 @@
     if (!mapFor || mapDrawnFor === mapFor) return;
     mapDrawnFor = mapFor;
     renderMap(mapFor).then(() => { if (map) map.invalidateSize(); redrawTrail(); });
+  }
+
+  /** Through the years, drawn the first time it's opened (and again for a new list): its four charts, the calendar and
+   *  the year in birds took about half a second on a phone at every start, for a section most visits never open. */
+  function drawYears() {
+    if (!yearsFor || yearsDrawnFor === yearsFor) return;
+    yearsDrawnFor = yearsFor;
+    renderCharts(yearsFor);
+    renderYearInBirds(yearsFor);               // a year's highlights, the latest year first
+    renderCalendar(yearsFor);                  // and its days out as a calendar
   }
 
   /** A section that was hidden has just appeared: maps measure themselves again, and the route redraws. */

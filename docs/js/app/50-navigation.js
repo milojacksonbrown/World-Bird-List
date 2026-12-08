@@ -127,6 +127,7 @@
     if (id === 'home-plate' && typeof renderHome === 'function') renderHome();     // today's games and your places, as they stand now
     if (id === 'home-plate') setTimeout(homeTour, 600); else endHomeTour();        // the first-visit tour (once only)
     if (id === 'world-plate') drawWorldMap();
+    if (id === 'years-plate') drawYears();
     if (id === 'day-plate') drawPendingDayMap();
     if (id === 'quiz-plate') loadSounds();               // the recordings, ready for a quiz by ear (fetched only once someone's here)
     if (location.hash !== '#' + id) history[opts.push ? 'pushState' : 'replaceState'](null, '', '#' + id);
@@ -147,6 +148,16 @@
     if (!mapFor || mapDrawnFor === mapFor) return;
     mapDrawnFor = mapFor;
     renderMap(mapFor).then(() => { if (map) map.invalidateSize(); redrawTrail(); });
+  }
+
+  /** Through the years, drawn the first time it's opened (and again for a new list): its four charts, the calendar and
+   *  the year in birds took about half a second on a phone at every start, for a section most visits never open. */
+  function drawYears() {
+    if (!yearsFor || yearsDrawnFor === yearsFor) return;
+    yearsDrawnFor = yearsFor;
+    renderCharts(yearsFor);
+    renderYearInBirds(yearsFor);               // a year's highlights, the latest year first
+    renderCalendar(yearsFor);                  // and its days out as a calendar
   }
 
   /** A section that was hidden has just appeared: maps measure themselves again, and the route redraws. */
