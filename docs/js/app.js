@@ -3093,19 +3093,38 @@
     $('#quiz-game').querySelectorAll('audio').forEach(a => a.pause());
     if (quiz.i >= quiz.birds.length) quizEnd(); else quizQuestion();
   }
+  // One recording at a time: starting one pauses the others (the two birds compared, or the question's own)
+  $('#quiz-game').addEventListener('play', e => {
+    $('#quiz-game').querySelectorAll('audio').forEach(a => { if (a !== e.target) a.pause(); });
+  }, true);
   $('#quiz-game').addEventListener('click', e => {
     if (e.target.closest('[data-sound-other]')) quizSoundFallback();
     else if (e.target.closest('[data-sound-skip]')) quizSkipBird();
   });
 
-  /** A wrong answer: the bird you picked beside the right one, each with its fact file, to see how they differ. */
-  function quizCompare(picked, right) {
-    const fig = (sp, label) => {
+  /** A recording to play under a bird in the comparison, with its credit (xeno-canto's licences ask for it). */
+  function compareSound(r, sp) {
+    if (!r) return '<p class="sound-credit quiz-compare-none">No recording of the ' + esc(sp.common) + ' to compare</p>';
+    const rec = soundInfo_(r);
+    return '<div class="quiz-compare-sound"><audio controls preload="none" src="' + esc(rec.file) + '" aria-label="' + esc(rec.type + ' of the ' + sp.common) + '"></audio>' +
+      '<p class="sound-credit">' + esc(rec.type) + ' · <a href="' + esc(rec.page) + '">' + esc(rec.credit.split(',')[0]) + '</a>,' + esc(rec.credit.slice(rec.credit.indexOf(',') + 1)) + '</p></div>';
+  }
+  /** The picked bird's recording to set beside the one heard: the same kind (song for song, call for call) if it has one. */
+  function likeFor(sp, heard) {
+    const rs = (soundsData || {})[sp.sci] || [], kind = soundInfo_(heard).type;
+    return rs.find(r => soundInfo_(r).type === kind) || rs[0] || null;
+  }
+  /** A wrong answer: the bird you picked beside the right one, each with its fact file, to see how they differ.
+   *  By ear (heard: the recording asked about), each has a recording beneath it: the one you heard under the answer,
+   *  and one of the bird you picked, so the two can be played in turn. */
+  function quizCompare(picked, right, heard) {
+    const fig = (sp, label, r) => {
       const st = stickerFor_(sp, stickers);
       return '<figure class="quiz-compare-bird">' + (st ? '<img src="' + esc(st.full) + '" alt="' + esc(sp.common) + '" width="160" height="160" loading="lazy">' : birdIcon(sp.sci, sp.family, sp.order, 120)) +
-        '<figcaption><span class="quiz-compare-label">' + label + '</span>' + birdButton(sp.sci, esc(sp.common)) + '<span class="sci">' + esc(sp.sci) + '</span></figcaption></figure>';
+        '<figcaption><span class="quiz-compare-label">' + label + '</span>' + birdButton(sp.sci, esc(sp.common)) + '<span class="sci">' + esc(sp.sci) + '</span></figcaption>' +
+        (heard ? compareSound(r, sp) : '') + '</figure>';
     };
-    return '<div class="quiz-compare">' + fig(picked, 'You picked') + fig(right, 'The answer') + '</div>' +
+    return '<div class="quiz-compare' + (heard ? ' by-ear' : '') + '">' + fig(picked, 'You picked', heard && likeFor(picked, heard)) + fig(right, 'The answer', heard) + '</div>' +
       '<p class="quiz-more">Open their fact files to compare: ' + birdButton(picked.sci, esc(picked.common)) + ' · ' + birdButton(right.sci, esc(right.common)) + '</p>';
   }
 
@@ -3126,8 +3145,14 @@
       ? '<p class="quiz-right">Correct' + (note ? ' (' + esc(note) + ')' : '') + '!</p>'
       : '<p class="quiz-wrong">Not this time. It\'s ' + (/^[aeiou]/i.test(sp.common) ? 'an' : 'a') + ' <strong>' + esc(sp.common) + '</strong>' +
         (picked && picked.sci !== sp.sci ? ', not ' + (/^[aeiou]/i.test(picked.common) ? 'an' : 'a') + ' ' + esc(picked.common) : '') + '.</p>') +
-      (!correct && picked && picked.sci !== sp.sci ? quizCompare(picked, sp)
+      (!correct && picked && picked.sci !== sp.sci ? quizCompare(picked, sp, byEar() ? quiz.recordings[quiz.i] : null)
         : '<p class="quiz-more">' + birdButton(sp.sci, 'Open the ' + esc(sp.common) + ' fact file') + '</p>');
+    // By ear and wrong: the two birds side by side, each with its recording, take the place of the player and the big picture
+    if (byEar() && !correct && picked && picked.sci !== sp.sci) {
+      const top = $('#quiz-game .quiz-sound'), fig = $('#quiz-game .quiz-reveal');
+      if (top) { top.querySelector('audio').pause(); top.hidden = true; }
+      if (fig) fig.hidden = true;
+    }
     $('#quiz-game').querySelectorAll('.quiz-option, .quiz-typed input, .quiz-typed button').forEach(b => { b.disabled = true; });
     if (quiz.options) quiz.options.forEach((o, n) => {
       const b = $('#quiz-game .quiz-option[data-n="' + n + '"]');

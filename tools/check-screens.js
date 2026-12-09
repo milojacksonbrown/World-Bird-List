@@ -268,18 +268,25 @@ const routeTop = page => page.evaluate(() => {
       return days >= 50 && /Your year in birds/.test(t) && /Best day/.test(t) && /Rarest lifer/.test(t) && there === '#day-plate';
     })());
     let byEar = 0, practice = '0', practised = '';
-    check('Today\'s quiz: ten birds, five by picture and five by ear, then a streak', await (async () => {
+    let earWrong = 0, earCompared = 0;                     // wrong answers by ear, and those shown as two birds each with a recording
+    check('Today\'s quiz: ten birds, five by picture and five by ear, then a streak; a wrong answer by ear puts each bird\'s recording under its picture', await (async () => {
       await goTo(page, 'quiz-plate');
       await page.click('#quiz-daily-start');
       await page.waitForSelector('#quiz-game .quiz-option', { timeout: 10000 });
       let fallback = 0;
       for (let k = 0; k < 10; k++) {
-        if (await page.locator('#quiz-game .quiz-sound').count()) {
+        const ear = (await page.locator('#quiz-game .quiz-sound').count()) > 0;
+        if (ear) {
           byEar++;
           // (outside services are blocked here, so no recording plays: each offers another, or a skip that doesn't count)
           if (await page.locator('#quiz-game .sound-fallback button').count()) fallback++;
         }
         await page.click('#quiz-game .quiz-option[data-n="0"]');
+        if (ear && await page.locator('#quiz-game .quiz-compare').count()) {
+          earWrong++;
+          if (await page.evaluate(() => document.querySelector('#quiz-game .quiz-sound').hidden &&
+            [...document.querySelectorAll('#quiz-game .quiz-compare-bird')].every(f => f.querySelector('.quiz-compare-sound audio') || f.querySelector('.quiz-compare-none')))) earCompared++;
+        }
         await page.click('#quiz-game .quiz-next');
       }
       const result = await page.textContent('#quiz-game .quiz-result');
@@ -295,8 +302,8 @@ const routeTop = page => page.evaluate(() => {
         await page.click('#quiz-reset');
       }
       await goTo(page, 'count-plate');
-      return fallback === byEar && byEar === 5 && /out of 10/.test(result) && /1 day in a row/.test(result) && /Done today/.test(state) && /1 day in a row/.test(state);
-    })());
+      return fallback === byEar && byEar === 5 && earCompared === earWrong && /out of 10/.test(result) && /1 day in a row/.test(result) && /Done today/.test(state) && /1 day in a row/.test(state);
+    })(), earCompared + ' of ' + earWrong + ' wrong by ear shown with both recordings');
     let flyBoard = '', flyWhy = '';                                      // today's flyway word, for the friends leaderboard check further on
     check('Flyway: today\'s board can be played to the end (the first word dragged, the rest tapped), with a streak and a result to send', await (async () => {
       await goTo(page, 'quiz-plate');

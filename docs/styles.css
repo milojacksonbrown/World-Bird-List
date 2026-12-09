@@ -1371,6 +1371,13 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .quiz-compare-bird figcaption { display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; }
 .quiz-compare-label { font: 600 0.72rem var(--sans); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-soft); }
 .quiz-compare-bird .sci { font-style: italic; color: var(--ink-soft); font-size: 0.8rem; }
+/* By ear: each bird's recording beneath it, to play one after the other */
+.quiz-compare.by-ear { max-width: 36em; }
+.quiz-compare.by-ear .quiz-compare-bird { display: flex; flex-direction: column; }      /* the two players level, however long the names */
+.quiz-compare-sound { margin-top: auto; padding-top: 8px; }
+.quiz-compare-sound audio { width: 100%; height: 40px; }
+.quiz-compare-sound .sound-credit { margin: 4px 0 0; line-height: 1.3; overflow-wrap: anywhere; }
+.quiz-compare-none { margin: 10px 0 0; }
 /* Friends: four boxes you open (The count, Compare, Explore together, Challenges), one at a time */
 .fbox-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 4px 0 14px; }
 .fbox-tiles button { position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center;
