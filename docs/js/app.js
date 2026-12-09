@@ -1485,30 +1485,78 @@
   // picture stays inside what phones' browsers allow (about 16.7 million pixels)
   const PAPER = { A4: { mm: [210, 297], px: 2480 }, A3: { mm: [297, 420], px: 2894 }, A2: { mm: [420, 594], px: 3386 } };
   const paperPixels = (p, orient) => { const w = PAPER[p].px, h = Math.round(w * Math.SQRT2); return orient === 'landscape' ? [h, w] : [w, h]; };
-  // Poster styles: the same layout, in four looks (colours, fonts, border). Field guide is the site's own.
-  // colours override the page's CSS colours by name; land is the map's grey; disc is the paper behind each sticker.
-  const POSTER_STYLES = {
-    field: { name: 'Field guide', border: 'double' },
-    modern: { name: 'Modern', border: 'single', upperTitle: true, titleWeight: 700, titleFont: 'sans', serif: "'Source Sans 3', system-ui, sans-serif", land: '#8f8f8b', disc: 'rgba(240, 240, 237, 0.75)',
-      colours: { '--paper': '#ffffff', '--card': '#ffffff', '--ink': '#1d1d1b', '--ink-soft': '#5c5c58', '--rule': '#1d1d1b', '--green': '#1d1d1b', '--green-soft': '#1d1d1b', '--rust': '#c0392b', '--trail': '#c0392b' } },
-    vintage: { name: 'Vintage plate', border: 'ornate', serif: "'Cormorant Garamond', Georgia, serif", font: 'Cormorant Garamond', land: '#8a6a42', disc: 'rgba(241, 230, 204, 0.6)',
-      colours: { '--paper': '#e6d8b8', '--card': '#f1e6cc', '--ink': '#3b2a1a', '--ink-soft': '#6b5236', '--rule': '#8a6a42', '--green': '#4a2f17', '--green-soft': '#6b4a2a', '--rust': '#8b3a1e', '--trail': '#8b3a1e' } },
-    forest: { name: 'Forest', border: 'double', dark: true, land: '#a9c2b2', disc: 'rgba(244, 238, 225, 0.94)',
-      colours: { '--paper': '#0c2219', '--card': '#123026', '--ink': '#f1ead8', '--ink-soft': '#c9bfa6', '--rule': '#5b7a68', '--green': '#e9d9a6', '--green-soft': '#a9c2b2', '--rust': '#e0a37c', '--trail': '#e0a37c' } },
+  // ---------- A poster's look: a title font, a border and a background, in pairings (styles) that can be changed ----------
+  // Title fonts. q: what Google Fonts is asked for (the site's own Fraunces and Source Sans are always there); figures:
+  // the font the numbers are set in (a script's own numerals are hard to read, so those use a classic serif); body:
+  // the font's own italics for the small words too; scale: script faces run small, so they're set a little larger.
+  const POSTER_FONTS = {
+    fraunces: { name: 'Fraunces (the site\'s)', weight: 600 },
+    playfair: { name: 'Playfair Display', q: 'Playfair+Display:wght@700', family: "'Playfair Display', Georgia, serif", weight: 700 },
+    dmserif: { name: 'DM Serif Display', q: 'DM+Serif+Display', family: "'DM Serif Display', Georgia, serif", weight: 400 },
+    cormorant: { name: 'Cormorant Garamond', q: 'Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500', family: "'Cormorant Garamond', Georgia, serif", weight: 700, body: true },
+    caslon: { name: 'Libre Caslon Display', q: 'Libre+Caslon+Display', family: "'Libre Caslon Display', Georgia, serif", weight: 400 },
+    abril: { name: 'Abril Fatface (bold)', q: 'Abril+Fatface', family: "'Abril Fatface', Georgia, serif", weight: 400 },
+    fell: { name: 'IM Fell English (old print, italic)', q: 'IM+Fell+English:ital@0;1', family: "'IM Fell English', Georgia, serif", weight: 400, italic: true },
+    parisienne: { name: 'Parisienne (script)', q: 'Parisienne', family: "'Parisienne', cursive", weight: 400, script: true, scale: 1.18 },
+    petit: { name: 'Petit Formal Script', q: 'Petit+Formal+Script', family: "'Petit Formal Script', cursive", weight: 400, script: true, scale: 0.94 },
+    sans: { name: 'Source Sans (capitals)', sans: true, upper: true, weight: 700 },
   };
-  /** A style's own font, fetched from Google Fonts the first time it's used (the site's two fonts are always there). */
-  const styleFonts = new Map();
-  function loadStyleFont(style) {
-    if (!style.font) return Promise.resolve();
-    if (!styleFonts.has(style.font)) {
+  // The serif a script's numbers are set in
+  const FIGURES_FONT = POSTER_FONTS.cormorant;
+  // Borders, drawn by drawFrame
+  const POSTER_BORDERS = { double: 'Double rule', single: 'Fine line', classic: 'Printer\'s frame', corners: 'Corner brackets', ornate: 'Ornate, with diamonds',
+    trail: 'The dotted route', none: 'None' };
+  // Backgrounds: the colours by name (overriding the page's), the map's land colour, and the paper behind each sticker
+  const POSTER_BACKGROUNDS = {
+    cream: { name: 'Cream (the site\'s)' },
+    white: { name: 'White', land: '#8f8f8b', disc: 'rgba(240, 240, 237, 0.75)',
+      colours: { '--paper': '#ffffff', '--card': '#ffffff', '--ink': '#1d1d1b', '--ink-soft': '#5c5c58', '--rule': '#1d1d1b', '--green': '#1d1d1b', '--green-soft': '#1d1d1b', '--rust': '#c0392b', '--trail': '#c0392b' } },
+    parchment: { name: 'Parchment', land: '#8a6a42', disc: 'rgba(241, 230, 204, 0.6)',
+      colours: { '--paper': '#e6d8b8', '--card': '#f1e6cc', '--ink': '#3b2a1a', '--ink-soft': '#6b5236', '--rule': '#8a6a42', '--green': '#4a2f17', '--green-soft': '#6b4a2a', '--rust': '#8b3a1e', '--trail': '#8b3a1e' } },
+    sage: { name: 'Sage', land: '#6d7f68', disc: 'rgba(246, 248, 241, 0.7)',
+      colours: { '--paper': '#dfe6d6', '--card': '#eef2e7', '--ink': '#23301f', '--ink-soft': '#4f5e49', '--rule': '#8fa087', '--green': '#2f4a2a', '--green-soft': '#5d7a55', '--rust': '#9a4a2b', '--trail': '#9a4a2b' } },
+    forest: { name: 'Forest (dark)', dark: true, land: '#a9c2b2', disc: 'rgba(244, 238, 225, 0.94)',
+      colours: { '--paper': '#0c2219', '--card': '#123026', '--ink': '#f1ead8', '--ink-soft': '#c9bfa6', '--rule': '#5b7a68', '--green': '#e9d9a6', '--green-soft': '#a9c2b2', '--rust': '#e0a37c', '--trail': '#e0a37c' } },
+    night: { name: 'Night (dark blue)', dark: true, land: '#9fb4c4', disc: 'rgba(238, 240, 234, 0.94)',
+      colours: { '--paper': '#121b26', '--card': '#18232f', '--ink': '#eef0ea', '--ink-soft': '#b7bfc4', '--rule': '#55636f', '--green': '#e9d9a6', '--green-soft': '#9fb4c4', '--rust': '#e8a07a', '--trail': '#e8a07a' } },
+  };
+  // The styles: a starting pairing of the three (Field guide is the site's own look); each can then be changed
+  const POSTER_STYLES = {
+    field: { name: 'Field guide', font: 'fraunces', border: 'double', bg: 'cream' },
+    letter: { name: 'Old letter', font: 'parisienne', border: 'classic', bg: 'parchment' },
+    naturalist: { name: 'Naturalist\'s notebook', font: 'fell', border: 'single', bg: 'sage' },
+    vintage: { name: 'Vintage plate', font: 'cormorant', border: 'ornate', bg: 'parchment' },
+    gallery: { name: 'Gallery', font: 'playfair', border: 'corners', bg: 'white' },
+    route: { name: 'Route map', font: 'fraunces', border: 'trail', bg: 'cream' },
+    modern: { name: 'Modern', font: 'sans', border: 'single', bg: 'white' },
+    forest: { name: 'Forest', font: 'fraunces', border: 'double', bg: 'forest' },
+    night: { name: 'Night', font: 'dmserif', border: 'single', bg: 'night' },
+  };
+  /** A poster's look from its style and any changes to it: the fonts to use, the border, the colours. */
+  function posterLook(opts) {
+    const base = POSTER_STYLES[opts.style] || POSTER_STYLES.field;
+    const font = POSTER_FONTS[opts.font] || POSTER_FONTS[base.font], bg = POSTER_BACKGROUNDS[opts.bg] || POSTER_BACKGROUNDS[base.bg];
+    const site = css('--serif'), figs = font.script ? FIGURES_FONT : font;
+    return {
+      font, border: POSTER_BORDERS[opts.border] ? opts.border : base.border, colours: bg.colours, dark: !!bg.dark, land: bg.land, disc: bg.disc,
+      serif: font.body ? font.family : font.sans ? css('--sans') : site,                                  // the small italic words
+      title: { family: font.sans ? css('--sans') : font.family || site, weight: (font.italic ? 'italic ' : '') + font.weight, scale: font.scale || 1, upper: !!font.upper },
+      figures: { family: figs.sans ? css('--sans') : figs.family || site, weight: figs.script ? 400 : 600 },
+      load: [font, figs].filter(f => f.q),
+    };
+  }
+  /** A font from Google Fonts, fetched the first time it's used, and ready to measure. */
+  const posterFontsLoaded = new Map();
+  function loadPosterFont(f) {
+    if (!posterFontsLoaded.has(f.q)) {
       const link = document.createElement('link');
       link.rel = 'stylesheet';
-      link.href = 'https://fonts.googleapis.com/css2?family=' + style.font.replace(/ /g, '+') + ':ital,wght@0,500;0,600;0,700;1,500&display=swap';
+      link.href = 'https://fonts.googleapis.com/css2?family=' + f.q + '&display=swap';
       document.head.appendChild(link);
-      styleFonts.set(style.font, new Promise(ok => { link.onload = ok; link.onerror = ok; })
-        .then(() => Promise.all(['600 60px', 'italic 500 27px', '500 24px'].map(f => document.fonts.load(f + " '" + style.font + "'").catch(() => {})))));
+      posterFontsLoaded.set(f.q, new Promise(ok => { link.onload = ok; link.onerror = ok; })
+        .then(() => Promise.all([(f.italic ? 'italic ' : '') + f.weight + ' 60px', 'italic 24px', '24px'].map(spec => document.fonts.load(spec + ' ' + f.family).catch(() => {})))));
     }
-    return styleFonts.get(style.font);
+    return posterFontsLoaded.get(f.q);
   }
 
   // The options each format starts with (all of them can be changed in the preview)
@@ -1533,8 +1581,31 @@
     const box = d => [M - d, M - d, W - 2 * (M - d), H - 2 * (M - d)];
     g.save();
     g.strokeStyle = col('--rule');
-    if (kind === 'single') {
+    if (kind === 'none') {
+      // no border
+    } else if (kind === 'single') {
       g.lineWidth = 1.5; g.strokeRect(...box(28));
+    } else if (kind === 'classic') {
+      // A printer's frame: a heavy outer line, a fine one inside it
+      g.lineWidth = 5; g.strokeRect(...box(34)); g.lineWidth = 1; g.strokeRect(...box(24));
+    } else if (kind === 'corners') {
+      // A fine line, and a heavier bracket at each corner (a museum label's)
+      const [x, y, w, h] = box(28), L = 64;
+      g.lineWidth = 0.9; g.strokeRect(x, y, w, h);
+      g.lineWidth = 4; g.strokeStyle = col('--green');
+      [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]].forEach(([cx, cy, dx, dy]) => {
+        g.beginPath(); g.moveTo(cx + dx * L, cy - dy * 6); g.lineTo(cx - dx * 6, cy - dy * 6); g.lineTo(cx - dx * 6, cy + dy * L); g.stroke();
+      });
+    } else if (kind === 'trail') {
+      // The site's own dotted route, all the way round, with a nest-egg at each corner
+      const [x, y, w, h] = box(28);
+      g.lineWidth = 2.4; g.strokeStyle = col('--trail'); g.setLineDash([2, 9]); g.lineCap = 'round';
+      g.strokeRect(x, y, w, h); g.setLineDash([]); g.lineCap = 'butt';
+      g.strokeStyle = col('--rule'); g.lineWidth = 0.8; g.strokeRect(...box(18));
+      [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].forEach(([cx, cy]) => {
+        g.beginPath(); g.ellipse(cx, cy, 7, 9, 0, 0, 2 * Math.PI); g.fillStyle = col('--card'); g.fill();
+        g.lineWidth = 1.6; g.strokeStyle = col('--trail'); g.stroke();
+      });
     } else {
       g.lineWidth = 2; g.strokeRect(...box(24)); g.strokeRect(...box(32));
       if (kind === 'ornate') {
@@ -1716,6 +1787,83 @@
     g.restore();
   }
 
+  // ---------- A poster's head: its dates, title, star bird and numbers ----------
+  const spaced = (g, px) => { if ('letterSpacing' in g) g.letterSpacing = px + 'px'; };
+  /** A rule of two lines, thick over thin (or thin over thick): the old printers' way of closing off a heading. */
+  function doubleRule(g, x1, x2, y, col, thickFirst) {
+    g.strokeStyle = col('--rule');
+    [[thickFirst ? 2.6 : 0.9, 0], [thickFirst ? 0.9 : 2.6, 5]].forEach(([w, dy]) => { g.lineWidth = w; g.beginPath(); g.moveTo(x1, y + dy); g.lineTo(x2, y + dy); g.stroke(); });
+  }
+  /** A small diamond: between the numbers, and at a rule's middle. */
+  function diamond(g, x, y, r, fill) { g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); g.fillStyle = fill; g.fill(); }
+  /**
+   * The head of a poster, set like a field guide's plate: the dates in spaced small capitals after a short rule, the
+   * title, then the numbers in the serif with their words in italics beneath, between double rules, a small diamond
+   * between each (the lifers' number in the accent colour). The star bird, if there is one, stands at the right beside
+   * both the title and the numbers (the band stops short of it), so a short title leaves no gap beneath it.
+   * Returns where the birds start, and the height the star bird took from them.
+   */
+  async function drawPosterHead(g, o) {
+    const { r, opts, W, M, col, serif, sans, style, title } = o, t = r.totals, T = style.title;
+    let y = o.y;
+    const x0 = M + 8, x1 = W - M - 8;
+    const fams = new Set(r.species.map(x => checklist.species[x.i].family)).size;
+    const figs = [[num(t.species), t.species === 1 ? 'species' : 'species'], [num(t.lifers), t.lifers === 1 ? 'lifer' : 'lifers'],
+      [num(fams), fams === 1 ? 'family' : 'families'], [num(t.stops), t.stops === 1 ? 'stop' : 'stops'], [kmText(t.kmTravelled), 'travelled']];
+    // The star bird: its sticker large at the right, "Star bird" and its name beneath
+    const star = opts.starOn !== false && opts.star !== null && opts.star !== undefined ? r.species.find(x => x.i === opts.star) : null, STAR = 210;
+    let starFoot = 0;
+    if (star) {
+      const sp = checklist.species[star.i], st = stickerFor_(sp, stickers), cx = x1 - STAR / 2, cy = M + 4 + STAR / 2;
+      const im = (st && (await loadImage(st.full, true) || await loadImage(st.thumb))) ||
+        await loadImage('data:image/svg+xml,' + encodeURIComponent(birdIconSvg_(birdShape_(sp.family, sp.order), 96).replace(/currentColor/g, col('--green-soft'))));
+      drawSticker(g, im, star.lifer, cx, cy, STAR, col, opts.circles);
+      g.textAlign = 'center';
+      g.fillStyle = col('--ink-soft'); g.font = '600 13px ' + sans; spaced(g, 2.5);
+      g.fillText(star.lifer ? 'STAR BIRD · LIFER' : 'STAR BIRD', cx, cy + STAR / 2 + 26); spaced(g, 0);
+      g.fillStyle = col('--ink'); g.font = 'italic 24px ' + serif;
+      const lines = wrapText(g, sp.common, STAR + 40, 2);
+      lines.forEach((line, l) => g.fillText(line, cx, cy + STAR / 2 + 54 + l * 28));
+      g.textAlign = 'start';
+      starFoot = cy + STAR / 2 + 54 + (lines.length - 1) * 28;
+    }
+    const beside = star ? STAR + 56 : 0, fitW = x1 - x0 - beside, when = ordinalRange(r.from, r.to);
+    const fitFont = (font, text, big, small, w) => { let px = big; do { g.font = font(px); } while (g.measureText(text).width > w && --px > small); return px; };
+    // The dates in spaced small capitals after a short rule, then the title
+    g.fillStyle = col('--rust'); g.fillRect(x0, y - 7, 34, 2.5);
+    g.fillStyle = col('--ink-soft'); spaced(g, 3); fitFont(px => '600 ' + px + 'px ' + sans, when.toUpperCase(), 17, 13, fitW - 50);
+    g.fillText(wrapText(g, when.toUpperCase(), fitW - 50, 1)[0], x0 + 48, y); spaced(g, 0);
+    g.fillStyle = col('--green'); g.font = T.weight + ' ' + Math.round(66 * T.scale) + 'px ' + T.family;
+    const tLines = wrapText(g, T.upper ? title.toUpperCase() : title, fitW, 2);
+    tLines.forEach(line => { y += Math.round(78 * Math.max(1, T.scale)); g.fillText(line, x0, y); });
+    // Clear of the title's tails (a script's "y" reaches well below its line): measured, not guessed
+    y += Math.max(34, Math.ceil(g.measureText(tLines[tLines.length - 1] || '').actualBoundingBoxDescent || 0) + 18);
+    // The numbers: beside the star bird while it's alongside, else the full width
+    const bx1 = star && y < starFoot ? x1 - beside : x1, fw = (bx1 - x0) / figs.length;
+    // Every number and word measured first, by the ink they really take: old-style numerals (Cormorant's, IM Fell's)
+    // dip below the line, so the words go a set gap below the lowest of them, and the band grows to fit
+    const numFont = px => style.figures.weight + ' ' + px + 'px ' + style.figures.family, wordFont = 'italic 23px ' + serif;
+    const sized = figs.map(([n, word]) => {
+      const px = fitFont(numFont, n, 60, 28, fw - 30), m = g.measureText(n);
+      g.font = wordFont; const w = g.measureText(word);
+      return { n, word, px, up: m.actualBoundingBoxAscent || px * 0.72, down: m.actualBoundingBoxDescent || 0, wUp: w.actualBoundingBoxAscent || 17, wDown: w.actualBoundingBoxDescent || 6 };
+    });
+    const up = Math.max(...sized.map(f => f.up)), down = Math.max(...sized.map(f => f.down));
+    const wUp = Math.max(...sized.map(f => f.wUp)), wDown = Math.max(...sized.map(f => f.wDown));
+    const numBase = y + 22 + up, wordBase = numBase + down + 12 + wUp, bandH = Math.max(124, Math.ceil(wordBase + wDown + 16 - y));
+    doubleRule(g, x0, bx1, y, col, true); doubleRule(g, x0, bx1, y + bandH, col, false);
+    sized.forEach((f, k) => {
+      const x = x0 + k * fw;
+      if (k) diamond(g, x, (numBase - up + wordBase + wDown) / 2, 4.5, col('--rule'));
+      g.textAlign = 'center';
+      g.fillStyle = k === 1 && t.lifers ? col('--rust') : col('--green'); g.font = numFont(f.px); g.fillText(f.n, x + fw / 2, numBase);
+      g.fillStyle = col('--ink-soft'); g.font = wordFont; g.fillText(f.word, x + fw / 2, wordBase);
+      g.textAlign = 'start';
+    });
+    const end = y + bandH + 36, starCost = star ? Math.max(0, starFoot + 30 - end) : 0;
+    return { y: end + starCost, starCost };
+  }
+
   /**
    * Draws the card for a trip on a canvas. opts: { r, title, story, onlyLifers, hidden, order, custom,
    * format: 'phone' | 'poster', paper, families, names, highlights, showStory, print, map: 'behind' | 'inset' | 'none', birdedBy }.
@@ -1735,17 +1883,17 @@
     const g = c.getContext('2d');
     g.scale(scale, scale);
     // The style (posters only; the phone card is always the site's own look) and its font, if it has one
-    const style = poster ? POSTER_STYLES[opts.style] || POSTER_STYLES.field : POSTER_STYLES.field;
-    await loadStyleFont(style);
+    // The look: a poster's style and its changes (the phone card is always the site's own)
+    const style = posterLook(poster ? opts : {});
+    await Promise.all(style.load.map(loadPosterFont));
     // The italic serif (star bird's and scientific names) and the bold heading font, loaded before anything is measured:
     // measured with a stand-in font while they load, the layout's sums came out narrower than the drawing
-    if (poster && document.fonts) await Promise.all(['italic 24px ' + (style.serif || css('--serif')), '600 24px ' + css('--sans'), '24px ' + css('--sans')]
+    if (poster && document.fonts) await Promise.all(['italic 24px ' + style.serif, '600 24px ' + css('--sans'), '24px ' + css('--sans')]
       .map(f => document.fonts.load(f).catch(() => null)));
-    // Print colours: a touch stronger, so pale rules and small grey text don't fade away on paper (not on a dark style)
+    // Print colours: a touch stronger, so pale rules and small grey text don't fade away on paper (not on a dark background)
     const PRINT = { '--ink-soft': '#4a443a', '--rule': '#a8987a' };
     const col = name => (style.colours && style.colours[name]) || (opts.print && !style.dark && PRINT[name]) || css(name);
-    const serif = style.serif || css('--serif'), sans = css('--sans');
-    const titleFont = style.titleFont === 'sans' ? sans : serif;
+    const serif = style.serif, sans = css('--sans');
     g.landColour = style.land || '#6f6a60';                    // read by the map drawings
     g.pinColour = col('--rust');
     g.discColour = style.disc || 'rgba(244, 238, 225, 0.5)';  // read by drawSticker
@@ -1755,52 +1903,18 @@
     drawFrame(g, W, H, M, style.border, col);
     const t = r.totals, single = r.from === r.to, title = opts.title;
     let y = M + 24;
-    // The star bird (a poster's, if chosen): its sticker large beside the title, its name beneath; the title makes room
-    const star = poster && opts.star !== null && opts.star !== undefined ? r.species.find(x => x.i === opts.star) : null, STAR = 210;
-    let starFoot = 0;
-    if (star) {
-      const sp = checklist.species[star.i], st = stickerFor_(sp, stickers), cx = W - M - 8 - STAR / 2, cy = M + 4 + STAR / 2;
-      const im = (st && (await loadImage(st.full, true) || await loadImage(st.thumb))) ||
-        await loadImage('data:image/svg+xml,' + encodeURIComponent(birdIconSvg_(birdShape_(sp.family, sp.order), 96).replace(/currentColor/g, col('--green-soft'))));
-      drawSticker(g, im, star.lifer, cx, cy, STAR, col, opts.circles);
-      g.fillStyle = col('--ink'); g.font = 'italic 24px ' + serif; g.textAlign = 'center';
-      const lines = wrapText(g, sp.common, STAR + 40, 2);
-      lines.forEach((line, l) => g.fillText(line, cx, cy + STAR / 2 + 30 + l * 28));
-      g.textAlign = 'start';
-      starFoot = cy + STAR / 2 + 30 + (lines.length - 1) * 28;
-    }
+    let starCost = 0;                                        // the height the star bird takes from the birds (for the fit note)
+    if (poster) ({ y, starCost } = await drawPosterHead(g, { r, opts, W, M, col, serif, sans, style, title, y }));
+    else {
     // Just the dates ("19th March – 22nd April 2026"), smaller if long, cut short with "…" if it still won't fit
     g.fillStyle = col('--ink-soft');
-    const whenText = ordinalRange(r.from, r.to), fitW = W - 2 * M - 16 - (star ? STAR + 56 : 0);
+    const whenText = ordinalRange(r.from, r.to), fitW = W - 2 * M - 16;
     let px = 26;
     do { g.font = px + 'px ' + sans; } while (g.measureText(whenText).width > fitW && --px > 19);
     g.fillText(g.measureText(whenText).width > fitW ? wrapText(g, whenText, fitW, 1)[0] : whenText, M + 8, y);
-    g.fillStyle = col('--green'); g.font = (style.titleWeight || 600) + ' ' + (poster ? 60 : 50) + 'px ' + titleFont;
-    wrapText(g, style.upperTitle ? title.toUpperCase() : title, fitW, 2).forEach(line => { y += poster ? 72 : 62; g.fillText(line, M + 8, y); });
-    let starCost = 0;                                        // the height the star bird takes from the birds (for the fit note)
-    if (star) { const before = y; y = Math.max(y, starFoot - 14); starCost = y - before; }   // the numbers start below its name
-    // The numbers: a poster's in a band between fine rules (with its families too); the phone card's in boxes like "The count"
+    g.fillStyle = col('--green'); g.font = '600 50px ' + serif;
+    wrapText(g, title, fitW, 2).forEach(line => { y += 62; g.fillText(line, M + 8, y); });
     y += 34;
-    if (poster) {
-      const fams = new Set(r.species.map(x => checklist.species[x.i].family)).size;
-      const figs = [[num(t.species), 'Species'], [num(t.lifers), t.lifers === 1 ? 'Lifer' : 'Lifers'], [num(fams), fams === 1 ? 'Family' : 'Families'],
-        [num(t.stops), t.stops === 1 ? 'Stop' : 'Stops'], [kmText(t.kmTravelled), 'Travelled']];
-      const fw = (W - 2 * M - 16) / figs.length, bandH = 112;
-      g.strokeStyle = col('--rule'); g.lineWidth = 1.5;
-      [y, y + bandH].forEach(yy => { g.beginPath(); g.moveTo(M + 8, yy); g.lineTo(W - M - 8, yy); g.stroke(); });
-      figs.forEach(([n, label], k) => {
-        const x = M + 8 + k * fw;
-        if (k) { g.lineWidth = 1; g.beginPath(); g.moveTo(x, y + 18); g.lineTo(x, y + bandH - 18); g.stroke(); }
-        let np = 54;
-        do { g.font = '600 ' + np + 'px ' + sans; } while (g.measureText(n).width > fw - 36 && --np > 26);
-        g.fillStyle = col('--green'); g.textAlign = 'center'; g.fillText(n, x + fw / 2, y + 62);
-        g.font = '600 15px ' + sans; g.fillStyle = col('--ink-soft');
-        if ('letterSpacing' in g) g.letterSpacing = '2px';
-        g.fillText(label.toUpperCase(), x + fw / 2, y + 92);
-        if ('letterSpacing' in g) g.letterSpacing = '0px';
-        g.textAlign = 'start';
-      });
-      y += bandH + 30;
     }
     if (!poster) {
     const stats = [[num(t.species), 'Species'], [num(t.lifers), t.lifers === 1 ? 'Lifer' : 'Lifers'], [num(t.stops), t.stops === 1 ? 'Stop' : 'Stops'],
@@ -2020,7 +2134,7 @@
       shareEdit = Object.assign({ r, title: $('#day-report .day-title').textContent, onlyLifers: wallMode === 'lifers' && r.totals.lifers > 0, hidden: new Set(),
         order: 'family', custom: null, story, format: 'phone', paper: 'A3', style: 'field', showStory: !!story, birdedOn: false, name, birdedBy: '',
         // A poster's star bird starts as the trip's first lifer (or its first bird); its paper, A3 unless the names need more
-        star: r.highlights.firstLifer ? r.highlights.firstLifer.i : r.species.length ? r.species[0].i : null, orient: 'portrait', sci: false, paperSet: false, paperAuto: false }, CARD_DEFAULTS.phone);
+        star: r.highlights.firstLifer ? r.highlights.firstLifer.i : r.species.length ? r.species[0].i : null, starOn: true, orient: 'portrait', sci: false, paperSet: false, paperAuto: false }, CARD_DEFAULTS.phone);
       const blob = await canvasBlob(await drawCard(shareEdit, 'preview'));
       showSharePreview(blob, 'day-out-' + r.from + (r.to !== r.from ? '-to-' + r.to : '') + '.png', shareEdit.title,
         r.totals.days > 1 || r.from !== r.to ? 'Your trip card' : 'Your day card');
@@ -2059,7 +2173,7 @@
     if (!fit || fit.fits || !shareEdit || shareEdit.format !== 'poster') { box.hidden = true; return; }
     box.textContent = 'Too many birds to name in full on ' + fit.paper + ': ' + num(fit.shown) + ' are listed, then "…and ' + num(fit.more) + ' more". ' +
       (fit.better ? 'On ' + fit.better + ' every name fits; or show only the lifers.'
-        : fit.noStar ? 'Without the star bird (Words), every name fits' + (fit.noStar !== fit.paper ? ' on ' + fit.noStar : '') + '; or show only the lifers.'
+        : fit.noStar ? 'Without the star bird (untick it above), every name fits' + (fit.noStar !== fit.paper ? ' on ' + fit.noStar : '') + '; or show only the lifers.'
         : 'Show only the lifers, or turn the names off, to fit them all.');
     box.hidden = false;
   }
@@ -2074,6 +2188,8 @@
     $('#share-paper').value = e.paper;
     $('#share-orient').value = e.orient || 'portrait';
     $('#share-style').value = e.style;
+    const st = POSTER_STYLES[e.style] || POSTER_STYLES.field;
+    $('#share-font').value = e.font || st.font; $('#share-border').value = e.border || st.border; $('#share-bg').value = e.bg || st.bg;
     const [pw, ph] = paperPixels(e.paper, e.orient);
     $('#share-format-note').textContent = e.format === 'poster'
       ? 'For printing: ' + num(pw) + ' × ' + num(ph) + ' px, drawn with the full-size stickers when you download.'
@@ -2188,7 +2304,20 @@
     redrawShare();
   }));
   $('#share-map').addEventListener('change', e => { if (!shareEdit) return; shareEdit.map = e.target.value; redrawShare(); });
-  $('#share-style').addEventListener('change', e => { if (!shareEdit) return; shareEdit.style = e.target.value; redrawShare(); });
+  // The poster's look: a style sets its font, border and background together; each can then be changed on its own
+  const fillSelect = (sel, items) => { $(sel).innerHTML = Object.entries(items).map(([k, v]) => '<option value="' + k + '">' + esc(typeof v === 'string' ? v : v.name) + '</option>').join(''); };
+  fillSelect('#share-style', POSTER_STYLES); fillSelect('#share-font', POSTER_FONTS); fillSelect('#share-border', POSTER_BORDERS); fillSelect('#share-bg', POSTER_BACKGROUNDS);
+  $('#share-style').addEventListener('change', e => {
+    if (!shareEdit) return;
+    const st = POSTER_STYLES[e.target.value];
+    Object.assign(shareEdit, { style: e.target.value, font: st.font, border: st.border, bg: st.bg });
+    showCardOptions(); redrawShare();
+  });
+  [['#share-font', 'font'], ['#share-border', 'border'], ['#share-bg', 'bg']].forEach(([sel, key]) => $(sel).addEventListener('change', e => {
+    if (!shareEdit) return;
+    shareEdit[key] = e.target.value;
+    redrawShare();
+  }));
   $('#share-birdedby').addEventListener('input', e => {
     if (!shareEdit) return;
     shareEdit.name = e.target.value.trim();

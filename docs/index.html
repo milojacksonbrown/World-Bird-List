@@ -648,8 +648,17 @@
             <label id="share-orient-box" class="share-paper" hidden><span class="visually-hidden">Orientation</span>
               <select id="share-orient"><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
             <label id="share-style-box" class="share-paper" hidden><span class="visually-hidden">Poster style</span>
-              <select id="share-style"><option value="field">Field guide</option><option value="modern">Modern</option><option value="vintage">Vintage plate</option><option value="forest">Forest</option></select></label>
+              <select id="share-style"></select></label>
           </div>
+          <!-- A poster's look, piece by piece: the style above sets all three to start with (app.js: 30-share-card) -->
+          <details id="share-custom" class="share-custom poster-only" hidden>
+            <summary>Font, border and background</summary>
+            <div class="share-custom-row">
+              <label>Title font <select id="share-font"></select></label>
+              <label>Border <select id="share-border"></select></label>
+              <label>Background <select id="share-bg"></select></label>
+            </div>
+          </details>
           <p id="share-format-note" class="share-help"></p>
           <p id="share-fit-note" class="share-help share-fit" role="status" hidden></p>
           <div class="share-options">
@@ -657,6 +666,7 @@
               <label><input type="checkbox" data-opt="families"> Group by family</label>
               <label><input type="checkbox" data-opt="names"> Bird names</label>
               <label class="poster-only" hidden><input type="checkbox" data-opt="sci"> Scientific names</label>
+              <label class="poster-only" hidden><input type="checkbox" data-opt="starOn"> Star bird</label>
               <label><input type="checkbox" data-opt="circles"> Circles</label>
               <label><input type="checkbox" data-opt="highlights"> Highlights</label>
               <label><input type="checkbox" data-opt="showStory"> Write-up</label>
@@ -673,7 +683,7 @@
           <label class="share-field" for="share-title-input">Title</label>
           <input id="share-title-input" type="text" maxlength="80" autocomplete="off">
           <div class="poster-only" hidden>
-            <label class="share-field" for="share-star">Star bird <span class="share-count">(large, beside the title)</span></label>
+            <label class="share-field" for="share-star">Star bird <span class="share-count">(large, beside the title; turn it off under Layout)</span></label>
             <select id="share-star"></select>
           </div>
           <label class="share-field" for="share-story">Write-up <span class="share-count">(optional)</span></label>

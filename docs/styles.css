@@ -420,6 +420,11 @@ body:not(.loaded) .change-file { display: none; }
 .share-help { margin: 0; font-size: 0.85rem; color: var(--ink-soft); }
 .share-fit { margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--rust); background: var(--card-raised); color: var(--ink); }
 .share-fit.share-fit-ok { border-left-color: var(--green-soft); }
+.share-custom { margin: 2px 0 8px; }
+.share-custom summary { cursor: pointer; font-size: 0.9rem; color: var(--green); font-weight: 600; padding: 4px 0; }
+.share-custom-row { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 6px; }
+.share-custom-row label { display: flex; flex-direction: column; gap: 3px; font-size: 0.82rem; color: var(--ink-soft); }
+.share-custom-row select { min-width: 10em; }
 #share-star { width: 100%; }
 .share-help .text-button { font-size: 0.85rem; padding: 0 0 0 4px; }
 .share-birds-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; max-height: 52vh; overflow-y: auto; padding: 2px; }
