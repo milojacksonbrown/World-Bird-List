@@ -2650,3 +2650,204 @@ function exploreList_(reply, checklist, seen, opts) {
   list.forEach(f => { f.birds.sort((a, b) => a.i - b.i); delete f.first; });
   return { total, newCount, unmatched, families: list };
 }
+
+// ---------- The poster's birds: a layout where every name fits (drawn by docs/js/app/30-share-card.js) ----------
+// A trip of 40 birds and a year of 640 can't share one layout: shrinking the stickers until 640 fit left their
+// names a few pixels wide, overlapping and cut short with "…", and past a point the birds ran off the page. So
+// three layouts are tried, the largest first, and the first where every name fits whole at a size that can be read
+// on paper is used: big stickers with their names beneath (a day out); small stickers with the name beside them, in
+// columns (a trip); then the names alone, in columns, like a printed checklist (a year). If even that won't fit at
+// the smallest readable size, as many as fit are listed with "…and N more", and the page says which paper fits all.
+// Names are given as word widths measured at 100 px (and a space's), so this needs no canvas and can be tested.
+
+/** How many lines greedy word-wrapping takes (as the card's wrapText does): words and width at the same scale. */
+function wrapCount_(words, space, width) {
+  let lines = 1, line = 0;
+  words.forEach(w => {
+    const next = line ? line + space + w : w;
+    if (next > width && line) { lines++; line = w; } else line = next;
+  });
+  return lines;
+}
+
+/** The narrowest width (at 100 px) a name fits in two lines or fewer: the best place to break it, or not at all. */
+function twoLineWidth_(name) {
+  const w = name.words, sp = name.space, full = w.reduce((a, b) => a + b, 0) + sp * Math.max(0, w.length - 1);
+  let best = full, left = 0;
+  for (let k = 1; k < w.length; k++) {
+    left += w[k - 1] + (k > 1 ? sp : 0);
+    best = Math.min(best, Math.max(left, full - left - sp));
+  }
+  return best;
+}
+
+const POSTER_SLACK_ = 0.96;   // words measured apart can come out a hair narrower than the same words drawn together
+
+/**
+ * Where a poster's birds go.
+ * @param {Object} o
+ *   groups: [{ label: {words, space} | null, items: [{ words, space }] }]: each family (or one group, unlabelled) and its
+ *     birds' names, in order; widths measured at 100 px (labels in the bold heading font)
+ *   W, H: the space, in card units; inset: { w, h } kept clear at its top right (the map), or null
+ *   names: false for stickers alone; minFont: the smallest text allowed, in card units (about 6.5 pt on the paper)
+ *   sci: scientific names too (each item's sci: its width at 100 px, in italics): beneath the name under a big
+ *     sticker, after it on a line in columns
+ * @return {{ mode: 'grid'|'rows'|'list', fits: boolean, size: number, font: number, height: number, more: number,
+ *   heads: Array<{gi, x, y, w, f, lines, base: number[], rule: number}>,
+ *   items: Array<{gi, k, sticker: {cx, cy, s}|null, dot: {cx, cy, r}|null, text: {x, y, w, f, lh, lines, align}|null}>,
+ *   moreAt: {x, y, f}|null }}
+ */
+function posterLayout_(o) {
+  const W = o.W, H = o.H, inset = o.inset && o.inset.h > 0 ? o.inset : { w: 0, h: 0 }, minF = o.minFont, names = o.names !== false;
+  const groups = o.groups.filter(g => g.items.length);
+  // Family headings: 13 units over big stickers; in columns, a little bigger than the names (a 13-unit heading over
+  // 7-unit names took the room of three or four birds, a hundred times over in a year's list)
+  const HEAD = Math.max(13, minF), headH = (lines, hf) => lines * hf * 1.2 + hf * 0.7;
+  const headLines = (label, w, hf) => (label ? wrapCount_(label.words, label.space, w * 100 / hf * POSTER_SLACK_) : 0);
+  const all = [].concat(...groups.map(g => g.items));
+  const sci = names && !!o.sci, one = n => n.words.reduce((a, b) => a + b, 0) + n.space * Math.max(0, n.words.length - 1);
+  const widest2 = names ? Math.max(0, ...all.map(n => Math.max(twoLineWidth_(n), sci ? n.sci || 0 : 0))) : 0;
+  const widest1 = names ? Math.max(0, ...all.map(n => one(n) + (sci ? 2 * n.space + (n.sci || 0) : 0))) : 0;
+  const sciH = f => (sci ? f * 1.2 : 0);
+  const ones = names ? all.map(one).sort((a, b) => a - b) : [0], typical1 = ones[Math.floor((ones.length - 1) * 0.9)];   // 9 in 10 names fit on a line           // the line a scientific name takes under a big sticker
+  const head = (gi, x, y, w, lines, hf) => ({ gi, x, y, w, f: hf, lines,
+    base: Array.from({ length: lines }, (_, l) => y + hf + l * hf * 1.2), rule: y + lines * hf * 1.2 + hf * 0.42 });
+
+  // Big stickers with their names beneath: each family a block of whole rows, small ones side by side
+  // (noHeads: every bird in one flow, no family headings: the last resort for stickers alone)
+  function grid(s, noHeads) {
+    const f = names ? Math.max(minF, Math.min(17, s * 0.16)) : 0, gap = Math.max(6, s * 0.12);
+    const textW = names ? widest2 * f / 100 / POSTER_SLACK_ + 2 : 0;
+    const cell = Math.max(s, textW) + gap, rowH = s + (names ? f * 2.4 + 8 + sciH(f) : gap);
+    const blockGap = Math.max(14, cell * 0.3), lineGap = Math.max(6, s * 0.1);
+    const widthAt = yy => (yy < inset.h ? W - inset.w - 24 : W);
+    const heads = [], items = [];
+    let x = 0, lineY = 0, lineH = 0;
+    const blocks = noHeads ? [{ label: null, items: [].concat(...groups.map((g, gi) => g.items.map((_, k) => [gi, k]))) }]
+      : groups.map((g, gi) => ({ label: g.label, items: g.items.map((_, k) => [gi, k]) }));
+    blocks.forEach((g, bi) => {
+      const k = g.items.length, labelW = g.label ? (g.label.words.reduce((a, b) => a + b, 0) + g.label.space * (g.label.words.length - 1)) * HEAD / 100 : 0;
+      const shape = lineW => { const perRow = Math.max(1, Math.floor((lineW + gap) / cell));
+        return { perRow, rows: Math.ceil(k / perRow), w: Math.min(lineW, Math.max(Math.min(k, perRow) * cell - gap, labelW)) }; };
+      let lineW = widthAt(lineY), sh = shape(lineW);
+      if (x > 0 && x + sh.w > lineW) { lineY += lineH + lineGap; x = 0; lineH = 0; lineW = widthAt(lineY); sh = shape(lineW); }
+      const lines = headLines(g.label, sh.w, HEAD), top = g.label ? headH(lines, HEAD) : 0;
+      if (g.label) heads.push(head(g.items[0][0], x, lineY, sh.w, lines, HEAD));
+      // Unlabelled (one group, no families): each row centred
+      const rowX = r => (g.label ? x : x + (lineW - (Math.min(k - r * sh.perRow, sh.perRow) * cell - gap)) / 2);
+      g.items.forEach(([gi, k0], j) => {
+        const r = Math.floor(j / sh.perRow), cx = rowX(r) + (j % sh.perRow) * cell + (cell - gap) / 2, y = lineY + top + r * rowH;
+        items.push({ gi, k: k0, sticker: { cx, cy: y + s / 2, s }, dot: null,
+          text: names ? { x: cx, y: y + s + f + 4, w: cell - gap, f, lh: f * 1.2, lines: 2, align: 'center', sci } : null });
+      });
+      const h = top + sh.rows * rowH;
+      x += sh.w + blockGap;
+      lineH = Math.max(lineH, h);
+      if (sh.rows > 1 || !g.label) { lineY += lineH + lineGap; x = 0; lineH = 0; }
+    });
+    return { mode: 'grid', size: s, font: f, heads, items, height: lineY + lineH };
+  }
+
+  // Big stickers by family, like a field guide's plate: even columns, each family a block in whichever column is
+  // shortest so far, so they end nearly level (a family wider than its column takes more rows, never more width)
+  function plate(s) {
+    const f = names ? Math.max(minF, Math.min(17, s * 0.16)) : 0, gap = Math.max(6, s * 0.12);
+    const textW = names ? widest2 * f / 100 / POSTER_SLACK_ + 2 : 0;
+    const cell = Math.max(s, textW) + gap, rowH = s + (names ? f * 2.4 + 8 + sciH(f) : gap), colGap = Math.max(20, s * 0.25), blockGap = Math.max(12, s * 0.16);
+    let best = null;
+    for (let nc = Math.floor((W + colGap) / (cell - gap + colGap)); nc >= 1; nc--) {
+      const colW = (W - (nc - 1) * colGap) / nc, perRow = Math.floor((colW + gap) / cell);
+      if (perRow < 1 || (perRow < 2 && nc > 1)) continue;     // at least two birds across (one-wide columns read as a list, with headings in scraps)
+      const insetX = W - inset.w - 12, colX = c => c * (colW + colGap);
+      const top = c => (inset.h && colX(c) + colW > insetX ? inset.h + 12 : 0);
+      const ends = Array.from({ length: nc }, (_, c) => top(c)), heads = [], items = [];
+      groups.forEach((g, gi) => {
+        const lines = headLines(g.label, colW, HEAD), hh = g.label ? headH(lines, HEAD) : 0, rows = Math.ceil(g.items.length / perRow);
+        let c = 0;
+        ends.forEach((e, k) => { if (e < ends[c]) c = k; });
+        const x = colX(c), y0 = ends[c];
+        if (g.label) heads.push(head(gi, x, y0, colW, lines, HEAD));
+        g.items.forEach((_, j) => {
+          const cx = x + (j % perRow) * cell + (cell - gap) / 2, y = y0 + hh + Math.floor(j / perRow) * rowH;
+          items.push({ gi, k: j, sticker: { cx, cy: y + s / 2, s }, dot: null,
+            text: names ? { x: cx, y: y + s + f + 4, w: cell - gap, f, lh: f * 1.2, lines: 2, align: 'center', sci } : null });
+        });
+        ends[c] = y0 + hh + rows * rowH + blockGap;
+      });
+      const height = Math.max(...ends) - blockGap;
+      if (!best || height < best.height - 1) best = { mode: 'grid', size: s, font: f, heads, items, height };
+    }
+    return best || { height: Infinity };
+  }
+
+  // Columns, like a printed checklist: each bird a line (a small sticker and its name, or a lifer's dot and its name).
+  // limit: how far down the columns go (the shortest that fits, so the columns end level); null if it won't fit.
+  function columns(f, withStickers, limit, partial) {
+    const s = withStickers ? Math.round(f * 2) : 0, lead = withStickers ? s + f * 0.6 : f * 1.1;
+    const rowH = withStickers ? s + 3 : f * 1.45, colGap = Math.max(16, f * 1.6), hf = Math.max(minF, Math.min(13, f * 1.15));
+    // Columns as wide as most names need (without scientific names): the longest few wrap onto a second line, whole,
+    // rather than one long name making every column wide
+    const nameW = (sci ? widest1 : Math.max(typical1, widest2)) * f / 100 / POSTER_SLACK_, nc = Math.floor((W + colGap) / (lead + nameW + colGap));
+    if (nc < 1) return null;
+    const colW = (W - (nc - 1) * colGap) / nc, insetX = W - inset.w - 12;
+    const top = c => (inset.h && c * (colW + colGap) + colW > insetX ? inset.h + 12 : 0);
+    const heads = [], items = [];
+    let c = 0, y = top(0), height = 0;
+    const next = need => { while (y + need > limit) { c++; if (c >= nc) return false; y = top(c); } return true; };
+    for (let gi = 0; gi < groups.length; gi++) {
+      const g = groups[gi], lines = headLines(g.label, colW, hf);
+      // A heading never sits alone at the foot of a column: it moves on with its first bird
+      if (!next((g.label ? headH(lines, hf) : 0) + rowH)) return partial ? { heads, items, rowH, f, nc, colW, colGap } : null;
+      if (g.label) { heads.push(head(gi, c * (colW + colGap), y, colW, lines, hf)); y += headH(lines, hf); }
+      for (let j = 0; j < g.items.length; j++) {
+        const two = !sci && one(g.items[j]) * f / 100 / POSTER_SLACK_ > colW - lead, h = two ? Math.max(rowH, f * 2.65) : rowH;
+        if (!next(h)) return partial ? { heads, items, rowH, f, nc, colW, colGap } : null;
+        const x = c * (colW + colGap), cy = y + h / 2;
+        items.push({ gi, k: j, sticker: withStickers ? { cx: x + s / 2, cy, s } : null,
+          dot: withStickers ? null : { cx: x + f * 0.35, cy: (two ? cy - f * 0.6 : cy) - f * 0.05, r: f * 0.28 },
+          text: { x: x + lead, y: cy + f * 0.36 - (two ? f * 0.6 : 0), w: colW - lead, f, lh: f * 1.2, lines: two ? 2 : 1, align: 'left', sci } });
+        y += h;
+        height = Math.max(height, y);
+      }
+    }
+    return { mode: withStickers ? 'rows' : 'list', size: s, font: f, heads, items, height };
+  }
+  /** The columns at font f, as short as they can be while every bird fits (so they end level), or null. */
+  function balanced(f, withStickers) {
+    if (!columns(f, withStickers, H)) return null;
+    let lo = 0, hi = H;
+    for (let n = 0; n < 18; n++) { const mid = (lo + hi) / 2; if (columns(f, withStickers, mid)) hi = mid; else lo = mid; }
+    return columns(f, withStickers, hi);
+  }
+
+  const done = L => Object.assign(L, { fits: true, more: 0, moreAt: null });
+  // 1. Big stickers, named beneath (not below 48 units with names: smaller, a column of names reads better)
+  const labelled = groups.some(g => g.label);
+  for (let s = 150; s >= (names ? 48 : 16); s -= 2) { const L = labelled ? plate(s) : grid(s); if (L.height <= H) return done(L); }
+  // Stickers alone and still too many: without the family headings, down to the smallest
+  if (!names) {
+    for (let s = 150; s >= 6; s -= 2) { const L = grid(s, true); if (L.height <= H) return done(L); }
+    return Object.assign(grid(6, true), { fits: false, more: 0, moreAt: null });
+  }
+  // 2. Small stickers with the name beside them, in columns; 3. the names alone, like a checklist
+  for (let f = 24; f >= minF; f -= 0.5) { const L = balanced(f, true); if (L) return done(L); }     // (24: stickers up to 48 across, where there's room)
+  for (let f = 16; f >= minF; f -= 0.25) { const L = balanced(f, false); if (L) return done(L); }
+  // Too many to name at this size: as many as fit at the smallest size, then "…and N more" in the last line's place
+  const P = columns(minF, false, H, true) || { heads: [], items: [], f: minF };
+  const last = P.items.pop();
+  while (P.heads.length && !P.items.some(it => it.gi === P.heads[P.heads.length - 1].gi)) P.heads.pop();
+  return { mode: 'list', size: 0, font: minF, heads: P.heads, items: P.items, height: H, fits: false,
+    more: all.length - P.items.length, moreAt: last ? { x: last.text.x - minF * 1.1, y: last.text.y, f: minF } : null };
+}
+
+/**
+ * A place's name for a poster: eBird's location name tidied. Up to the first comma; eBird's "--" (a site and the part
+ * of it) as a dash; and coordinates or a note in brackets at the end dropped:
+ * "Kaeng Krachan NP--stream crossings 1-3" -> "Kaeng Krachan NP – stream crossings 1-3";
+ * "Western Treatment Plant (restricted access)" -> "Western Treatment Plant".
+ */
+function placeLabel_(loc) {
+  return String(loc || '').replace(/\s*\([^)]*\)\s*$/, '').split(',')[0]
+    .replace(/\s*--\s*/g, ' – ')
+    .replace(/\s+/g, ' ').trim();
+}

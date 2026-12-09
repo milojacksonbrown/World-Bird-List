@@ -645,14 +645,18 @@
             </div>
             <label id="share-paper-box" class="share-paper" hidden><span class="visually-hidden">Paper size</span>
               <select id="share-paper"><option value="A4">A4 (210 × 297 mm)</option><option value="A3" selected>A3 (297 × 420 mm)</option><option value="A2">A2 (420 × 594 mm)</option></select></label>
+            <label id="share-orient-box" class="share-paper" hidden><span class="visually-hidden">Orientation</span>
+              <select id="share-orient"><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
             <label id="share-style-box" class="share-paper" hidden><span class="visually-hidden">Poster style</span>
               <select id="share-style"><option value="field">Field guide</option><option value="modern">Modern</option><option value="vintage">Vintage plate</option><option value="forest">Forest</option></select></label>
           </div>
           <p id="share-format-note" class="share-help"></p>
+          <p id="share-fit-note" class="share-help share-fit" role="status" hidden></p>
           <div class="share-options">
             <div class="share-option-grid">
               <label><input type="checkbox" data-opt="families"> Group by family</label>
               <label><input type="checkbox" data-opt="names"> Bird names</label>
+              <label class="poster-only" hidden><input type="checkbox" data-opt="sci"> Scientific names</label>
               <label><input type="checkbox" data-opt="circles"> Circles</label>
               <label><input type="checkbox" data-opt="highlights"> Highlights</label>
               <label><input type="checkbox" data-opt="showStory"> Write-up</label>
@@ -668,6 +672,10 @@
         <div class="share-panel" id="share-panel-words" role="tabpanel" aria-labelledby="share-tab-words" hidden>
           <label class="share-field" for="share-title-input">Title</label>
           <input id="share-title-input" type="text" maxlength="80" autocomplete="off">
+          <div class="poster-only" hidden>
+            <label class="share-field" for="share-star">Star bird <span class="share-count">(large, beside the title)</span></label>
+            <select id="share-star"></select>
+          </div>
           <label class="share-field" for="share-story">Write-up <span class="share-count">(optional)</span></label>
           <textarea id="share-story" rows="3" maxlength="400" placeholder="A few words about the trip, or let the AI write some"></textarea>
           <p class="share-help"><button id="share-story-ai" type="button" class="button small">Write it up with AI</button>

@@ -1351,7 +1351,7 @@
     $('#share-busy').textContent = 'Drawing your poster at print size…';
     try { return await drawCard(shareEdit, 'full'); } finally { $('#share-busy').textContent = ''; }
   }
-  const cardFileName = ext => (shareCard ? shareCard.name : 'day-out.png').replace(/\.png$/, '') + (shareEdit && shareEdit.format === 'poster' ? '-poster-' + shareEdit.paper : '') + '.' + ext;
+  const cardFileName = ext => (shareCard ? shareCard.name : 'day-out.png').replace(/\.png$/, '') + (shareEdit && shareEdit.format === 'poster' ? '-poster-' + shareEdit.paper + (shareEdit.orient === 'landscape' ? '-landscape' : '') : '') + '.' + ext;
   function saveBlob(blob, name) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -1379,9 +1379,11 @@
   $('#share-pdf').addEventListener('click', e => withButton(e.currentTarget, async () => {
     const [JsPDF, c] = await Promise.all([loadPdf(), finalCanvas()]);
     if (!c) return;
-    const poster = shareEdit.format === 'poster', size = poster ? PAPER[shareEdit.paper].mm : [c.width * 0.75, c.height * 0.75];
-    const pdf = new JsPDF({ orientation: 'portrait', unit: poster ? 'mm' : 'pt', format: size });
-    pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, size[0], size[1]);
+    const poster = shareEdit.format === 'poster', land = poster && shareEdit.orient === 'landscape', mm = poster ? PAPER[shareEdit.paper].mm : null;
+    const size = poster ? (land ? [mm[1], mm[0]] : mm) : [c.width * 0.75, c.height * 0.75];
+    const pdf = new JsPDF({ orientation: land ? 'landscape' : 'portrait', unit: poster ? 'mm' : 'pt', format: size });
+    // (a high-quality JPEG: at 0.92 the small names showed faint smudges round their letters in print; 0.97 keeps them crisp)
+    pdf.addImage(c.toDataURL('image/jpeg', 0.97), 'JPEG', 0, 0, size[0], size[1]);
     saveBlob(pdf.output('blob'), cardFileName('pdf'));
   }));
   $('#share-send').addEventListener('click', e => withButton(e.currentTarget, async () => {
@@ -1482,7 +1484,7 @@
   // Paper sizes for the poster, and the width each is drawn at: 300 dpi for A4, a little less for A3 and A2 so the
   // picture stays inside what phones' browsers allow (about 16.7 million pixels)
   const PAPER = { A4: { mm: [210, 297], px: 2480 }, A3: { mm: [297, 420], px: 2894 }, A2: { mm: [420, 594], px: 3386 } };
-  const paperPixels = p => { const w = PAPER[p].px; return [w, Math.round(w * Math.SQRT2)]; };
+  const paperPixels = (p, orient) => { const w = PAPER[p].px, h = Math.round(w * Math.SQRT2); return orient === 'landscape' ? [h, w] : [w, h]; };
   // Poster styles: the same layout, in four looks (colours, fonts, border). Field guide is the site's own.
   // colours override the page's CSS colours by name; land is the map's grey; disc is the paper behind each sticker.
   const POSTER_STYLES = {
@@ -1519,7 +1521,7 @@
   /** A trip's highlights in words, as on the page: [label, text] pairs. */
   function highlightItems(r) {
     const h = r.highlights, t = r.totals, out = [];
-    if (h.best !== null) out.push(['Best stop', shortLoc(r.stops[h.best].loc) + ' · ' + num(r.stops[h.best].species.length) + ' species']);
+    if (h.best !== null) out.push(['Best stop', placeLabel_(tidyLoc(r.stops[h.best].loc)) + ' · ' + num(r.stops[h.best].species.length) + ' species']);
     if (h.firstLifer) out.push([t.lifers > 1 ? 'First lifer' : 'Lifer', checklist.species[h.firstLifer.i].common]);
     if (h.bestDay) out.push(['Best day', shortDay(h.bestDay.date) + ' · ' + num(h.bestDay.species) + ' species']);
     else if (h.start !== null) out.push(['In the field', hhmm(h.start) + ' to ' + hhmm(h.end)]);
@@ -1591,9 +1593,91 @@
     g.strokeStyle = lifer ? '#c9a227' : col('--rule'); g.stroke();
   }
 
+  /** The birds by family: in checklist order, or (the birds in the order seen) the families in the order you met them. */
+  function familiesOf(birds, opts) {
+    const fams = [];
+    birds.forEach((x, k) => {
+      const sp = checklist.species[x.i];
+      let f = fams.find(q => q.family === sp.family);
+      if (!f) { f = { family: sp.family, name: sp.familyEn || sp.family, first: x.i, met: k, items: [] }; fams.push(f); }
+      f.first = Math.min(f.first, x.i);
+      f.items.push(k);
+    });
+    return fams.sort((a, b) => (opts.order === 'seen' ? a.met - b.met : a.first - b.first));
+  }
+
+  // The smallest text on a poster: 6.5 pt on the chosen paper (the card is 1240 units wide, whatever the paper)
+  const POSTER_MIN_PT = 6.5;
+  const posterMinFont = paper => POSTER_MIN_PT / (PAPER[paper].mm[0] / 1240 * 72 / 25.4);
+  /**
+   * The poster's birds laid out (posterLayout_), with their names measured in the poster's font; and how they fit:
+   * fit.fits, fit.more (left off), fit.better (the smallest bigger paper where every name fits, or null).
+   */
+  function posterBirds(g, birds, opts, space, sans, serif) {
+    const measure = (font, text) => { g.font = font; const words = String(text).split(/\s+/); return { text, words: words.map(w => g.measureText(w).width), space: g.measureText(' ').width }; };
+    const sciW = x => { g.font = 'italic 100px ' + serif; return g.measureText(checklist.species[x.i].sci).width; };
+    const name = (x, k) => Object.assign(measure('100px ' + sans, checklist.species[x.i].common), { b: k }, opts.sci ? { sci: sciW(x) } : {});
+    const groups = opts.families
+      ? familiesOf(birds, opts).map(f => ({ label: measure('600 100px ' + sans, f.name.toUpperCase()), items: f.items.map(k => name(birds[k], k)) }))
+      : [{ label: null, items: birds.map(name) }];
+    const at = (paper, extra) => posterLayout_(Object.assign({ groups, names: opts.names !== false, sci: !!opts.sci, minFont: posterMinFont(paper) },
+      space, { H: space.H + (extra || 0) }));
+    const L = at(opts.paper), bigger = ['A4', 'A3', 'A2'].filter(p => PAPER[p].mm[0] >= PAPER[opts.paper].mm[0]);
+    const better = L.fits ? null : bigger.slice(1).find(p => at(p).fits) || null;
+    // None fits them all: would leaving off the star bird (its room going to the birds)?
+    const noStar = L.fits || better || !space.spare ? null : bigger.find(p => at(p, space.spare).fits) || null;
+    return Object.assign(L, { groups: groups.filter(gr => gr.items.length), fit: { fits: L.fits, more: L.more, shown: L.items.length, better, noStar, paper: opts.paper } });
+  }
+
   /** The inset map (poster's corner, or the phone's if chosen): the area, the route in order, numbered pins. */
+  /** A trip spread across the world (a year, or several continents): drawn as a world map, not one area. */
+  function worldWide(r) {
+    const pts = r.stops.filter(s => s.lat !== null && s.lng !== null);
+    if (!pts.length) return false;
+    const la = pts.map(s => s.lat), lo = pts.map(s => s.lng);
+    return Math.max(...lo) - Math.min(...lo) > 40 || Math.max(...la) - Math.min(...la) > 30;
+  }
+  /** The world, the countries you birded in filled in, and a dot where each stop was. */
+  async function drawWorldInset(g, r, x, y, w, h, col, sans) {
+    const world = await loadCoarseWorld().catch(() => null);
+    g.fillStyle = col('--ink-soft'); g.font = '600 15px ' + sans;
+    if ('letterSpacing' in g) g.letterSpacing = '1.5px';
+    g.fillText('WHERE IN THE WORLD', x + 14, y + 26);
+    if ('letterSpacing' in g) g.letterSpacing = '0px';
+    if (!world) return;
+    const visited = new Set(r.stops.map(s => s.state.slice(0, 2)).filter(Boolean));
+    const pad = 14, top = 40, S = -57, N = 80;           // (Antarctica left off: it would take a third of the height)
+    const sc = Math.min((w - 2 * pad) / 360, (h - top - pad) / (N - S));
+    const ox = x + (w - 360 * sc) / 2, oy = y + top + (h - top - pad - (N - S) * sc) / 2;
+    const P = (lat, lng) => [ox + (lng + 180) * sc, oy + (N - Math.max(S, Math.min(N, lat))) * sc];
+    const shape = polys => { g.beginPath(); polys.forEach(poly => poly.forEach(ring => ring.forEach(([lng, lat], i) => { const [px, py] = P(lat, lng); if (i) g.lineTo(px, py); else g.moveTo(px, py); }))); };
+    world.features.forEach(f => {
+      const been = visited.has(countryCode_(f.properties));
+      shape(polysOf(f.geometry));
+      g.globalAlpha = been ? 0.85 : 0.2; g.fillStyle = been ? col('--rust') : g.landColour || '#6f6a60'; g.fill('evenodd');
+      g.globalAlpha = 1;
+    });
+    // The stops: a small dot each (where many share a spot, one)
+    const seen = new Set();
+    r.stops.forEach(s => {
+      if (s.lat === null || s.lng === null) return;
+      const [px, py] = P(s.lat, s.lng), key = Math.round(px / 3) + ',' + Math.round(py / 3);
+      if (seen.has(key)) return;
+      seen.add(key);
+      g.beginPath(); g.arc(px, py, 2.4, 0, 2 * Math.PI); g.fillStyle = col('--green'); g.fill();
+      g.lineWidth = 0.8; g.strokeStyle = '#fff'; g.stroke();
+    });
+  }
+
   async function drawInsetMap(g, r, x, y, w, h, col, sans) {
     g.save();
+    if (worldWide(r)) {
+      g.fillStyle = col('--card'); g.fillRect(x, y, w, h);
+      g.strokeStyle = col('--rule'); g.lineWidth = 1.5; g.strokeRect(x, y, w, h);
+      await drawWorldInset(g, r, x, y, w, h, col, sans);
+      g.restore();
+      return;
+    }
     g.fillStyle = col('--card'); g.fillRect(x, y, w, h);
     g.strokeStyle = col('--rule'); g.lineWidth = 1.5; g.strokeRect(x, y, w, h);
     g.fillStyle = col('--ink-soft'); g.font = '600 15px ' + sans;
@@ -1642,8 +1726,10 @@
     const r = opts.r, poster = opts.format === 'poster', full = quality === 'full';
     await (document.fonts && document.fonts.ready);
     // Drawn in card units: the phone card is 1080 × 1350; the poster is A-paper shaped (1 : √2), 1240 units wide
-    const W = poster ? 1240 : 1080, H = poster ? Math.round(1240 * Math.SQRT2) : 1350, M = poster ? 76 : 56;
-    const scale = poster ? (full ? PAPER[opts.paper].px / W : 0.62) : 1;
+    // (a landscape poster is the same paper turned: 1240 units on its short side, so text sizes match the portrait's)
+    const land = poster && opts.orient === 'landscape', long = Math.round(1240 * Math.SQRT2);
+    const W = poster ? (land ? long : 1240) : 1080, H = poster ? (land ? 1240 : long) : 1350, M = poster ? 76 : 56;
+    const scale = poster ? (full ? PAPER[opts.paper].px / 1240 : 0.62) : 1;
     const c = document.createElement('canvas');
     c.width = Math.round(W * scale); c.height = Math.round(H * scale);
     const g = c.getContext('2d');
@@ -1651,6 +1737,10 @@
     // The style (posters only; the phone card is always the site's own look) and its font, if it has one
     const style = poster ? POSTER_STYLES[opts.style] || POSTER_STYLES.field : POSTER_STYLES.field;
     await loadStyleFont(style);
+    // The italic serif (star bird's and scientific names) and the bold heading font, loaded before anything is measured:
+    // measured with a stand-in font while they load, the layout's sums came out narrower than the drawing
+    if (poster && document.fonts) await Promise.all(['italic 24px ' + (style.serif || css('--serif')), '600 24px ' + css('--sans'), '24px ' + css('--sans')]
+      .map(f => document.fonts.load(f).catch(() => null)));
     // Print colours: a touch stronger, so pale rules and small grey text don't fade away on paper (not on a dark style)
     const PRINT = { '--ink-soft': '#4a443a', '--rule': '#a8987a' };
     const col = name => (style.colours && style.colours[name]) || (opts.print && !style.dark && PRINT[name]) || css(name);
@@ -1665,16 +1755,54 @@
     drawFrame(g, W, H, M, style.border, col);
     const t = r.totals, single = r.from === r.to, title = opts.title;
     let y = M + 24;
+    // The star bird (a poster's, if chosen): its sticker large beside the title, its name beneath; the title makes room
+    const star = poster && opts.star !== null && opts.star !== undefined ? r.species.find(x => x.i === opts.star) : null, STAR = 210;
+    let starFoot = 0;
+    if (star) {
+      const sp = checklist.species[star.i], st = stickerFor_(sp, stickers), cx = W - M - 8 - STAR / 2, cy = M + 4 + STAR / 2;
+      const im = (st && (await loadImage(st.full, true) || await loadImage(st.thumb))) ||
+        await loadImage('data:image/svg+xml,' + encodeURIComponent(birdIconSvg_(birdShape_(sp.family, sp.order), 96).replace(/currentColor/g, col('--green-soft'))));
+      drawSticker(g, im, star.lifer, cx, cy, STAR, col, opts.circles);
+      g.fillStyle = col('--ink'); g.font = 'italic 24px ' + serif; g.textAlign = 'center';
+      const lines = wrapText(g, sp.common, STAR + 40, 2);
+      lines.forEach((line, l) => g.fillText(line, cx, cy + STAR / 2 + 30 + l * 28));
+      g.textAlign = 'start';
+      starFoot = cy + STAR / 2 + 30 + (lines.length - 1) * 28;
+    }
     // Just the dates ("19th March – 22nd April 2026"), smaller if long, cut short with "…" if it still won't fit
     g.fillStyle = col('--ink-soft');
-    const whenText = ordinalRange(r.from, r.to), fitW = W - 2 * M - 16;
+    const whenText = ordinalRange(r.from, r.to), fitW = W - 2 * M - 16 - (star ? STAR + 56 : 0);
     let px = 26;
     do { g.font = px + 'px ' + sans; } while (g.measureText(whenText).width > fitW && --px > 19);
     g.fillText(g.measureText(whenText).width > fitW ? wrapText(g, whenText, fitW, 1)[0] : whenText, M + 8, y);
     g.fillStyle = col('--green'); g.font = (style.titleWeight || 600) + ' ' + (poster ? 60 : 50) + 'px ' + titleFont;
-    wrapText(g, style.upperTitle ? title.toUpperCase() : title, W - 2 * M - 16, 2).forEach(line => { y += poster ? 72 : 62; g.fillText(line, M + 8, y); });
-    // The numbers, in boxes like "The count"
+    wrapText(g, style.upperTitle ? title.toUpperCase() : title, fitW, 2).forEach(line => { y += poster ? 72 : 62; g.fillText(line, M + 8, y); });
+    let starCost = 0;                                        // the height the star bird takes from the birds (for the fit note)
+    if (star) { const before = y; y = Math.max(y, starFoot - 14); starCost = y - before; }   // the numbers start below its name
+    // The numbers: a poster's in a band between fine rules (with its families too); the phone card's in boxes like "The count"
     y += 34;
+    if (poster) {
+      const fams = new Set(r.species.map(x => checklist.species[x.i].family)).size;
+      const figs = [[num(t.species), 'Species'], [num(t.lifers), t.lifers === 1 ? 'Lifer' : 'Lifers'], [num(fams), fams === 1 ? 'Family' : 'Families'],
+        [num(t.stops), t.stops === 1 ? 'Stop' : 'Stops'], [kmText(t.kmTravelled), 'Travelled']];
+      const fw = (W - 2 * M - 16) / figs.length, bandH = 112;
+      g.strokeStyle = col('--rule'); g.lineWidth = 1.5;
+      [y, y + bandH].forEach(yy => { g.beginPath(); g.moveTo(M + 8, yy); g.lineTo(W - M - 8, yy); g.stroke(); });
+      figs.forEach(([n, label], k) => {
+        const x = M + 8 + k * fw;
+        if (k) { g.lineWidth = 1; g.beginPath(); g.moveTo(x, y + 18); g.lineTo(x, y + bandH - 18); g.stroke(); }
+        let np = 54;
+        do { g.font = '600 ' + np + 'px ' + sans; } while (g.measureText(n).width > fw - 36 && --np > 26);
+        g.fillStyle = col('--green'); g.textAlign = 'center'; g.fillText(n, x + fw / 2, y + 62);
+        g.font = '600 15px ' + sans; g.fillStyle = col('--ink-soft');
+        if ('letterSpacing' in g) g.letterSpacing = '2px';
+        g.fillText(label.toUpperCase(), x + fw / 2, y + 92);
+        if ('letterSpacing' in g) g.letterSpacing = '0px';
+        g.textAlign = 'start';
+      });
+      y += bandH + 30;
+    }
+    if (!poster) {
     const stats = [[num(t.species), 'Species'], [num(t.lifers), t.lifers === 1 ? 'Lifer' : 'Lifers'], [num(t.stops), t.stops === 1 ? 'Stop' : 'Stops'],
       [kmText(t.kmTravelled), 'Distance travelled']];
     const bw = (W - 2 * M - 16) / 4;
@@ -1689,21 +1817,24 @@
       g.fillStyle = col('--ink'); g.fillText(label, x + 18, y + 104);
     });
     y += 156;
+    }
     // What goes along the bottom: the write-up, the highlights, "Birded by"
     const story = opts.showStory ? String(opts.story || '').trim() : '';
     g.font = 'italic 27px ' + serif;
     const storyLines = story ? wrapText(g, story, W - 2 * M - 16, 5) : [];
     const hl = opts.highlights ? highlightItems(r) : [], hlH = hl.length ? 104 : 0;
-    const by = String(opts.birdedBy || '').trim(), byH = by ? 40 : 0;
+    const by = String(opts.birdedBy || '').trim(), byH = by || poster ? 40 : 0;     // (a poster always has its foot line: the credits)
     // What the sticker wall is showing (every bird, or just the lifers), less any the visitor took off
     const onlyLifers = opts.onlyLifers;
     const birds = orderedBirds(opts).filter(x => !opts.hidden.has(x.i)), n = birds.length;
     const areaX = M + 8, areaW = W - 2 * M - 16;
-    const areaH = H - M - 40 - y - (storyLines.length ? storyLines.length * 38 + 30 : 0) - hlH - byH;
+    // (a poster keeps a line clear under its birds for the note on what marks a lifer, so a full page never runs into it)
+    const areaH = H - M - 40 - y - (storyLines.length ? storyLines.length * 38 + 30 : 0) - hlH - byH - (poster && t.lifers ? 30 : 0);
     // The map: behind the birds (pale), or as an inset in a column of its own
     let birdsW = areaW, insetBottom = 0;                       // birds beside the inset map are narrower; below it, full width
     if (opts.map === 'inset') {
-      const iw = poster ? 340 : 280, ih = Math.min(Math.round(iw * 1.2), areaH);
+      // (a trip across the world gets a world map, wide and short, so the birds have more room)
+      const iw = poster ? 340 : 280, ih = Math.min(Math.round(iw * (worldWide(r) ? 0.62 : 1.2)), areaH);
       birdsW = areaW - iw - 24;
       insetBottom = ih + 16;
       await drawInsetMap(g, r, areaX + birdsW + 24, y, iw, ih, col, sans);
@@ -1724,19 +1855,43 @@
     // The phone card's names at full size are as they always were (16px, 46 below); smaller ones scale with the sticker
     const nameSpec = s => (!poster && s >= 96 ? { f: 16, row: 46, off: 20, lh: 19 }
       : { f: nameFont(s), row: nameFont(s) * 2.4 + 8, off: nameFont(s) + 4, lh: nameFont(s) * 1.2 });
-    let usedH;
-    if (opts.families) {
-      // A field-guide plate: each family under its own heading, its birds in a row (or rows) beneath
-      const fams = [];
-      birds.forEach((x, k) => {
-        const sp = checklist.species[x.i];
-        let f = fams.find(q => q.family === sp.family);
-        if (!f) { f = { family: sp.family, name: sp.familyEn || sp.family, first: x.i, met: k, items: [] }; fams.push(f); }
-        f.first = Math.min(f.first, x.i);
-        f.items.push(k);
+    let usedH, mark = opts.circles === false ? 'star' : 'ring';
+    if (poster) {
+      // The poster: a layout where every name fits whole (posterLayout_, tested): big stickers named beneath, small
+      // ones named beside, or a checklist of names, whichever is largest; never cut short, never off the page
+      const L = posterBirds(g, birds, opts, { W: areaW, H: areaH, inset: opts.map === 'inset' ? { w: areaW - birdsW, h: insetBottom } : null, spare: starCost }, sans, serif);
+      c.fit = L.fit;
+      L.heads.forEach(h => {
+        g.fillStyle = col('--ink-soft'); g.font = '600 ' + h.f + 'px ' + sans;
+        wrapText(g, L.groups[h.gi].label.text, h.w, h.lines).forEach((line, l) => g.fillText(line, areaX + h.x, y + h.base[l]));
+        g.strokeStyle = col('--rule'); g.lineWidth = 1; g.beginPath(); g.moveTo(areaX + h.x, y + h.rule); g.lineTo(areaX + h.x + h.w, y + h.rule); g.stroke();
       });
-      // In checklist order; or, with the birds in the order seen, the families in the order you met them
-      fams.sort((a, b) => (opts.order === 'seen' ? a.met - b.met : a.first - b.first));
+      L.items.forEach(it => {
+        const k = L.groups[it.gi].items[it.k].b, bird = birds[k];
+        if (it.sticker) drawSticker(g, imgs[k], bird.lifer, areaX + it.sticker.cx, y + it.sticker.cy, it.sticker.s, col, opts.circles);
+        if (it.dot && bird.lifer) { g.fillStyle = '#c9a227'; g.beginPath(); g.arc(areaX + it.dot.cx, y + it.dot.cy, it.dot.r, 0, 2 * Math.PI); g.fill(); }
+        if (it.text) {
+          const t = it.text;
+          g.fillStyle = col('--ink'); g.font = t.f + 'px ' + sans; g.textAlign = t.align;
+          const sp = checklist.species[bird.i], lines = wrapText(g, sp.common, t.w, t.lines);
+          lines.forEach((line, l) => g.fillText(line, areaX + t.x, y + t.y + l * t.lh));
+          if (t.sci) {                                       // its scientific name: beneath it, or after it on the line
+            const after = t.align === 'center' ? 0 : g.measureText(sp.common + '  ').width;
+            g.fillStyle = col('--ink-soft'); g.font = 'italic ' + t.f + 'px ' + serif;
+            g.fillText(sp.sci, areaX + t.x + after, y + t.y + (t.align === 'center' ? lines.length * t.lh : 0));
+          }
+          g.textAlign = 'start';
+        }
+      });
+      if (L.more && L.moreAt) {
+        g.fillStyle = col('--ink-soft'); g.font = 'italic ' + L.moreAt.f + 'px ' + serif;
+        g.fillText('…and ' + num(L.more) + ' more', areaX + L.moreAt.x, y + L.moreAt.y);
+      }
+      if (L.mode === 'list') mark = 'dot';
+      usedH = L.height;
+    } else if (opts.families) {
+      // A field-guide plate: each family under its own heading, its birds in a row (or rows) beneath
+      const fams = familiesOf(birds, opts);
       // The families flow like words in a line: each a block (its heading over its birds), small ones side by
       // side, a big one taking whole rows, so 35 families don't need 35 lines of headings
       const headH = 24, headFont = '600 13px ' + sans;
@@ -1812,7 +1967,6 @@
     y += usedH + 8;
     if (t.lifers) {                                          // what marks a lifer: a gold ring, or (no circles) a gold star
       g.fillStyle = col('--ink-soft'); g.font = 'italic 22px ' + serif;
-      const mark = opts.circles === false ? 'star' : 'ring';
       const note = onlyLifers ? (opts.hidden.size ? 'Lifers' : t.lifers === 1 ? 'The lifer' : 'All ' + num(t.lifers) + ' lifers') + (single ? ' of the day' : ' of the trip')
         : t.lifers === 1 ? 'The lifer has a gold ' + mark : 'Lifers have a gold ' + mark;
       g.fillText(note, W - M - 8 - g.measureText(note).width, Math.min(y + 14, H - M - 40 - hlH - byH));
@@ -1833,6 +1987,13 @@
         g.fillStyle = col('--ink'); g.font = '24px ' + serif;
         wrapText(g, text, cw - 20, 2).forEach((line, l) => g.fillText(line, hx, hy + 62 + l * 28));
       });
+    }
+    // A poster's credits, at the foot on the left: what made it, and whose names and records
+    if (poster) {
+      g.fillStyle = col('--ink-soft'); g.font = '15px ' + sans;
+      if ('letterSpacing' in g) g.letterSpacing = '0.6px';
+      g.fillText('MADE WITH LIFE LIST  ·  NAMES: AVILIST  ·  RECORDS: EBIRD', M + 8, H - M - 6);
+      if ('letterSpacing' in g) g.letterSpacing = '0px';
     }
     // "Birded by …", at the foot
     if (by) {
@@ -1857,7 +2018,9 @@
       let name = '';
       try { name = localStorage.getItem('lifelist.birdedBy') || ''; } catch (e) { /* not remembered */ }
       shareEdit = Object.assign({ r, title: $('#day-report .day-title').textContent, onlyLifers: wallMode === 'lifers' && r.totals.lifers > 0, hidden: new Set(),
-        order: 'family', custom: null, story, format: 'phone', paper: 'A3', style: 'field', showStory: !!story, birdedOn: false, name, birdedBy: '' }, CARD_DEFAULTS.phone);
+        order: 'family', custom: null, story, format: 'phone', paper: 'A3', style: 'field', showStory: !!story, birdedOn: false, name, birdedBy: '',
+        // A poster's star bird starts as the trip's first lifer (or its first bird); its paper, A3 unless the names need more
+        star: r.highlights.firstLifer ? r.highlights.firstLifer.i : r.species.length ? r.species[0].i : null, orient: 'portrait', sci: false, paperSet: false, paperAuto: false }, CARD_DEFAULTS.phone);
       const blob = await canvasBlob(await drawCard(shareEdit, 'preview'));
       showSharePreview(blob, 'day-out-' + r.from + (r.to !== r.from ? '-to-' + r.to : '') + '.png', shareEdit.title,
         r.totals.days > 1 || r.from !== r.to ? 'Your trip card' : 'Your day card');
@@ -1885,15 +2048,33 @@
     return all.slice().sort((a, b) => a.i - b.i);
   }
 
+  /** Says when a poster can't name every bird at a size that can be read, and what would: bigger paper, fewer birds. */
+  function showFit(fit) {
+    const box = $('#share-fit-note');
+    box.classList.toggle('share-fit-ok', !!(fit && fit.fits));
+    if (fit && fit.fits && shareEdit && shareEdit.format === 'poster' && shareEdit.paperAuto) {
+      box.textContent = 'Paper set to ' + shareEdit.paper + ', so every bird is named in full (you can still choose another).';
+      box.hidden = false; return;
+    }
+    if (!fit || fit.fits || !shareEdit || shareEdit.format !== 'poster') { box.hidden = true; return; }
+    box.textContent = 'Too many birds to name in full on ' + fit.paper + ': ' + num(fit.shown) + ' are listed, then "…and ' + num(fit.more) + ' more". ' +
+      (fit.better ? 'On ' + fit.better + ' every name fits; or show only the lifers.'
+        : fit.noStar ? 'Without the star bird (Words), every name fits' + (fit.noStar !== fit.paper ? ' on ' + fit.noStar : '') + '; or show only the lifers.'
+        : 'Show only the lifers, or turn the names off, to fit them all.');
+    box.hidden = false;
+  }
+
   /** The format switch, paper size and option boxes, as shareEdit has them. */
   function showCardOptions() {
     const e = shareEdit, sw = $('#share-preview .share-format');
     sw.dataset.mode = e.format;
     sw.querySelectorAll('button').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.format === e.format)); b.tabIndex = b.dataset.format === e.format ? 0 : -1; });
-    $('#share-paper-box').hidden = $('#share-style-box').hidden = e.format !== 'poster';
+    $('#share-paper-box').hidden = $('#share-style-box').hidden = $('#share-orient-box').hidden = e.format !== 'poster';
+    document.querySelectorAll('#share-preview .poster-only').forEach(el => { el.hidden = e.format !== 'poster'; });
     $('#share-paper').value = e.paper;
+    $('#share-orient').value = e.orient || 'portrait';
     $('#share-style').value = e.style;
-    const [pw, ph] = paperPixels(e.paper);
+    const [pw, ph] = paperPixels(e.paper, e.orient);
     $('#share-format-note').textContent = e.format === 'poster'
       ? 'For printing: ' + num(pw) + ' × ' + num(ph) + ' px, drawn with the full-size stickers when you download.'
       : 'For phones and social media: 1,080 × 1,350 px.';
@@ -1914,6 +2095,9 @@
     const e = shareEdit;
     showCardOptions();
     $('#share-title-input').value = e.title;
+    const pick = e.r.species.slice().sort((a, b) => (b.lifer - a.lifer) || checklist.species[a.i].common.localeCompare(checklist.species[b.i].common));
+    $('#share-star').innerHTML = '<option value="">None</option>' + pick.map(x => '<option value="' + x.i + '"' + (x.i === e.star ? ' selected' : '') + '>' +
+      esc(checklist.species[x.i].common) + (x.lifer ? ' (lifer)' : '') + '</option>').join('');
     $('#share-story').value = e.story;
     $('#share-story-note').textContent = '';
     const birds = orderedBirds(e);
@@ -1942,8 +2126,14 @@
       const run = ++shareDrawing;
       $('#share-img').classList.add('updating');
       try {
-        const blob = await canvasBlob(await drawCard(shareEdit, 'preview'));
+        const card = await drawCard(shareEdit, 'preview'), blob = await canvasBlob(card);
         if (run !== shareDrawing || !shareEdit) return;          // a newer change is already being drawn
+        // Too many names for this paper, and a bigger one fits them all: that paper, unless one was chosen by hand
+        if (card.fit && !card.fit.fits && card.fit.better && !shareEdit.paperSet) {
+          Object.assign(shareEdit, { paper: card.fit.better, paperAuto: true });
+          showCardOptions(); redrawShare(); return;
+        }
+        showFit(card.fit);
         const keep = shareCard ? shareCard.name : 'day-out.png';
         if (shareCard) URL.revokeObjectURL(shareCard.url);
         shareCard = { blob, name: keep, title: shareEdit.title, url: URL.createObjectURL(blob) };
@@ -1984,7 +2174,11 @@
     setCardFormat(shareEdit.format === 'phone' ? 'poster' : 'phone');
     $('#share-preview .share-format [data-format="' + shareEdit.format + '"]').focus();
   });
-  $('#share-paper').addEventListener('change', e => { if (!shareEdit) return; shareEdit.paper = e.target.value; showCardOptions(); });   // the preview looks the same; the download is bigger
+  // A bigger paper is a bigger download, and can fit more names (the smallest text allowed is smaller on it): drawn again
+  $('#share-paper').addEventListener('change', e => { if (!shareEdit) return; Object.assign(shareEdit, { paper: e.target.value, paperSet: true, paperAuto: false }); showCardOptions(); redrawShare(); });
+  $('#share-orient').addEventListener('change', e => { if (!shareEdit) return; shareEdit.orient = e.target.value; showCardOptions(); redrawShare(); });
+  // The star bird: any bird on the trip (lifers first), or none
+  $('#share-star').addEventListener('change', e => { if (!shareEdit) return; shareEdit.star = e.target.value === '' ? null : Number(e.target.value); redrawShare(); });
   document.querySelectorAll('#share-preview [data-opt]').forEach(box => box.addEventListener('change', () => {
     if (!shareEdit) return;
     shareEdit[box.dataset.opt] = box.checked;
