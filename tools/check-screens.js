@@ -51,7 +51,9 @@ async function openPage(browser, base, width, height, extra) {
     const url = route.request().url();
     return url.startsWith(base) || ALLOWED.test(url) ? route.continue() : route.abort();
   });
-  await page.goto(base + '/');
+  // (Not waiting for "load", which waits for every web font from Google: when Google answers slowly the page timed out,
+  // though the site was there. The page's own controls appearing is what the checks need.)
+  await page.goto(base + '/', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction(() => !document.querySelector('#controls').hidden, null, { timeout: 30000 });
   return page;
 }
@@ -1112,6 +1114,101 @@ const routeTop = page => page.evaluate(() => {
     check('no errors on a phone', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
 
+    // ---- Explore's map on a phone: fingers, a small screen, many places ----
+    // (Tested before the change: a pop-up ran off the top of a 260 px map and covered its zoom buttons, a tap on the land
+    // changed the country, and a country's 26 pins made 193 overlapping pairs)
+    console.log('Explore\'s map on a phone');
+    page = await openPage(browser, base, 390, 844, { context: { isMobile: true, hasTouch: true } });
+    {
+      const avi = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'avilist.json'), 'utf8')), codes = avi.species.filter(x => x[5]).map(x => x[5]);
+      let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const spots = Array.from({ length: 30 }, (_, k) => ({ loc: ['Marsh', 'Reservoir', 'Wood', 'Estuary', 'Heath', 'Country Park'][k % 6] + ' ' + (k + 1), lat: 50.8 + rnd() * 3.2, lng: -2.6 + rnd() * 4, hotspot: 'L' + (1000 + k) }));
+      const sightings = Array.from({ length: 80 }, (_, k) => { const p = spots[Math.floor(rnd() * rnd() * 30)];
+        return { code: codes[(k * 131) % codes.length], loc: p.loc, lat: p.lat, lng: p.lng, hotspot: p.hotspot, date: '2026-12-0' + (1 + k % 9) }; });
+      await page.route('https://lyrebird.lifelist.workers.dev/**', route => {
+        const ask = JSON.parse(route.request().postData() || '{}');
+        route.fulfill({ contentType: 'application/json', body: JSON.stringify(ask.action === 'recent' ? { ok: true, days: 30, species: sightings } : { ok: true }) });
+      });
+    }
+    await loadSample(page);
+    await goTo(page, 'explore-plate');
+    await page.click('#explore-tab-find');
+    await page.selectOption('#explore-country', 'GB');
+    await page.waitForSelector('#explore-result [data-pin]', { timeout: 20000 });
+    await page.waitForTimeout(1500);
+    check('on a phone, choosing a place brings the map up, most of the screen, the place menus folded to one line, zoomed to the pins with none overlapping', await page.evaluate(() => {
+      const m = document.querySelector('#explore-map').getBoundingClientRect(), marks = [...document.querySelectorAll('#explore-map .leaflet-marker-icon')].map(x => x.getBoundingClientRect());
+      let overlaps = 0;
+      for (let i = 0; i < marks.length; i++) for (let j = i + 1; j < marks.length; j++) { const a = marks[i], b = marks[j]; if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) overlaps++; }
+      return m.top < 120 && m.height >= innerHeight * 0.55 && !document.querySelector('#explore-places').open && marks.length >= 6 && overlaps === 0;
+    }));
+    check('the map\'s buttons are big enough for a finger (44 px): zoom, fit the pins, full screen; its credit an ⓘ', await page.evaluate(() =>
+      [...document.querySelectorAll('#explore-map .leaflet-bar a')].length >= 4 && [...document.querySelectorAll('#explore-map .leaflet-bar a')].every(a => a.getBoundingClientRect().width >= 44 && a.getBoundingClientRect().height >= 44) &&
+      document.querySelector('#explore-map .leaflet-control-attribution').getBoundingClientRect().height < 32));
+    check('tapping a pin opens its place in a sheet along the foot, above the tab bar, not a pop-up on the map; the pin stays in view above it', await (async () => {
+      await page.evaluate(() => scrollTo(0, document.querySelector('#explore-map').getBoundingClientRect().top + scrollY - 64));
+      await page.waitForTimeout(600);
+      const at = await page.evaluate(() => { const m = document.querySelector('#explore-map').getBoundingClientRect();
+        const p = [...document.querySelectorAll('#explore-map .map-pin')].find(x => { const r = x.getBoundingClientRect(); return r.top > m.top + 60 && r.bottom < m.bottom - 30 && r.left > m.left + 60; });
+        if (!p) return null; const r = p.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+      if (!at) return false;
+      await page.touchscreen.tap(at.x, at.y);
+      await page.waitForTimeout(900);
+      return page.evaluate(() => { const s = document.querySelector('#map-sheet'), t = document.querySelector('.tab-bar').getBoundingClientRect(), r = s.getBoundingClientRect();
+        const pin = document.querySelector('#explore-map .map-pin.picked');
+        return !s.hidden && r.bottom <= t.top + 1 && r.height <= innerHeight * 0.4 && !document.querySelector('#explore-map .leaflet-popup') &&
+          !!pin && pin.getBoundingClientRect().bottom <= r.top && /new birds? last reported here/.test(s.textContent); });
+    })());
+    await page.screenshot({ path: path.join(SHOTS, '390-explore-sheet.png') });
+    check('its handle shows all of it; its × closes it', await (async () => {
+      const short = await page.evaluate(() => document.querySelector('#map-sheet').getBoundingClientRect().height);
+      await page.click('#map-sheet .map-sheet-grip'); await page.waitForTimeout(400);
+      const tall = await page.evaluate(() => document.querySelector('#map-sheet').getBoundingClientRect().height);
+      await page.click('#map-sheet .map-sheet-close');
+      return tall > short && await page.evaluate(() => document.querySelector('#map-sheet').hidden);
+    })());
+    check('a tap on the land offers that place ("…: show its birds") rather than going there', await (async () => {
+      const trail = () => page.evaluate(() => document.querySelector('#explore-trail').textContent.replace(/\s+/g, ' ').trim());
+      const before = await trail();
+      const spot = await page.evaluate(() => { const m = document.querySelector('#explore-map').getBoundingClientRect();
+        const marks = [...document.querySelectorAll('#explore-map .leaflet-marker-icon')].map(x => x.getBoundingClientRect());
+        for (let y = m.top + 120; y < m.bottom - 40; y += 12) for (let x = m.left + 70; x < m.right - 20; x += 12) {
+          const el = document.elementFromPoint(x, y);
+          if (el && el.matches('path.leaflet-interactive') && marks.every(r => Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y) > 50)) return { x, y };
+        } return null; });
+      if (!spot) return false;
+      await page.touchscreen.tap(spot.x, spot.y);
+      await page.waitForTimeout(1200);
+      const offered = await page.$eval('.place-offer-go', b => b.textContent).catch(() => '');
+      return (await trail()) === before && /show its birds/.test(offered);
+    })());
+    check('a bird\'s 📍 in the list goes up to its pin, and "Back to the list" comes back down to that bird', await (async () => {
+      await page.keyboard.press('Escape');
+      const btn = page.locator('#explore-result [data-pin]').nth(11);
+      await btn.scrollIntoViewIfNeeded();
+      const sci = await btn.evaluate(b => b.closest('li').dataset.sci), b = await btn.boundingBox();
+      await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+      await page.waitForTimeout(1500);
+      const up = await page.evaluate(() => !document.querySelector('#map-sheet').hidden && !document.querySelector('#map-back').hidden &&
+        document.querySelector('#explore-map').getBoundingClientRect().top < innerHeight / 3);
+      await page.click('#map-back');
+      await page.waitForTimeout(1200);
+      return up && await page.evaluate(sci => { const li = [...document.querySelectorAll('#explore-result li[data-sci]')].find(x => x.dataset.sci === sci); const r = li.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= innerHeight && document.querySelector('#map-sheet').hidden && document.querySelector('#map-back').hidden; }, sci);
+    })());
+    check('full screen fills the phone with the map, and Escape leaves it', await (async () => {
+      await page.evaluate(() => document.querySelector('#explore-map').scrollIntoView());
+      await page.click('#explore-map .map-full-button');
+      await page.waitForTimeout(500);
+      const full = await page.evaluate(() => { const r = document.querySelector('#explore-map').getBoundingClientRect(); return r.width >= innerWidth - 2 && r.height >= innerHeight * 0.85; });
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(300);
+      return full && await page.evaluate(() => !document.querySelector('.map-full') && !document.body.classList.contains('map-full-on'));
+    })());
+    await a11y(page, 'Explore on a phone, with the sheet');
+    check('no errors in Explore on a phone', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
+    await page.context().close();
+
     // ---- Installing the app ----
     console.log('Installing the app');
     const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
@@ -1270,6 +1367,9 @@ const routeTop = page => page.evaluate(() => {
     await page.context().close();
   } catch (err) {
     check('the checks ran to the end', false, err.message.split('\n')[0] + (err.stack ? ' @ ' + (err.stack.split('\n').find(l => /check-screens\.js:\d+/.test(l)) || '').trim() : ''));
+    // What stood in the way of a click that timed out (Playwright's log names what "intercepts pointer events", or why it waited)
+    const why = err.message.split('\n').filter(l => /intercepts pointer events|not visible|not stable|outside of the viewport|detached/.test(l));
+    if (why.length) console.log('    ' + [...new Set(why.map(l => l.trim()))].slice(0, 3).join('\n    '));
   } finally {
     await browser.close();
     server.close();

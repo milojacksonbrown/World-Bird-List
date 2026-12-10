@@ -331,9 +331,10 @@
     const stop = e.target.closest('[data-stop]');
     if (stop && dayMarkers[Number(stop.dataset.stop)]) {
       const m = dayMarkers[Number(stop.dataset.stop)];
-      $('#day-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (!touchy()) $('#day-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
       dayMap.setView(m.getLatLng(), Math.max(dayMap.getZoom(), 11), { animate: false });   // still, so the popup can move the map to fit
-      m.openPopup();
+      openPlace(m);                                           // its pop-up, or on a phone the sheet (68-mapkit)
+      offerBack(stop.closest('li') || stop);
       return;
     }
     const base = e.target.closest('[data-base]');
@@ -438,6 +439,8 @@
     if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [28, 28], maxZoom: 13 });
     else map.setView([20, 10], 1.25);
     wheelWhenWanted(map);
+    // Fit the stops, full screen, a quieter credit (68-mapkit)
+    mapControls(map, { fit: () => (pts.length ? L.latLngBounds(pts) : null), fitMax: 13, full: $('#day-map').closest('.day-route') || $('#day-map') });
     map.createPane('daystops').style.zIndex = 450;
     // Underneath: a street map or satellite pictures (your choice, remembered); the outlines if they can't load
     let outlined = false;
@@ -460,11 +463,9 @@
       const size = 22 + 12 * Math.sqrt(s.species.length / most);           // a bigger pin for more species
       const m = L.marker([s.lat, s.lng], { pane: 'daystops', keyboard: true, title: (n + 1) + '. ' + tidyLoc(s.loc),
         icon: pinIcon(size, css('--rust'), s.lifers.length ? '#c9a227' : '#fff', n + 1, s.lifers.length ? 2.6 : 1.6) });
-      m.bindTooltip(esc((n + 1) + '. ' + tidyLoc(s.loc)) + ' · ' + num(s.species.length) + ' species', { direction: 'top' });
-      m.bindPopup(() => stopPopup(r, s, n), { maxWidth: 280 });
-      // While a stop's popup is open, its birds stand out in the sticker wall
-      m.on('popupopen', () => markWall(n));
-      m.on('popupclose', () => markWall(null));
+      if (!touchy()) m.bindTooltip(esc((n + 1) + '. ' + tidyLoc(s.loc)) + ' · ' + num(s.species.length) + ' species', { direction: 'top' });
+      // While a stop's details are open (a pop-up, or on a phone the sheet), its birds stand out in the sticker wall
+      bindPlace(m, () => stopPopup(r, s, n), { maxWidth: 280 }, { onOpen: () => markWall(n), onClose: () => markWall(null) });
       m.addTo(map);
       dayMarkers[n] = m;
     });

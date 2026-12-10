@@ -8,6 +8,19 @@ click any country on Explore's own map, then a state or county (or pick from the
 
 Explore's map has a **Map | Satellite** switch, like the trip's route: Esri's topographic map or satellite pictures underneath, remembered in your browser. The country, state and county outlines are drawn as lines over it (dark on the map, light on the pictures), so the background shows through; they still answer a click, through a see-through fill, and the place you've picked is tinted and outlined in green. The pins sit above everything, and the map now zooms in far enough (and a chosen hotspot opens close enough) to see the ground it's on.
 
+## On a phone
+
+Tested with fingers on a 390 px screen (80 new birds at 30 places), the map was hard work: a pin's pop-up ran off the top of a 260 px map and covered its zoom buttons, a tap on the land changed the whole search to that country, a country's 26 pins made 193 overlapping pairs, the buttons were 30 px (a finger needs about 44), and after a bird's 📍 there was no way back down the list. Now (`docs/js/app/68-mapkit.js`, shared with Plan my trip's map and Your trips'):
+
+- **A sheet instead of pop-ups.** With fingers, tapping a pin opens its place in a sheet along the foot of the screen, above the tab bar: its name and count first, all of it with a tap on the handle or a swipe up, closed by its ×, a swipe down, a tap on the map or Escape. The map stays free above it, and the pin (marked in green) is moved into view above the sheet. With a mouse, pins still open pop-ups.
+- **The map first.** On a phone the map is most of the screen (it was under a third), and choosing a place brings it up to the top; the country and state menus fold to one line saying where you are ("Country and state · United Kingdom").
+- **A tap on the land is offered, not taken.** "Ireland: show its birds →" appears where you tapped; a mouse click still goes straight there.
+- **Pins you can pick.** After a search the map zooms to the pins (it used to stay on the whole country, the pins bunched in a corner), and pins that would overlap are merged into a numbered circle that parts as you zoom in (tap it to zoom in). Each pin has at least 40 px to press.
+- **Buttons for fingers:** zoom, *Fit the pins* and *Full screen*, 44 px each; full screen fills the phone with the map (Escape or the button again to leave). The map's credit is an ⓘ that opens to it, and the mouse-wheel tip isn't shown to fingers.
+- **Back to the list.** After a bird's 📍 takes you up to its pin, a chip, *↓ Back to the list*, brings you back down to that bird.
+
+The screen checks test all of this at phone size, with touch (`tools/check-screens.js`, *Explore's map on a phone*).
+
 ## Hotspots in the search box
 
 - **Search any eBird hotspot.** Once you click into the search box, Lyrebird's `hotspots` job fetches eBird's list of hotspots for the state you're exploring (or the whole country, if you've only picked a country; or around you, after *Around me*), once per visit. They appear as their own group, *eBird hotspots*, beside places, birds and the pins on the map, each with how many species have been recorded there and its county. Among equally good matches, the most-birded hotspot comes first.

@@ -315,12 +315,16 @@
         <!-- Your saved places: one press back to each, with what's new since you last looked (app.js: 70-explore) -->
         <div id="explore-saved" class="explore-saved" hidden></div>
       </div>
+      <!-- The country, state and county menus: on a phone, folded to one line once a place is chosen, so the map comes sooner -->
+      <details id="explore-places" class="explore-places" open>
+        <summary>Country and state <span id="explore-places-now"></span></summary>
       <form id="explore-form" class="explore-form">
         <label>Country <select id="explore-country"></select></label>
         <label>State or province <select id="explore-state"><option value="">All of it</option></select></label>
         <label id="explore-county-box" hidden>County <select id="explore-county"><option value="">All of it</option></select></label>
         <button type="submit" class="button primary">Show new birds</button>
       </form>
+      </details>
       <!-- On wide screens the map stays in view beside the list as it scrolls (styles.css) -->
       <div class="explore-split">
         <div class="explore-mapcol">
@@ -818,6 +822,15 @@
   </footer>
 
   <!-- Libraries, at fixed versions: charts and the map -->
+  <!-- A place on a map, on a phone: along the foot of the screen, the map left free above it (app.js: 68-mapkit) -->
+  <div id="map-sheet" class="map-sheet" role="dialog" aria-label="A place on the map" hidden>
+    <div class="map-sheet-bar">
+      <button type="button" class="map-sheet-grip" aria-expanded="false" aria-label="Show all of it"><span aria-hidden="true"></span></button>
+      <button type="button" class="map-sheet-close" aria-label="Close">×</button>
+    </div>
+    <div class="map-sheet-body"></div>
+  </div>
+  <button id="map-back" type="button" class="map-back" hidden>↓ Back to the list</button>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>

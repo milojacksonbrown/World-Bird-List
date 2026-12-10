@@ -1122,9 +1122,10 @@
     const stop = e.target.closest('[data-stop]');
     if (stop && dayMarkers[Number(stop.dataset.stop)]) {
       const m = dayMarkers[Number(stop.dataset.stop)];
-      $('#day-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (!touchy()) $('#day-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
       dayMap.setView(m.getLatLng(), Math.max(dayMap.getZoom(), 11), { animate: false });   // still, so the popup can move the map to fit
-      m.openPopup();
+      openPlace(m);                                           // its pop-up, or on a phone the sheet (68-mapkit)
+      offerBack(stop.closest('li') || stop);
       return;
     }
     const base = e.target.closest('[data-base]');
@@ -1229,6 +1230,8 @@
     if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [28, 28], maxZoom: 13 });
     else map.setView([20, 10], 1.25);
     wheelWhenWanted(map);
+    // Fit the stops, full screen, a quieter credit (68-mapkit)
+    mapControls(map, { fit: () => (pts.length ? L.latLngBounds(pts) : null), fitMax: 13, full: $('#day-map').closest('.day-route') || $('#day-map') });
     map.createPane('daystops').style.zIndex = 450;
     // Underneath: a street map or satellite pictures (your choice, remembered); the outlines if they can't load
     let outlined = false;
@@ -1251,11 +1254,9 @@
       const size = 22 + 12 * Math.sqrt(s.species.length / most);           // a bigger pin for more species
       const m = L.marker([s.lat, s.lng], { pane: 'daystops', keyboard: true, title: (n + 1) + '. ' + tidyLoc(s.loc),
         icon: pinIcon(size, css('--rust'), s.lifers.length ? '#c9a227' : '#fff', n + 1, s.lifers.length ? 2.6 : 1.6) });
-      m.bindTooltip(esc((n + 1) + '. ' + tidyLoc(s.loc)) + ' · ' + num(s.species.length) + ' species', { direction: 'top' });
-      m.bindPopup(() => stopPopup(r, s, n), { maxWidth: 280 });
-      // While a stop's popup is open, its birds stand out in the sticker wall
-      m.on('popupopen', () => markWall(n));
-      m.on('popupclose', () => markWall(null));
+      if (!touchy()) m.bindTooltip(esc((n + 1) + '. ' + tidyLoc(s.loc)) + ' · ' + num(s.species.length) + ' species', { direction: 'top' });
+      // While a stop's details are open (a pop-up, or on a phone the sheet), its birds stand out in the sticker wall
+      bindPlace(m, () => stopPopup(r, s, n), { maxWidth: 280 }, { onOpen: () => markWall(n), onClose: () => markWall(null) });
       m.addTo(map);
       dayMarkers[n] = m;
     });
@@ -4963,6 +4964,190 @@
     const el = e.target.closest && e.target.closest('#bird-wheel [data-wheel], #bird-wheel [data-wheel-out]');
     if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); el.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
   });
+  // ===== Part: Maps on a phone: a sheet in place of pop-ups, bigger controls, full screen, a quieter credit. (docs/js/app/68-mapkit.js) =====
+  // Shared by Explore's map, Plan my trip's and Your trips'. Tested at phone size: a pop-up on a 260 px map ran off its
+  // top and covered the zoom buttons, a tap on the land changed the place, and the controls were 30 px (a finger needs 44).
+
+  /** Fingers, not a mouse: a phone-sized screen, or a touch screen. */
+  const touchy = () => matchMedia('(max-width: 640px)').matches || matchMedia('(pointer: coarse)').matches;
+
+  // ---------- The sheet: a place's details along the bottom of the screen, the map left free above it ----------
+  // A short card at first (the place and its count); a tap on its handle, or a swipe up, shows all of it; a swipe down,
+  // its ×, Escape or a tap on the map closes it. It sits above the phone's tab bar (or the screen's foot, full screen).
+  let sheetOn = null;                                        // { marker, onClose } while it's open
+  function openSheet(marker, html, extra) {
+    closeSheet();
+    const box = $('#map-sheet');
+    box.querySelector('.map-sheet-body').innerHTML = html;
+    box.classList.remove('full');
+    box.querySelector('.map-sheet-grip').setAttribute('aria-expanded', 'false');
+    box.hidden = false;
+    sheetOn = { marker, onClose: extra && extra.onClose };
+    const el = marker && marker.getElement && marker.getElement();
+    if (el) el.classList.add('picked');
+    placeOverlays();
+    if (extra && extra.onOpen) extra.onOpen(box);
+    keepClearOfSheet(marker);
+    box.querySelector('.map-sheet-close').focus({ preventScroll: true });
+  }
+  function closeSheet() {
+    const box = $('#map-sheet');
+    box.hidden = true;
+    if (!sheetOn) return;
+    const s = sheetOn;
+    sheetOn = null;
+    const el = s.marker && s.marker.getElement && s.marker.getElement();
+    if (el) el.classList.remove('picked');
+    placeOverlays();
+    if (s.onClose) s.onClose();
+  }
+  /** The sheet and the "Back to the list" chip: above the tab bar (none full screen), the chip above the sheet. */
+  function placeOverlays() {
+    const tabs = document.querySelector('.tab-bar'), full = document.querySelector('.map-full');
+    const foot = !full && tabs && getComputedStyle(tabs).display !== 'none' && !tabs.hidden ? Math.max(0, innerHeight - tabs.getBoundingClientRect().top) : 0;
+    const sheet = $('#map-sheet');
+    sheet.style.bottom = foot + 'px';
+    const back = $('#map-back');
+    back.style.bottom = (foot + (sheet.hidden ? 0 : sheet.offsetHeight) + 10) + 'px';
+  }
+  /** The marker the sheet is about, where it can be seen: the map brought on screen, the marker in the part above the sheet. */
+  function keepClearOfSheet(marker) {
+    const map = marker && marker._map;
+    if (!map) return;
+    let box = map.getContainer().getBoundingClientRect();
+    const sheetTop = $('#map-sheet').getBoundingClientRect().top;
+    if (box.top < 0 || Math.min(box.bottom, sheetTop) - Math.max(box.top, 0) < 180) {
+      window.scrollBy({ top: box.top - 64, behavior: 'instant' });       // the map's top near the screen's (below the sticky bar)
+      box = map.getContainer().getBoundingClientRect();
+    }
+    const top = Math.max(box.top, 0), bottom = Math.min(box.bottom, $('#map-sheet').getBoundingClientRect().top);
+    const y = box.top + map.latLngToContainerPoint(marker.getLatLng()).y;
+    if (y < top + 50 || y > bottom - 30) map.panBy([0, y - (top + bottom) / 2], { animate: true });
+  }
+  // The sheet's own controls: its ×, its handle (a tap, or a swipe up or down), Escape
+  (() => {
+    const box = $('#map-sheet');
+    const grow = on => { box.classList.toggle('full', on); box.querySelector('.map-sheet-grip').setAttribute('aria-expanded', String(on)); placeOverlays(); };
+    box.querySelector('.map-sheet-close').addEventListener('click', closeSheet);
+    box.querySelector('.map-sheet-grip').addEventListener('click', () => grow(!box.classList.contains('full')));
+    let startY = null;
+    box.querySelector('.map-sheet-bar').addEventListener('touchstart', e => { startY = e.touches[0].clientY; }, { passive: true });
+    box.querySelector('.map-sheet-bar').addEventListener('touchend', e => {
+      if (startY === null) return;
+      const dy = e.changedTouches[0].clientY - startY;
+      startY = null;
+      if (dy < -30) grow(true);
+      else if (dy > 40) { if (box.classList.contains('full')) grow(false); else closeSheet(); }
+    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetOn) closeSheet(); });
+    addEventListener('resize', () => { if (sheetOn || !$('#map-back').hidden) placeOverlays(); });
+  })();
+
+  /**
+   * A marker's details: in a pop-up with a mouse, in the sheet with fingers. html is a function (made when opened).
+   * extra: { onOpen(box), onClose() } for both (a pop-up's open and close too).
+   */
+  function bindPlace(m, html, popupOpts, extra) {
+    extra = extra || {};
+    m._placeHtml = html;
+    m._placeExtra = extra;
+    if (touchy()) m.on('click', () => openSheet(m, html(), extra));
+    else {
+      m.bindPopup(html, popupOpts);
+      if (extra.onOpen) m.on('popupopen', e => extra.onOpen(e.popup.getElement()));
+      if (extra.onClose) m.on('popupclose', extra.onClose);
+    }
+    return m;
+  }
+  /** Opens a marker's details (from a list's 📍, say): its pop-up, or the sheet. */
+  function openPlace(m) {
+    if (m.getPopup()) m.openPopup();
+    else if (m._placeHtml) openSheet(m, m._placeHtml(), m._placeExtra);
+  }
+
+  // ---------- A tap on the land: offered, not taken ----------
+  // A finger tapping the map to steady it, or ending a pan a little off, used to change the whole search to that
+  // country. With fingers, a tap now offers it ("Ireland: show its birds"); a mouse click still goes straight there.
+  function landTap(map, e, name, go) {
+    if (!touchy()) { go(); return; }
+    if (sheetOn) { closeSheet(); return; }                  // the first tap closes the sheet, as tapping away does
+    const pop = L.popup({ className: 'place-offer', closeButton: false, autoPan: false, offset: [0, -2] })
+      .setLatLng(e.latlng).setContent('<button type="button" class="place-offer-go">' + esc(name) + ': show its birds →</button>').openOn(map);
+    pop.getElement().querySelector('button').addEventListener('click', () => { map.closePopup(pop); go(); });
+  }
+
+  // ---------- Buttons on a map: fit the pins, full screen; a quieter credit; the sheet closed by a tap on the map ----------
+  /**
+   * o: { fit() -> LatLngBounds or null (what "Fit the pins" fits to; no button without it), fitMax,
+   *      full: the element that fills the screen (the map and anything laid over it) }
+   */
+  function mapControls(map, o) {
+    const Buttons = L.Control.extend({
+      options: { position: 'topleft' },
+      onAdd() {
+        const box = L.DomUtil.create('div', 'leaflet-bar map-buttons');
+        const button = (cls, label, svg, act) => {
+          const b = L.DomUtil.create('a', cls, box);
+          b.href = '#'; b.setAttribute('role', 'button'); b.title = label; b.setAttribute('aria-label', label); b.innerHTML = svg;
+          L.DomEvent.on(b, 'click', e => { L.DomEvent.preventDefault(e); L.DomEvent.stopPropagation(e); act(b); });
+          return b;
+        };
+        if (o.fit) button('map-fit', 'Fit the pins', '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5"/><circle cx="10" cy="10" r="2"/></svg>', () => {
+          const b = o.fit();
+          if (b && b.isValid()) map.fitBounds(b, { padding: [36, 36], maxZoom: o.fitMax || 12 });
+        });
+        if (o.full) button('map-full-button', 'Full screen', '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg>', b => fullScreen(map, o.full, b));
+        L.DomEvent.disableClickPropagation(box);
+        return box;
+      },
+    });
+    map.addControl(new Buttons());
+    // The credit: with fingers, an ⓘ that opens to the full credit (two lines of it took a fifth of a phone's map)
+    if (touchy()) {
+      const credit = map.getContainer().querySelector('.leaflet-control-attribution');
+      if (credit) {
+        map.getContainer().classList.add('credit-compact');
+        credit.setAttribute('title', 'Map credits');
+        credit.addEventListener('click', e => { if (e.target.closest('a')) return; map.getContainer().classList.toggle('credit-open'); });
+      }
+    }
+    map.on('click', () => { if (sheetOn && sheetOn.marker && sheetOn.marker._map === map) closeSheet(); });
+  }
+  /** The map (and what's laid over it) filling the screen, and back; Escape comes back too. */
+  function fullScreen(map, el, button) {
+    const on = !el.classList.contains('map-full');
+    el.classList.toggle('map-full', on);
+    document.body.classList.toggle('map-full-on', on);
+    if (button) { button.title = on ? 'Leave full screen' : 'Full screen'; button.setAttribute('aria-label', button.title); button.setAttribute('aria-pressed', String(on)); }
+    map.invalidateSize();
+    placeOverlays();
+    if (on) {
+      const leave = e => { if (e.key === 'Escape' && !sheetOn && el.classList.contains('map-full')) { fullScreen(map, el, button); } };
+      el._leave = leave;
+      document.addEventListener('keydown', leave);
+    } else if (el._leave) { document.removeEventListener('keydown', el._leave); el._leave = null; }
+  }
+
+  // ---------- "Back to the list": after a list's 📍 took you up to the map ----------
+  let backTo = null;
+  /** Remembers the list row to come back to, and shows the chip (on a phone, where the list is far below the map). */
+  function offerBack(row) {
+    if (!touchy() || !row) return;
+    backTo = row;
+    $('#map-back').hidden = false;
+    placeOverlays();
+  }
+  function hideBack() { backTo = null; $('#map-back').hidden = true; }
+  $('#map-back').addEventListener('click', () => {
+    const row = backTo;
+    hideBack();
+    closeSheet();
+    if (!row || !row.isConnected) return;
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
+    const focus = row.querySelector('button, a');
+    if (focus) focus.focus({ preventScroll: true });
+  });
   // ===== Part: Explore: its map, pins, search, rarities, hotspots and Around me. (docs/js/app/70-explore.js) =====
   // ---------- Explore: birds reported in a place lately that aren't on your list ----------
   // Pick a country, then a state and county if you like; Lyrebird asks eBird which species have
@@ -5054,12 +5239,12 @@
       onEachFeature: (f, layer) => {
         const cc = countryCode_(f.properties);
         layer.bindTooltip(esc(countryName(cc)), { sticky: true });
-        layer.on('click', () => exploreGo(cc));
+        layer.on('click', e => landTap(xMap, e, countryName(cc), () => exploreGo(cc, { toMap: true })));   // (with fingers: offered first)
       },
     }).addTo(xMap);
-    // A bird's name in a pin's popup goes to that bird in the list
-    xMap.on('popupopen', e => e.popup.getElement().querySelectorAll('[data-goto]').forEach(b =>
-      b.addEventListener('click', () => scrollToBird(b.dataset.goto))));
+    // Fit the pins, full screen, a quieter credit (68-mapkit); overlapping pins merged afresh at each zoom
+    mapControls(xMap, { fit: pinBounds, fitMax: 12, full: $('.explore-mapcol') });
+    xMap.on('zoomend', regroupPins);
     return true;
   }
 
@@ -5174,7 +5359,7 @@
       style: f => (f.properties.code === picked ? xLook().picked : xLook().base),
       onEachFeature: (f, layer) => {
         layer.bindTooltip(esc(f.properties.name), { sticky: true });
-        layer.on('click', () => exploreGo(codeForShape(cc, file, parent, f.properties)));
+        layer.on('click', e => landTap(xMap, e, f.properties.name, () => exploreGo(codeForShape(cc, file, parent, f.properties), { toMap: true })));
       },
     }).addTo(xMap);
     const states = xStates;
@@ -5193,13 +5378,17 @@
     if (!shape || !shape.file) {                           // no states file: just the country, outlined
       if (xStates) { xStates.remove(); xStates = null; }
       restyle(() => xWorld.setStyle(f => (countryCode_(f.properties) === cc ? xLook().picked : xLook().faded)));
-      xWorld.eachLayer(l => { if (countryCode_(l.feature.properties) === cc) xMap.fitBounds(l.getBounds(), { maxZoom: 6 }); });
+      if (xPinList.length) fitPinsIfLost();                 // this search's pins came first: they're what to show
+      else xWorld.eachLayer(l => { if (countryCode_(l.feature.properties) === cc) xMap.fitBounds(l.getBounds(), { maxZoom: 6 }); });
       return;
     }
     const layer = drawShapes(cc, shape.file, shape.parent, shape.picked);
     const a = shape.area;
     const fit = code.length > 2 && a && isFinite(a.minX) ? L.latLngBounds([a.minY, a.minX], [a.maxY, a.maxX]) : layer.getBounds();
-    if (fit.isValid()) xMap.fitBounds(fit, { padding: [16, 16], maxZoom: code.split('-').length === 3 ? 10 : 8 });
+    // The place's outline; or, if this search's pins came first (a search clears the last one's before it asks), the pins,
+    // rather than zooming back out over them
+    if (xPinList.length) fitPinsIfLost();
+    else if (fit.isValid()) xMap.fitBounds(fit, { padding: [16, 16], maxZoom: code.split('-').length === 3 ? 10 : 8 });
   }
 
   /**
@@ -5220,10 +5409,22 @@
     const shapeP = placeShape(code).catch(() => null);
     // A bird searched for: its places in this area; otherwise the area's new birds
     const searching = opts.bird ? exploreBirdSearch(code, shapeP, opts.bird) : exploreSearch(code, shapeP);
+    // On a phone: the place menus folded to one line (saying where), and, when the place was chosen from them or
+    // the map, the map brought up to the top of the screen
+    foldPlaces(code);
+    if (opts.toMap && touchy()) $('#explore-map').scrollIntoView({ block: 'start', behavior: 'smooth' });
     const shape = await shapeP;
     if (go === goRun) await showPlaceOnMap(code, shape);
     return searching;
   }
+
+  /** The country and state menus: open on a wide screen; on a phone, folded once a place is chosen, saying which. */
+  function foldPlaces(code) {
+    const box = $('#explore-places');
+    $('#explore-places-now').textContent = code ? '· ' + (code.length > 2 ? regionName(code) + ', ' : '') + countryName(code.slice(0, 2)) : '';
+    box.open = !touchy() || !code;
+  }
+  addEventListener('resize', () => { if (!touchy()) $('#explore-places').open = true; });
 
   // ---------- Sighting pins: where each new bird was last reported ----------
   // One pin per place, bigger with more new birds: an eBird hotspot, or a birder's own place (eBird's
@@ -5232,6 +5433,8 @@
   const hotspotLink = p => 'https://ebird.org/hotspot/' + encodeURIComponent(p.hotspot);
   function clearPins() {
     if (xPins) { xPins.remove(); xPins = null; }
+    closeSheet();
+    hideBack();
     xPinByKey = new Map();
     xPinList = [];
     clearBirdPins();
@@ -5246,11 +5449,15 @@
   const linksHtml = p => (p.personal ? '<p class="pin-personal">A birder\'s own eBird location, not a hotspot.</p>' : '') +
     '<p class="pin-links"><a href="' + esc(mapsLink(p)) + '" target="_blank" rel="noopener">Open in Google Maps</a>' +
     (p.hotspot ? ' · <a href="' + esc(hotspotLink(p)) + '" target="_blank" rel="noopener">eBird hotspot page</a>' : '') + '</p>';
-  /** Moves the map to a pin, opens its popup, and brings the map into view. */
+  /** Moves the map to a pin, opens its details (pop-up or sheet), and brings the map into view. */
   function goToMarker(m) {
-    $('#explore-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    xMap.setView(m.getLatLng(), Math.max(xMap.getZoom(), 8));
-    m.openPopup();
+    if (!touchy()) $('#explore-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    xMap.setView(m.getLatLng(), Math.max(xMap.getZoom(), 8), { animate: false });
+    regroupPins();
+    // Still inside a merged pin at this zoom: closer, until it stands on its own
+    for (let z = xMap.getZoom() + 1; !m._map && xPinList.length && z <= xMap.getMaxZoom(); z++) { xMap.setView(m.getLatLng(), z, { animate: false }); regroupPins(); }
+    if (!m._map) m.addTo(xMap);                              // (a bird's own pins aren't merged)
+    openPlace(m);
   }
   let pinsRare = false;                      // the pins are rarities, not new birds
   const pinWhat = n => pinsRare ? rarities(n) : 'new bird' + (n === 1 ? '' : 's');
@@ -5269,17 +5476,67 @@
     if (pins.length) $('#explore-search').placeholder = 'Another place, hotspot, bird or pin on the map';
     if (!xMap || !pins.length) return;
     const most = pins[0].birds.length;
-    xPins = L.featureGroup(pins.map(pin => {
+    pins.forEach(pin => {
       const m = L.marker([pin.lat, pin.lng], { pane: 'xpins', keyboard: true, title: pin.loc || 'A reported sighting',
         icon: pinIcon(18 + 10 * Math.sqrt(pin.birds.length / most), css('--rust') || '#9a4a26', '#fff') });
-      m.bindTooltip(esc(pin.loc || 'A reported sighting') + ': ' + num(pin.birds.length) + (pinsRare ? ' ' + rarities(pin.birds.length) : ' new'), { direction: 'top' });
-      m.bindPopup(() => pinPopup(pin, m.highlight || ''), { maxWidth: 260 });
-      m.on('popupclose', () => { m.highlight = ''; });
+      if (!touchy()) m.bindTooltip(esc(pin.loc || 'A reported sighting') + ': ' + num(pin.birds.length) + (pinsRare ? ' ' + rarities(pin.birds.length) : ' new'), { direction: 'top' });
+      bindPlace(m, () => pinPopup(pin, m.highlight || ''), { maxWidth: 260 }, { onOpen: wireGoto, onClose: () => { m.highlight = ''; } });
       xPinByKey.set(pin.key, m);
-      return m;
-    })).addTo(xMap);
-    const b = xPins.getBounds();                         // keep the map where it is if every pin is already in view
-    if (b.isValid() && !xMap.getBounds().contains(b)) xMap.fitBounds(b, { padding: [20, 20], maxZoom: 9 });
+    });
+    xPins = L.featureGroup().addTo(xMap);
+    fitPinsIfLost();
+    regroupPins();
+  }
+  /** Where the pins are (for "Fit the pins"): the bird's own places if one's shown, else the sightings. */
+  function pinBounds() {
+    if (xBirdMarkers.length) return L.latLngBounds(xBirdMarkers.map(m => m.getLatLng()));
+    return xPinList.length ? L.latLngBounds(xPinList.map(p => [p.lat, p.lng])) : null;
+  }
+  /** After a search: the map zoomed to the pins if any are out of view, or if it could come at least one step closer
+   *  and still show them all (a country's pins bunched in one corner, piling up); left alone if they already fill it. */
+  function fitPinsIfLost() {
+    const b = pinBounds();
+    if (!b || !b.isValid()) return;
+    const closer = Math.min(10, xMap.getBoundsZoom(b, false, L.point(56, 56))) - xMap.getZoom() >= 1;
+    if (!xMap.getBounds().contains(b) || closer) xMap.fitBounds(b, { padding: [28, 28], maxZoom: 10 });
+  }
+  /**
+   * Pins that would overlap at this zoom, merged into one round marker with how many places it holds; a tap zooms in
+   * until they part. (26 pins over England, seen from the whole country, made 193 overlapping pairs: no finger
+   * could pick one.) Worked out again at each zoom; the busiest places first, so a merged marker sits where most is.
+   */
+  function regroupPins() {
+    if (!xPins || !xMap) return;
+    xPins.clearLayers();
+    const z = xMap.getZoom(), R = touchy() ? 58 : 40, taken = new Set();     // (wider than a merged marker, so none touch)
+    const items = xPinList.map(p => ({ p, m: xPinByKey.get(p.key), at: xMap.project([p.lat, p.lng], z) }));
+    items.forEach((a, i) => {
+      if (taken.has(i)) return;
+      const group = [a];
+      taken.add(i);
+      items.forEach((b, j) => { if (!taken.has(j) && a.at.distanceTo(b.at) < R) { group.push(b); taken.add(j); } });
+      if (group.length === 1 || z >= xMap.getMaxZoom()) group.forEach(g => xPins.addLayer(g.m));
+      else xPins.addLayer(mergedPin(group));
+    });
+  }
+  function mergedPin(group) {
+    const birds = new Set();
+    group.forEach(g => g.p.birds.forEach(b => birds.add(b.sci)));
+    const lat = group.reduce((t, g) => t + g.p.lat, 0) / group.length, lng = group.reduce((t, g) => t + g.p.lng, 0) / group.length;
+    const size = Math.min(54, 36 + group.length * 2);
+    const label = num(group.length) + ' places, ' + num(birds.size) + ' ' + pinWhat(birds.size) + ': tap to zoom in';
+    const m = L.marker([lat, lng], { pane: 'xpins', keyboard: true, title: label, alt: label,
+      icon: L.divIcon({ className: 'pin-merged', iconSize: [size, size], html: '<span>' + num(group.length) + '</span>' }) });
+    m.on('click', () => {
+      const b = L.latLngBounds(group.map(g => [g.p.lat, g.p.lng]));
+      if (b.getNorthEast().equals(b.getSouthWest())) xMap.setView(b.getCenter(), xMap.getMaxZoom());
+      else xMap.fitBounds(b, { padding: [48, 48], maxZoom: Math.min(xMap.getMaxZoom(), xMap.getZoom() + 4) });
+    });
+    return m;
+  }
+  /** A bird's name in a pin's details goes to that bird in the list. */
+  function wireGoto(box) {
+    box.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => { closeSheet(); scrollToBird(b.dataset.goto); }));
   }
   /** A bird's 📍 button: up to the map, centred on its pin, with its popup open and the bird marked. */
   function showPin(key, sci) {
@@ -5313,9 +5570,11 @@
   function markPlaces(places, common, colour, radius) {
     clearBirdPins();
     if (!xMap || !places.length) return;
-    xBirdMarkers = places.map(p => L.marker([p.lat, p.lng], { pane: 'xpins', keyboard: true, title: p.loc || 'A reported sighting',
-      icon: pinIcon(radius * 3, colour, '#fff') }).bindTooltip(esc(p.loc || 'A reported sighting'), { direction: 'top' })
-      .bindPopup('<div class="pin-popup"><strong>' + esc(p.loc || 'A reported sighting') + '</strong><p>' + esc(common) + ' reported here ' + esc(exploreDate(p.date)) + '.</p>' + linksHtml(p) + '</div>', { maxWidth: 260 }));
+    xBirdMarkers = places.map(p => {
+      const m = L.marker([p.lat, p.lng], { pane: 'xpins', keyboard: true, title: p.loc || 'A reported sighting', icon: pinIcon(radius * 3, colour, '#fff') });
+      if (!touchy()) m.bindTooltip(esc(p.loc || 'A reported sighting'), { direction: 'top' });
+      return bindPlace(m, () => '<div class="pin-popup"><strong>' + esc(p.loc || 'A reported sighting') + '</strong><p>' + esc(common) + ' reported here ' + esc(exploreDate(p.date)) + '.</p>' + linksHtml(p) + '</div>', { maxWidth: 260 });
+    });
     xBirdPins = L.featureGroup(xBirdMarkers).addTo(xMap);
     const b = xBirdPins.getBounds();
     if (b.isValid() && !xMap.getBounds().contains(b)) xMap.fitBounds(b, { padding: [20, 20], maxZoom: 9 });
@@ -5394,9 +5653,10 @@
     const wider = e.target.closest('[data-bird-in]');
     if (wider && exploreBird) { exploreGo(wider.dataset.birdIn, { bird: exploreBird, keepSearch: true }); return; }
     const bp = e.target.closest('[data-bpin]');
-    if (bp) { const m = xBirdMarkers[Number(bp.dataset.bpin)]; if (m) goToMarker(m); return; }
+    // A 📍: up to its pin; on a phone, with a chip to come back down to this bird in the list
+    if (bp) { const m = xBirdMarkers[Number(bp.dataset.bpin)]; if (m) { goToMarker(m); offerBack(bp.closest('li')); } return; }
     const b = e.target.closest('[data-pin]');
-    if (b) showPin(b.dataset.pin, b.dataset.sci);
+    if (b) { showPin(b.dataset.pin, b.dataset.sci); offerBack(b.closest('li')); }
   });
 
   // ---------- Search for a place: any country, state or county, or a hotspot pinned on the map ----------
@@ -5505,7 +5765,7 @@
     if (x.kind === 'pin') { showPin(x.key, ''); return; }
     if (x.kind === 'hotspot') { exploreHotspot(x); return; }
     if (x.kind === 'bird') { exploreGo(pickerCode(), { bird: checklist.species[x.i], keepSearch: true }); return; }   // where it's been, in the area chosen
-    exploreGo(x.code, { keepSearch: true });
+    exploreGo(x.code, { keepSearch: true, toMap: true });
   }
   $('#explore-search').addEventListener('input', showSuggestions);
   $('#explore-search').addEventListener('keydown', e => {
@@ -5558,11 +5818,11 @@
   const pickerCode = () => $('#explore-county').value || $('#explore-state').value || $('#explore-country').value;
   // A short pause after a menu changes, so choosing a country then a state asks eBird once, not twice
   let pickerTimer = 0;
-  const pickerChanged = () => { clearTimeout(pickerTimer); pickerTimer = setTimeout(() => exploreGo(pickerCode()), 600); };
+  const pickerChanged = () => { clearTimeout(pickerTimer); pickerTimer = setTimeout(() => exploreGo(pickerCode(), { toMap: true }), 600); };
   $('#explore-country').addEventListener('change', () => { exploreCountryChanged(); pickerChanged(); });
   $('#explore-state').addEventListener('change', () => { exploreStateChanged(); pickerChanged(); });
   $('#explore-county').addEventListener('change', pickerChanged);
-  $('#explore-form').addEventListener('submit', e => { e.preventDefault(); exploreGo(pickerCode()); });
+  $('#explore-form').addEventListener('submit', e => { e.preventDefault(); exploreGo(pickerCode(), { toMap: true }); });
 
   /** A place's name as it reads mid-sentence: "the United Kingdom", "Suffolk". */
   const inSentence = code => (code.length === 2 ? countryInSentence_(code, regionName(code)) : regionName(code));
@@ -6007,6 +6267,7 @@
     ].concat(route.stops.map((s, k) => L.marker([s.lat, s.lng], { icon: pinIcon(26, css('--rust') || '#9a4a26', '#fff', k + 1), title: (k + 1) + '. ' + s.name, keyboard: true })
       .bindTooltip((k + 1) + '. ' + esc(s.name))))).addTo(planMap);
     planMap.fitBounds(planLayer.getBounds(), { padding: [24, 24] });
+    mapControls(planMap, { fit: () => planLayer.getBounds(), fitMax: 15, full: $('#plan-map') });      // fit the stops, full screen (68-mapkit)
   }
   // ===== Part: Friends: your list shared under a code, friends added by theirs, a leaderboard, what's new, their latest trips (docs/js/app/75-friends.js) =====
 

@@ -756,7 +756,8 @@ html { scroll-behavior: smooth; }
 .explore-trail .text-button { padding: 0; }
 .explore-map { isolation: isolate; height: 340px; border: 1px solid var(--rule); background: var(--sea); }
 .explore-map .leaflet-interactive:hover { fill: var(--green-soft); fill-opacity: 0.35; }
-@media (max-width: 640px) { .explore-map { height: 260px; } }
+/* On a phone the map comes first: most of the screen (it was 260 px, under a third), the list beneath */
+@media (max-width: 640px) { .explore-map { height: min(62vh, 540px); height: min(62svh, 540px); min-height: 320px; } }
 /* While eBird answers, a badge over the map's corner */
 .explore-where { position: relative; }
 .explore-loading { position: absolute; right: 10px; bottom: 10px; z-index: 1000; margin: 0; padding: 4px 10px;
@@ -2195,3 +2196,61 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 /* While the tour is on, Home sits above what follows it (the footer), so the last door's pointer isn't drawn under it */
 #home-plate:has(.tour-on) { position: relative; z-index: 41; }
 #dashboard:has(.tour-on) { z-index: 2; }        /* (the page's main area and the footer share a level; the footer, coming later, would win) */
+
+/* ---------- Maps on a phone (app.js: 68-mapkit) ---------- */
+/* The sheet: a place's details along the foot of the screen, above the tab bar, the map free above it */
+.map-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2100; max-height: 34vh; max-height: 34svh; display: flex; flex-direction: column;
+  background: var(--card); border-top: 1px solid var(--rule); border-radius: 16px 16px 0 0; box-shadow: 0 -6px 24px rgba(40, 32, 20, 0.18);
+  transition: max-height 0.2s ease; }
+.map-sheet.full { max-height: 72vh; max-height: 72svh; }
+.map-sheet[hidden] { display: none; }
+.map-sheet-bar { position: relative; display: flex; justify-content: center; align-items: center; min-height: 30px; touch-action: none; }
+.map-sheet-grip { width: 120px; height: 30px; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+.map-sheet-grip span { width: 44px; height: 5px; border-radius: 3px; background: var(--rule); }
+.map-sheet-close { position: absolute; right: 6px; top: 2px; width: 44px; height: 44px; border: 0; background: none; font-size: 1.7rem; line-height: 1; color: var(--ink-soft); cursor: pointer; }
+.map-sheet-body { overflow: auto; padding: 0 18px 14px; overscroll-behavior: contain; }
+.map-sheet-body .pin-popup strong { display: block; font: 600 1.1rem var(--serif); margin-right: 36px; }
+.map-sheet-body .pin-popup p, .map-sheet-body .pin-popup ul { margin: 6px 0; }
+.map-sheet-body .pin-bird { min-height: 36px; text-align: left; }
+.map-sheet:not(.full) .map-sheet-body { -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent); mask-image: linear-gradient(to bottom, #000 80%, transparent); }
+/* "Back to the list": a chip above the sheet (or the tab bar) */
+.map-back { position: fixed; left: 50%; transform: translateX(-50%); bottom: 80px; z-index: 2150; min-height: 44px; padding: 8px 18px; border-radius: 999px;
+  border: 1px solid var(--green); background: var(--green); color: var(--paper); font: 600 0.95rem var(--sans); box-shadow: 0 3px 12px rgba(0, 0, 0, 0.2); cursor: pointer; }
+.map-back[hidden] { display: none; }
+/* A tap on the land, offered rather than taken */
+.place-offer .leaflet-popup-content-wrapper { padding: 0; border-radius: 999px; }
+.place-offer .leaflet-popup-content { margin: 0; }
+.place-offer-go { min-height: 44px; padding: 8px 16px; border: 0; border-radius: 999px; background: var(--green); color: var(--paper); font: 600 0.95rem var(--sans); cursor: pointer; white-space: nowrap; }
+.place-offer .leaflet-popup-tip { background: var(--green); }
+/* Pins that would overlap, merged: a round marker with how many places; a tap zooms in until they part */
+.pin-merged { display: grid; place-items: center; border-radius: 50%; background: var(--rust); color: #fff; border: 3px solid #fff;
+  box-shadow: 0 0 0 4px rgba(154, 74, 38, 0.3), 0 2px 6px rgba(0, 0, 0, 0.3); font: 700 0.95rem var(--sans); }
+/* The pin whose details are open */
+.map-pin.picked svg { transform: scale(1.3); transform-origin: 50% 100%; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35)); }
+.map-pin.picked svg path { fill: var(--green); }
+.leaflet-marker-icon.picked { z-index: 1000 !important; }
+/* With fingers: a bigger area to press round each pin (at least 40 px), and 44 px buttons */
+.leaflet-touch .map-pin::after { content: ''; position: absolute; inset: -8px; }
+.leaflet-touch .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 22px; }
+.map-buttons a { display: grid !important; place-items: center; }
+.map-buttons svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.leaflet-bar.map-buttons a { width: 34px; height: 34px; }
+.leaflet-touch .leaflet-bar.map-buttons a { width: 44px; height: 44px; }
+/* The credit, with fingers: an ⓘ that opens to it */
+.credit-compact .leaflet-control-attribution { font-size: 0; cursor: pointer; padding: 0 !important; border-radius: 12px; }
+.credit-compact .leaflet-control-attribution::before { content: 'ⓘ'; display: inline-block; font-size: 16px; line-height: 26px; padding: 0 7px; color: var(--ink-soft); }
+.credit-compact.credit-open .leaflet-control-attribution { font-size: 0.7rem; padding: 2px 6px !important; }
+.credit-compact.credit-open .leaflet-control-attribution::before { content: '×'; padding: 0 6px 0 0; }
+/* The mouse-wheel tip means nothing to fingers */
+@media (pointer: coarse), (max-width: 640px) { .map-hint { display: none; } }
+/* The place menus: folded on a phone once a place is chosen; always open (and no fold line) on a wide screen */
+.explore-places > summary { cursor: pointer; font-weight: 600; color: var(--green); padding: 8px 0; min-height: 44px; display: flex; align-items: center; gap: 6px; }
+.explore-places > summary span { font-weight: 400; color: var(--ink); }
+@media (min-width: 641px) { .explore-places > summary { display: none; } }
+/* Full screen: the map (and its switch) filling the screen, above the tab bar */
+.map-full { position: fixed !important; inset: 0; z-index: 2000; margin: 0 !important; background: var(--paper); display: flex; flex-direction: column; }
+.map-full > .explore-map, .map-full > .day-map, .map-full .day-map, .map-full.plan-map, .map-full.day-map { flex: 1; height: auto !important; min-height: 0; }
+.map-full.plan-map, .map-full.day-map { height: 100% !important; }
+.map-full > figcaption { padding: 8px 12px; }
+.map-full .map-hint { display: none; }
+body.map-full-on { overflow: hidden; }

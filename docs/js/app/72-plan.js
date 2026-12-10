@@ -103,4 +103,5 @@
     ].concat(route.stops.map((s, k) => L.marker([s.lat, s.lng], { icon: pinIcon(26, css('--rust') || '#9a4a26', '#fff', k + 1), title: (k + 1) + '. ' + s.name, keyboard: true })
       .bindTooltip((k + 1) + '. ' + esc(s.name))))).addTo(planMap);
     planMap.fitBounds(planLayer.getBounds(), { padding: [24, 24] });
+    mapControls(planMap, { fit: () => planLayer.getBounds(), fitMax: 15, full: $('#plan-map') });      // fit the stops, full screen (68-mapkit)
   }
