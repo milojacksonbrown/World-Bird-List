@@ -76,6 +76,23 @@ function problems(L, o) {
     const b = parts.reduce((a, p) => ({ x: Math.min(a.x, p.x), y: Math.min(a.y, p.y), w: Math.max(a.x + a.w, p.x + p.w) - Math.min(a.x, p.x), h: Math.max(a.y + a.h, p.y + p.h) - Math.min(a.y, p.y) }));
     inside(b, name.text); boxes.push([b, name.text]);
   });
+  // The numbered key: each badge sits on its sticker, big enough to read; each entry's name whole, its number before it
+  L.items.forEach(it => {
+    if (!it.badge) return;
+    const b = it.badge, st = it.sticker;
+    if (b.f < o.minFont - 1e-9) out.push('number ' + b.n + ' too small');
+    if (b.y - b.f * 0.8 < st.cy + st.s / 2 - 0.5) out.push('number ' + b.n + ' over its sticker');
+    const w = String(b.n).length * 0.6 * b.f, nb = { x: b.cx - w / 2, y: b.y - b.f * 0.8, w, h: b.f };
+    inside(nb, 'number ' + b.n); boxes.push([nb, 'number ' + b.n]);
+  });
+  (L.keyItems || []).forEach(e => {
+    const name = groups[e.gi].items[e.k], t = e.text, width = t.w * 100 / t.f;
+    if (!name.words.every(w => w <= width) || wrapCount(name.words, name.space, width) > t.lines) out.push('key: ' + name.text + ' is cut short');
+    if (t.f < o.minFont - 1e-9) out.push('key: ' + name.text + ' is too small');
+    const lines = wrapCount(name.words, name.space, width), used = Math.min(t.w, measure(name.text) * t.f / 100);
+    const b = { x: e.numX - e.numW, y: t.y - t.f * 0.8, w: t.x + used - (e.numX - e.numW), h: t.f * 0.8 + (lines - 1) * t.lh + t.f * 0.25 };
+    inside(b, 'key: ' + name.text); boxes.push([b, 'key: ' + name.text]);
+  });
   // Nothing overlaps (a hair of give, for rounding)
   for (let a = 0; a < boxes.length && out.length < 5; a++) for (let b = a + 1; b < boxes.length; b++) {
     const [p, pn] = boxes[a], [q, qn] = boxes[b];
@@ -160,4 +177,32 @@ test('with scientific names: each fits too, under its bird or after its name, wh
     assert.ok(L.items.every(it => it.text.sci), n + ' birds, scientific names on');
     assert.deepEqual(problems(L, o), [], n + ' birds (' + L.mode + ')');
   }
+});
+
+test('a numbered key: stickers bigger than with names beneath, every number on its bird, every name in the key whole', () => {
+  for (const [n, paper] of [[5, 'A3'], [42, 'A3'], [90, 'A4'], [120, 'A3'], [150, 'A2']]) {     // (a key takes about 90 birds on A4, 120 on A3, 150 on A2)
+    const o = Object.assign({ groups: groupsOf(n, 4), minFont: MIN[paper], names: true, key: true, digitW: 56 }, SPACE);
+    const L = layout(o), plain = layout(Object.assign({}, o, { key: false }));
+    assert.equal(L.mode, 'key', n + ' birds');
+    assert.equal(L.keyItems.length, n);
+    assert.deepEqual([...L.items].map(it => it.badge.n).sort((a, b) => a - b), Array.from({ length: n }, (_, k) => k + 1), 'numbered 1 to ' + n);
+    // the key's numbers match the stickers' (the same bird under each number)
+    const at = new Map(L.items.map(it => [it.gi + ':' + it.k, it.badge.n]));
+    assert.ok(L.keyItems.every(e => at.get(e.gi + ':' + e.k) === e.n), 'each number is the same bird in the key');
+    assert.ok(L.size >= (plain.size || 0), n + ' birds: stickers at least as big as named beneath');
+    assert.ok(L.keyItems.every(e => e.text.y > L.keyRule), 'the key below its rule');
+    // numbered as the plate is read: each number further down its column, or in a column to the right
+    const byN = [...L.items].sort((a, b) => a.badge.n - b.badge.n);
+    assert.ok(byN.every((it, j) => !j || it.sticker.cy > byN[j - 1].sticker.cy || it.sticker.cx > byN[j - 1].sticker.cx), 'numbers follow on');
+    assert.ok([...L.keyItems].every((e, j) => e.n === j + 1), 'the key in number order');
+    assert.deepEqual(problems(L, o), [], n + ' birds, keyed');
+  }
+});
+
+test('too many birds for a key at a readable size: named the usual way instead, and it says so', () => {
+  const o = Object.assign({ groups: groupsOf(640, 4), minFont: MIN.A3, names: true, key: true, digitW: 56 }, SPACE);
+  const L = layout(o);
+  assert.equal(L.keyFallback, true);
+  assert.notEqual(L.mode, 'key');
+  assert.deepEqual(problems(L, o), []);
 });

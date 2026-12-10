@@ -664,7 +664,7 @@
           <div class="share-options">
             <div class="share-option-grid">
               <label><input type="checkbox" data-opt="families"> Group by family</label>
-              <label><input type="checkbox" data-opt="names"> Bird names</label>
+              <label class="phone-only"><input type="checkbox" data-opt="names"> Bird names</label>
               <label class="poster-only" hidden><input type="checkbox" data-opt="sci"> Scientific names</label>
               <label class="poster-only" hidden><input type="checkbox" data-opt="starOn"> Star bird</label>
               <label><input type="checkbox" data-opt="circles"> Circles</label>
@@ -674,6 +674,7 @@
               <label><input type="checkbox" data-opt="birdedOn"> Birded by</label>
             </div>
             <div class="share-option-row">
+              <label class="poster-only" hidden>Names <select id="share-name-mode"><option value="under">Under each bird</option><option value="key">In a numbered key</option><option value="none">None</option></select></label>
               <label>Map <select id="share-map"><option value="behind">Behind the birds</option><option value="inset">As an inset</option><option value="none">None</option></select></label>
               <label class="share-birdedby">Name <input id="share-birdedby" type="text" maxlength="40" autocomplete="name" placeholder="Your name"></label>
             </div>

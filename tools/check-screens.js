@@ -838,7 +838,7 @@ const routeTop = page => page.evaluate(() => {
       await page.evaluate(() => { Date.now = window.__realNow; });                                // time back as it was
       return soon === before && later === before + 1 && (await page.locator('#friend-board .friend-rank').count()) === 2;
     })(), manyCount);
-    let fixesArrived = false, syncLine = '';
+    let fixesArrived = false, syncLine = '', gamesWhy = '';
     check('games finished on your other device show as done here (Home and Test yourself), and this device\'s are sent back', await (async () => {
       const games = ['lifelist.dailyQuiz', 'lifelist.gissDays', 'lifelist.gissStreak', 'lifelist.notesDays', 'lifelist.share', 'lifelist.fixes', 'lifelist.fixesAt'];
       const had = await page.evaluate(keys => Object.fromEntries(keys.map(k => [k, localStorage.getItem(k)])), games);
@@ -869,8 +869,9 @@ const routeTop = page => page.evaluate(() => {
       await page.evaluate(had => { Date.now = window.__realNow; Object.entries(had).forEach(([k, v]) => v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v)); }, had);
       otherGames = null;
       await goTo(page, 'friends-plate');
+      gamesWhy = JSON.stringify({ home, quiz: /Done today: 7 out of 10/.test(quizText), sentBack, kept: !!keptSent, today });
       return home && /Done today: 7 out of 10/.test(quizText) && sentBack;
-    })());
+    })(), gamesWhy);
     check('name fixes made on your other device arrive here, and Friends says this device is in step', fixesArrived && /In step with your other devices/.test(syncLine), syncLine);
     check('what\'s new at their latest update is shown', /New on A test friend/.test(await page.textContent('#friend-compare')));
     const tripBadge = await page.textContent('#fbox-tab-explore .fbox-badge');

@@ -2715,10 +2715,11 @@ function posterLayout_(o) {
 
   // Big stickers with their names beneath: each family a block of whole rows, small ones side by side
   // (noHeads: every bird in one flow, no family headings: the last resort for stickers alone)
-  function grid(s, noHeads) {
-    const f = names ? Math.max(minF, Math.min(17, s * 0.16)) : 0, gap = Math.max(6, s * 0.12);
-    const textW = names ? widest2 * f / 100 / POSTER_SLACK_ + 2 : 0;
-    const cell = Math.max(s, textW) + gap, rowH = s + (names ? f * 2.4 + 8 + sciH(f) : gap);
+  // (nm: names beneath; false for stickers alone, or numbered for the key)
+  function grid(s, noHeads, nm = names) {
+    const num = nm === 'num', f = num ? Math.max(minF, Math.min(18, s * 0.22)) : nm ? Math.max(minF, Math.min(17, s * 0.16)) : 0, gap = Math.max(6, s * 0.12);
+    const textW = num ? 0 : nm ? widest2 * f / 100 / POSTER_SLACK_ + 2 : 0;
+    const cell = Math.max(s, textW) + gap, rowH = s + (num ? f * 1.3 + 6 : nm ? f * 2.4 + 8 + sciH(f) : gap);
     const blockGap = Math.max(14, cell * 0.3), lineGap = Math.max(6, s * 0.1);
     const widthAt = yy => (yy < inset.h ? W - inset.w - 24 : W);
     const heads = [], items = [];
@@ -2738,7 +2739,8 @@ function posterLayout_(o) {
       g.items.forEach(([gi, k0], j) => {
         const r = Math.floor(j / sh.perRow), cx = rowX(r) + (j % sh.perRow) * cell + (cell - gap) / 2, y = lineY + top + r * rowH;
         items.push({ gi, k: k0, sticker: { cx, cy: y + s / 2, s }, dot: null,
-          text: names ? { x: cx, y: y + s + f + 4, w: cell - gap, f, lh: f * 1.2, lines: 2, align: 'center', sci } : null });
+          text: num ? null : nm ? { x: cx, y: y + s + f + 4, w: cell - gap, f, lh: f * 1.2, lines: 2, align: 'center', sci } : null,
+          badge: num ? { cx, y: y + s + f + 2, f } : undefined });
       });
       const h = top + sh.rows * rowH;
       x += sh.w + blockGap;
@@ -2750,14 +2752,16 @@ function posterLayout_(o) {
 
   // Big stickers by family, like a field guide's plate: even columns, each family a block in whichever column is
   // shortest so far, so they end nearly level (a family wider than its column takes more rows, never more width)
-  function plate(s) {
-    const f = names ? Math.max(minF, Math.min(17, s * 0.16)) : 0, gap = Math.max(6, s * 0.12);
-    const textW = names ? widest2 * f / 100 / POSTER_SLACK_ + 2 : 0;
-    const cell = Math.max(s, textW) + gap, rowH = s + (names ? f * 2.4 + 8 + sciH(f) : gap), colGap = Math.max(20, s * 0.25), blockGap = Math.max(12, s * 0.16);
+  // (nm 'num': each bird's number beneath it, for the key, in place of its name)
+  function plate(s, nm = names) {
+    const num = nm === 'num', f = num ? Math.max(minF, Math.min(18, s * 0.22)) : nm ? Math.max(minF, Math.min(17, s * 0.16)) : 0, gap = Math.max(6, s * 0.12);
+    const textW = num ? 0 : nm ? widest2 * f / 100 / POSTER_SLACK_ + 2 : 0;
+    const cell = Math.max(s, textW) + gap, rowH = s + (num ? f * 1.3 + 6 : nm ? f * 2.4 + 8 + sciH(f) : gap), colGap = Math.max(20, s * 0.25), blockGap = Math.max(12, s * 0.16);
     let best = null;
     for (let nc = Math.floor((W + colGap) / (cell - gap + colGap)); nc >= 1; nc--) {
       const colW = (W - (nc - 1) * colGap) / nc, perRow = Math.floor((colW + gap) / cell);
       if (perRow < 1 || (perRow < 2 && nc > 1)) continue;     // at least two birds across (one-wide columns read as a list, with headings in scraps)
+      if (nc > 1 && colW < HEAD * 11) continue;                // and wide enough that a family's heading takes two lines at most, not four
       const insetX = W - inset.w - 12, colX = c => c * (colW + colGap);
       const top = c => (inset.h && colX(c) + colW > insetX ? inset.h + 12 : 0);
       const ends = Array.from({ length: nc }, (_, c) => top(c)), heads = [], items = [];
@@ -2770,12 +2774,13 @@ function posterLayout_(o) {
         g.items.forEach((_, j) => {
           const cx = x + (j % perRow) * cell + (cell - gap) / 2, y = y0 + hh + Math.floor(j / perRow) * rowH;
           items.push({ gi, k: j, sticker: { cx, cy: y + s / 2, s }, dot: null,
-            text: names ? { x: cx, y: y + s + f + 4, w: cell - gap, f, lh: f * 1.2, lines: 2, align: 'center', sci } : null });
+            text: num ? null : nm ? { x: cx, y: y + s + f + 4, w: cell - gap, f, lh: f * 1.2, lines: 2, align: 'center', sci } : null,
+            badge: num ? { cx, y: y + s + f + 2, f } : undefined });
         });
         ends[c] = y0 + hh + rows * rowH + blockGap;
       });
       const height = Math.max(...ends) - blockGap;
-      if (!best || height < best.height - 1) best = { mode: 'grid', size: s, font: f, heads, items, height };
+      if (!best || height < best.height - 1) best = { mode: 'grid', size: s, font: f, heads, items, height, cols: Array.from({ length: nc }, (_, c) => ({ x: colX(c) - 1, w: colW + 2 })) };
     }
     return best || { height: Infinity };
   }
@@ -2821,8 +2826,65 @@ function posterLayout_(o) {
   }
 
   const done = L => Object.assign(L, { fits: true, more: 0, moreAt: null });
-  // 1. Big stickers, named beneath (not below 48 units with names: smaller, a column of names reads better)
   const labelled = groups.some(g => g.label);
+
+  // A numbered key: the stickers large with a number on each, the names in a key across the foot, like a field
+  // guide's plate and the page facing it. The key's columns are balanced (they end level), its longest names wrap.
+  const digitW = o.digitW || 55, digits = String(all.length).length;
+  const order = [].concat(...groups.map((g, gi) => g.items.map((it, k) => ({ gi, k, it }))));     // numbered from 1, in plate order
+  const numberOf = new Map(order.map((e, n) => [e.gi + ':' + e.k, n + 1]));
+  function keyColumns(kf, limit, ord = order) {
+    const numW = digitW * digits * kf / 100, lead = numW + kf * 0.6, rowH = kf * 1.4, colGap = Math.max(16, kf * 1.6);
+    const nameW = (sci ? widest1 : Math.max(typical1, widest2)) * kf / 100 / POSTER_SLACK_, nc = Math.floor((W + colGap) / (lead + nameW + colGap));
+    if (nc < 1) return null;
+    const colW = (W - (nc - 1) * colGap) / nc, entries = [];
+    let c = 0, y = 0, height = 0;
+    for (const e of ord) {
+      const two = !sci && one(e.it) * kf / 100 / POSTER_SLACK_ > colW - lead, h = two ? kf * 2.6 : rowH;
+      while (y + h > limit) { c++; y = 0; if (c >= nc) return null; }
+      const x = c * (colW + colGap);
+      entries.push({ gi: e.gi, k: e.k, n: entries.length + 1, numX: x + numW, numW, text: { x: x + lead, y: y + kf, w: colW - lead, f: kf, lh: kf * 1.2, lines: two ? 2 : 1, align: 'left', sci } });
+      y += h; height = Math.max(height, y);
+    }
+    return { entries, height };
+  }
+  function keyBalanced(kf, maxH, ord = order) {
+    if (!keyColumns(kf, maxH, ord)) return null;
+    let lo = 0, hi = maxH;
+    for (let n = 0; n < 18; n++) { const mid = (lo + hi) / 2; if (keyColumns(kf, mid, ord)) hi = mid; else lo = mid; }
+    return keyColumns(kf, hi, ord);
+  }
+  function keyed() {
+    const GAP = 34;                                            // between the stickers and the key (its rule in the middle)
+    const stickersIn = room => { for (let s = 150; s >= 32; s -= 2) { const L = labelled ? plate(s, 'num') : grid(s, false, 'num'); if (L.height <= room) return L; } return null; };
+    const tries = [];
+    for (let kf = 14; kf >= minF; kf -= 0.5) {
+      const K = keyBalanced(kf, H - 40 - GAP), L = K && stickersIn(H - K.height - GAP);
+      if (L) tries.push({ kf, K, L });
+    }
+    if (!tries.length) return null;
+    // The largest key type that costs the stickers no more than a tenth of their size
+    const biggest = Math.max(...tries.map(t => t.L.size)), pick = tries.find(t => t.L.size >= biggest * 0.9), top = H - pick.K.height;
+    // Numbered as the plate is read: down each column in turn (left to right), so 1, 2, 3 follow on; the key in that order
+    const cols = pick.L.cols, colOf = it => cols.findIndex(c => it.sticker.cx >= c.x && it.sticker.cx <= c.x + c.w);
+    const read = [...pick.L.items].sort(cols ? (a, b) => colOf(a) - colOf(b) || a.sticker.cy - b.sticker.cy || a.sticker.cx - b.sticker.cx
+      : (a, b) => a.sticker.cy - b.sticker.cy || a.sticker.cx - b.sticker.cx);            // (families off: row by row)
+    read.forEach((it, n) => { it.badge.n = n + 1; });
+    const K2 = keyBalanced(pick.kf, H - pick.L.height - GAP, read.map(it => ({ gi: it.gi, k: it.k, it: groups[it.gi].items[it.k] })));
+    if (K2) { pick.K = K2; } else pick.L.items.forEach(it => { it.badge.n = numberOf.get(it.gi + ':' + it.k); });   // (if it won't refit: family order)
+    const keyTop = H - pick.K.height;
+    pick.K.entries.forEach(e => { e.text.y += keyTop; });
+    return Object.assign(pick.L, { mode: 'key', font: pick.kf, keyItems: pick.K.entries, keyRule: keyTop - GAP / 2, height: H, fits: true, more: 0, moreAt: null });
+  }
+  if (names && o.key) {
+    const K = keyed();
+    if (K) return K;
+    return Object.assign(named(), { keyFallback: true });     // too many for a key at a readable size: named the usual way
+  }
+  return named();
+
+  function named() {
+  // 1. Big stickers, named beneath (not below 48 units with names: smaller, a column of names reads better)
   for (let s = 150; s >= (names ? 48 : 16); s -= 2) { const L = labelled ? plate(s) : grid(s); if (L.height <= H) return done(L); }
   // Stickers alone and still too many: without the family headings, down to the smallest
   if (!names) {
@@ -2838,6 +2900,7 @@ function posterLayout_(o) {
   while (P.heads.length && !P.items.some(it => it.gi === P.heads[P.heads.length - 1].gi)) P.heads.pop();
   return { mode: 'list', size: 0, font: minF, heads: P.heads, items: P.items, height: H, fits: false,
     more: all.length - P.items.length, moreAt: last ? { x: last.text.x - minF * 1.1, y: last.text.y, f: minF } : null };
+  }
 }
 
 /**

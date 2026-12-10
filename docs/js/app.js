@@ -1691,13 +1691,17 @@
     const groups = opts.families
       ? familiesOf(birds, opts).map(f => ({ label: measure('600 100px ' + sans, f.name.toUpperCase()), items: f.items.map(k => name(birds[k], k)) }))
       : [{ label: null, items: birds.map(name) }];
-    const at = (paper, extra) => posterLayout_(Object.assign({ groups, names: opts.names !== false, sci: !!opts.sci, minFont: posterMinFont(paper) },
+    g.font = '700 100px ' + sans; const digitW = g.measureText('0').width;           // the key's numbers: their width, for its column
+    const at = (paper, extra) => posterLayout_(Object.assign({ groups, names: opts.names !== false, key: opts.names === 'key', sci: !!opts.sci, digitW, minFont: posterMinFont(paper) },
       space, { H: space.H + (extra || 0) }));
     const L = at(opts.paper), bigger = ['A4', 'A3', 'A2'].filter(p => PAPER[p].mm[0] >= PAPER[opts.paper].mm[0]);
     const better = L.fits ? null : bigger.slice(1).find(p => at(p).fits) || null;
     // None fits them all: would leaving off the star bird (its room going to the birds)?
     const noStar = L.fits || better || !space.spare ? null : bigger.find(p => at(p, space.spare).fits) || null;
-    return Object.assign(L, { groups: groups.filter(gr => gr.items.length), fit: { fits: L.fits, more: L.more, shown: L.items.length, better, noStar, paper: opts.paper } });
+    // A key asked for but too many birds for one here: which paper would take it
+    const keyOn = L.keyFallback ? bigger.slice(1).find(p => at(p).mode === 'key') || null : null;
+    return Object.assign(L, { groups: groups.filter(gr => gr.items.length),
+      fit: { fits: L.fits, more: L.more, shown: L.items.length, better, noStar, paper: opts.paper, keyFallback: !!L.keyFallback, keyOn } });
   }
 
   /** The inset map (poster's corner, or the phone's if chosen): the area, the route in order, numbered pins. */
@@ -1983,6 +1987,11 @@
       L.items.forEach(it => {
         const k = L.groups[it.gi].items[it.k].b, bird = birds[k];
         if (it.sticker) drawSticker(g, imgs[k], bird.lifer, areaX + it.sticker.cx, y + it.sticker.cy, it.sticker.s, col, opts.circles);
+        if (it.badge) {                                       // its number in the key, beneath it (a lifer's in the accent colour)
+          const b = it.badge;
+          g.font = '700 ' + b.f + 'px ' + sans; g.fillStyle = bird.lifer ? col('--rust') : col('--ink-soft'); g.textAlign = 'center';
+          g.fillText(String(b.n), areaX + b.cx, y + b.y); g.textAlign = 'start';
+        }
         if (it.dot && bird.lifer) { g.fillStyle = '#c9a227'; g.beginPath(); g.arc(areaX + it.dot.cx, y + it.dot.cy, it.dot.r, 0, 2 * Math.PI); g.fill(); }
         if (it.text) {
           const t = it.text;
@@ -1997,6 +2006,19 @@
           g.textAlign = 'start';
         }
       });
+      // The key: a fine rule, then each number and its name (a lifer's number in the accent colour)
+      if (L.keyItems) {
+        g.strokeStyle = col('--rule'); g.lineWidth = 1; g.beginPath(); g.moveTo(areaX, y + L.keyRule); g.lineTo(areaX + areaW, y + L.keyRule); g.stroke();
+        L.keyItems.forEach(e => {
+          const bird = birds[L.groups[e.gi].items[e.k].b], sp = checklist.species[bird.i], t = e.text;
+          g.font = '700 ' + t.f + 'px ' + sans; g.fillStyle = bird.lifer ? col('--rust') : col('--ink-soft'); g.textAlign = 'right';
+          g.fillText(String(e.n), areaX + e.numX, y + t.y); g.textAlign = 'start';
+          g.font = t.f + 'px ' + sans; g.fillStyle = col('--ink');
+          const lines = wrapText(g, sp.common, t.w, t.lines);
+          lines.forEach((line, l) => g.fillText(line, areaX + t.x, y + t.y + l * t.lh));
+          if (t.sci) { const after = g.measureText(sp.common + '  ').width; g.font = 'italic ' + t.f + 'px ' + serif; g.fillStyle = col('--ink-soft'); g.fillText(sp.sci, areaX + t.x + after, y + t.y); }
+        });
+      }
       if (L.more && L.moreAt) {
         g.fillStyle = col('--ink-soft'); g.font = 'italic ' + L.moreAt.f + 'px ' + serif;
         g.fillText('…and ' + num(L.more) + ' more', areaX + L.moreAt.x, y + L.moreAt.y);
@@ -2170,6 +2192,12 @@
       box.textContent = 'Paper set to ' + shareEdit.paper + ', so every bird is named in full (you can still choose another).';
       box.hidden = false; return;
     }
+    if (fit && fit.fits && fit.keyFallback && shareEdit && shareEdit.format === 'poster') {
+      box.classList.remove('share-fit-ok');
+      box.textContent = 'Too many birds for a numbered key at a size that can be read on ' + fit.paper + ', so they\'re named the usual way. ' +
+        (fit.keyOn ? 'On ' + fit.keyOn + ' the key fits.' : 'Show only the lifers to have a key.');
+      box.hidden = false; return;
+    }
     if (!fit || fit.fits || !shareEdit || shareEdit.format !== 'poster') { box.hidden = true; return; }
     box.textContent = 'Too many birds to name in full on ' + fit.paper + ': ' + num(fit.shown) + ' are listed, then "…and ' + num(fit.more) + ' more". ' +
       (fit.better ? 'On ' + fit.better + ' every name fits; or show only the lifers.'
@@ -2185,6 +2213,8 @@
     sw.querySelectorAll('button').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.format === e.format)); b.tabIndex = b.dataset.format === e.format ? 0 : -1; });
     $('#share-paper-box').hidden = $('#share-style-box').hidden = $('#share-orient-box').hidden = e.format !== 'poster';
     document.querySelectorAll('#share-preview .poster-only').forEach(el => { el.hidden = e.format !== 'poster'; });
+    document.querySelectorAll('#share-preview .phone-only').forEach(el => { el.hidden = e.format === 'poster'; });
+    $('#share-name-mode').value = e.names === 'key' ? 'key' : e.names === false ? 'none' : 'under';
     $('#share-paper').value = e.paper;
     $('#share-orient').value = e.orient || 'portrait';
     $('#share-style').value = e.style;
@@ -2292,6 +2322,12 @@
   });
   // A bigger paper is a bigger download, and can fit more names (the smallest text allowed is smaller on it): drawn again
   $('#share-paper').addEventListener('change', e => { if (!shareEdit) return; Object.assign(shareEdit, { paper: e.target.value, paperSet: true, paperAuto: false }); showCardOptions(); redrawShare(); });
+  // A poster's names: under each bird, in a numbered key (the stickers bigger), or none
+  $('#share-name-mode').addEventListener('change', e => {
+    if (!shareEdit) return;
+    shareEdit.names = e.target.value === 'key' ? 'key' : e.target.value === 'none' ? false : true;
+    redrawShare();
+  });
   $('#share-orient').addEventListener('change', e => { if (!shareEdit) return; shareEdit.orient = e.target.value; showCardOptions(); redrawShare(); });
   // The star bird: any bird on the trip (lifers first), or none
   $('#share-star').addEventListener('change', e => { if (!shareEdit) return; shareEdit.star = e.target.value === '' ? null : Number(e.target.value); redrawShare(); });
