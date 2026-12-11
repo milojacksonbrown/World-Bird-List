@@ -41,13 +41,53 @@
     box.querySelector('[data-ys="back"]').disabled = story.at === 0;
     box.querySelector('[data-ys="next"]').disabled = story.at === story.cards.length - 1;
     if (card.kind === 'places') drawStoryMap(card, stage.querySelector('.ys-map'));
+    fillBirds(stage);
   }
 
+  // A bird in its circle: drawn on a canvas (filled once on screen), scaled so the bird itself fits wholly inside
   const ysBird = (i, size) => {
     const sp = checklist.species[i], st = stickerFor_(sp, stickers);
-    return st ? '<img class="ys-sticker" src="' + esc(st.full) + '" alt="' + esc(sp.common) + '" width="' + size + '" height="' + size + '">'
+    return st ? '<canvas class="ys-sticker" data-ys-bird="' + i + '" role="img" aria-label="' + esc(sp.common) + '" width="' + size + '" height="' + size + '"></canvas>'
       : '<span class="ys-sticker ys-silhouette">' + birdIcon(sp.sci, sp.family, sp.order, size) + '</span>';
   };
+  /** Where the bird is in its picture (the box round everything not see-through), measured once per picture. */
+  const storyBirdBoxes = new Map();
+  function storyBirdBox(im) {
+    const key = im.src;
+    if (storyBirdBoxes.has(key)) return storyBirdBoxes.get(key);
+    let box = { x: 0, y: 0, w: im.width, h: im.height };
+    try {
+      const W = Math.min(im.width, 400), H = Math.round(im.height * W / im.width), c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const g = c.getContext('2d');
+      g.drawImage(im, 0, 0, W, H);
+      const a = g.getImageData(0, 0, W, H).data;
+      let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (a[(y * W + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 >= 0) { const k = im.width / W; box = { x: x0 * k, y: y0 * k, w: (x1 - x0 + 1) * k, h: (y1 - y0 + 1) * k }; }
+    } catch (e) { /* a picture that can't be read back: the whole of it */ }
+    storyBirdBoxes.set(key, box);
+    return box;
+  }
+  /** Draws a bird centred at cx, cy, as large as it can be with every part of it inside a circle of radius r. */
+  function fitBird(g, im, cx, cy, r) {
+    const b = storyBirdBox(im), k = (r * 0.93) / Math.hypot(b.w / 2, b.h / 2);
+    g.drawImage(im, cx - (b.x + b.w / 2) * k, cy - (b.y + b.h / 2) * k, im.width * k, im.height * k);
+  }
+  const birdPicture = async i => {
+    const st = stickerFor_(checklist.species[i], stickers);
+    return st ? (await loadImage(st.full, true)) || (await loadImage(st.thumb)) : null;
+  };
+  /** The card's birds, drawn into their circles once they're on screen (sharp at the screen's own resolution). */
+  function fillBirds(stage) {
+    stage.querySelectorAll('canvas[data-ys-bird]').forEach(async cv => {
+      const im = await birdPicture(Number(cv.dataset.ysBird));
+      if (!im || !cv.isConnected) return;
+      const size = cv.getBoundingClientRect().width || cv.width, px = Math.round(size * (window.devicePixelRatio || 1));
+      cv.width = px; cv.height = px;
+      fitBird(cv.getContext('2d'), im, px / 2, px / 2, px / 2);
+    });
+  }
   const ysDate = iso => date(new Date(iso + 'T12:00:00'));
   const ysName = i => esc(checklist.species[i].common);
   const ysNum = n => num(n);
@@ -149,8 +189,7 @@
     // Each block's height, so the whole is centred
     const imgs = {};
     await Promise.all(blocks.flatMap(b => (b.t === 'sticker' ? [b.i] : b.t === 'flock' ? b.birds : [])).map(async i => {
-      const st = stickerFor_(checklist.species[i], stickers);
-      imgs[i] = st ? (await loadImage(st.full, true)) || (await loadImage(st.thumb)) : null;
+      imgs[i] = await birdPicture(i);
     }));
     const world = blocks.some(b => b.t === 'map') ? await loadCoarseWorld().catch(() => null) : null;
     const heightOf = b => b.t === 'text' ? blockLines(g, b).length * b.lh : b.t === 'sticker' ? b.size : b.t === 'bars' ? 360 : b.t === 'map' ? 460 :
@@ -159,8 +198,10 @@
     let y = Math.max(220, (YS_H - total) / 2);
     g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     const disc = (im, i, cx, cy, size) => {
-      g.save(); g.beginPath(); g.arc(cx, cy, size / 2, 0, 2 * Math.PI); g.fillStyle = 'rgba(251,248,241,0.95)'; g.shadowColor = 'rgba(0,0,0,0.3)'; g.shadowBlur = 30; g.fill(); g.restore();
-      if (im) { const k = Math.min((size * 0.84) / im.width, (size * 0.84) / im.height); g.drawImage(im, cx - im.width * k / 2, cy - im.height * k / 2, im.width * k, im.height * k); }
+      // Plain white with a thin dark ring; the bird scaled to the square inside the circle, so none of it is cut off
+      g.save(); g.beginPath(); g.arc(cx, cy, size / 2, 0, 2 * Math.PI); g.fillStyle = '#fff'; g.shadowColor = 'rgba(0,0,0,0.3)'; g.shadowBlur = 30; g.fill(); g.restore();
+      g.beginPath(); g.arc(cx, cy, size / 2, 0, 2 * Math.PI); g.lineWidth = 4; g.strokeStyle = '#1f2a22'; g.stroke();
+      if (im) fitBird(g, im, cx, cy, size / 2);
     };
     for (const b of blocks) {
       y += b.gap || 0;

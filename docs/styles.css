@@ -2395,3 +2395,9 @@ body.map-full-on { overflow: hidden; }
   background: rgba(251, 248, 241, 0.12); color: var(--paper); font: 600 0.95rem var(--sans); cursor: pointer; }
 .ys-share svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .ys-share:disabled { opacity: 0.6; cursor: progress; }
+
+/* The story's stickers: each bird wholly inside its circle (a picture fills a square, whose corners the circle cut off:
+   now it fills the square that fits inside the circle), on plain white (the sticker's own white edge vanished into it
+   rather than showing as a band on cream), with a thin dark ring for its edge */
+.ys-sticker { padding: 0; box-sizing: border-box; background: #fff; box-shadow: 0 0 0 1.5px #1f2a22, 0 6px 18px rgba(0, 0, 0, 0.22); }
+.ys-flock .ys-sticker { padding: 0; }
