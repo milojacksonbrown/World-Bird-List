@@ -8708,7 +8708,7 @@
     const box = $('#year-story'), card = story.cards[story.at];
     box.querySelectorAll('.ys-bars span').forEach((b, k) => b.classList.toggle('done', k <= story.at));
     const stage = box.querySelector('.ys-stage');
-    stage.className = 'ys-stage ys-' + card.kind;
+    stage.className = 'ys-stage ys-kind-' + card.kind;          // (ys-kind-: "close" alone clashed with the × button's own class)
     stage.innerHTML = cardHtml(card);
     box.querySelector('.ys-count').textContent = 'Card ' + (story.at + 1) + ' of ' + story.cards.length;
     box.querySelector('[data-ys="back"]').disabled = story.at === 0;
@@ -8777,6 +8777,140 @@
       '<path class="' + (been.has(countryCode_(f.properties)) ? 'been' : '') + '" d="' + path(f.geometry) + '"/>').join('') + '</svg>';
   }
 
+  // ---------- A card as a picture, to share: story-sized (1080 × 1920), in the story's own look ----------
+  // Drawn on a canvas from the same card data (not a screenshot of the page), so it's sharp and the same on any phone.
+  const YS_W = 1080, YS_H = 1920;
+  /** What goes on a card's picture, top to bottom: text, a sticker, a bar chart, chips, a map, a table. */
+  function cardBlocks(c) {
+    const y = story.year, now = new Date().getFullYear() === y, serif = css('--serif'), sans = css('--sans');
+    const T = (text, font, colour, lh, gap) => ({ t: 'text', text: String(text), font, colour, lh, gap: gap || 0 });
+    const kick = t => T(t.toUpperCase(), '600 38px ' + sans, 'rgba(251,248,241,0.8)', 50, 0);
+    const big = t => T(t, '600 250px ' + serif, GOLD, 250, 20), name = t => T(t, '600 96px ' + serif, '#fbf8f1', 108, 30);
+    const lead = t => T(t, '58px ' + serif, '#fbf8f1', 72, 14), sub = t => T(t, '46px ' + sans, 'rgba(251,248,241,0.82)', 62, 26);
+    const sp = i => checklist.species[i];
+    switch (c.kind) {
+      case 'open': return [kick('Your year in birds'), big(String(y)), lead(num(c.species) + ' species' + (c.lifers ? ', ' + num(c.lifers) + ' new for you' : '')),
+        sub(num(c.days) + ' day' + (c.days === 1 ? '' : 's') + ' out' + (c.countries ? ' · ' + num(c.countries) + ' countr' + (c.countries === 1 ? 'y' : 'ies') : ''))];
+      case 'first': case 'last': return [kick(c.kind === 'first' ? 'Your first lifer of ' + y : now ? 'Your latest lifer' : 'Your last lifer of ' + y),
+        { t: 'sticker', i: c.i, size: 620, gap: 40 }, name(sp(c.i).common), sub(ysDate(c.date) + (c.place ? '\n' + placeLabel_(c.place) : ''))];
+      case 'bestDay': return [kick('Your best day'), big(num(c.species)), lead('species in one day'), sub(ysDate(c.date) + (c.country ? ', ' + countryName(c.country) : ''))];
+      case 'places': return [kick('Where you went'), big(num(c.countries.length)), lead('countr' + (c.countries.length === 1 ? 'y' : 'ies')),
+        { t: 'map', countries: c.countries, gap: 40 }, { t: 'chips', items: c.countries.map(countryName), gap: 30 }];
+      case 'rarest': return [kick('Your rarest lifer'), { t: 'sticker', i: c.i, size: 620, gap: 40 }, name(sp(c.i).common),
+        { t: 'pill', text: IUCN_NAMES_[c.status] || 'Least Concern', gap: 26 }, sub(ysDate(c.date))];
+      case 'months': return [kick('Your busiest month'), T(YS_MONTHS[c.busiest], '600 150px ' + serif, GOLD, 160, 20), lead(num(c.n) + ' lifer' + (c.n === 1 ? '' : 's')),
+        { t: 'bars', months: c.months, busiest: c.busiest, gap: 50 }];
+      case 'family': return [kick('The family that gave you most'), name(c.familyEn), lead(num(c.n) + ' new for you'), { t: 'flock', birds: c.birds, gap: 40 }];
+      case 'field': return [kick('Time in the field'), big(num(c.days)), lead('day' + (c.days === 1 ? '' : 's') + ' out birding'), sub(num(c.lists) + ' checklists sent to eBird')];
+      case 'friends': return [kick('You and your friends'), name(c.rank === 1 ? 'You found the most lifers' : 'You came ' + ordinal_(c.rank) + ' of ' + num(c.of)), { t: 'board', rows: c.board, gap: 40 }];
+      case 'close': return [kick('That was ' + y), big(num(c.species)), lead('species' + (c.lifers ? ' · ' + num(c.lifers) + ' lifers' : '')), sub(num(c.days) + ' days out birding')];
+      default: return [];
+    }
+  }
+  const GOLD = '#e0be5a';
+  /** Lines of a text block, wrapped to the card's width (and split at any line break in it). */
+  function blockLines(g, b) { g.font = b.font; return String(b.text).split('\n').flatMap(part => wrapText(g, part, YS_W - 160, 3)); }
+  async function drawStoryCard(c) {
+    const cv = document.createElement('canvas');
+    cv.width = YS_W; cv.height = YS_H;
+    const g = cv.getContext('2d'), sans = css('--sans');
+    g.fillStyle = css('--green') || '#1f3d2e'; g.fillRect(0, 0, YS_W, YS_H);
+    const glow = g.createRadialGradient(YS_W / 2, YS_H * 0.42, 50, YS_W / 2, YS_H * 0.42, YS_W * 0.8);
+    glow.addColorStop(0, c.kind === 'rarest' ? 'rgba(224,163,124,0.28)' : 'rgba(201,162,39,0.18)'); glow.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = glow; g.fillRect(0, 0, YS_W, YS_H);
+    const blocks = cardBlocks(c);
+    // Each block's height, so the whole is centred
+    const imgs = {};
+    await Promise.all(blocks.flatMap(b => (b.t === 'sticker' ? [b.i] : b.t === 'flock' ? b.birds : [])).map(async i => {
+      const st = stickerFor_(checklist.species[i], stickers);
+      imgs[i] = st ? (await loadImage(st.full, true)) || (await loadImage(st.thumb)) : null;
+    }));
+    const world = blocks.some(b => b.t === 'map') ? await loadCoarseWorld().catch(() => null) : null;
+    const heightOf = b => b.t === 'text' ? blockLines(g, b).length * b.lh : b.t === 'sticker' ? b.size : b.t === 'bars' ? 360 : b.t === 'map' ? 460 :
+      b.t === 'chips' ? 64 * Math.ceil(b.items.length / 3) : b.t === 'flock' ? 280 * Math.ceil(b.birds.length / 2) : b.t === 'board' ? 96 * b.rows.length : b.t === 'pill' ? 84 : 0;
+    const total = blocks.reduce((h, b) => h + (b.gap || 0) + heightOf(b), 0);
+    let y = Math.max(220, (YS_H - total) / 2);
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    const disc = (im, i, cx, cy, size) => {
+      g.save(); g.beginPath(); g.arc(cx, cy, size / 2, 0, 2 * Math.PI); g.fillStyle = 'rgba(251,248,241,0.95)'; g.shadowColor = 'rgba(0,0,0,0.3)'; g.shadowBlur = 30; g.fill(); g.restore();
+      if (im) { const k = Math.min((size * 0.84) / im.width, (size * 0.84) / im.height); g.drawImage(im, cx - im.width * k / 2, cy - im.height * k / 2, im.width * k, im.height * k); }
+    };
+    for (const b of blocks) {
+      y += b.gap || 0;
+      if (b.t === 'text') {
+        g.font = b.font; g.fillStyle = b.colour;
+        if ('letterSpacing' in g) g.letterSpacing = /^600 38px/.test(b.font) ? '8px' : '0px';
+        blockLines(g, b).forEach((line, k) => g.fillText(line, YS_W / 2, y + (k + 1) * b.lh - b.lh * 0.22));
+        if ('letterSpacing' in g) g.letterSpacing = '0px';
+        y += heightOf(b);
+      } else if (b.t === 'sticker') { disc(imgs[b.i], b.i, YS_W / 2, y + b.size / 2, b.size); y += b.size; }
+      else if (b.t === 'flock') {
+        b.birds.forEach((i, k) => disc(imgs[i], i, YS_W / 2 + (k % 2 ? 150 : -150) * (b.birds.length > 1 ? 1 : 0), y + 130 + Math.floor(k / 2) * 280, 250));
+        y += heightOf(b);
+      } else if (b.t === 'pill') {
+        g.font = '600 46px ' + sans; const w = g.measureText(b.text).width + 70;
+        g.fillStyle = 'rgba(224,163,124,0.3)'; g.beginPath(); g.roundRect(YS_W / 2 - w / 2, y, w, 76, 38); g.fill();
+        g.fillStyle = '#f4c9a8'; g.fillText(b.text, YS_W / 2, y + 54); y += 84;
+      } else if (b.t === 'bars') {
+        const most = Math.max(1, ...b.months), bw = 62, gapX = 13, x0 = (YS_W - 12 * bw - 11 * gapX) / 2;
+        b.months.forEach((n, m) => {
+          const h = Math.max(6, 280 * n / most), x = x0 + m * (bw + gapX);
+          g.fillStyle = m === b.busiest ? GOLD : 'rgba(251,248,241,0.35)'; g.beginPath(); g.roundRect(x, y + 280 - h, bw, h, [8, 8, 0, 0]); g.fill();
+          g.fillStyle = 'rgba(251,248,241,0.75)'; g.font = '600 34px ' + sans; g.fillText(YS_MONTHS[m][0], x + bw / 2, y + 330);
+        });
+        y += heightOf(b);
+      } else if (b.t === 'map') {
+        if (world) {
+          const been = new Set(b.countries), W = 900, H = 430, x0 = (YS_W - W) / 2, S = -57, N = 80;
+          const P = (lng, lat) => [x0 + (lng + 180) * W / 360, y + (N - Math.max(S, Math.min(N, lat))) * H / (N - S)];
+          world.features.forEach(f => {
+            const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : [];
+            g.beginPath();
+            polys.forEach(poly => poly.forEach(ring => ring.forEach(([lng, lat], k) => { const [px, py] = P(lng, lat); if (k) g.lineTo(px, py); else g.moveTo(px, py); })));
+            g.fillStyle = been.has(countryCode_(f.properties)) ? '#e0a37c' : 'rgba(251,248,241,0.16)'; g.fill('evenodd');
+          });
+        }
+        y += heightOf(b);
+      } else if (b.t === 'chips') {
+        g.font = '40px ' + sans;
+        for (let r = 0; r < Math.ceil(b.items.length / 3); r++) {
+          const row = b.items.slice(r * 3, r * 3 + 3), ws = row.map(t => g.measureText(t).width + 48), all = ws.reduce((a, w) => a + w, 0) + 16 * (row.length - 1);
+          let x = (YS_W - all) / 2;
+          row.forEach((t, k) => { g.fillStyle = 'rgba(251,248,241,0.14)'; g.beginPath(); g.roundRect(x, y + r * 64, ws[k], 52, 26); g.fill();
+            g.fillStyle = '#fbf8f1'; g.fillText(t, x + ws[k] / 2, y + r * 64 + 38); x += ws[k] + 16; });
+        }
+        y += heightOf(b);
+      } else if (b.t === 'board') {
+        b.rows.forEach((r, k) => {
+          const ry = y + k * 96;
+          if (r.you) { g.fillStyle = 'rgba(251,248,241,0.16)'; g.beginPath(); g.roundRect(190, ry, 700, 80, 18); g.fill(); }
+          g.font = (r.you ? '600 ' : '') + '48px ' + sans; g.fillStyle = '#fbf8f1'; g.textAlign = 'left'; g.fillText(r.name, 230, ry + 56);
+          g.textAlign = 'right'; g.fillStyle = GOLD; g.fillText(num(r.lifers), 850, ry + 56); g.textAlign = 'center';
+        });
+        y += heightOf(b);
+      }
+    }
+    // The foot: what made it
+    g.font = '600 34px ' + sans; g.fillStyle = 'rgba(251,248,241,0.6)';
+    if ('letterSpacing' in g) g.letterSpacing = '6px';
+    g.fillText('MADE WITH LIFE LIST', YS_W / 2, YS_H - 90);
+    if ('letterSpacing' in g) g.letterSpacing = '0px';
+    return cv;
+  }
+  /** Shares the card on screen as a picture (a phone's share sheet), or saves it (a computer, or where sharing a file isn't offered). */
+  async function shareStoryCard(button) {
+    if (!story) return;
+    const c = story.cards[story.at], name = 'life-list-' + story.year + '-' + c.kind + '.png';
+    button.disabled = true;
+    try {
+      const blob = await canvasBlob(await drawStoryCard(c));
+      const file = new File([blob], name, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: 'My ' + story.year + ' in birds' }); } catch (e) { /* closed the share sheet */ }
+      } else saveBlob(blob, name);
+    } finally { button.disabled = false; }
+  }
+
   // The story's controls: tap halves, swipes, keys, its buttons
   (() => {
     const box = $('#year-story'), stage = box.querySelector('.ys-stage');
@@ -8785,6 +8919,7 @@
     box.addEventListener('close', () => { story = null; });
     box.querySelector('[data-ys="back"]').addEventListener('click', () => go(-1));
     box.querySelector('[data-ys="next"]').addEventListener('click', () => go(1));
+    box.querySelector('[data-ys="share"]').addEventListener('click', e => shareStoryCard(e.currentTarget));
     stage.addEventListener('click', e => {
       const b = e.target.closest('[data-ys]');
       if (b && b.dataset.ys === 'again') { showCard(0); return; }

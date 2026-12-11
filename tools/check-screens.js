@@ -294,7 +294,7 @@ const routeTop = page => page.evaluate(() => {
       const back = await page.$eval('#year-story .ys-count', c => c.textContent);
       await page.keyboard.press('Escape');
       const closed = await page.evaluate(() => !document.querySelector('#year-story').open);
-      return cards >= 5 && /ys-open/.test(first) && /ys-first/.test(second) && back === 'Card 1 of ' + cards && closed;
+      return cards >= 5 && /ys-kind-open/.test(first) && /ys-kind-first/.test(second) && back === 'Card 1 of ' + cards && closed;
     })());
     check('How your birds are doing: your lifers by Red List category beside the world\'s, your threatened birds most at risk first, your families most at risk', await (async () => {
       await goTo(page, 'status-plate');

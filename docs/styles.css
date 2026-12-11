@@ -2306,7 +2306,7 @@ body.map-full-on { overflow: hidden; }
 .ys-bars span i { display: block; height: 100%; width: 0; background: var(--paper); transition: width 0.3s ease; }
 .ys-bars span.done i { width: 100%; }
 .ys-close { width: 44px; height: 44px; border: 0; background: none; color: var(--paper); font-size: 1.8rem; line-height: 1; cursor: pointer; }
-.ys-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px 26px; text-align: center; cursor: pointer;
+.ys-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; padding: 12px 26px; text-align: center; cursor: pointer;
   overflow-y: auto; animation: ys-in 0.35s ease; -webkit-user-select: none; user-select: none; }
 @keyframes ys-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .ys-stage { animation: none; } .ys-bars span i { transition: none; } }
@@ -2339,16 +2339,17 @@ body.map-full-on { overflow: hidden; }
 .ys-board li.you { background: rgba(251, 248, 241, 0.16); font-weight: 600; }
 .ys-board strong { color: var(--gold, #e9d9a6); }
 .ys-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 26px; width: 100%; max-width: 300px; }
-.ys-actions .button { min-height: 44px; }
+.ys-actions .button { min-height: 44px; justify-content: center; text-align: center; }
+.ys-actions .button.primary { background: var(--paper); border-color: var(--paper); color: var(--green); }      /* (green on the green card, it vanished) */
 .ys-actions .button:not(.primary) { background: transparent; color: var(--paper); border-color: rgba(251, 248, 241, 0.5); }
 .ys-nav { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px calc(10px + env(safe-area-inset-bottom, 0px)); }
 .ys-step { width: 44px; height: 44px; border: 1px solid rgba(251, 248, 241, 0.35); border-radius: 50%; background: none; color: var(--paper); font-size: 1.5rem; cursor: pointer; }
 .ys-step:disabled { opacity: 0.3; cursor: default; }
 .ys-count { font-size: 0.8rem; opacity: 0.7; }
 /* A tint for each card, so the story moves along */
-.ys-stage.ys-first, .ys-stage.ys-last { background: radial-gradient(circle at 50% 30%, rgba(201, 162, 39, 0.22), transparent 65%); }
-.ys-stage.ys-rarest { background: radial-gradient(circle at 50% 30%, rgba(224, 163, 124, 0.25), transparent 65%); }
-.ys-stage.ys-places { background: radial-gradient(circle at 50% 40%, rgba(169, 194, 178, 0.22), transparent 70%); }
+.ys-stage.ys-kind-first, .ys-stage.ys-kind-last { background: radial-gradient(circle at 50% 30%, rgba(201, 162, 39, 0.22), transparent 65%); }
+.ys-stage.ys-kind-rarest { background: radial-gradient(circle at 50% 30%, rgba(224, 163, 124, 0.25), transparent 65%); }
+.ys-stage.ys-kind-places { background: radial-gradient(circle at 50% 40%, rgba(169, 194, 178, 0.22), transparent 70%); }
 
 /* ---------- How your birds are doing (app.js: 93-status) ---------- */
 .status-lead { font: 1.15rem/1.5 var(--serif); margin: 0 0 14px; }
@@ -2377,3 +2378,20 @@ body.map-full-on { overflow: hidden; }
 .status-fam-n { font-size: 0.85rem; color: var(--ink-soft); }
 .status-fam-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--rule) 45%, transparent); overflow: hidden; }
 .status-fam-bar i { display: block; height: 100%; background: #fc7f3f; }
+
+/* Centred when it fits, from the top (and scrolling) when it doesn't: centring a too-tall card cut off its top and foot */
+.ys-stage > :first-child { margin-top: auto; }
+.ys-stage > :last-child { margin-bottom: auto; }
+/* Stickers sized to the screen's height too, so a short phone keeps the name and place in view */
+.ys-sticker { width: min(220px, 56vw, 30vh); width: min(220px, 56vw, 30svh); }
+.ys-flock .ys-sticker { width: min(110px, 26vw, 16vh); }
+@media (max-height: 700px) {
+  .ys-big { font-size: clamp(3.4rem, 16vh, 6rem); }
+  .ys-hint { margin-top: 14px; }
+  .ys-actions { margin-top: 16px; }
+  .ys-bars-chart { height: 100px; margin-top: 10px; }
+}
+.ys-share { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid rgba(251, 248, 241, 0.5); border-radius: 999px;
+  background: rgba(251, 248, 241, 0.12); color: var(--paper); font: 600 0.95rem var(--sans); cursor: pointer; }
+.ys-share svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.ys-share:disabled { opacity: 0.6; cursor: progress; }
