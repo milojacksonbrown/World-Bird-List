@@ -60,6 +60,7 @@
   function renderHome() {
     const box = $('#home-doors');
     if (!box || !current) return;
+    renderHomeStory();                          // December and January: your year in birds, as a story (92-year-story)
     const d = current.d, t = d.totals, lifer = d.lifers[0];
     const monthBefore = lifer && lifer.date ? new Date(lifer.date).getTime() - 30 * 86400000 : 0;
     const moreLifers = lifer ? d.lifers.slice(1).filter(l => l.date && new Date(l.date).getTime() >= monthBefore).length : 0;
@@ -283,7 +284,8 @@
         row('Best month', y.busiest && esc(MONTHS[y.busiest.month]) + ', ' + num(y.busiest.n) + ' lifer' + (y.busiest.n === 1 ? '' : 's')) +
         row('Countries', y.countries.length && esc(y.countries.map(countryName).join(', '))) +
       '</dl>' +
-      '<p><button type="button" class="button small" data-yib-card="' + yibYear + '-01-01|' + yibYear + '-12-31">Make a card of ' + yibYear + '</button> ' +
+      '<p><button type="button" class="button small primary" data-yib-story="' + yibYear + '">▶ Play ' + yibYear + ' as a story</button> ' +
+        '<button type="button" class="button small" data-yib-card="' + yibYear + '-01-01|' + yibYear + '-12-31">Make a card of ' + yibYear + '</button> ' +
         '<span class="ai-note">Opens the year in Your trips: its route, sticker wall and a card to save or share.</span></p>';
   }
   $('#year-in-birds').addEventListener('change', e => { if (e.target.matches('[data-yib-year]')) { yibYear = Number(e.target.value); renderYearInBirds(current.d); renderCalendar(current.d); } });

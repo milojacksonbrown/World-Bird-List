@@ -32,6 +32,16 @@
     }
     return Object.assign({ code, updated: got.updated, since: got.since, summary: got.summary }, readCache.get(key));
   }
+  /** Each friend's lifers in a year (for the year's story), from their lists as fetched this visit. */
+  function friendsYearLifers(year) {
+    return readStore(FRIENDS_KEY, []).map(f => {
+      const r = readFriend(f.code);
+      if (!r) return null;
+      let n = 0;
+      r.friend.lifers.forEach(l => { if (String(l.date).slice(0, 4) === String(year)) n++; });
+      return { name: f.name || r.friend.name, lifers: n };
+    }).filter(Boolean);
+  }
   /** True if a friend has updated since you last looked, with species added. */
   const hasNew = f => { const r = readFriend(f.code); return !!(r && r.added.length && r.updated > (f.seen || 0)); };
 

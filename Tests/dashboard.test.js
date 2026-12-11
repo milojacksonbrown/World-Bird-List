@@ -434,6 +434,75 @@ test('yearInBirds_: a year\'s totals, best day, rarest lifer, first and last lif
   assert.equal(run('yearInBirds_(D, 1999, CL2)'), null);
 });
 
+test('yearStory_: a year\'s story, its cards in order, each only when the year has something for it', () => {
+  build();
+  ctx.D = run('buildDashboard_(ROWS, loadChecklist_(DATA), FIXES)'); ctx.CL2 = run('loadChecklist_(DATA)');
+  const s = plain(run('yearStory_(D, 2024, CL2, [{ name: "Ana", lifers: 5 }, { name: "Ben", lifers: 0 }])'));
+  const kinds = s.cards.map(c => c.kind);
+  assert.deepEqual(kinds.slice(0, 2), ['open', 'first']);
+  assert.equal(kinds[kinds.length - 1], 'close');
+  assert.ok(['bestDay', 'places', 'rarest', 'months', 'field', 'last', 'friends'].every(k => kinds.includes(k)), kinds.join());
+  const open = s.cards[0];
+  assert.equal(open.year, 2024); assert.equal(open.lifers, 2); assert.equal(open.countries, 3);
+  // The first and last lifers of the year, in date order, with where
+  const first = s.cards.find(c => c.kind === 'first'), last = s.cards.find(c => c.kind === 'last');
+  assert.ok(first.date <= last.date && first.i !== last.i);
+  assert.equal(run('CL2').species[s.cards.find(c => c.kind === 'rarest').i].common, 'European Turtle Dove');
+  const months = s.cards.find(c => c.kind === 'months');
+  assert.equal(months.months.length, 12); assert.equal(months.busiest, 6); assert.equal(months.months.reduce((a, b) => a + b, 0), 2);
+  // Beside friends: those with no lifers that year left out; you ranked among the rest
+  const fr = s.cards.find(c => c.kind === 'friends');
+  assert.deepEqual(fr.board.map(x => x.name), ['Ana', 'You']); assert.equal(fr.rank, 2); assert.equal(fr.of, 2);
+  // No friends: no friends card; a year with no days out: no story
+  assert.ok(!plain(run('yearStory_(D, 2024, CL2)')).cards.some(c => c.kind === 'friends'));
+  assert.equal(run('yearStory_(D, 1999, CL2)'), null);
+});
+
+test('yearStory_: a family card only when one family gave two or more lifers, the earlier-started family winning a tie', () => {
+  ctx.CL3 = run('loadChecklist_(DATA)');
+  const lif = (i, date, fam, famEn) => ({ i, date: new Date(date + 'T12:00:00'), familyLatin: fam, family: famEn, place: 'Somewhere' });
+  ctx.DY = { lifers: [lif(0, '2025-03-01', 'Pandionidae', 'Osprey'), lif(2, '2025-04-01', 'Ardeidae', 'Herons'), lif(1, '2025-05-01', 'Ardeidae', 'Herons'),
+    lif(4, '2025-06-01', 'Corvidae', 'Crows'), lif(3, '2025-07-01', 'Corvidae', 'Crows')],
+    outings: { years: [{ year: 2025, species: 9, days: 4, lists: 6 }], days: [{ date: '2025-03-01', species: 3, country: 'GB', states: [] }], trips: [] } };
+  const fam = plain(run('yearStory_(DY, 2025, CL3)')).cards.find(c => c.kind === 'family');
+  assert.equal(fam.family, 'Ardeidae'); assert.equal(fam.n, 2); assert.deepEqual(fam.birds, [2, 1]);
+  ctx.DY.lifers = ctx.DY.lifers.slice(0, 2);                              // one lifer per family: no family card
+  assert.ok(!plain(run('yearStory_(DY, 2025, CL3)')).cards.some(c => c.kind === 'family'));
+  ctx.DY.lifers = [];                                                   // a quiet year: still a story, without the lifer cards
+  assert.deepEqual(plain(run('yearStory_(DY, 2025, CL3)')).cards.map(c => c.kind), ['open', 'bestDay', 'places', 'field', 'close']);
+});
+
+test('statusSummary_: your lifers by Red List category beside the world\'s, your threatened birds most at risk first, and your families most at risk', () => {
+  ctx.ST = run(`loadChecklist_({ version: 't', regions: [], orders: ['A'], families: [['Psittacidae', 'Parrots', 0], ['Columbidae', 'Pigeons', 0], ['Corvidae', 'Crows', 0]],
+    fields: ['sci', 'common', 'alt', 'family', 'iucn', 'code', 'regions', 'extinct'],
+    species: [['Ara a', 'Macaw A', '', 0, 'CR', 'maca', 0, 0], ['Ara b', 'Macaw B', '', 0, 'EN', 'macb', 0, 0], ['Ara c', 'Macaw C', '', 0, 'VU', 'macc', 0, 0],
+      ['Columba a', 'Dove A', '', 1, 'VU', 'dova', 0, 0], ['Columba b', 'Dove B', '', 1, 'LC', 'dovb', 0, 0], ['Corvus a', 'Crow A', '', 2, 'LC', 'crowa', 0, 0],
+      ['Corvus b', 'Crow B', '', 2, 'NT', 'crowb', 0, 0], ['Columba x', 'Dodo-ish', '', 1, 'EX', 'dodx', 0, 1]] })`);
+  const day = s => new Date(s + 'T12:00:00');
+  ctx.SL = [{ i: 2, date: day('2025-05-01') }, { i: 0, date: day('2024-01-01') }, { i: 3, date: day('2026-02-01') }, { i: 4, date: day('2026-03-01') }, { i: 6, date: day('2025-01-01') }];
+  const s = plain(run('statusSummary_(SL, ST)'));
+  const cat = c => s.cats.find(x => x.code === c);
+  assert.deepEqual([cat('CR').mine, cat('EN').mine, cat('VU').mine, cat('NT').mine, cat('LC').mine], [1, 0, 2, 1, 1]);
+  assert.deepEqual([cat('CR').world, cat('EN').world, cat('VU').world, cat('LC').world], [1, 1, 2, 2]);   // the extinct one counted nowhere
+  assert.equal(s.threatenedWorld, 4); assert.equal(s.assessed, 5);
+  // A lifer with no category yet (newly split, say) is counted apart, not lost; an extinct one is neither
+  ctx.ST.species.push(Object.assign({}, ctx.ST.species[5], { i: 8, iucn: '', sci: 'Corvus c', common: 'Crow C' }));
+  assert.equal(plain(run('statusSummary_(SL.concat([{ i: 8, date: new Date() }]), ST)')).unassessed, 1);
+  // Most at risk first; within a category, the most recent first
+  assert.deepEqual(s.threatened.map(t => [t.i, t.code]), [[0, 'CR'], [3, 'VU'], [2, 'VU']]);
+  // Families: parrots (2 of yours threatened, of 3) before pigeons (1, of 1)
+  assert.deepEqual(s.families.map(f => [f.familyEn, f.mine, f.threatened]), [['Parrots', 2, 3], ['Pigeons', 1, 1]]);
+});
+
+test('threatenedNear_: threatened birds reported near you that you haven\'t seen, most at risk first, each once', () => {
+  const reply = { species: [{ code: 'dova', loc: 'A wood', date: '2026-12-01' }, { code: 'macb', loc: 'A forest', date: '2026-11-20' }, { code: 'macb', loc: 'Again', date: '2026-11-21' },
+    { code: 'dovb', loc: 'Common', date: '2026-12-01' }, { code: 'maca', loc: 'Seen already', date: '2026-12-02' }, { code: 'nope', loc: 'Unknown', date: '2026-12-02' }] };
+  ctx.TR = reply;
+  const n = plain(run('threatenedNear_(TR, ST, new Set([0]))'));
+  assert.deepEqual(n.map(x => [x.i, x.code, x.loc]), [[1, 'EN', 'A forest'], [3, 'VU', 'A wood']]);
+  assert.deepEqual(plain(run('threatenedNear_(null, ST, new Set())')), []);
+});
+
 // ---- Your photos, family collections, the calendar, and Plan my trip ----
 test('mediaFor_: your Macaulay Library numbers for one species, newest first, each once', () => {
   ctx.CL = run('loadChecklist_(DATA)');

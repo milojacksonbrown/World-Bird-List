@@ -193,6 +193,7 @@
     renderAsk();                               // re-runs the last question on the new numbers (e.g. after a fix)
 
     renderNameFixes(d);
+    renderStatus(d);                           // How your birds are doing (93-status)
     namesCheck(d, keepPlace);                  // names to check: a pop-up first, after a new file
     quizReset();                               // a new file: back to the start screen
     restoreSubTab($('#games-tabs'));           // Quiz or Flyway, as you left it

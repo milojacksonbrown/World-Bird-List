@@ -2914,3 +2914,111 @@ function placeLabel_(loc) {
     .replace(/\s*--\s*/g, ' – ')
     .replace(/\s+/g, ' ').trim();
 }
+
+// ---------- Your year in birds, as a story: one card at a time (drawn by docs/js/app/92-year-story.js) ----------
+/**
+ * The cards of a year's story, in order, each only when the year has something for it: the year at a glance; your
+ * first lifer of it; your best day; where you went; your rarest lifer; your busiest month for lifers; the family that
+ * gave you most; your time in the field; your last lifer of it; how you did beside your friends; and a closing card.
+ * A quiet year (no lifers) still has its opening, best day, time in the field and close.
+ * @param {Array<{name:string, lifers:number}>} [friends]  each friend's lifers in the same year
+ * @return {{year:number, cards:Array<Object>}|null}  null for a year with no days out
+ */
+function yearStory_(d, year, checklist, friends) {
+  const y = yearInBirds_(d, year, checklist);
+  if (!y) return null;
+  const lifers = d.lifers.filter(l => l.date && l.date.getFullYear() === year).sort((a, b) => a.date - b.date || a.i - b.i);
+  const cards = [{ kind: 'open', year, species: y.species, lifers: y.lifers, days: y.days, countries: y.countries.length }];
+  const bird = (kind, l) => ({ kind, i: l.i, date: isoDay_(l.date), place: l.place || '' });
+  if (lifers.length) cards.push(bird('first', lifers[0]));
+  if (y.bestDay) cards.push({ kind: 'bestDay', date: y.bestDay.date, species: y.bestDay.species, country: y.bestDay.country || '' });
+  if (y.countries.length) cards.push({ kind: 'places', countries: y.countries, trips: ((d.outings || {}).trips || []).filter(t => String(t.from).slice(0, 4) === String(year)).length,
+    bestTrip: y.bestTrip ? { from: y.bestTrip.from, to: y.bestTrip.to, species: y.bestTrip.species, country: y.bestTrip.country || '' } : null });
+  if (y.rarest) cards.push({ kind: 'rarest', i: y.rarest.i, date: y.rarest.date, status: y.rarest.status });
+  if (y.busiest) {
+    const months = Array(12).fill(0);
+    lifers.forEach(l => months[l.date.getMonth()]++);
+    cards.push({ kind: 'months', months, busiest: y.busiest.month, n: y.busiest.n });
+  }
+  // The family that gave you most lifers this year (at least two); a tie goes to the one you started on first
+  const fams = new Map();
+  lifers.forEach(l => { const f = fams.get(l.familyLatin) || { family: l.familyLatin, familyEn: l.family, birds: [] }; f.birds.push(l.i); fams.set(l.familyLatin, f); });
+  const top = [...fams.values()].reduce((b, f) => (!b || f.birds.length > b.birds.length ? f : b), null);
+  if (top && top.birds.length >= 2) cards.push({ kind: 'family', family: top.family, familyEn: top.familyEn, n: top.birds.length, birds: top.birds.slice(0, 4) });
+  cards.push({ kind: 'field', days: y.days, lists: y.lists });
+  if (lifers.length > 1) cards.push(bird('last', lifers[lifers.length - 1]));
+  // Beside your friends: who found the most lifers this year (you among them), the top five
+  const others = (friends || []).filter(f => f && f.name && f.lifers > 0);
+  if (others.length) {
+    const board = others.map(f => ({ name: String(f.name), lifers: f.lifers, you: false })).concat([{ name: 'You', lifers: y.lifers, you: true }])
+      .sort((a, b) => b.lifers - a.lifers || (a.you ? -1 : b.you ? 1 : 0));
+    cards.push({ kind: 'friends', rank: board.findIndex(x => x.you) + 1, of: board.length, board: board.slice(0, 5) });
+  }
+  cards.push({ kind: 'close', year, species: y.species, lifers: y.lifers, days: y.days });
+  return { year, cards };
+}
+
+// ---------- How your birds are doing: the IUCN Red List, as it touches your list (drawn by docs/js/app/93-status.js) ----------
+// AviList gives each species' current Red List category. It doesn't say whether a population is rising or falling, so
+// this shows where your birds stand, not their trends.
+const STATUS_ORDER_ = ['CR', 'EN', 'VU', 'NT', 'LC', 'DD'];          // most at risk first; Data Deficient last
+const statusOf_ = sp => { const c = String((sp && sp.iucn) || '').split(' ')[0]; return STATUS_ORDER_.includes(c) ? c : ''; };
+
+/**
+ * Your lifers by Red List category, beside the world's living species in each; your threatened lifers (Vulnerable,
+ * Endangered, Critically Endangered), most at risk first, then the most recent; and your families most at risk:
+ * those where you've seen most threatened species, with how many of the family are threatened.
+ * @return {{cats: Array<{code, mine:number, world:number}>, threatened: Array<{i, code, date}>, threatenedWorld:number,
+ *   families: Array<{family, familyEn, mine:number, threatened:number}>, assessed:number, unassessed:number (no category yet)}}
+ */
+function statusSummary_(lifers, checklist) {
+  const cats = new Map(STATUS_ORDER_.map(c => [c, { code: c, mine: 0, world: 0 }]));
+  const famThreat = new Map();
+  checklist.species.forEach(sp => {
+    if (sp.extinct) return;
+    const c = statusOf_(sp);
+    if (c) cats.get(c).world++;
+    if (THREATENED_.test(sp.iucn || '')) famThreat.set(sp.family, (famThreat.get(sp.family) || 0) + 1);
+  });
+  const threatened = [], fam = new Map();
+  let assessed = 0, unassessed = 0;
+  (lifers || []).forEach(l => {
+    const sp = checklist.species[l.i], c = statusOf_(sp);
+    if (sp && !c && !sp.extinct) unassessed++;           // (AviList has no category yet for about 870 species, many newly split)
+    if (!sp || !c) return;
+    assessed++;
+    cats.get(c).mine++;
+    if (THREATENED_.test(sp.iucn || '')) {
+      threatened.push({ i: l.i, code: c, date: l.date ? isoDay_(l.date) : '' });
+      const f = fam.get(sp.family) || { family: sp.family, familyEn: sp.familyEn || sp.family, mine: 0, threatened: famThreat.get(sp.family) || 0 };
+      f.mine++;
+      fam.set(sp.family, f);
+    }
+  });
+  const rank = c => STATUS_ORDER_.indexOf(c);
+  threatened.sort((a, b) => rank(a.code) - rank(b.code) || (b.date > a.date ? 1 : b.date < a.date ? -1 : 0) || a.i - b.i);
+  return {
+    cats: [...cats.values()], threatened, assessed, unassessed,
+    threatenedWorld: ['CR', 'EN', 'VU'].reduce((n, c) => n + cats.get(c).world, 0),
+    families: [...fam.values()].sort((a, b) => b.mine - a.mine || b.threatened - a.threatened || a.familyEn.localeCompare(b.familyEn)).slice(0, 6),
+  };
+}
+
+/**
+ * Threatened birds reported near you (eBird's recent sightings, as Explore asks for them) that aren't on your list:
+ * most at risk first, then the nearest... eBird's list gives each species' latest report, with its place.
+ * @return {Array<{i, code, loc, date, lat, lng}>}
+ */
+function threatenedNear_(reply, checklist, seen) {
+  speciesFromKeys_([], checklist);                             // the eBird code lookup, once
+  const out = [], have = new Set();
+  ((reply && reply.species) || []).forEach(o => {
+    const i = checklist._byCode.get(o && o.code);
+    if (i === undefined || seen.has(i) || have.has(i)) return;
+    const sp = checklist.species[i];
+    if (!THREATENED_.test(sp.iucn || '')) return;
+    have.add(i);
+    out.push({ i, code: statusOf_(sp), loc: String(o.loc || ''), date: String(o.date || ''), lat: o.lat, lng: o.lng });
+  });
+  return out.sort((a, b) => STATUS_ORDER_.indexOf(a.code) - STATUS_ORDER_.indexOf(b.code) || (b.date > a.date ? 1 : b.date < a.date ? -1 : 0));
+}

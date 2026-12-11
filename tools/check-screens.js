@@ -178,7 +178,7 @@ const routeTop = page => page.evaluate(() => {
     check('a section\'s buttons are a row of Home and the groups (as the phone\'s tab bar, its group marked), then its own group\'s sections', await page.evaluate(() =>
       [...document.querySelectorAll('#section-nav .nav-group-tab')].filter(b => b.offsetParent).map(b => b.textContent.trim()).join() === 'Home,Your birds,Go birding,Play & share' &&
       document.querySelector('#section-nav .nav-group-tab.here').textContent.trim() === 'Your birds' &&
-      [...document.querySelectorAll('#section-nav a')].filter(a => a.offsetParent).map(a => a.textContent.trim()).join() === 'The count,Where in the world,Through the years,Latest lifers,Your trips,Ask your list' &&
+      [...document.querySelectorAll('#section-nav a')].filter(a => a.offsetParent).map(a => a.textContent.trim()).join() === 'The count,Where in the world,Through the years,Latest lifers,Conservation,Your trips,Ask your list' &&
       [...document.querySelectorAll('#section-pager a')].every(a => ['#world-plate', '#count-plate'].includes(a.getAttribute('href')))));
     check('another group is one click away, not through Home, and coming back carries on where you were', await (async () => {
       await page.click('#section-nav .nav-group-tab:has-text("Go birding")');
@@ -281,6 +281,28 @@ const routeTop = page => page.evaluate(() => {
     })());
     let byEar = 0, practice = '0', practised = '';
     let earWrong = 0, earCompared = 0;                     // wrong answers by ear, and those shown as two birds each with a recording
+    check('your year in birds as a story: a card at a time (the year, its first lifer, best day, rarest lifer…), on with a tap, back with ‹, closed with Escape', await (async () => {
+      await goTo(page, 'years-plate');
+      await page.click('#years-tab-year');
+      await page.click('#year-in-birds [data-yib-story]');
+      await page.waitForSelector('#year-story[open] .ys-stage', { timeout: 5000 });
+      const cards = await page.locator('#year-story .ys-bars span').count();
+      const first = await page.$eval('#year-story .ys-stage', s => s.className);
+      await page.click('#year-story .ys-stage', { position: { x: 300, y: 200 } });
+      const second = await page.$eval('#year-story .ys-stage', s => s.className);
+      await page.click('#year-story [data-ys="back"]');
+      const back = await page.$eval('#year-story .ys-count', c => c.textContent);
+      await page.keyboard.press('Escape');
+      const closed = await page.evaluate(() => !document.querySelector('#year-story').open);
+      return cards >= 5 && /ys-open/.test(first) && /ys-first/.test(second) && back === 'Card 1 of ' + cards && closed;
+    })());
+    check('How your birds are doing: your lifers by Red List category beside the world\'s, your threatened birds most at risk first, your families most at risk', await (async () => {
+      await goTo(page, 'status-plate');
+      return page.evaluate(() => /of your [\d,]+ lifers (is|are) threatened/.test(document.querySelector('.status-lead').textContent) &&
+        document.querySelectorAll('.rl-key li').length >= 6 && document.querySelectorAll('#status-body > .status-birds li').length >= 1 &&
+        document.querySelector('#status-body > .status-birds li .rl-badge').textContent !== '' && document.querySelectorAll('.status-fams li').length >= 1 &&
+        !!document.querySelector('[data-status-near]'));
+    })());
     check('Today\'s quiz: ten birds, five by picture and five by ear, then a streak; a wrong answer by ear puts each bird\'s recording under its picture', await (async () => {
       await goTo(page, 'quiz-plate');
       await page.click('#quiz-daily-start');
