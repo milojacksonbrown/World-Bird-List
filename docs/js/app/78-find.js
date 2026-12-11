@@ -39,3 +39,11 @@
   });
   // A click anywhere else closes the results
   document.addEventListener('click', e => { if (!e.target.closest('#bird-find')) findOut.hidden = true; });
+
+  // On a phone the search's hint is short ("Find a bird"): the long one was cut off mid-word ("…friends wh")
+  (() => {
+    const input = $('#bird-find-input'), long = input.placeholder, narrow = matchMedia('(max-width: 640px)');
+    const fit = () => { input.placeholder = narrow.matches ? 'Find a bird' : long; };
+    fit();
+    if (narrow.addEventListener) narrow.addEventListener('change', fit);
+  })();

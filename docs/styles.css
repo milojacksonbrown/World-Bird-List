@@ -104,7 +104,8 @@ h1 {
 .since-more { margin-top: 6px !important; font-size: 0.85rem; color: var(--ink-soft); }
 .bird-find { position: relative; max-width: 30em; margin: 8px auto 0; z-index: 30; }
 .masthead:has(.bird-find-results:not([hidden])) { z-index: 6; }   /* its results drop over the page below (and its sticky buttons) */
-.bird-find input { width: 100%; box-sizing: border-box; padding: 9px 14px; border: 1px solid var(--rule); border-radius: 999px; background: #fff; color: var(--ink); font: 1rem var(--sans); }
+.bird-find input { width: 100%; box-sizing: border-box; padding: 9px 14px 9px 38px; border: 1px solid var(--rule); border-radius: 999px; background: #fff; color: var(--ink); font: 1rem var(--sans);
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%235e574b' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='8.5' cy='8.5' r='5.5'/%3E%3Cpath d='m13 13 4 4'/%3E%3C/svg%3E") no-repeat 14px 50% / 17px 17px; }
 .bird-find-results { position: absolute; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 6px; list-style: none; max-height: 60vh; overflow: auto;
   background: var(--card); border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18); text-align: left; }
 .find-bird { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
@@ -116,7 +117,15 @@ h1 {
 .find-mine, .find-friends { font-size: 0.82rem; color: var(--ink-soft); }
 .find-none { padding: 8px; font-size: 0.9rem; color: var(--ink-soft); }
 .source-label { color: var(--ink-soft); font-style: italic; }
-.change-file { margin-left: 8px; font-size: 0.9rem; }
+/* Where the list came from: a small chip under the title (the file, and where it was kept), with Change file beside it */
+.source-line { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 10px; }
+body.loaded .source-label { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 4px 3px 9px; border: 1px solid var(--rule);
+  border-radius: 999px; background: var(--card); font-style: normal; font-size: 0.85rem; color: var(--ink); }
+.source-icon { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--green); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+.source-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; max-width: 16em; }
+.source-where { flex: none; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--green-soft) 16%, var(--card)); color: var(--green); font-size: 0.76rem; font-weight: 600; }
+body.loaded .source-label:not(:has(.source-where)) { padding-right: 10px; }
+.change-file { margin-left: 0; font-size: 0.85rem; }
 body:not(.loaded) .change-file { display: none; }
 
 /* Stickers of: your lifers / all birds (a sliding switch), and Shuffle */
@@ -645,6 +654,25 @@ body:not(.loaded) .change-file { display: none; }
   .section-nav .nav-home { display: none; }        /* the tab bar's Home does it */
 }
 @media (prefers-reduced-motion: reduce) { .section-nav a, .section-nav .nav-badge { transition: none; } }
+/* Wider screens: a row of Home and the groups (as the phone's tab bar), its own line at the top of the buttons; the
+   group's sections beneath. It replaces the old "← Home | YOUR BIRDS" start of the row. */
+.nav-groups { flex-basis: 100%; display: flex; justify-content: center; gap: 4px; margin: 0 auto 2px; }
+.nav-group-tab { display: inline-flex; align-items: center; gap: 8px; padding: 4px 14px 4px 5px; border: 1px solid transparent; border-radius: 999px;
+  background: none; color: var(--ink-soft); font: 600 0.88rem var(--sans); cursor: pointer; white-space: nowrap;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease; }
+.nav-group-tab .nav-badge { width: 28px; height: 28px; border-radius: 50%; }
+.nav-group-tab .nav-icon { width: 20px; height: 20px; }
+.nav-group-tab:hover { color: var(--green); border-color: var(--rule); background: var(--card); }
+.nav-group-tab.here { color: var(--green); background: var(--card); border-color: var(--green-soft); box-shadow: inset 0 -2px 0 var(--green); }
+.nav-group-tab:focus-visible { outline: 2px solid var(--green-soft); outline-offset: 2px; }
+@media (min-width: 760px) {
+  .section-nav .nav-home, .section-nav .nav-group { display: none; }     /* the row above does both */
+  .section-nav.stuck .nav-groups { margin-bottom: 0; }
+  .section-nav.stuck .nav-group-tab { padding: 2px 10px 2px 3px; font-size: 0.8rem; }
+  .section-nav.stuck .nav-group-tab .nav-badge { width: 24px; height: 24px; }
+}
+@media (max-width: 759px) { .nav-groups { display: none; } }       /* the tab bar at the foot does it */
+@media (prefers-reduced-motion: reduce) { .nav-group-tab { transition: none; } }
 .plate { scroll-margin-top: 76px; }
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
@@ -2107,9 +2135,12 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .game-today.played { color: var(--green); }
 /* Phones: once a list is loaded the title shrinks, so Home's doors sit higher */
 @media (max-width: 759px) {
-  body.loaded .masthead { padding-top: 14px; padding-bottom: 0; }
+  /* The title with room round it (it was pressed to the top, the signpost and the route over it), then the chip, then search */
+  body.loaded .masthead { padding-top: 30px; padding-bottom: 2px; }
   body.loaded .masthead .kicker { display: none; }
-  body.loaded .masthead h1 { font-size: 2.1rem; margin: 0; }
+  body.loaded .masthead h1 { font-size: 2.2rem; margin: 0; line-height: 1.1; }
+  body.loaded .masthead .source-line { margin-top: 8px; }
+  body.loaded .masthead .bird-find { margin-top: 12px; }
   .home-lifer .icon { width: 104px; height: 104px; }
 }
 .home-door { border-top-width: 5px; background: color-mix(in srgb, var(--accent) 7%, var(--card)); }

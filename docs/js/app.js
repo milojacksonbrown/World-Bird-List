@@ -155,9 +155,23 @@
   }
   $('#since-note').addEventListener('click', e => { if (e.target.closest('.since-close')) { $('#since-note').hidden = true; redrawTrail(); } });
 
+  /**
+   * Where the list came from, under the title: a small chip, the file's name and (if so) where it was kept, rather than
+   * a sentence ("Your life list, from MyEBirdData.csv (kept on this device)" took two lines on a phone).
+   */
+  function showSource(label) {
+    const m = String(label || '').match(/^Your life list, from (.+?)(?: \((kept on this device|from your other device)\))?$/);
+    const sample = /^Sample data/.test(label || '');
+    const file = m ? m[1] : sample ? 'Sample data' : String(label || '');
+    const where = m && m[2] ? m[2][0].toUpperCase() + m[2].slice(1) : sample ? 'The author\'s own list' : '';
+    $('#source-label').innerHTML = '<svg class="source-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.5h6.5L16 7v10.5H5z"/><path d="M11.5 2.5V7H16M7.5 11h6M7.5 14h4"/></svg>' +
+      '<span class="source-file">' + esc(file) + '</span>' + (where ? '<span class="source-where">' + esc(where) + '</span>' : '');
+    $('#source-label').title = label || '';
+  }
+
   function render(d, label, keepPlace) {
     const t = d.totals;
-    $('#source-label').textContent = label;
+    showSource(label);
     $('#bird-find').hidden = false;
     $('#stats').innerHTML = [
       // Each card's top edge says what kind of number it is (styles.css: kind-species, kind-place…).
@@ -3041,11 +3055,21 @@
         first.querySelector('.nav-badge').outerHTML + '<span class="tab-label">' + esc(g.name) + '</span></button>';
     }).join('') + '</div>';
   document.body.append(tabBar);
-  tabBar.addEventListener('click', e => {
+  // ---------- Wider screens: the same row of Home and the groups, at the top of the section buttons ----------
+  // (Before, a section's buttons offered only Home and its own group's sections, so going from Your birds to Go
+  // birding meant going back to Home first; a phone's tab bar always had them all.) Its group's sections sit below.
+  const groupRow = document.createElement('div');
+  groupRow.className = 'nav-groups';
+  groupRow.setAttribute('role', 'group');
+  groupRow.setAttribute('aria-label', 'Home and the groups');
+  groupRow.innerHTML = tabBar.querySelector('.tab-row').innerHTML.replace(/class="tab( tab-home)?"/g, (m, home) => 'class="nav-group-tab' + (home ? ' tab-home' : '') + '"')
+    .replace(/class="tab-label"/g, 'class="nav-label"');
+  $('#section-nav').prepend(groupRow);
+  [tabBar, groupRow].forEach(bar => bar.addEventListener('click', e => {
     if (e.target.closest('[data-tab-home]')) { showSection('home-plate', { push: true, scroll: true }); return; }
     const b = e.target.closest('[data-tab-group]');
     if (b) showSection(groupStart(navGroups[+b.dataset.tabGroup]), { push: true, scroll: true });
-  });
+  }));
 
   const navLinks = [...document.querySelectorAll('#section-nav a')];
   navLinks.forEach(a => { a.title = a.textContent.trim(); });    // its name as a tooltip, for when only the pictures show
@@ -3083,9 +3107,11 @@
     const hereLink = navLinks.find(a => a.classList.contains('here')), nav = $('#section-nav');     // in view, if the row scrolls sideways
     if (hereLink && nav.scrollWidth > nav.clientWidth) { const r = hereLink.getBoundingClientRect(); nav.scrollTo({ left: nav.scrollLeft + r.left - nav.getBoundingClientRect().left - nav.clientWidth / 2 + r.width / 2 }); }
     if (here) { lastIn[here.name] = id; try { localStorage.setItem(GROUP_LAST_KEY, JSON.stringify(lastIn)); } catch (e) { /* not remembered */ } }
-    tabBar.querySelectorAll('[data-tab-group]').forEach(b => { const on = navGroups[+b.dataset.tabGroup] === here; b.classList.toggle('here', on); b.toggleAttribute('aria-current', on); });
-    const home = tabBar.querySelector('[data-tab-home]');
-    home.classList.toggle('here', id === 'home-plate'); home.toggleAttribute('aria-current', id === 'home-plate');
+    [tabBar, groupRow].forEach(bar => {
+      bar.querySelectorAll('[data-tab-group]').forEach(b => { const on = navGroups[+b.dataset.tabGroup] === here; b.classList.toggle('here', on); b.toggleAttribute('aria-current', on); });
+      const home = bar.querySelector('[data-tab-home]');
+      home.classList.toggle('here', id === 'home-plate'); home.toggleAttribute('aria-current', id === 'home-plate');
+    });
     if (id === 'home-plate' || id === 'friends-plate') freshenFriends();           // friends' lists, if fetched a while ago
     if (id === 'home-plate' || id === 'quiz-plate') syncSoon();                    // games finished on your other devices
     if (id === 'home-plate' && typeof renderHome === 'function') renderHome();     // today's games and your places, as they stand now
@@ -7950,6 +7976,14 @@
   });
   // A click anywhere else closes the results
   document.addEventListener('click', e => { if (!e.target.closest('#bird-find')) findOut.hidden = true; });
+
+  // On a phone the search's hint is short ("Find a bird"): the long one was cut off mid-word ("…friends wh")
+  (() => {
+    const input = $('#bird-find-input'), long = input.placeholder, narrow = matchMedia('(max-width: 640px)');
+    const fit = () => { input.placeholder = narrow.matches ? 'Find a bird' : long; };
+    fit();
+    if (narrow.addEventListener) narrow.addEventListener('change', fit);
+  })();
   // ===== Part: Names to check, and its pop-up after a file loads. (docs/js/app/80-names-to-check.js) =====
   // ---------- Names to check: suggestions, Accept, Don't count it, Undo ----------
   const commonName = sci => { const i = checklist.bySci.get(String(sci).toLowerCase()); return i === undefined ? '' : checklist.species[i].common; };
@@ -8720,7 +8754,8 @@
       stopAt(R + 24, title.bottom + 30, 'forest');
       stopAt(R - 6, lede.bottom + 70, 'lake');
     } else {
-      stopAt(clampX(title.left - 50), title.bottom + 8, 'signpost');
+      // (beside the title, level with it: just below it, it sat on the file's chip once a list was loaded)
+      stopAt(clampX(title.left - 46), title.top + (title.bottom - title.top) * 0.55, 'signpost');
       pts.push([mid - 70, top + 4], [mid + 70, top + 8], [clampX(title.right + 36), title.top + 34]);
     }
     pts.push([out(1), parts[0].bottom - 30]);

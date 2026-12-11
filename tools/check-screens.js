@@ -175,9 +175,19 @@ const routeTop = page => page.evaluate(() => {
       await goTo(page, 'count-plate');                                   // back where the next checks start
       return sharp && lifers;
     })());
-    check('a section\'s buttons are Home and its own group\'s sections', await page.evaluate(() =>
-      [...document.querySelectorAll('#section-nav a')].filter(a => a.offsetParent).map(a => a.textContent.trim()).join() === 'Home,The count,Where in the world,Through the years,Latest lifers,Your trips,Ask your list' &&
+    check('a section\'s buttons are a row of Home and the groups (as the phone\'s tab bar, its group marked), then its own group\'s sections', await page.evaluate(() =>
+      [...document.querySelectorAll('#section-nav .nav-group-tab')].filter(b => b.offsetParent).map(b => b.textContent.trim()).join() === 'Home,Your birds,Go birding,Play & share' &&
+      document.querySelector('#section-nav .nav-group-tab.here').textContent.trim() === 'Your birds' &&
+      [...document.querySelectorAll('#section-nav a')].filter(a => a.offsetParent).map(a => a.textContent.trim()).join() === 'The count,Where in the world,Through the years,Latest lifers,Your trips,Ask your list' &&
       [...document.querySelectorAll('#section-pager a')].every(a => ['#world-plate', '#count-plate'].includes(a.getAttribute('href')))));
+    check('another group is one click away, not through Home, and coming back carries on where you were', await (async () => {
+      await page.click('#section-nav .nav-group-tab:has-text("Go birding")');
+      await page.waitForTimeout(500);
+      const there = await page.evaluate(() => location.hash === '#explore-plate' && !!document.querySelector('#explore-plate').offsetParent);
+      await page.click('#section-nav .nav-group-tab:has-text("Your birds")');
+      await page.waitForTimeout(500);
+      return there && await page.evaluate(() => location.hash === '#count-plate');
+    })());
     check('milestones are listed', (await page.locator('.milestone').count()) >= 1);
     check('the next lifer and family milestones are shown, with a goal for the year', (await page.locator('.milestone-next-card:not(.goal-card)').count()) === 2 && (await page.locator('.goal-card').count()) === 1);
     check('milestones show every kind, in date order, at first', await page.evaluate(() =>
@@ -1081,6 +1091,13 @@ const routeTop = page => page.evaluate(() => {
     await page.evaluate(() => scrollTo(0, document.querySelector('#section-nav').getBoundingClientRect().bottom + scrollY + 300));
     await page.waitForTimeout(600);
     // The tab bar at the bottom: Home and the three groups; a group opens where you were last in it
+    check('on a phone, the title has room above it, where the list came from is one tidy line (a chip), and the search box\'s hint fits', await page.evaluate(() => {
+      const h1 = document.querySelector('.masthead h1').getBoundingClientRect(), chip = document.querySelector('#source-label').getBoundingClientRect();
+      const input = document.querySelector('#bird-find-input'), c = document.createElement('canvas').getContext('2d');
+      c.font = getComputedStyle(input).font;
+      const room = input.clientWidth - parseFloat(getComputedStyle(input).paddingLeft) - parseFloat(getComputedStyle(input).paddingRight);
+      return h1.top + scrollY >= 20 && chip.height < 40 && chip.left >= 0 && chip.right <= innerWidth && chip.top > h1.bottom - 2 && c.measureText(input.placeholder).width <= room;
+    }));
     check('a phone has a tab bar of Home and the three groups at the bottom, centred, and a group carries on where you were in it', await (async () => {
       const tabs = await page.$$eval('.tab-bar .tab-label', l => l.map(x => x.textContent));
       const shown = await page.evaluate(() => { const r = document.querySelector('.tab-bar').getBoundingClientRect(); return r.height > 30 && Math.abs(r.bottom - innerHeight) < 2; });
@@ -1255,7 +1272,7 @@ const routeTop = page => page.evaluate(() => {
       let opened = false;
       for (let n = 0; n < 60 && !opened; n++) {
         await page.waitForTimeout(500);
-        opened = await page.evaluate(() => document.body.classList.contains('loaded') && /kept on this device/.test(document.body.textContent)).catch(() => false);
+        opened = await page.evaluate(() => document.body.classList.contains('loaded') && /kept on this device/i.test(document.body.textContent)).catch(() => false);
       }
       // ...with your latest lifer's sticker on Home, not its silhouette (the stickers' list once arrived after it was drawn)
       const sticker = await page.evaluate(() => !!document.querySelector('#home-doors .home-lifer .icon img')).catch(() => false);

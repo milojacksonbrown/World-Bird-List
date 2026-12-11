@@ -77,11 +77,21 @@
         first.querySelector('.nav-badge').outerHTML + '<span class="tab-label">' + esc(g.name) + '</span></button>';
     }).join('') + '</div>';
   document.body.append(tabBar);
-  tabBar.addEventListener('click', e => {
+  // ---------- Wider screens: the same row of Home and the groups, at the top of the section buttons ----------
+  // (Before, a section's buttons offered only Home and its own group's sections, so going from Your birds to Go
+  // birding meant going back to Home first; a phone's tab bar always had them all.) Its group's sections sit below.
+  const groupRow = document.createElement('div');
+  groupRow.className = 'nav-groups';
+  groupRow.setAttribute('role', 'group');
+  groupRow.setAttribute('aria-label', 'Home and the groups');
+  groupRow.innerHTML = tabBar.querySelector('.tab-row').innerHTML.replace(/class="tab( tab-home)?"/g, (m, home) => 'class="nav-group-tab' + (home ? ' tab-home' : '') + '"')
+    .replace(/class="tab-label"/g, 'class="nav-label"');
+  $('#section-nav').prepend(groupRow);
+  [tabBar, groupRow].forEach(bar => bar.addEventListener('click', e => {
     if (e.target.closest('[data-tab-home]')) { showSection('home-plate', { push: true, scroll: true }); return; }
     const b = e.target.closest('[data-tab-group]');
     if (b) showSection(groupStart(navGroups[+b.dataset.tabGroup]), { push: true, scroll: true });
-  });
+  }));
 
   const navLinks = [...document.querySelectorAll('#section-nav a')];
   navLinks.forEach(a => { a.title = a.textContent.trim(); });    // its name as a tooltip, for when only the pictures show
@@ -119,9 +129,11 @@
     const hereLink = navLinks.find(a => a.classList.contains('here')), nav = $('#section-nav');     // in view, if the row scrolls sideways
     if (hereLink && nav.scrollWidth > nav.clientWidth) { const r = hereLink.getBoundingClientRect(); nav.scrollTo({ left: nav.scrollLeft + r.left - nav.getBoundingClientRect().left - nav.clientWidth / 2 + r.width / 2 }); }
     if (here) { lastIn[here.name] = id; try { localStorage.setItem(GROUP_LAST_KEY, JSON.stringify(lastIn)); } catch (e) { /* not remembered */ } }
-    tabBar.querySelectorAll('[data-tab-group]').forEach(b => { const on = navGroups[+b.dataset.tabGroup] === here; b.classList.toggle('here', on); b.toggleAttribute('aria-current', on); });
-    const home = tabBar.querySelector('[data-tab-home]');
-    home.classList.toggle('here', id === 'home-plate'); home.toggleAttribute('aria-current', id === 'home-plate');
+    [tabBar, groupRow].forEach(bar => {
+      bar.querySelectorAll('[data-tab-group]').forEach(b => { const on = navGroups[+b.dataset.tabGroup] === here; b.classList.toggle('here', on); b.toggleAttribute('aria-current', on); });
+      const home = bar.querySelector('[data-tab-home]');
+      home.classList.toggle('here', id === 'home-plate'); home.toggleAttribute('aria-current', id === 'home-plate');
+    });
     if (id === 'home-plate' || id === 'friends-plate') freshenFriends();           // friends' lists, if fetched a while ago
     if (id === 'home-plate' || id === 'quiz-plate') syncSoon();                    // games finished on your other devices
     if (id === 'home-plate' && typeof renderHome === 'function') renderHome();     // today's games and your places, as they stand now

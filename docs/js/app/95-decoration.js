@@ -94,7 +94,8 @@
       stopAt(R + 24, title.bottom + 30, 'forest');
       stopAt(R - 6, lede.bottom + 70, 'lake');
     } else {
-      stopAt(clampX(title.left - 50), title.bottom + 8, 'signpost');
+      // (beside the title, level with it: just below it, it sat on the file's chip once a list was loaded)
+      stopAt(clampX(title.left - 46), title.top + (title.bottom - title.top) * 0.55, 'signpost');
       pts.push([mid - 70, top + 4], [mid + 70, top + 8], [clampX(title.right + 36), title.top + 34]);
     }
     pts.push([out(1), parts[0].bottom - 30]);

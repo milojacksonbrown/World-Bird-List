@@ -154,9 +154,23 @@
   }
   $('#since-note').addEventListener('click', e => { if (e.target.closest('.since-close')) { $('#since-note').hidden = true; redrawTrail(); } });
 
+  /**
+   * Where the list came from, under the title: a small chip, the file's name and (if so) where it was kept, rather than
+   * a sentence ("Your life list, from MyEBirdData.csv (kept on this device)" took two lines on a phone).
+   */
+  function showSource(label) {
+    const m = String(label || '').match(/^Your life list, from (.+?)(?: \((kept on this device|from your other device)\))?$/);
+    const sample = /^Sample data/.test(label || '');
+    const file = m ? m[1] : sample ? 'Sample data' : String(label || '');
+    const where = m && m[2] ? m[2][0].toUpperCase() + m[2].slice(1) : sample ? 'The author\'s own list' : '';
+    $('#source-label').innerHTML = '<svg class="source-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.5h6.5L16 7v10.5H5z"/><path d="M11.5 2.5V7H16M7.5 11h6M7.5 14h4"/></svg>' +
+      '<span class="source-file">' + esc(file) + '</span>' + (where ? '<span class="source-where">' + esc(where) + '</span>' : '');
+    $('#source-label').title = label || '';
+  }
+
   function render(d, label, keepPlace) {
     const t = d.totals;
-    $('#source-label').textContent = label;
+    showSource(label);
     $('#bird-find').hidden = false;
     $('#stats').innerHTML = [
       // Each card's top edge says what kind of number it is (styles.css: kind-species, kind-place…).
