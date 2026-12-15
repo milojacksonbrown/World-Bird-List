@@ -9,8 +9,25 @@
 
 const NOTES_FIRST = '2026-12-01';                       // the first day's Field notes
 
-// The birds most people know: the widest-ranging first (AviList's regions, plus eBird's visiting records)
-function gamesKnown_(checklist, n, keep) {
+// The day the games' birds changed to a fairer spread: from then on they come from data/known.json, and families take
+// turns. Days before it keep the birds they had, so no one's game changed part-way through a day
+const GAMES_SPREAD_FROM = '2026-12-18';
+
+/**
+ * The birds most people know: the first n of `known` (data/known.json, best known first; tools/build-known.js says how
+ * that's judged) that `keep` says yes to. Without `known`, as before GAMES_SPREAD_FROM: the widest-ranging first
+ * (AviList's regions, plus eBird's visiting records), which favoured petrels, waders and gulls.
+ */
+function gamesKnown_(checklist, n, keep, known) {
+  if (known) {
+    const out = [];
+    for (const sci of known) {
+      const i = checklist.bySci.get(sci.toLowerCase()), sp = checklist.species[i];
+      if (sp && !sp.extinct && (!keep || keep(sp))) out.push(i);
+      if (out.length === n) break;
+    }
+    return out;
+  }
   const reach = sp => sp.regions.length + (sp.visits || []).length;
   return checklist.species.filter(sp => !sp.extinct && (!keep || keep(sp))).sort((a, b) => reach(b) - reach(a) || a.i - b.i).slice(0, n).map(sp => sp.i);
 }
@@ -29,6 +46,25 @@ function gamesShuffle_(list, rnd) {
   return out;
 }
 
+/**
+ * The same birds with families taking turns: none comes up again within `gap` birds of its last, as far as that can be
+ * done. A family with so many left that it must start now goes next; otherwise the order given is kept to.
+ */
+function gamesSpread_(list, checklist, gap) {
+  const fam = i => checklist.species[i].family, left = list.slice(), count = new Map(), out = [];
+  left.forEach(i => count.set(fam(i), (count.get(fam(i)) || 0) + 1));
+  while (left.length) {
+    const recent = new Set(out.slice(-gap).map(fam)), free = f => !recent.has(f);
+    const pressed = [...count].filter(([f, n]) => free(f) && (n - 1) * (gap + 1) + 1 >= left.length).sort((a, b) => b[1] - a[1])[0];
+    let at = pressed ? left.findIndex(i => fam(i) === pressed[0]) : left.findIndex(i => free(fam(i)));
+    if (at < 0) at = 0;                                           // only recent families left
+    const [i] = left.splice(at, 1);
+    if (count.get(fam(i)) === 1) count.delete(fam(i)); else count.set(fam(i), count.get(fam(i)) - 1);
+    out.push(i);
+  }
+  return out;
+}
+
 /** Whole days from one ISO day to another ("2026-12-02" to "2026-12-05" is 3). */
 function gamesDays_(from, to) {
   return Math.round((new Date(to + 'T12:00:00') - new Date(from + 'T12:00:00')) / 86400000);
@@ -37,11 +73,11 @@ function gamesDays_(from, to) {
 // ---------- Field notes ----------
 
 /** The birds a day's Field notes can be: well known, with enough trait data for good clues. */
-function notesPool_(checklist, traits, hasSticker) {
+function notesPool_(checklist, traits, hasSticker, known) {
   return gamesKnown_(checklist, 500, sp => {
     const t = traits && traits.get(sp.sci);
     return !!(t && t.mass && t.habitat && t.diet && (hasSticker ? hasSticker(sp) : true));
-  });
+  }, known);
 }
 
 // Days whose bird is chosen by hand (AviList's scientific name): the first, a bird most people know. It swaps places
@@ -60,6 +96,25 @@ function notesBird_(pool, day, checklist) {
     if (from >= 0) [order[from], order[to]] = [order[to], order[from]];
   });
   return order[at(day)];
+}
+
+/**
+ * The day's mystery bird, from GAMES_SPREAD_FROM: every bird in the pool once before any comes round again, shuffled,
+ * with a week at least between two of a family, and the birds already had in December 2026 kept for last. `before` is
+ * the pool as it was, for the days before.
+ */
+function notesDaily_(pool, day, checklist, before) {
+  if (day < GAMES_SPREAD_FROM) return notesBird_(before, day, checklist);
+  if (!pool.length) return null;
+  const had = new Set();
+  for (let d = 0, n = gamesDays_(NOTES_FIRST, GAMES_SPREAD_FROM); d < n; d++) {
+    const t = new Date(NOTES_FIRST + 'T12:00:00Z');
+    t.setUTCDate(t.getUTCDate() + d);
+    had.add(notesBird_(before, t.toISOString().slice(0, 10), checklist));
+  }
+  const mixed = gamesShuffle_(pool, gamesSeed_('field notes, spread'));
+  const order = gamesSpread_(mixed.filter(i => !had.has(i)), checklist, 6).concat(mixed.filter(i => had.has(i)));
+  return order[gamesDays_(GAMES_SPREAD_FROM, day) % order.length];
 }
 
 const NOTES_HABITAT_ = { Forest: 'in forest', Woodland: 'in open woodland', Wetland: 'in wetlands', Grassland: 'in grassland', Savanna: 'in savanna',
@@ -259,8 +314,8 @@ const SIZE_MEASURES_ = [
 ];
 
 /** The birds Pecking Order uses: well known, weighed, with a sticker. */
-function sizesPool_(checklist, traits, hasSticker) {
-  return gamesKnown_(checklist, 800, sp => { const t = traits && traits.get(sp.sci); return !!(t && t.mass && (hasSticker ? hasSticker(sp) : true)); });
+function sizesPool_(checklist, traits, hasSticker, known) {
+  return gamesKnown_(checklist, 800, sp => { const t = traits && traits.get(sp.sci); return !!(t && t.mass && (hasSticker ? hasSticker(sp) : true)); }, known);
 }
 
 /**
@@ -299,10 +354,11 @@ const SILHOUETTE_POINTS = [3, 2, 1];                     // named from the shape
 /**
  * A round of GISS: n birds, each with four names to pick from, the wrong ones from other families (the
  * shape is what tells them apart).
+ * `chosen`: the birds, if they've been picked already.
  * @return {{birds: number[], options: number[][]}}
  */
-function silhouetteRound_(pool, checklist, n, rnd) {
-  const birds = gamesShuffle_(pool, rnd).slice(0, n);
+function silhouetteRound_(pool, checklist, n, rnd, chosen) {
+  const birds = chosen || gamesShuffle_(pool, rnd).slice(0, n);
   const options = birds.map(i => {
     const fam = new Set([checklist.species[i].family]), out = [i];
     for (const j of gamesShuffle_(pool, rnd)) {
@@ -316,8 +372,23 @@ function silhouetteRound_(pool, checklist, n, rnd) {
   return { birds, options };
 }
 
-/** Today's GISS: ten birds and their names to pick from, the same for everyone that day. */
-function gissDaily_(pool, checklist, day) {
+/** A practice round of GISS: n birds at random, no two of a family if the pool has enough families. */
+function gissPractice_(pool, checklist, n, rnd) {
+  return silhouetteRound_(pool, checklist, n, rnd, gamesSpread_(gamesShuffle_(pool, rnd), checklist, n - 1).slice(0, n));
+}
+
+/**
+ * Today's GISS: ten birds and their names to pick from, the same for everyone that day. From GAMES_SPREAD_FROM the
+ * pool is dealt out like a pack of cards, ten a day: no bird comes back until the pack is through, and a day's ten are
+ * ten different families. `before` is the pool as it was, for the days before.
+ */
+function gissDaily_(pool, checklist, day, before) {
+  if (before && day >= GAMES_SPREAD_FROM) {
+    const days = Math.floor(pool.length / 10), d = gamesDays_(GAMES_SPREAD_FROM, day), pack = Math.floor(d / days), at = (d % days) * 10;
+    const order = gamesSpread_(gamesShuffle_(pool, gamesSeed_('giss pack ' + pack)), checklist, 9);
+    return silhouetteRound_(pool, checklist, 10, gamesSeed_('giss names ' + day), order.slice(at, at + 10));
+  }
+  pool = before || pool;
   return silhouetteRound_(pool, checklist, 10, gamesSeed_('giss ' + day));
 }
 
@@ -497,5 +568,5 @@ function wheelRelatives_(idx, family, n) {
   return out;
 }
 
-if (typeof module !== 'undefined') module.exports = { WHEEL_GROUPS_, WHEEL_SURPRISES_, wheelData_, wheelRelatives_, treeIndex_, treeLineage_, treeMrca_, notesSplit_, notesKnown_, notesTreeFitsIdx_, notesTreeFeedback_, NOTES_FIRST, NOTES_CHOSEN_, gamesKnown_, gamesSeed_, gamesShuffle_, gamesDays_, notesPool_, notesBird_, notesClues_,
+if (typeof module !== 'undefined') module.exports = { GAMES_SPREAD_FROM, gamesSpread_, notesDaily_, gissPractice_, WHEEL_GROUPS_, WHEEL_SURPRISES_, wheelData_, wheelRelatives_, treeIndex_, treeLineage_, treeMrca_, notesSplit_, notesKnown_, notesTreeFitsIdx_, notesTreeFeedback_, NOTES_FIRST, NOTES_CHOSEN_, gamesKnown_, gamesSeed_, gamesShuffle_, gamesDays_, notesPool_, notesBird_, notesClues_,
   notesLetters_, notesFits_, notesStillFit_, NOTES_ORDER_EN_, notesGenus_, notesShared_, notesBranches_, notesDepth_, notesTreeFits_, notesReveal_, notesHidden_, notesFeedback_, notesRank_, notesPattern_, SIZE_MEASURES_, sizesPool_, sizesRound_, sizesRank_, SILHOUETTE_POINTS, silhouetteRound_, gissDaily_, gissRank_, gissPattern_, gamesGrams_ };

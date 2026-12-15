@@ -4104,6 +4104,14 @@
   const NOTES_KEY = 'lifelist.notesDays', NOTES_STREAK_KEY = 'lifelist.notesStreak', SIZES_KEY = 'lifelist.sizes', SHAPES_KEY = 'lifelist.silhouettes';
   const hasSticker = sp => !!stickerFor_(sp, stickers);
   let notesPool = null, sizesPool = null, knownPool = null;
+  let notesBefore = null, knownBefore = null;          // the daily games' birds as they were before GAMES_SPREAD_FROM (birdgames.js)
+  // The best-known birds in order (tools/build-known.js): fetched once; null if it couldn't be had, and asked for again next time
+  let knownLoading = null;
+  function loadKnown() {
+    knownLoading = knownLoading || fetch('data/known.json').then(r => (r.ok ? r.json() : null)).catch(() => null)
+      .then(k => { if (k && Array.isArray(k.species)) return k.species; knownLoading = null; return null; });
+    return knownLoading;
+  }
 
   /** The trait data and the pools of birds the games draw from (fetched once). false if the traits couldn't be had. */
   // How the bird families are related (the Open Tree of Life), for Field notes and the bird wheel: fetched once
@@ -4114,11 +4122,13 @@
     return treeLoading;
   }
   async function gamesReady() {
-    await Promise.all([loadTraits(), loadTree()]);
-    if (!traits || !traits.size) return false;
-    notesPool = notesPool || notesPool_(checklist, traits, hasSticker);
-    sizesPool = sizesPool || sizesPool_(checklist, traits, hasSticker);
-    knownPool = knownPool || gamesKnown_(checklist, 400, hasSticker);
+    const [known] = await Promise.all([loadKnown(), loadTraits(), loadTree()]);
+    if (!traits || !traits.size || !known) return false;         // (without the list, today's birds wouldn't be everyone's)
+    notesPool = notesPool || notesPool_(checklist, traits, hasSticker, known);
+    notesBefore = notesBefore || notesPool_(checklist, traits, hasSticker);
+    knownBefore = knownBefore || gamesKnown_(checklist, 400, hasSticker);
+    sizesPool = sizesPool || sizesPool_(checklist, traits, hasSticker, known);
+    knownPool = knownPool || gamesKnown_(checklist, 400, hasSticker, known);
     return true;
   }
   const gamePic = (sp, size, cls, alt) => {
@@ -4227,7 +4237,7 @@
       }
       notesMode = 'daily';                                       // too few of your own birds yet: today's bird instead
     }
-    const day = notesToday(), i = notesBird_(notesPool, day, checklist), kept = (flyRead(NOTES_KEY) || {})[day];
+    const day = notesToday(), i = notesDaily_(notesPool, day, checklist, notesBefore), kept = (flyRead(NOTES_KEY) || {})[day];
     // A game saved under other rules starts again; a finished one is kept (its result may be on the board)
     const saved = kept && kept.i === i && (kept.v === NOTES_CLUES_V || kept.done) ? kept : null;
     notes = saved ? Object.assign(notesFresh(i), saved, { day }) : notesFresh(i);
@@ -4542,7 +4552,7 @@
     if (notes && notes.mine) here.hidden = true;                            // your own birds: just for you
     if (!codes) return;
     if (notes && !notes.mine && notes.done && !notes.sent && !notes.gaveUp) { notesSend(); return; }
-    const day = notesToday(), bird = checklist.species[notesBird_(notesPool, day, checklist)];
+    const day = notesToday(), bird = checklist.species[notesDaily_(notesPool, day, checklist, notesBefore)];
     let list = null;
     try {
       const reply = await askLyrebird({ action: 'share', op: 'scores', game: 'notes', day, codes });
@@ -4674,13 +4684,13 @@
   function gissStart(fresh) {
     if (shapes && shapes.daily) clockStop(shapes, gissSave);     // today's ten keep the time they were played
     if (gissMode === 'daily') {
-      const day = gissToday(), round = gissDaily_(knownPool, checklist, day), saved = (flyRead(GISS_DAYS_KEY) || {})[day];
+      const day = gissToday(), round = gissDaily_(knownPool, checklist, day, knownBefore), saved = (flyRead(GISS_DAYS_KEY) || {})[day];
       shapes = Object.assign({ daily: true, day, from: 'known', birds: round.birds, options: round.options, k: 0, stage: 0, score: 0, picked: null, got: [], started: Date.now() }, saved || {});
       return;
     }
     const rec = flyRead(SHAPES_KEY) || { best: 0, from: 'lifers' };
     const from = fresh && fresh.from ? fresh.from : (shapes && !shapes.daily && shapes.from) || rec.from || 'lifers';
-    const pool = shapesPool(from), round = silhouetteRound_(pool, checklist, SHAPES_LENGTH, Math.random);
+    const pool = shapesPool(from), round = gissPractice_(pool, checklist, SHAPES_LENGTH, Math.random);
     shapes = { daily: false, from: pool === knownPool ? 'known' : 'lifers', birds: round.birds, options: round.options, k: 0, stage: 0, score: 0, picked: null, got: [] };
   }
   async function renderShapes(fresh) {

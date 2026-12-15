@@ -208,3 +208,58 @@ test('the bird wheel: every living bird counted once, in eleven groups, and ever
     assert.ok(near.includes(want[fam]), fam + ': ' + near.slice(0, 5).join(', '));
   });
 });
+
+// ---- The fairer spread of birds (data/known.json), from GAMES_SPREAD_FROM ----
+const KNOWN = read('known.json').species, STICKERS = read('stickers.json');
+const stickered = sp => !!run('stickerFor_')(sp, STICKERS);
+const isoPlus = n => { const t = new Date(run('GAMES_SPREAD_FROM') + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+const famOf = i => CL.species[i].family;
+
+test('the games\' birds: every one in AviList, a full list for each game, and no family filling it', () => {
+  KNOWN.forEach(sci => assert.ok(CL.bySci.has(sci.toLowerCase()), sci));
+  assert.equal(new Set(KNOWN).size, KNOWN.length);
+  const pools = [[run('notesPool_')(CL, TR, stickered, KNOWN), 500], [run('gamesKnown_')(CL, 400, stickered, KNOWN), 400], [run('sizesPool_')(CL, TR, stickered, KNOWN), 800]];
+  pools.forEach(([pool, n]) => {
+    assert.equal(pool.length, n);
+    const count = {};
+    pool.forEach(i => { count[famOf(i)] = (count[famOf(i)] || 0) + 1; });
+    assert.ok(Object.keys(count).length >= 100, Object.keys(count).length + ' families');
+    assert.ok(Math.max(...Object.values(count)) <= n * 0.05, 'no family over a twentieth: ' + Math.max(...Object.values(count)));
+    assert.ok((count.Procellariidae || 0) <= n * 0.02, 'petrels: ' + count.Procellariidae);
+    ['Aptenodytes forsteri', 'Erithacus rubecula', 'Fratercula arctica'].forEach(sci => assert.ok(pool.includes(bySci(sci).i), sci));
+  });
+});
+
+test('families take turns, as far as they can', () => {
+  const spread = run('gamesSpread_'), pool = run('gamesKnown_')(CL, 400, stickered, KNOWN);
+  const out = spread(pool, CL, 9);
+  assert.deepEqual([...out].sort((a, b) => a - b), [...pool].sort((a, b) => a - b), 'the same birds');
+  for (let k = 0; k + 10 <= out.length; k++) assert.equal(new Set(out.slice(k, k + 10).map(famOf)).size, 10, 'from ' + k);
+  const robins = CL.species.filter(sp => sp.family === 'Muscicapidae').slice(0, 5).map(sp => sp.i);
+  assert.equal(spread(robins, CL, 9).length, 5, 'one family only: still all of them');
+});
+
+test('Field notes, spread: the days before are as they were, then every bird once, families a week apart, December\'s last', () => {
+  const pool = run('notesPool_')(CL, TR, stickered, KNOWN), before = run('notesPool_')(CL, TR, stickered), daily = run('notesDaily_');
+  const had = new Set();
+  for (let d = -17; d < 0; d++) { const b = daily(pool, isoPlus(d), CL, before); assert.equal(b, run('notesBird_')(before, isoPlus(d), CL)); had.add(b); }
+  const days = Array.from({ length: 60 }, (_, d) => daily(pool, isoPlus(d), CL, before));
+  assert.equal(new Set(days).size, 60);
+  days.forEach((b, k) => { assert.ok(!had.has(b)); assert.ok(!days.slice(Math.max(0, k - 6), k).map(famOf).includes(famOf(b)), 'day ' + k); });
+  assert.equal(daily(pool, isoPlus(pool.length), CL, before), days[0], 'round again once every bird has had its turn');
+});
+
+test('GISS, spread: the days before are as they were, then ten families a day and no bird twice in forty days', () => {
+  const pool = run('gamesKnown_')(CL, 400, stickered, KNOWN), before = run('gamesKnown_')(CL, 400, stickered), daily = run('gissDaily_');
+  assert.equal(daily(pool, CL, isoPlus(-1), before).birds.join(), daily(before, CL, isoPlus(-1)).birds.join());
+  const seen = new Set();
+  for (let d = 0; d < 40; d++) {
+    const r = daily(pool, CL, isoPlus(d), before);
+    assert.equal(new Set(r.birds.map(famOf)).size, 10, 'day ' + d);
+    r.birds.forEach((b, k) => { seen.add(b); assert.ok(r.options[k].includes(b)); assert.equal(new Set(r.options[k].map(famOf)).size, 4); });
+  }
+  assert.equal(seen.size, 400);
+  assert.notEqual(daily(pool, CL, isoPlus(40), before).birds.join(), daily(pool, CL, isoPlus(0), before).birds.join(), 'a fresh shuffle next time');
+  const mine = run('gissPractice_')(pool, CL, 10, run('gamesSeed_')('practice'));
+  assert.equal(new Set(mine.birds.map(famOf)).size, 10);
+});
