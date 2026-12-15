@@ -329,9 +329,9 @@
       door('explore-plate', 'Go birding', '',
         (places.length
           ? '<span class="home-big">' + num(places.length) + '</span><span class="home-main">saved place' + (places.length === 1 ? '' : 's') + '</span>' +
-            '<span class="home-sub">See what\'s about, and what would be new for you</span>' +
+            '<span class="home-sub">See what would be new for you</span>' +
             '<span class="home-chips">' + places.slice(0, 3).map(p => '<button type="button" class="home-chip" data-home-place="' + esc(p.key) + '">' + esc(p.name) + '</button>').join('') + '</span>'
-          : '<span class="home-main">Where next?</span><span class="home-sub">See what\'s been seen anywhere in the world lately, and what would be new for you</span>') +
+          : '<span class="home-main">Where next?</span><span class="home-sub">Recent sightings anywhere in the world</span>') +
         '<span class="home-chips"><button type="button" class="home-chip" data-home-explore="find">🔍 Find birds</button>' +
           '<button type="button" class="home-chip" data-home-explore="near">📍 Around me</button>' +
           '<button type="button" class="home-chip" data-home-explore="plan">🗺️ Plan a trip</button></span>') +
@@ -351,12 +351,12 @@
     if (dlg && dlg.open) { dlg.addEventListener('close', () => setTimeout(homeTour, 400), { once: true }); return; }    // after Names to check
     const door = id => $('#home-doors [data-door="' + id + '"]');
     const steps = [
-      { el: () => door('count-plate'), title: 'Your birds', text: 'Your count, your maps, your lifers and your trips.' },
-      { el: () => door('explore-plate'), title: 'Go birding', text: 'See what\'s about anywhere in the world, and plan a trip.' },
-      { el: () => door('quiz-plate'), title: 'Play & share', text: 'Today\'s four games, and your friends.' },
+      { el: () => door('count-plate'), title: 'Your birds', text: 'Your count, maps, lifers and trips.' },
+      { el: () => door('explore-plate'), title: 'Go birding', text: 'Find birds anywhere, and plan a trip.' },
+      { el: () => door('quiz-plate'), title: 'Play & share', text: 'Daily games, and your friends.' },
     ];
-    if (matchMedia('(max-width: 759px)').matches) steps.push({ el: () => $('.tab-bar'), above: true, title: 'Getting around', text: 'These tabs bring you back to Home, or straight to a group, where you left off.' });
-    else steps.push({ el: () => $('#home-plate h2'), title: 'Getting around', text: 'Inside a group, the buttons at the top move between its sections, and Home brings you back here.' });
+    if (matchMedia('(max-width: 759px)').matches) steps.push({ el: () => $('.tab-bar'), above: true, title: 'Getting around', text: 'These tabs take you back to where you left off.' });
+    else steps.push({ el: () => $('#home-plate h2'), title: 'Getting around', text: 'The buttons at the top move between sections. Home brings you back here.' });
     let k = 0;
     const clear = () => { document.querySelectorAll('.tour-tip').forEach(x => x.remove()); document.querySelectorAll('.tour-on').forEach(x => x.classList.remove('tour-on')); };
     tourEnd = () => { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* shown again next time */ } clear(); document.removeEventListener('keydown', onKey); tourEnd = null; };
@@ -482,7 +482,7 @@
         '<span>' + yearsAgo(Number(x.date.slice(0, 4))) + (x.country ? ', in ' + esc(countryName(x.country)) : '') + ': ' + num(x.species) + ' species</span></li>').join('') + '</ul>' : '') +
       (t.lifers.length ? '<p class="otd-lifers-head">Lifers on this date:</p><ul class="otd-lifers">' + t.lifers.map(l => { const sp = checklist.species[l.i];
         return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 36) + '<span>' + birdButton(sp.sci, esc(sp.common)) + '<span class="since-when">' + l.date.getFullYear() + '</span></span></li>'; }).join('') + '</ul>' : '') +
-      (t.days.length ? '<p class="ai-note">A date opens that day in Your trips.</p>' : '');
+      (t.days.length ? '' : '');
   }
   $('#on-this-day').addEventListener('click', e => {
     const b = e.target.closest('[data-otd-day]');
@@ -516,7 +516,7 @@
       '</dl>' +
       '<p><button type="button" class="button small primary" data-yib-story="' + yibYear + '">▶ Play ' + yibYear + ' as a story</button> ' +
         '<button type="button" class="button small" data-yib-card="' + yibYear + '-01-01|' + yibYear + '-12-31">Make a card of ' + yibYear + '</button> ' +
-        '<span class="ai-note">Opens the year in Your trips: its route, sticker wall and a card to save or share.</span></p>';
+        '</p>';
   }
   $('#year-in-birds').addEventListener('change', e => { if (e.target.matches('[data-yib-year]')) { yibYear = Number(e.target.value); renderYearInBirds(current.d); renderCalendar(current.d); } });
 
@@ -538,7 +538,7 @@
       '</div></div>' +
       '<p class="cal-key" aria-hidden="true">Fewer <span class="cal-d l1"></span><span class="cal-d l2"></span><span class="cal-d l3"></span><span class="cal-d l4"></span> more species</p>' +
       (c.top.length ? '<p class="cal-top">Busiest days: ' + c.top.map(x => '<button type="button" class="text-button" data-cal-day="' + x.date + '">' + esc(day(x.date)) + '</button> (' + num(x.species) + ')').join(', ') + '</p>' : '') +
-      '<p class="ai-note">Each square is a day; a coloured one opens that day in Your trips.</p>';
+      '<p class="ai-note">Tap a coloured day to see its birds.</p>';
   }
   $('#years-calendar').addEventListener('change', e => { if (e.target.matches('[data-cal-year]')) { yibYear = Number(e.target.value); renderCalendar(current.d); renderYearInBirds(current.d); } });
   $('#years-calendar').addEventListener('click', e => {
@@ -566,7 +566,7 @@
       const RANK = { CR: 0, EN: 1, VU: 2 };
       const list = d.lifers.map(l => ({ l, sp: checklist.species[l.i] })).filter(x => THREATENED_.test(x.sp.iucn))
         .sort((a, b) => RANK[a.sp.iucn.slice(0, 2)] - RANK[b.sp.iucn.slice(0, 2)] || a.sp.common.localeCompare(b.sp.common));
-      box.innerHTML = '<h3>Your threatened species</h3><p class="ai-note">The ' + num(list.length) + ' birds you\'ve seen that the IUCN Red List lists as Vulnerable, Endangered or Critically Endangered, the most threatened first.</p>' +
+      box.innerHTML = '<h3>Your threatened species</h3><p class="ai-note">' + num(list.length) + ' of your birds are Vulnerable, Endangered or Critically Endangered, most threatened first.</p>' +
         '<ul class="threat-list">' + list.map(({ l, sp }) => '<li>' + birdIcon(sp.sci, sp.family, sp.order, 40) + '<span>' + birdButton(sp.sci, esc(sp.common)) +
           '<span class="threat-status">' + esc(IUCN_NAMES_[sp.iucn.slice(0, 2)] || sp.iucn) + ' · first seen ' + esc(date(l.date)) + '</span></span></li>').join('') + '</ul>';
     } else {
@@ -580,14 +580,14 @@
           '<button type="button" role="tab" id="fam-tab-gaps" data-tab="gaps" aria-controls="fam-gaps">Not seen yet <span class="tab-count">' + num(gaps.length) + '</span></button>' +
           '<button type="button" role="tab" id="fam-tab-wheel" data-tab="wheel" aria-controls="fam-wheel">Bird wheel</button></div>' +
         '<div id="fam-have" role="tabpanel" aria-labelledby="fam-tab-have"><h3>Your family collections</h3>' +
-          '<p class="ai-note">How much of each family you\'ve seen, the closest to complete first' + (complete ? ': ' + num(complete) + ' complete' : '') + '. Open one for the birds you\'re missing.</p>' +
+          '<p class="ai-note">Closest to complete first' + (complete ? ' (' + num(complete) + ' complete)' : '') + '. Open one for the birds you\'re missing.</p>' +
           '<ul class="fam-list">' + shownHave.map(f => '<li><details data-fam="' + esc(f.family) + '"><summary><span class="fam-name">' + esc(f.familyEn) + ' <i>' + esc(f.family) + '</i></span>' +
             '<span class="fam-bar" role="img" aria-label="' + num(f.seen) + ' of ' + num(f.total) + '"><span style="width:' + (f.seen / f.total * 100).toFixed(1) + '%"></span></span>' +
             '<span class="fam-n">' + num(f.seen) + ' of ' + num(f.total) + (f.seen === f.total ? ' ✓' : '') + '</span></summary><div class="fam-missing"></div></details></li>').join('') + '</ul>' +
           (have.length > GAPS_FIRST ? '<p class="count-detail-more"><button type="button" class="text-button" data-fams-all>' + (famsAll ? 'Show fewer' : 'Show all ' + num(have.length)) + '</button></p>' : '') + '</div>' +
         '<div id="fam-gaps" role="tabpanel" aria-labelledby="fam-tab-gaps"><h3>Families you haven\'t seen yet <span class="ai-note">' + num(gaps.length) + ' of ' + num(d.totals.worldFamilies) + '</span></h3>' +
-        '<p class="ai-note">' + (near ? num(near) + ' of them live in parts of the world you\'ve already birded (marked), so they\'re the nearest to find; they come first, biggest families first. ' : '') +
-        'Each has an example: its most widespread bird.</p>' +
+        '<p class="ai-note">' + (near ? 'First, the ' + num(near) + ' found in regions you\'ve already birded. ' : '') +
+        'Each shows its most widespread bird.</p>' +
         '<ul class="gap-list">' + shown.map(g => { const sp = checklist.species[g.example];
           return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 40) + '<span><span class="gap-name">' + esc(g.familyEn) + ' <i>' + esc(g.family) + '</i>' +
             (g.near.length ? '<span class="gap-near">Where you\'ve birded</span>' : '') + '</span>' +
@@ -1306,8 +1306,7 @@
     if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
     if (reply.status !== 'story') throw new Error(reply.reason || 'the write-up couldn\'t be used');
     dayStory = { key: r.from + '|' + r.to, text: reply.story, html: '<blockquote class="day-story">' + esc(reply.story) + '</blockquote>' +
-      '<p class="ai-note">Written by an AI model' + (reply.backup ? ' (the backup one)' : '') + ' from a short summary of this ' + (r.totals.days > 1 ? 'trip' : 'day') +
-      ' (dates, places, totals and lifers; never your checklists), and checked to use only its numbers and names. Worth a read before you share it.</p>' };
+      '<p class="ai-note">Written by AI from this ' + (r.totals.days > 1 ? 'trip' : 'day') + '\'s dates, places, totals and lifers. Read it before you share it.</p>' };
     return reply.story;
   }
 
@@ -2238,7 +2237,7 @@
     $('#share-font').value = e.font || st.font; $('#share-border').value = e.border || st.border; $('#share-bg').value = e.bg || st.bg;
     const [pw, ph] = paperPixels(e.paper, e.orient);
     $('#share-format-note').textContent = e.format === 'poster'
-      ? 'For printing: ' + num(pw) + ' × ' + num(ph) + ' px, drawn with the full-size stickers when you download.'
+      ? 'For printing: ' + num(pw) + ' × ' + num(ph) + ' px.'
       : 'For phones and social media: 1,080 × 1,350 px.';
     document.querySelectorAll('#share-preview [data-opt]').forEach(b => {
       b.checked = e[b.dataset.opt] === true;
@@ -2718,7 +2717,7 @@
       else if (range.key) $('#ff-map-credit').innerHTML = (range.ebird ? 'eBird records' : 'Records (none from eBird, so from all sources)') +
         ', via <a href="https://www.gbif.org/species/' + range.key + '">GBIF.org</a>' +
         (range.as ? ', where it\'s listed as <i>' + esc(range.as) + '</i>' : '') + '. ' +
-        'June–July is summer in the north and winter in the south.';
+        'June–July is winter in the south.';
     } catch (e) {
       if ($('#ff-map') === box) box.innerHTML = '<p class="ai-note">The map couldn\'t be loaded just now (' + esc(e.message) + ').</p>';
     }
@@ -2728,8 +2727,8 @@
   function splitSizeNote(f, parent) {
     if (!parent || f.size.some(x => x.label === 'Wingspan' || x.label === 'Folded wing')) return '';
     const p = checklist.species[checklist.bySci.get(parent.toLowerCase())];
-    return '<p class="ai-note">' + (f.size.length ? 'No measurements' : 'No size facts') + ' of its own yet: it was recently split from ' +
-      (p ? esc(p.common) : '<i>' + esc(parent) + '</i>') + ', and the published datasets still measure them together.</p>';
+    return '<p class="ai-note">' + (f.size.length ? 'No measurements' : 'No size facts') + ' yet: it was recently split from ' +
+      (p ? esc(p.common) : '<i>' + esc(parent) + '</i>') + ', and the data still counts them as one.</p>';
   }
 
   /** Nest types, each with its drawing (nest-icons.js) where it has one. */
@@ -2901,8 +2900,7 @@
     const sp = checklist.species[checklist.bySci.get(String(f.sci || '').toLowerCase())];
     if (!sp || !sp.code || sp.extinct) return '';
     return '<section class="ff-block ff-near"><h3>Where to see it near you</h3>' +
-      '<p class="ai-note">Where eBird birders have reported it in the last 30 days, within ' + FF_NEAR_KM + ' km of you, nearest first. ' +
-      'Your browser asks first; your position goes only to eBird, rounded to about a kilometre.</p>' +
+      '<p class="ai-note">Reported to eBird within ' + FF_NEAR_KM + ' km of you in the last 30 days. Your position is rounded to about a kilometre.</p>' +
       '<button type="button" class="button small" data-ff-near="' + esc(sp.code) + '">📍 Find it near me</button><div class="ff-near-out" aria-live="polite"></div></section>';
   }
   const herePos = () => new Promise((resolve, reject) => {
@@ -3282,7 +3280,7 @@
     const streak = rec && (rec.last === today || rec.last === isoDay_(y)) ? rec.streak : 0;
     const done = rec && rec.scores && rec.scores[today] !== undefined ? rec.scores[today] : undefined;      // today's score, if played
     box.innerHTML = '<div><strong>Today\'s quiz</strong> <span class="ai-note">' + DAILY_LENGTH + ' of your lifers, ' + DAILY_EACH + ' by picture and ' + DAILY_EACH +
-      ' by ear, with lookalike names: the same all day</span></div>' +
+      ' by ear</span></div>' +
       '<p class="quiz-daily-state">' + (done !== undefined ? 'Done today: ' + done + ' out of ' + DAILY_LENGTH + '. ' : '') +
         (streak ? '<strong>' + streak + ' day' + (streak === 1 ? '' : 's') + ' in a row</strong>' + (done === undefined ? ': play today to keep it going.' : '.') : 'Play every day to build a streak.') +
         (rec && rec.best > 1 ? ' Your longest: ' + rec.best + ' days.' : '') + '</p>' +
@@ -3319,7 +3317,7 @@
     const box = $('#quiz-practice'), birds = practicePool();
     box.innerHTML = !current || !birds.length ? '' :
       '<div><strong>Practise your mistakes</strong> <span class="ai-note">' + num(birds.length) + ' bird' + (birds.length === 1 ? '' : 's') +
-        ' you\'ve got wrong. Each goes once you name it right twice.</span></div>' +
+        ' you\'ve got wrong. Name one right twice to clear it.</span></div>' +
       '<button type="button" class="button small" id="quiz-practice-start">Practise ' + (birds.length > PRACTICE_LENGTH ? PRACTICE_LENGTH + ' of them' : birds.length === 1 ? 'it' : 'them') + '</button>';
   }
   $('#quiz-practice').addEventListener('click', e => {
@@ -3789,22 +3787,22 @@
     // Not revealed yet: the nest and a button, the clue and letters hidden until it's pressed (the clock starts then)
     if (!f.opened && !done) {
       box.innerHTML = flyHow() +
-        (f.past ? '<p class="fly-past">' + esc(date(new Date(f.day + 'T12:00:00'))) + '\'s board, from the archive · <button type="button" class="text-button" data-fly="today">Back to today\'s</button></p>' : '') +
+        (f.past ? '<p class="fly-past">' + esc(date(new Date(f.day + 'T12:00:00'))) + '\'s board · <button type="button" class="text-button" data-fly="today">Back to today\'s</button></p>' : '') +
         '<div class="fly-cover' + (flyOpening ? ' opening' : '') + '"><span class="fly-home fly-cover-nest' + (flyOpening ? ' hatching' : '') + '" aria-hidden="true">' + flyNest(true) + '</span>' +
-        '<p class="fly-cover-say">' + (f.past ? 'This board' : 'Today\'s flyway') + ' is waiting. The clock starts when you reveal it, and only runs while it\'s on your screen.</p>' +
+        '<p class="fly-cover-say">' + (f.past ? 'This board' : 'Today\'s flyway') + ' is ready. The clock starts when you reveal it.</p>' +
         '<button type="button" class="button primary" data-fly="reveal">' + (f.past ? 'Reveal this flyway' : 'Reveal today\'s flyway') + '</button></div>' + flyArchive(f);
       return;
     }
     flyClockTick();
     const line = (cells, cls) => '<polyline class="' + cls + '"' + (/sweep/.test(cls) ? ' pathLength="1"' : '') + ' points="' + cells.map(([r, c]) => (c * 100 + 50) + ',' + (r * 100 + 50)).join(' ') + '"/>';
     box.innerHTML = flyHow() +
-      (f.past ? '<p class="fly-past">' + esc(date(new Date(f.day + 'T12:00:00'))) + '\'s board, from the archive · <button type="button" class="text-button" data-fly="today">Back to today\'s</button></p>' : '') +
+      (f.past ? '<p class="fly-past">' + esc(date(new Date(f.day + 'T12:00:00'))) + '\'s board · <button type="button" class="text-button" data-fly="today">Back to today\'s</button></p>' : '') +
       '<p class="fly-clue">' + esc(p.clue) + '</p>' +
       '<p class="fly-kind-note">' + ({
-        family: 'A family round: each answer is the word that tells a bird apart (Barn Owl → BARN)',
-        habitat: 'A habitat round: each answer is the kind of bird (Tawny Owl → OWL)',
-        group: 'A group round: each answer is the kind of bird (Peregrine Falcon → FALCON)',
-        country: 'A country round: each answer is the kind of bird, among those most special to the country (Kea → KEA)',
+        family: 'Family round: the word that tells each bird apart (Barn Owl → BARN)',
+        habitat: 'Habitat round: the kind of bird (Tawny Owl → OWL)',
+        group: 'Group round: the kind of bird (Peregrine Falcon → FALCON)',
+        country: 'Country round: the kind of bird, from the country\'s own specialities (Kea → KEA)',
       }[p.kind] || '') + '</p>' + flyRoute(f) +
       '<p class="fly-count">' + num([...f.found].filter(k => !p.words[k].span).length) + ' of ' + num(flock.length) + ' birds · ' +
         (f.found.has(spanK) ? 'flyway found' : 'flyway to find') + '</p>' +
@@ -3853,7 +3851,7 @@
         : '<p><strong>Flyway complete:</strong> ' + esc(p.span) + ' in ' + time + ', ' + esc(flywayHintsText_(f.hints)) + '.</p>') +
       '<p class="fly-pattern" aria-label="Words in the order found: green without a hint, yellow with one, white given away; the star is the flyway">' + esc(pattern) + '</p>' +
       (!f.past && !f.gaveUp && streak && streak.streak ? '<p>' + num(streak.streak) + ' day' + (streak.streak === 1 ? '' : 's') + ' in a row' + (streak.best > streak.streak ? ' (your longest: ' + num(streak.best) + ')' : '') + '. A new board tomorrow.</p>' : '') +
-      (f.past ? '<p class="ai-note">A board from the archive: it doesn\'t count towards your streak or today\'s board with friends.</p>' : '') +
+      (f.past ? '<p class="ai-note">An earlier board: it doesn\'t count towards your streak or the leaderboard.</p>' : '') +
       '<p><button type="button" class="button small" data-fly="copy" data-text="' + esc(text) + '">Copy your result</button> <span class="ai-note fly-copied" aria-live="polite"></span></p></div>';
   }
 
@@ -4064,7 +4062,7 @@
     if (!current) return;
     if (!mine || !friends.length) {
       boxes.forEach(b => { b.hidden = false; });
-      boxes[0].innerHTML = boxes[1].innerHTML = '<p class="ai-note">' + (mine ? 'Add a friend in Friends and you\'ll see how you both did on today\'s Flyway.' : 'Share your list in Friends and your Flyway results go on a board with your friends\'.') + '</p>';
+      boxes[0].innerHTML = boxes[1].innerHTML = '<p class="ai-note">' + (mine ? 'Add a friend in Friends to compare Flyway results.' : 'Share your list in Friends to compare Flyway results.') + '</p>';
       return;
     }
     const today = await flywayBoard(flyToday());
@@ -4085,7 +4083,7 @@
             '<span class="fly-time">' + flyTime(r.seconds) + '</span></li>';
         }).join('') + '</ol>'
       : '<p class="ai-note">' + (flyResults ? 'No one has finished today\'s board yet.' : 'Today\'s results couldn\'t be fetched just now.') + '</p>') +
-      '<p class="ai-note">Fewest hints first; the quickest among equal hints. Only your first finish counts.</p>';
+      '<p class="ai-note">Fewest hints first, then quickest. Only your first finish counts.</p>';
     boxes.forEach(b => { b.innerHTML = html; b.hidden = false; });
     const all = await allTimeBoard('flyway', friends.map(x => x.code).concat([mine.code]).slice(0, 50));       // the Leaderboard has all time too
     if (ask === flyAsk) $('#friend-flyway').innerHTML = html + all;
@@ -4162,7 +4160,7 @@
   function gamesCodes(boxes, game) {
     const mine = readStore(SHARE_KEY, null), friends = readStore(FRIENDS_KEY, []);
     if (mine && friends.length) return friends.map(x => x.code).concat([mine.code]).slice(0, 50);
-    boxes.forEach(b => { b.hidden = false; b.innerHTML = '<p class="ai-note">' + (mine ? 'Add a friend in Friends and you\'ll see how you both did at ' + game + '.' : 'Share your list in Friends and your ' + game + ' results go on a board with your friends\'.') + '</p>'; });
+    boxes.forEach(b => { b.hidden = false; b.innerHTML = '<p class="ai-note">' + (mine ? 'Add a friend in Friends to compare ' + game + ' results.' : 'Share your list in Friends to compare ' + game + ' results.') + '</p>'; });
     return null;
   }
 
@@ -4190,7 +4188,7 @@
     return '<div class="all-time">' + gamesBoard(game === 'sizes' ? 'Longest streaks ever' : 'All time', list,
       r => '<span class="fly-hint-count">' + (game === 'sizes' ? num(r.high) + ' in a row' : countOf(r.wins, 'win', 'wins')) + '</span><span class="fly-time"></span>' +
         (ALL_TIME_LINE[game](r) ? '<span class="fly-legacy">' + esc(ALL_TIME_LINE[game](r)) + '</span>' : ''), '') +
-      (game === 'sizes' ? '' : '<p class="ai-note">Most days won first, then the better average. A day counts as won once it\'s over, if two or more of you played.</p>') + '</div>';
+      (game === 'sizes' ? '' : '<p class="ai-note">Most days won, then the better average. A win needs two or more players.</p>') + '</div>';
   }
 
   // ---------- Field notes: one mystery bird a day (or, any time, one from your own list) ----------
@@ -4415,7 +4413,7 @@
         '<p class="notes-was">' + (notes.gaveUp ? 'It was the ' : 'Yes: the ') + gameLink(sp) + '.</p>' +
         '<p>' + (notes.gaveUp ? (notes.mine || notes.past ? 'Try another one.' : 'Better luck tomorrow.') : 'Got it in ' + triesSaid(tries) + ' (' + how + '), in ' + flyTime(notes.seconds) + '.') + '</p>' +
         '<p class="fly-pattern">' + pattern + '</p>' +
-        (notes.past ? '<p class="ai-note">An earlier bird: it doesn\'t count towards your streak or the boards with friends.</p>' : '') +
+        (notes.past ? '<p class="ai-note">An earlier bird: it doesn\'t count towards your streak or the leaderboard.</p>' : '') +
         (!notes.mine && !notes.past && streak && streak.last === notes.day ? '<p>' + num(streak.streak) + ' day' + (streak.streak === 1 ? '' : 's') + ' in a row. A new bird tomorrow.</p>' : '') +
         (notes.mine ? '<p><button type="button" class="button primary" data-notes="another">Another of your birds</button></p>'
           : '<p><button type="button" class="button" data-notes="copy" data-text="' + esc(text) + '">Copy your result</button> <span class="notes-copied ai-note" aria-live="polite"></span></p>') + '</div>';
@@ -4438,7 +4436,7 @@
       '<label><input type="radio" name="notes-mode" value="mine"' + (notes.mine ? ' checked' : '') + (enoughMine ? '' : ' disabled') + '> From your list <span class="quiz-optional">(any time)</span></label></fieldset>';
     box.innerHTML = modes + '<p class="notes-head"><strong>Field notes</strong> · ' + (notes.mine ? 'one of your birds' : esc(date)) + '</p>' +
       (notes.past ? '<p class="fly-past">An earlier bird · <button type="button" class="text-button" data-notes="today">Back to today\'s</button></p>' : '') +
-      '<p class="caption notes-intro">Name the mystery bird in as few tries as you can. Each wrong guess branches off its family tree, and the higher the branch, the closer you are. Hints help, but they count as tries too.</p>' +
+      '<p class="caption notes-intro">Name the mystery bird in as few tries as you can. The higher a wrong guess branches off the family tree, the closer you are. Hints count as tries.</p>' +
       // (on a phone, a strip pinned at the top: how many birds still fit, what's known, the tries so far)
       (notes.done ? '' : '<p class="notes-status" aria-hidden="true"><strong>?</strong> ' + notesStatus(sp) + '</p>') +
       notesTree(sp) + hints +
@@ -4620,7 +4618,7 @@
     const html = gamesBoard('Today\'s Field notes with friends', list,
       r => '<span class="fly-hint-count">' + (r.clues === 1 ? '1 try' : num(r.clues) + ' tries') + '</span><span class="fly-time">' + flyTime(r.seconds) + '</span>',
       list ? 'No one has named today\'s bird yet.' : 'Today\'s results couldn\'t be fetched just now.') +
-      '<p class="ai-note">Fewest tries first; the quickest among equals. Only your first go counts.</p>';
+      '<p class="ai-note">Fewest tries first, then quickest. Only your first go counts.</p>';
     here.innerHTML = html;
     boxes[1].innerHTML = html + await allTimeBoard('notes', codes);          // the Leaderboard has all time too
     boxes[1].hidden = false;
@@ -4667,7 +4665,7 @@
       '<span>Your best ever: <strong>' + num(Math.max(rec.best, sizes.streak)) + '</strong></span></p>' +
       '<p class="quiz-ask">' + esc(r.measure.ask) + '</p><div class="sizes-pair">' + cards + '</div>' +
       '<div class="sizes-verdict" aria-live="polite">' + verdict + '</div>' +
-      '<p class="ai-note sizes-note">Sizes are averages from AVONET (weight, tail and beak, measured on museum birds), wingspans from the Avian wingspan database, and clutch sizes from BIRDBASE. The pairs get closer the longer your streak.</p>';
+      '<p class="ai-note sizes-note">Average sizes, from AVONET, the Avian wingspan database and BIRDBASE.</p>';
     if (answered) { const next = box.querySelector('[data-sizes="next"], [data-sizes="again"]'); if (next) next.focus({ preventScroll: true }); }
   }
   $('#sizes-game').addEventListener('click', e => {
@@ -4798,7 +4796,7 @@
       '<p class="shapes-actions">' + (answered
         ? '<button type="button" class="button primary" data-shapes="next">' + (shapes.k + 1 < shapes.birds.length ? 'Next bird' : 'See your score') + '</button> ' + gameLink(sp)
         : shapes.stage < 2 ? '<button type="button" class="button" data-shapes="clearer">Show it clearer (' + SILHOUETTE_POINTS[shapes.stage + 1] + (SILHOUETTE_POINTS[shapes.stage + 1] === 1 ? ' point' : ' points') + ' then)</button>' : '') + '</p>' +
-      '<p class="ai-note">' + SILHOUETTE_POINTS.join(', ') + ' points for a bird named from its shape, a blurry picture or the clear one.' + (shapes.daily ? ' Today\'s ten are the same for everyone, once a day.' : '') + '</p>' + choose;
+      '<p class="ai-note">' + SILHOUETTE_POINTS.join(', ') + ' points: from its shape, a blurry picture or a clear one.' + '</p>' + choose;
     if (answered) { const next = box.querySelector('[data-shapes="next"]'); if (next) next.focus({ preventScroll: true }); }
   }
   function gissFinish() {
@@ -4876,7 +4874,7 @@
     const html = gamesBoard('Today\'s GISS with friends', list,
       r => '<span class="fly-hint-count">' + num(r.points) + ' / 30</span><span class="fly-time">' + flyTime(r.seconds) + '</span>',
       list ? 'No one has played today\'s ten yet.' : 'Today\'s results couldn\'t be fetched just now.') +
-      '<p class="ai-note">Most points first; the quickest among equals. Only your first go counts.</p>';
+      '<p class="ai-note">Most points first, then quickest. Only your first go counts.</p>';
     here.innerHTML = html;
     boxes[1].innerHTML = html + await allTimeBoard('giss', codes);
     boxes[1].hidden = false;
@@ -5027,13 +5025,13 @@
       const kids = (focus.children || []).slice().sort((a, b) => b.species - a.species);
       info = '<h4>' + esc(centreName) + (focus.latin && focus.level !== 'root' && focus.level !== 'group' ? ' <i>' + esc(focus.latin) + '</i>' : '') + '</h4>' +
         '<p class="ai-note">' + (focus.level === 'root'
-          ? 'Every bird family, arranged as the family tree arranges them: neighbouring slices are relatives. The middle ring is eleven big groups, then their orders, then the families round the edge. The more of a slice you\'ve seen, the deeper its colour. Point at a slice to see its name in the middle; tap it to zoom in.'
-          : 'Tap a slice (or a name below) to zoom in; a family shows the birds you\'ve seen in it. Tap the middle to zoom out.') + '</p>' + surpriseCard +
+          ? 'Every bird family, with relatives side by side. The deeper the colour, the more you\'ve seen. Tap a slice to zoom in.'
+          : 'Tap a slice or a name to zoom in, and the middle to zoom out.') + '</p>' + surpriseCard +
         '<ul class="wheel-kids">' + kids.map(c => '<li><button type="button" class="text-button" data-wheel="' + esc(c.key) + '">' + esc(c.level === 'order' ? c.name.charAt(0).toUpperCase() + c.name.slice(1) : c.name) + '</button> <span class="ai-note">' + num(c.seen) + ' of ' + num(c.species) + '</span></li>').join('') + '</ul>';
     }
     box.innerHTML = '<div class="wheel-wrap"><svg class="wheel" viewBox="0 0 520 520" role="group" aria-label="' + esc('The bird wheel: ' + centreName) + '"><defs>' + defs.join('') + '</defs>' + slices + centre + '</svg>' +
       '<div class="wheel-info" aria-live="polite">' + info + '</div></div>' +
-      '<p class="ai-note wheel-source">The family tree: the Open Tree of Life\'s synthesis of published studies (opentree16.1, CC0), one species for each AviList family. Slices are sized by each family\'s number of species, evened out so the smallest can still be seen.</p>';
+      '<p class="ai-note wheel-source">Family tree: Open Tree of Life (opentree16.1, CC0). Bigger families have bigger slices, but not to scale.</p>';
     // The middle names whatever slice is pointed at or tabbed to
     const svg = box.querySelector('.wheel'), cName = svg.querySelector('.wheel-centre-name'), cN = svg.querySelector('.wheel-centre-n');
     const show = el => { const t = el && el.dataset.name; cName.textContent = t ? (t.length > 22 ? t.split(/,| and /)[0] : t) : cName.dataset.default.length > 20 ? cName.dataset.default.split(/,| and /)[0] : cName.dataset.default; cN.textContent = t ? el.dataset.n : cN.dataset.default; };
@@ -6134,7 +6132,7 @@
       pins.forEach(p => p.birds.forEach(b => pinOf.set(b.sci, p.key)));
       const awayBirds = away.families.flatMap(f => f.birds);
       const shown = r.families.reduce((n, f) => n + f.birds.length, 0);
-      const pinsLine = pins.length && !spot ? ' The map shows where they were last reported: ' + num(pins.length) + ' place' + (pins.length === 1 ? '' : 's') + '.' : '';
+      const pinsLine = pins.length && !spot ? ' They\'re at ' + num(pins.length) + ' place' + (pins.length === 1 ? '' : 's') + ' on the map.' : '';
       const summary = rare
         ? '<strong>' + num(shown) + ' ' + rarities(shown) + '</strong> reported ' + esc(where) + ' in the last ' + reply.days + ' days' +
           (shown ? ', ' + num(r.newCount) + ' of ' + (shown === 1 ? 'it' : 'them') + ' new for you.' : '.') + (shown ? pinsLine : '')
@@ -6147,8 +6145,8 @@
         (spot ? '<p class="ai-note">' + (spot.species ? num(spot.species) + ' species have been recorded here altogether. ' : '') +
           '<a href="' + esc(hotspotLink({ hotspot: spot.id })) + '" target="_blank" rel="noopener">' + esc(spot.name) + ' on eBird</a> · ' +
           '<a href="' + esc(mapsLink(spot)) + '" target="_blank" rel="noopener">Google Maps</a></p>' : '') +
-        (rare && shown ? '<p class="ai-note">eBird flags a sighting as notable when the bird is unusual for the place or the time of year. Many haven\'t been checked by its reviewers yet.</p>' : '') +
-        (exploreSource.near && !nearMe && !spot ? '<p class="ai-note">eBird doesn\'t file any sightings under ' + esc(name) + ' (it counts them as part of a neighbouring area), so these are the sightings within ' + esc(name) + '\'s boundary.</p>' : '') +
+        (rare && shown ? '<p class="ai-note">Birds eBird flags as unusual for the place or time of year. Many aren\'t confirmed yet.</p>' : '') +
+        (exploreSource.near && !nearMe && !spot ? '<p class="ai-note">eBird files ' + esc(name) + '\'s sightings under a neighbouring area, so these are the ones within its boundary.</p>' : '') +
         // Around me: nearest first (or by family), both drawn, the switch shows one
         (nearMe && r.families.length ? '<div class="mode-switch explore-nearsort" role="radiogroup" aria-label="Order">' +
           '<button type="button" role="radio" data-nearsort="near">Nearest first</button><button type="button" role="radio" data-nearsort="family">By family</button></div>' : '') +
@@ -6158,10 +6156,9 @@
         (r.families.length ? '<div class="explore-byfamily">' + r.families.map(f =>
           '<section class="explore-family kind-' + (rare ? 'species' : 'lifer') + '"><h3>' + esc(f.family) + ' <span class="sci">' + esc(f.familyLatin) + '</span></h3><ul>' +
           f.birds.map(b => exploreBirdLi(b, pinOf, rare, fr)).join('') + '</ul></section>').join('') + '</div>'
-          : '<p class="ai-note">' + (rare ? 'No rarities reported ' + esc(where) + ' lately.' : r.total ? 'You\'ve seen every species reported here lately. Impressive!' : 'Nothing reported ' + esc(where) + ' in the last ' + reply.days + ' days.') + '</p>') +
+          : '<p class="ai-note">' + (rare ? 'No rarities reported ' + esc(where) + ' lately.' : r.total ? 'You\'ve seen every species reported here lately.' : 'Nothing reported ' + esc(where) + ' in the last ' + reply.days + ' days.') + '</p>') +
         (awayBirds.length ? '<details class="explore-away"><summary>' + num(awayBirds.length) + ' more ' + (rare ? rarities(awayBirds.length) : 'new bird' + (awayBirds.length === 1 ? '' : 's')) +
-            ' last reported just outside ' + esc(name) + '</summary><p class="ai-note">eBird counts these as ' + esc(name) + ' birds, but their latest sighting was just over the boundary. ' +
-            'Use "See other places" to check whether they\'ve also been seen inside ' + esc(name) + '.</p><ul>' + awayBirds.map(b => exploreBirdLi(b, null, rare, fr)).join('') + '</ul></details>' : '');
+            ' last reported just outside ' + esc(name) + '</summary><p class="ai-note">Their latest sighting was just over the boundary. "See other places" shows whether they\'ve been seen inside ' + esc(name) + ' too.</p><ul>' + awayBirds.map(b => exploreBirdLi(b, null, rare, fr)).join('') + '</ul></details>' : '');
       setNearSort(nearMe ? readNearSort() : '');
       refreshSaveButton();
       renderSaved();
@@ -6355,8 +6352,8 @@
       '<p class="explore-summary"><strong>' + num(route.lifers) + ' possible lifer' + (route.lifers === 1 ? '' : 's') + '</strong> at ' + num(route.stops.length) + ' stop' + (route.stops.length === 1 ? '' : 's') +
         ', about <strong>' + esc(planMins(route.minutes)) + '</strong> with the way back (' + esc(planKm(route.km)) + ' as the crow flies).</p>' +
       (how.summary ? '<p class="plan-summary">' + esc(how.summary) + '</p>' : '') +
-      (how.notes.includes('shortened') ? '<p class="ai-note">The AI\'s plan was longer than your time, so its last stops were left off.</p>' : '') +
-      (how.notes.includes('wrongbird') ? '<p class="ai-note">A reason that named a bird not reported at that stop was left out.</p>' : '') +
+      (how.notes.includes('shortened') ? '<p class="ai-note">The AI\'s plan was too long, so its last stops were left off.</p>' : '') +
+      (how.notes.includes('wrongbird') ? '<p class="ai-note">One of the AI\'s reasons named the wrong bird, so it was left out.</p>' : '') +
       '<div class="plan-split"><div id="plan-map" class="plan-map" role="region" aria-label="Map of the planned stops, numbered in order, from where you are"></div>' +
       '<ol class="plan-stops">' + route.stops.map(s => '<li><div class="plan-stop-head"><strong>' + esc(s.name) + '</strong>' +
           '<span class="explore-when">' + esc(planMins(s.legMinutes)) + ' ' + going + ' (' + esc(planKm(s.legKm)) + ') · ' + esc(planMins(s.minutes)) + ' there</span></div>' +
@@ -6364,7 +6361,7 @@
         (s.birds.length ? '<p class="plan-birds">' + num(s.birds.length) + ' new: ' + s.birds.map(i => birdButton(checklist.species[i].sci, esc(commonOf(i)))).join(', ') + '</p>' : '') +
         (s.alsoHere.length ? '<p class="explore-when">Also here: ' + s.alsoHere.map(i => esc(commonOf(i))).join(', ') + '</p>' : '') +
         '<a class="text-button" href="https://www.google.com/maps/dir/?api=1&amp;destination=' + s.lat + ',' + s.lng + '&amp;travelmode=' + (opts.travel === 'car' ? 'driving' : 'walking') + '" target="_blank" rel="noopener">Directions</a></li>').join('') + '</ol></div>' +
-      '<p class="ai-note">Birds are reported, not promised: eBird\'s latest sighting at each place in the last 30 days.</p>';
+      '<p class="ai-note">From eBird sightings in the last 30 days, so the birds may have moved on.</p>';
     drawPlanMap(route, start);
     redrawTrail();
   }
@@ -6433,17 +6430,17 @@
   const hasNew = f => { const r = readFriend(f.code); return !!(r && r.added.length && r.updated > (f.seen || 0)); };
 
   // ---------- Your list, shared ----------
-  const DEVICE_PASTE = '<p class="device-paste ai-note">Already sharing on another device (or in the app)? <button type="button" class="text-button" data-device-paste>Paste your device key</button> to use the same code and friends here.</p>';
+  const DEVICE_PASTE = '<p class="device-paste ai-note">Already sharing on another device? <button type="button" class="text-button" data-device-paste>Paste your device key</button></p>';
   // What friends can see beyond your species: each a short title, with what it shares underneath. Shown
   // together in one box, so they're easy to find when setting up and easy to change later.
   const SHARE_CHOICES = [
-    { id: 'share-trip', key: 'trip', on: true, title: 'My latest trip', detail: 'Its dates, countries and birds, but no places' },
-    { id: 'share-states', key: 'states', on: true, title: 'States and provinces', detail: 'Where I\'ve seen each bird, by eBird\'s region codes only, so friends can compare a state' },
-    { id: 'share-together', key: 'together', on: false, title: 'Days we birded together', detail: 'A scrambled fingerprint of each outing\'s day and place, never the place itself. It works with friends who tick this too' },
-    { id: 'share-names', key: 'names', on: false, title: 'Names of my best place and checklist', detail: 'Otherwise just their county. Leave this off if it\'s your home or garden' },
+    { id: 'share-trip', key: 'trip', on: true, title: 'My latest trip', detail: 'Its dates, countries and birds, not its places' },
+    { id: 'share-states', key: 'states', on: true, title: 'States and provinces', detail: 'Which states you\'ve seen each bird in, so friends can compare by state' },
+    { id: 'share-together', key: 'together', on: false, title: 'Days we birded together', detail: 'Works when you both tick it. Days and places are scrambled first' },
+    { id: 'share-names', key: 'names', on: false, title: 'Names of my best place and checklist', detail: 'Otherwise just the county. Leave it off if it\'s your home' },
   ];
   const shareChoices = mine => '<fieldset class="share-choices"><legend>What your friends can see</legend>' +
-    '<p class="ai-note">Your species always. Then, if you choose:</p>' +
+    '<p class="ai-note">Your species, and anything you tick:</p>' +
     SHARE_CHOICES.map(c => '<label class="share-choice"><input type="checkbox" id="' + c.id + '"' + ((mine ? mine[c.key] : c.on) ? ' checked' : '') + '>' +
       '<span><strong>' + c.title + '</strong><span class="share-choice-detail">' + c.detail + '</span></span></label>').join('') +
     '</fieldset>';
@@ -6452,7 +6449,7 @@
     const box = $('#share-mine'), mine = readStore(SHARE_KEY, null);
     if (!mine) {
       box.innerHTML = '<h3>Share your list</h3>' + (isSample()
-        ? '<p class="ai-note">Load your own eBird file to share your list. (You can still add friends and compare them with the sample.)</p>' + DEVICE_PASTE
+        ? '<p class="ai-note">Load your own eBird file to share your list.</p>' + DEVICE_PASTE
         : '<p>Choose a name your friends will know you by. You\'ll get a code to send them. <button type="button" class="text-button" data-fold="privacy">What\'s shared, and how to delete it</button></p>' +
           '<form id="share-form" class="friend-form"><label for="share-name">Display name</label><div class="friend-form-row">' +
           '<input id="share-name" type="text" maxlength="40" autocomplete="nickname" placeholder="e.g. Milo">' +
@@ -6480,7 +6477,7 @@
       (!isSample() ? '<div class="share-look-now">' + colourPicker(mine.colour || lookOf({ you: true }).colour) + '</div>' +
         shareChoices(mine) : '') +
       '<p class="ai-note"><button type="button" class="text-button" data-fold="privacy">What\'s shared, and how to delete it</button></p>' +
-      (stale ? '<p class="ai-note">This file has ' + num(current.d.lifers.length) + ' species; your shared list has ' + num(mine.species) + '. Update it so your friends see your latest.</p>' : '') +
+      (stale ? '<p class="ai-note">This file has ' + num(current.d.lifers.length) + ' species; your shared list has ' + num(mine.species) + '.</p>' : '') +
       '<p id="share-note" class="ai-note" aria-live="polite"></p>';
     renderSyncState();
   }
@@ -6493,10 +6490,8 @@
     codeChoices = shareWordChoices_(current.d.lifers, checklist, hasSticker, 80);
     codeWord = '';
     const tile = (c, k) => codeTile(c, k >= PICK_FIRST);
-    const mineCount = codeChoices.filter(c => c.mine).length;
     return '<fieldset class="code-pick"><legend>Your code\'s bird</legend>' +
-      '<p class="ai-note">Pick one of your birds to start your code; the rest is random. ' +
-        (mineCount < codeChoices.length ? 'Your list has ' + num(mineCount) + ' to choose from, so some well-known birds (faded) fill the wall.' : '') + '</p>' +
+      '<p class="ai-note">Pick a bird to start your code; the rest is random.</p>' +
       '<label class="code-search-label"><span class="visually-hidden">Search for a bird</span><input type="search" class="code-search" placeholder="Search for a bird, e.g. Puffin" autocomplete="off"></label>' +
       '<div class="code-birds code-results" role="radiogroup" aria-label="Birds found" hidden></div>' +
       '<div class="code-birds code-wall" role="radiogroup" aria-label="Your code\'s bird">' +
@@ -6740,14 +6735,14 @@
       box.innerHTML = '<p><strong>Use your code on another device</strong>, with your friends, colour and settings.</p>' +
         '<div class="share-mine-actions"><button type="button" class="button small" data-device-copy="link">Copy the device link</button>' +
         '<button type="button" class="button small" data-device-copy="key">Copy the device key</button></div>' +
-        '<p class="ai-note">Open the link on your other device, or paste the key there (in Friends, press Paste). On an iPhone, copy the key in Safari, then paste it in the app. ' +
-        '<strong>Keep both private:</strong> they work like a password, letting whoever has them change or delete your shared list. Send them only to yourself, never to friends (they need just your code).</p>';
+        '<p class="ai-note">Open the link on your other device, or paste the key in Friends there. In the iPhone app, use the key. ' +
+        '<strong>Keep both private, like a password:</strong> anyone with them can change or delete your shared list. Friends need only your code.</p>';
       box.hidden = !box.hidden;
       redrawTrail();
     } else if (what === 'recode') {
       // A new code: the same wall of your birds (or another surprise); the old code stops working
       const box = $('#recode-box');
-      box.innerHTML = birdPicker() + '<p class="ai-note">Friends who have your current code will need the new one: your list moves to it, and the old code stops working.</p>' +
+      box.innerHTML = birdPicker() + '<p class="ai-note">Your old code stops working, so your friends will need the new one.</p>' +
         '<div class="share-mine-actions"><button type="button" class="button small primary" data-friends-act="recode-yes">Change it</button>' +
         '<button type="button" class="text-button" data-friends-act="recode-no">Keep ' + esc(mine.code) + '</button></div>';
       box.hidden = false;
@@ -7201,7 +7196,7 @@
             : '<span class="of none-yet">Not shared yet: they\'ll show here once they update their list.</span>') +
           '<span class="of when">' + (r.you ? 'From this file' : 'Updated ' + esc(ago(r.updated))) + '</span></li>';
       }).join('') + '</ol>' +
-      '<p class="ai-note">Your numbers are from the file loaded now; each friend\'s are from the last time they updated their shared list. A best place or checklist shows its county and country; its name only if its birder chose to share it.</p>';
+      '<p class="ai-note">Friends\' numbers are from their last update.</p>';
     renderMilestonesFeed();
   }
   $('#friend-board').addEventListener('click', e => {
@@ -7323,7 +7318,7 @@
   function renderPlan() {
     const box = $('#friend-plan'), friends = readStore(FRIENDS_KEY, []).filter(f => readFriend(f.code));
     box.hidden = !current || !friends.length;
-    box.innerHTML = box.hidden ? '' : '<h3>Plan a trip together</h3><p class="ai-note">Pick a friend, then any place in Find birds (or Around me): it marks the birds reported there lately that would be new for you both, just for you, or just for them.</p>' +
+    box.innerHTML = box.hidden ? '' : '<h3>Plan a trip together</h3><p class="ai-note">Pick a friend, then a place in Find birds, to see what would be new for either of you.</p>' +
       '<div class="milestone-filter">' + friends.map(f => { const r = readFriend(f.code); return '<button type="button" class="milestone-chip" style="--accent:' + lookOf(r).hex + '" data-plan-with="' + esc(f.code) + '">' +
         avatar(lookOf(r), 18, r.friend.name) + 'With ' + esc(r.friend.name) + '</button>'; }).join('') + '</div>';
   }
@@ -7353,13 +7348,13 @@
       '<div class="wants-mine">' + (mine
         ? '<p class="wants-head">Yours ' + (wantsEditing ? '' : '<button type="button" class="text-button" data-wants-edit>' + (myAll.size ? 'Change' : 'Choose them') + '</button>') + '</p>' +
           (myAll.size ? '<ul class="wants-list">' + (my.bogey ? wantTile(my.bogey, [['bogey', 'bogey bird']]) : '') + my.list.map(k => wantTile(k)).join('') + '</ul>'
-            : '<p class="ai-note">Your bogey bird (the one that keeps getting away) and up to five more you\'d love to see. Your friends see them, and you see theirs.</p>') +
+            : '<p class="ai-note">Your bogey bird (the one that keeps getting away) and five more you\'d love to see. Friends can see them.</p>') +
           (wantsEditing ? wantsEditor(my) : '')
-        : '<p class="ai-note">Share your list (at the top of Friends) to tell your friends the birds you most want to see.</p>') + '</div>' +
-      (theirs.length ? (helped ? '<p class="ai-note">You\'ve seen ' + num(helped) + ' of the birds your friends most want: worth telling them where.</p>' : '') +
+        : '<p class="ai-note">Share your list to choose yours.</p>') + '</div>' +
+      (theirs.length ? (helped ? '<p class="ai-note">You\'ve seen ' + num(helped) + ' of the birds your friends most want.</p>' : '') +
         theirs.map(({ r, w }) => '<div class="wants-friend" style="--accent:' + lookOf(r).hex + '"><p class="wants-head">' + avatar(lookOf(r), 24, r.friend.name) + esc(r.friend.name) + '</p><ul class="wants-list">' +
           (w.bogey ? wantTile(w.bogey, [['bogey', 'bogey bird']].concat(tags(w.bogey))) : '') + w.list.map(k => wantTile(k, tags(k))).join('') + '</ul></div>').join('')
-        : '<p class="ai-note">None of your friends has chosen theirs yet.</p>');
+        : '<p class="ai-note">No friends have chosen theirs yet.</p>');
   }
   function wantsEditor(my) {
     return '<div class="wants-editor"><div class="milestone-filter" role="group" aria-label="Choosing">' +
@@ -7367,7 +7362,7 @@
       '<button type="button" class="milestone-chip kind-species" data-wants-target="list" aria-pressed="' + (wantsTarget === 'list') + '">Most wanted (' + my.list.length + ' of 5)</button></div>' +
       '<input type="search" class="code-search wants-search" placeholder="Search for a bird, e.g. Wallcreeper" autocomplete="off" aria-label="Search for a bird">' +
       '<div class="code-birds wants-results"></div>' +
-      (my.bogey || my.list.length ? '<p class="ai-note">Tap one of yours above to take it off. </p>' : '') +
+      (my.bogey || my.list.length ? '<p class="ai-note">Tap one of yours above to remove it.</p>' : '') +
       '<p><button type="button" class="button small primary" data-wants-done>Done</button></p></div>';
   }
   async function saveWants(w) {
@@ -7444,7 +7439,7 @@
     renderBoxes();
     if (box.hidden) { box.innerHTML = ''; return; }
     const shown = quizzesAll ? all : all.slice(0, 6);
-    box.innerHTML = '<h3>Recent quizzes</h3><p class="ai-note">Everyone\'s recent quizzes. Try a friend\'s and you get exactly the same birds, names and recordings.</p>' +
+    box.innerHTML = '<h3>Recent quizzes</h3><p class="ai-note">Try a friend\'s quiz: the same birds, names and recordings.</p>' +
       '<ul class="quiz-cards">' + shown.map(q => {
         const who = quizWho(q.code), replies = repliesTo(q), forMe = mine && (q.quiz.to || []).includes(mine.code) && !triedIt(q);
         return '<li class="quiz-card" style="--accent:' + who.look.hex + '">' + avatar(who.look, 30, who.name) +
@@ -7463,7 +7458,7 @@
     const box = $('#friend-quiz-board'), mine = readStore(SHARE_KEY, null), friends = readStore(FRIENDS_KEY, []);
     if (!current) { box.innerHTML = ''; return; }
     if (!mine || !friends.length) {
-      box.innerHTML = '<p class="ai-note">' + (mine ? 'Add a friend in Friends and you\'ll see how you both do in the quiz.' : 'Share your list in Friends and your quiz results go on a board with your friends\'.') + '</p>';
+      box.innerHTML = '<p class="ai-note">' + (mine ? 'Add a friend in Friends to compare quiz results.' : 'Share your list in Friends to compare quiz results.') + '</p>';
       return;
     }
     const codes = friends.map(x => x.code).concat([mine.code]).slice(0, 50);
@@ -7480,8 +7475,8 @@
             '<span class="fly-who">' + esc(who.name) + '</span><span class="fly-hint-count"></span><span class="fly-time fly-share">' + Math.round(100 * r.right / r.asked) + '%</span>' +
             '<span class="fly-legacy">' + num(r.right) + ' of ' + num(r.asked) + ' birds right · ' + countOf(r.games, 'quiz', 'quizzes') +
             (r.toGo ? ' · ' + num(r.toGo) + ' birds to go' : '') + '</span></li>';
-        }).join('') + '</ol><p class="ai-note">The best share of birds named right, ' + (quizAllTime ? 'over every quiz' : 'over each person\'s last 20 quizzes') + '. You\'re placed once you\'ve been asked ' + QUIZ_RANK_FROM_ + '.</p>'
-      : '<p class="ai-note">No quizzes yet. Play one and it\'s shared with your friends, to try and to be challenged with.</p>');
+        }).join('') + '</ol><p class="ai-note">Ranked by % right' + (quizAllTime ? '' : ' over the last 20 quizzes') + ', once you\'ve been asked ' + QUIZ_RANK_FROM_ + ' birds.</p>'
+      : '<p class="ai-note">No quizzes yet. Play one and your friends can try it too.</p>');
   }
   /** In Test yourself: friends' quizzes you haven't tried, challenges first. */
   function renderQuizInvites() {
@@ -7526,7 +7521,7 @@
   async function quizShared(done) {
     const box = $('#quiz-game .quiz-friends-result'), mine = readStore(SHARE_KEY, null);
     if (!box) return;
-    if (!mine) { box.innerHTML = '<p class="ai-note">Share your list in Friends and your quizzes are shared with your friends too, to try and to be challenged with.</p>'; return; }
+    if (!mine) { box.innerHTML = '<p class="ai-note">Share your list in Friends to challenge them to your quizzes.</p>'; return; }
     const rec = Object.assign(quizRecord_({ by: done.by, mode: done.mode, level: done.level, about: done.about, birds: done.birds, options: done.allOptions,
       recordings: done.recordings, score: done.score }, checklist), done.replay ? { reply: { code: done.replay.code, id: done.replay.id } } : {});
     box.innerHTML = '<p class="working">Sharing with your friends…</p>';
@@ -7632,7 +7627,7 @@
     box.hidden = !friends.length || !current;
     if (box.hidden) { box.innerHTML = ''; return; }
     box.innerHTML = '<h3>Your friends\' birds near you</h3>' +
-      '<p class="ai-note">Birds your friends have seen and you haven\'t, reported on eBird near you in the last 30 days: where to go to see them.</p>' +
+      '<p class="ai-note">Birds they\'ve seen and you haven\'t, reported near you in the last 30 days.</p>' +
       '<div class="near-go"><label>Within <select data-near-km>' + [10, 25, 50].map(k => '<option value="' + k + '"' + (k === nearKm ? ' selected' : '') + '>' + k + ' km</option>').join('') + '</select></label>' +
       '<button type="button" class="button small primary" data-near-go>Look near me</button></div><div class="near-result" aria-live="polite"></div>';
   }
@@ -7707,8 +7702,7 @@
     if (fresh) panel.prepend(box); else $('#friend-wants').after(box);
     box.classList.toggle('has-new', !!fresh);
     box.innerHTML = '<h3>Your friends\' latest trips' + (fresh ? ' <span class="friend-trip-newcount">' + num(fresh) + ' new</span>' : '') + '</h3>' +
-      '<p class="ai-note">When a friend shares a trip, the birds they saw that you haven\'t show here: possible lifers if you go there too. ' +
-      'A trip is marked new (and counted on the Explore together tile) until you\'ve looked at it.</p>' +
+      '<p class="ai-note">The birds they saw that would be new for you.</p>' +
       trips.map(x => { const { r, trip } = x; return '<details class="friend-trip' + (isNew(x) ? ' is-new' : '') + '"' + (trips.length === 1 || isNew(x) ? ' open' : '') + ' style="--accent:' + lookOf(r).hex + '"><summary>' +
         (isNew(x) ? '<span class="friend-trip-tag">New trip</span>' : '') + avatar(lookOf(r), 24, r.friend.name) + '<strong>' + esc(r.friend.name) + '</strong> · ' +
         (trip.countries.length ? countryList(trip.countries) + ' · ' : '') + esc(rangeText(trip.from, trip.to)) + ' · ' + num(trip.birds.length) + ' species, ' +
@@ -7816,9 +7810,9 @@
     out.innerHTML = '<p class="explore-summary"><strong>' + esc(placeLast.name) + '</strong>: ' + num(placeLast.place.length) + ' species recorded by eBird birders. You\'ve seen ' + num(d.mineHere) +
         ' of them ' + (there ? 'there' : 'anywhere') + '.</p>' +
       '<label class="friend-check place-there"><input type="checkbox" data-place-there' + (there ? ' checked' : '') + '> Only birds each of you saw in ' + esc(placeLast.name.split(',')[0]) +
-        ' (otherwise, the place\'s birds seen anywhere)</label>' +
+        '</label>' +
       (noStates.length ? '<p class="ai-note">' + esc(noStates.map(r => r.friend.name).join(', ')) + (noStates.length === 1 ? ' hasn\'t' : ' haven\'t') +
-        ' shared the states they\'ve seen birds in, so ' + (noStates.length === 1 ? 'isn\'t' : 'aren\'t') + ' counted here. Untick the box above to compare the place\'s birds seen anywhere.</p>' : '') +
+        ' shared the states they\'ve seen birds in. Untick the box above to include them.</p>' : '') +
       (all.length > 1 ? '<div class="place-filter" role="group" aria-label="Which friends">Friends: ' + all.map(r => '<label class="place-friend"><input type="checkbox" data-place-friend="' + esc(r.code) + '"' +
         (placeHidden.has(r.code) ? '' : ' checked') + '> ' + esc(r.friend.name) + '</label>').join('') + '</div>' : '') +
       (d.rows.length ? '<p class="fd-key"><span class="key mine"></span>Only you <span class="key theirs"></span>Only them</p><ul class="place-rows">' + d.rows.map(x =>
@@ -7829,8 +7823,7 @@
           (d.anyTheirs.length ? birdWall(d.anyTheirs.map(x => x.i), i => 'seen by ' + d.anyTheirs.find(x => x.i === i).who.join(', ')) : NO_BIRDS) +
           '<h4>Seen by you, not by any of them <span>' + num(d.onlyMine.length) + '</span></h4>' + (d.onlyMine.length ? birdWall(d.onlyMine) : NO_BIRDS) + '</section>' : '')
         : '<p class="ai-note">No friends chosen.</p>') +
-      '<p class="ai-note">Birds of a place are the species eBird birders have recorded there. ' + (there ? 'Seen there uses the states each bird was seen in (your file, and the friends who share theirs).'
-        : 'Who has seen each counts anywhere.') + (shown.length > 1 ? ' Tap a friend to see the birds between the two of you.' : '') + '</p>';
+      '<p class="ai-note">' + (there ? 'Counts only birds you each saw there.' : 'Counts birds recorded here that you\'ve each seen anywhere.') + (shown.length > 1 ? ' Tap a friend to see the birds.' : '') + '</p>';
     redrawTrail();
   }
   /** The place's birds only one of you has seen: theirs, then yours. x: a row of placeDiff_. */
@@ -7923,7 +7916,7 @@
           '%"></span></span><span class="fd-fig"><span class="visually-hidden">' + label + ' </span>' + num(n) + '</span></span>';
         return '<li><button type="button" class="region-row" data-fw-region="' + esc(x.region) + '" aria-pressed="false"><span class="region-name">' + esc(x.region) + '</span>' +
           bar(x.mine, 'mine', 'Only you') + bar(x.theirs, 'theirs', 'Only ' + friend.name) + '</button></li>';
-      }).join('') + '</ul><p class="ai-note">Birds counted in each region they breed in. Tap one to see just those birds below.</p></section>' : '';
+      }).join('') + '</ul><p class="ai-note">By where the birds breed. Tap a region to see its birds below.</p></section>' : '';
     const walls = (c.onlyTheirs.length || c.onlyMine.length) ? '<section class="friend-block friend-walls kind-lifer">' +
       '<div class="fw-filters"><label>Country <select data-fw="cc"><option value="">All countries</option>' +
         places.map(p => '<option value="' + esc(p.cc) + '">' + esc(countryName(p.cc)) + ' (' + num(p.n) + ')</option>').join('') + '</select></label>' +
@@ -7932,14 +7925,14 @@
       '<label>Rarity <select data-fw="rarity"><option value="">Any</option><option value="NT">Near Threatened or rarer</option>' +
         '<option value="VU">Threatened (Vulnerable or worse)</option><option value="EN">Endangered or worse</option></select></label></div>' +
       '<div data-fw-list="theirs"></div><div data-fw-list="mine"></div>' +
-      '<p class="ai-note">Country is where each bird was first seen (by ' + who + ' for theirs, by you for yours); Birds of is where it breeds. Rarity is the bird\'s IUCN Red List status.</p></section>' : '';
+      '<p class="ai-note">Country is where the bird was first seen; Birds of is where it breeds. Rarity is its IUCN Red List status.</p></section>' : '';
     wallState = { who, theirs: c.onlyTheirs, mine: c.onlyMine, theirCc, myCc, theirWhenText };
     box.innerHTML =
       '<h3 class="friend-head">' + avatar(lookOf(r), 40, friend.name) + 'You and ' + who + '</h3>' +
-      (readStore(FRIENDS_KEY, []).length > 1 ? '<p class="ai-note">Tap a friend\'s name (on the leaderboard or in your friends list) to compare with them instead.</p>' : '') +
+      (readStore(FRIENDS_KEY, []).length > 1 ? '<p class="ai-note">Tap another friend\'s name to compare with them instead.</p>' : '') +
       '<p class="ai-note">' + who + '\'s list was updated ' + ago(r.updated) +
-        (days > 30 ? ': it may have grown since, as it changes only when they load a newer eBird file.' : '.') +
-        (friend.unknown ? ' ' + num(friend.unknown) + ' of their species aren\'t on AviList by that name, so they aren\'t compared.' : '') + '</p>' +
+        (days > 30 ? ', so it may have grown since.' : '.') +
+        (friend.unknown ? ' ' + num(friend.unknown) + ' of their species don\'t match AviList, so they\'re left out.' : '') + '</p>' +
       '<div class="stats friend-stats">' +
         '<div class="stat kind-species"><span class="n">' + num(mineIdx.length) + '</span><span class="label">You</span></div>' +
         '<div class="stat kind-place"><span class="n">' + num(friend.lifers.size) + '</span><span class="label">' + who + '</span></div>' +
@@ -7988,10 +7981,10 @@
     if (comparing !== code) return;
     const t = togetherWith_(mySpots(), key => set.has(map.get(key)), current.d.lifers.map(l => ({ i: l.i, date: l.date ? isoDay_(l.date) : '' })));
     const day = d => esc(date(new Date(d + 'T12:00:00')));
-    box.innerHTML = !t ? '<p class="ai-note friend-together-ask">No days birding together found yet. An outing counts when you were both within about 2 km of each other on the same day.</p>'
+    box.innerHTML = !t ? '<p class="ai-note friend-together-ask">No days together yet. A day counts when you were within about 2 km of each other.</p>'
       : '<section class="friend-block kind-species friend-together"><h4>Birding together <span>' + num(t.days) + ' day' + (t.days === 1 ? '' : 's') + ' · ' + num(t.species.length) + ' species</span></h4>' +
         '<p class="ai-note">Your first day out together: ' + day(t.first.date) + (t.first.loc ? ' at ' + esc(t.first.loc) : '') +
-          (t.days > 1 ? '. The most recent: ' + day(t.last.date) + (t.last.loc ? ' at ' + esc(t.last.loc) : '') : '') + '. The species are from your own lists on those days.</p>' +
+          (t.days > 1 ? '. The most recent: ' + day(t.last.date) + (t.last.loc ? ' at ' + esc(t.last.loc) : '') : '') + '.</p>' +
         (t.lifers.length ? '<p class="ai-note">' + num(t.lifers.length) + ' of your lifers came on a day out with ' + who + ':</p>' +
           birdList(t.lifers, i => { const l = current.d.lifers.find(x => x.i === i); return l && l.date ? esc(date(l.date)) : ''; }) : '') + '</section>';
   }
@@ -8155,8 +8148,7 @@
   function namesCheck(d, keepPlace) {
     if (!namesDialog.open) {
       if (keepPlace || !d.unmatched.length || typeof namesDialog.showModal !== 'function') return;
-      $('#names-lead').textContent = 'Your list is ready. First, ' + (d.unmatched.length === 1 ? 'one eBird name doesn\'t' : num(d.unmatched.length) + ' eBird names don\'t') +
-        ' match an AviList species, so ' + (d.unmatched.length === 1 ? 'it\'s' : 'they\'re') + ' left out of your totals for now.';
+      $('#names-lead').textContent = 'Your list is ready, with ' + (d.unmatched.length === 1 ? 'one name' : num(d.unmatched.length) + ' names') + ' to check first.';
       $('#unmatched-plate').classList.add('in-dialog');
       $('#names-slot').append($('#unmatched-plate'));
       $('#unmatched-title').after($('#names-lead'));        // under the heading, while it's in here
@@ -8165,7 +8157,7 @@
     }
     // Open already: a fix was just made. All done? Say so, then close by itself.
     if (!d.unmatched.length) {
-      $('#names-lead').textContent = 'All sorted: every name now matches, and your totals include them.';
+      $('#names-lead').textContent = 'All sorted: every name now matches.';
       setTimeout(() => { if (namesDialog.open) namesDialog.close(); }, 1600);
     }
   }
@@ -8205,7 +8197,7 @@
 
   // Shown when Lyrebird's first-choice model was out of quota or busy and a backup answered
   const backupNote = model => '<p class="backup-note">Answered by a backup AI model (' +
-    esc(String(model || 'unknown').replace(/^groq:/, '')) + '), which may be less accurate. Worth a closer look.</p>';
+    esc(String(model || 'unknown').replace(/^groq:/, '')) + '), which may be less accurate.</p>';
 
   async function suggest(li, u) {
     const btn = li.querySelector('[data-act="suggest"]'), out = li.querySelector('.um-result');
@@ -9136,8 +9128,8 @@
     const share = c => (s.assessed ? 100 * c.mine / s.assessed : 0);
     box.innerHTML =
       '<p class="status-lead"><strong>' + num(n) + '</strong> of your ' + num(s.assessed + s.unassessed) + ' lifers ' + (n === 1 ? 'is' : 'are') +
-        ' threatened with extinction (Vulnerable or worse on the IUCN Red List): ' + num(n) + ' of the world\'s ' + num(s.threatenedWorld) + ' threatened birds.' +
-        (s.unassessed ? ' <span class="status-unassessed">(' + num(s.unassessed) + ' of yours aren\'t assessed yet, many of them newly split species.)</span>' : '') + '</p>' +
+        ' threatened with extinction, out of ' + num(s.threatenedWorld) + ' in the world.' +
+        (s.unassessed ? ' <span class="status-unassessed">(' + num(s.unassessed) + ' aren\'t assessed yet, often because they\'re new splits.)</span>' : '') + '</p>' +
       // Your lifers by category: one bar, in the Red List's colours, the world's count beside each
       '<div class="rl-bar" role="img" aria-label="' + esc(s.cats.filter(c => c.mine).map(c => num(c.mine) + ' ' + RED_LIST[c.code].name).join(', ')) + '">' +
         s.cats.filter(c => c.mine).map(c => '<span class="rl-' + c.code + '" style="flex-grow:' + share(c).toFixed(2) + '"></span>').join('') + '</div>' +
@@ -9162,9 +9154,9 @@
         '<span class="status-fam-bar" aria-hidden="true"><i style="width:' + (100 * f.mine / Math.max(1, f.threatened)).toFixed(1) + '%"></i></span></li>').join('') + '</ul>' : '') +
       // Near you
       '<h3 class="status-head">Threatened birds near you</h3>' +
-      '<p class="caption">Threatened and Near Threatened birds reported to eBird in the last 30 days within 25 km of you, and not on your list yet: a chance to see one, and to add to what\'s known about it.</p>' +
+      '<p class="caption">Reported within 25 km of you in the last 30 days, and not on your list yet.</p>' +
       '<p><button type="button" class="button" data-status-near>📍 Look near me</button></p><div id="status-near" aria-live="polite"></div>' +
-      '<p class="ai-note">Red List categories from the IUCN, as given in AviList. They say how much risk a species faces now, not whether its numbers are rising or falling.</p>';
+      '<p class="ai-note">IUCN Red List categories, from AviList. They show risk, not whether numbers are rising or falling.</p>';
   }
 
   $('#status-body').addEventListener('click', e => {
@@ -9708,15 +9700,15 @@
     const mine = readStore(SHARE_KEY, null), on = syncChoice() === true;
     $('#sync-list').checked = on;
     $('#sync-note').innerHTML = mine ? (on ? 'Linked with your code, ' + esc(mine.code) + '.' : '')
-      : on ? 'Next, once your list is open: make your code in Friends (Play &amp; share). It\'s what links your devices.'
-      : 'Already using Life List on another device? Open its device link here, or <button type="button" class="text-button" data-device-paste>paste your device key</button>.';
+      : on ? 'Next, make your code in Friends. It links your devices.'
+      : 'Already using Life List on another device? Open its link here, or <button type="button" class="text-button" data-device-paste>paste your device key</button>.';
   }
   let sendingList = false;
   /** Sends the list open here to your other devices: if it's your own file, newer than the one kept, and you've chosen to. */
   async function sendList() {
     const mine = readStore(SHARE_KEY, null);
     if (syncChoice() !== true || !ownList() || sendingList) return;
-    if (!mine) { status('To have your list on your other devices, make your code in Friends (Play & share). It\'s what links them.'); return; }
+    if (!mine) { status('Make your code in Friends first. It links your devices.'); return; }
     const mark = listMark_(current.rows);
     if (mark <= syncedMark()) return;
     sendingList = true;

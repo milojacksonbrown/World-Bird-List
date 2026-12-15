@@ -55,7 +55,7 @@
   function gamesCodes(boxes, game) {
     const mine = readStore(SHARE_KEY, null), friends = readStore(FRIENDS_KEY, []);
     if (mine && friends.length) return friends.map(x => x.code).concat([mine.code]).slice(0, 50);
-    boxes.forEach(b => { b.hidden = false; b.innerHTML = '<p class="ai-note">' + (mine ? 'Add a friend in Friends and you\'ll see how you both did at ' + game + '.' : 'Share your list in Friends and your ' + game + ' results go on a board with your friends\'.') + '</p>'; });
+    boxes.forEach(b => { b.hidden = false; b.innerHTML = '<p class="ai-note">' + (mine ? 'Add a friend in Friends to compare ' + game + ' results.' : 'Share your list in Friends to compare ' + game + ' results.') + '</p>'; });
     return null;
   }
 
@@ -83,7 +83,7 @@
     return '<div class="all-time">' + gamesBoard(game === 'sizes' ? 'Longest streaks ever' : 'All time', list,
       r => '<span class="fly-hint-count">' + (game === 'sizes' ? num(r.high) + ' in a row' : countOf(r.wins, 'win', 'wins')) + '</span><span class="fly-time"></span>' +
         (ALL_TIME_LINE[game](r) ? '<span class="fly-legacy">' + esc(ALL_TIME_LINE[game](r)) + '</span>' : ''), '') +
-      (game === 'sizes' ? '' : '<p class="ai-note">Most days won first, then the better average. A day counts as won once it\'s over, if two or more of you played.</p>') + '</div>';
+      (game === 'sizes' ? '' : '<p class="ai-note">Most days won, then the better average. A win needs two or more players.</p>') + '</div>';
   }
 
   // ---------- Field notes: one mystery bird a day (or, any time, one from your own list) ----------
@@ -308,7 +308,7 @@
         '<p class="notes-was">' + (notes.gaveUp ? 'It was the ' : 'Yes: the ') + gameLink(sp) + '.</p>' +
         '<p>' + (notes.gaveUp ? (notes.mine || notes.past ? 'Try another one.' : 'Better luck tomorrow.') : 'Got it in ' + triesSaid(tries) + ' (' + how + '), in ' + flyTime(notes.seconds) + '.') + '</p>' +
         '<p class="fly-pattern">' + pattern + '</p>' +
-        (notes.past ? '<p class="ai-note">An earlier bird: it doesn\'t count towards your streak or the boards with friends.</p>' : '') +
+        (notes.past ? '<p class="ai-note">An earlier bird: it doesn\'t count towards your streak or the leaderboard.</p>' : '') +
         (!notes.mine && !notes.past && streak && streak.last === notes.day ? '<p>' + num(streak.streak) + ' day' + (streak.streak === 1 ? '' : 's') + ' in a row. A new bird tomorrow.</p>' : '') +
         (notes.mine ? '<p><button type="button" class="button primary" data-notes="another">Another of your birds</button></p>'
           : '<p><button type="button" class="button" data-notes="copy" data-text="' + esc(text) + '">Copy your result</button> <span class="notes-copied ai-note" aria-live="polite"></span></p>') + '</div>';
@@ -331,7 +331,7 @@
       '<label><input type="radio" name="notes-mode" value="mine"' + (notes.mine ? ' checked' : '') + (enoughMine ? '' : ' disabled') + '> From your list <span class="quiz-optional">(any time)</span></label></fieldset>';
     box.innerHTML = modes + '<p class="notes-head"><strong>Field notes</strong> · ' + (notes.mine ? 'one of your birds' : esc(date)) + '</p>' +
       (notes.past ? '<p class="fly-past">An earlier bird · <button type="button" class="text-button" data-notes="today">Back to today\'s</button></p>' : '') +
-      '<p class="caption notes-intro">Name the mystery bird in as few tries as you can. Each wrong guess branches off its family tree, and the higher the branch, the closer you are. Hints help, but they count as tries too.</p>' +
+      '<p class="caption notes-intro">Name the mystery bird in as few tries as you can. The higher a wrong guess branches off the family tree, the closer you are. Hints count as tries.</p>' +
       // (on a phone, a strip pinned at the top: how many birds still fit, what's known, the tries so far)
       (notes.done ? '' : '<p class="notes-status" aria-hidden="true"><strong>?</strong> ' + notesStatus(sp) + '</p>') +
       notesTree(sp) + hints +
@@ -513,7 +513,7 @@
     const html = gamesBoard('Today\'s Field notes with friends', list,
       r => '<span class="fly-hint-count">' + (r.clues === 1 ? '1 try' : num(r.clues) + ' tries') + '</span><span class="fly-time">' + flyTime(r.seconds) + '</span>',
       list ? 'No one has named today\'s bird yet.' : 'Today\'s results couldn\'t be fetched just now.') +
-      '<p class="ai-note">Fewest tries first; the quickest among equals. Only your first go counts.</p>';
+      '<p class="ai-note">Fewest tries first, then quickest. Only your first go counts.</p>';
     here.innerHTML = html;
     boxes[1].innerHTML = html + await allTimeBoard('notes', codes);          // the Leaderboard has all time too
     boxes[1].hidden = false;
@@ -560,7 +560,7 @@
       '<span>Your best ever: <strong>' + num(Math.max(rec.best, sizes.streak)) + '</strong></span></p>' +
       '<p class="quiz-ask">' + esc(r.measure.ask) + '</p><div class="sizes-pair">' + cards + '</div>' +
       '<div class="sizes-verdict" aria-live="polite">' + verdict + '</div>' +
-      '<p class="ai-note sizes-note">Sizes are averages from AVONET (weight, tail and beak, measured on museum birds), wingspans from the Avian wingspan database, and clutch sizes from BIRDBASE. The pairs get closer the longer your streak.</p>';
+      '<p class="ai-note sizes-note">Average sizes, from AVONET, the Avian wingspan database and BIRDBASE.</p>';
     if (answered) { const next = box.querySelector('[data-sizes="next"], [data-sizes="again"]'); if (next) next.focus({ preventScroll: true }); }
   }
   $('#sizes-game').addEventListener('click', e => {
@@ -691,7 +691,7 @@
       '<p class="shapes-actions">' + (answered
         ? '<button type="button" class="button primary" data-shapes="next">' + (shapes.k + 1 < shapes.birds.length ? 'Next bird' : 'See your score') + '</button> ' + gameLink(sp)
         : shapes.stage < 2 ? '<button type="button" class="button" data-shapes="clearer">Show it clearer (' + SILHOUETTE_POINTS[shapes.stage + 1] + (SILHOUETTE_POINTS[shapes.stage + 1] === 1 ? ' point' : ' points') + ' then)</button>' : '') + '</p>' +
-      '<p class="ai-note">' + SILHOUETTE_POINTS.join(', ') + ' points for a bird named from its shape, a blurry picture or the clear one.' + (shapes.daily ? ' Today\'s ten are the same for everyone, once a day.' : '') + '</p>' + choose;
+      '<p class="ai-note">' + SILHOUETTE_POINTS.join(', ') + ' points: from its shape, a blurry picture or a clear one.' + '</p>' + choose;
     if (answered) { const next = box.querySelector('[data-shapes="next"]'); if (next) next.focus({ preventScroll: true }); }
   }
   function gissFinish() {
@@ -769,7 +769,7 @@
     const html = gamesBoard('Today\'s GISS with friends', list,
       r => '<span class="fly-hint-count">' + num(r.points) + ' / 30</span><span class="fly-time">' + flyTime(r.seconds) + '</span>',
       list ? 'No one has played today\'s ten yet.' : 'Today\'s results couldn\'t be fetched just now.') +
-      '<p class="ai-note">Most points first; the quickest among equals. Only your first go counts.</p>';
+      '<p class="ai-note">Most points first, then quickest. Only your first go counts.</p>';
     here.innerHTML = html;
     boxes[1].innerHTML = html + await allTimeBoard('giss', codes);
     boxes[1].hidden = false;

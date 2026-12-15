@@ -97,9 +97,9 @@
       door('explore-plate', 'Go birding', '',
         (places.length
           ? '<span class="home-big">' + num(places.length) + '</span><span class="home-main">saved place' + (places.length === 1 ? '' : 's') + '</span>' +
-            '<span class="home-sub">See what\'s about, and what would be new for you</span>' +
+            '<span class="home-sub">See what would be new for you</span>' +
             '<span class="home-chips">' + places.slice(0, 3).map(p => '<button type="button" class="home-chip" data-home-place="' + esc(p.key) + '">' + esc(p.name) + '</button>').join('') + '</span>'
-          : '<span class="home-main">Where next?</span><span class="home-sub">See what\'s been seen anywhere in the world lately, and what would be new for you</span>') +
+          : '<span class="home-main">Where next?</span><span class="home-sub">Recent sightings anywhere in the world</span>') +
         '<span class="home-chips"><button type="button" class="home-chip" data-home-explore="find">🔍 Find birds</button>' +
           '<button type="button" class="home-chip" data-home-explore="near">📍 Around me</button>' +
           '<button type="button" class="home-chip" data-home-explore="plan">🗺️ Plan a trip</button></span>') +
@@ -119,12 +119,12 @@
     if (dlg && dlg.open) { dlg.addEventListener('close', () => setTimeout(homeTour, 400), { once: true }); return; }    // after Names to check
     const door = id => $('#home-doors [data-door="' + id + '"]');
     const steps = [
-      { el: () => door('count-plate'), title: 'Your birds', text: 'Your count, your maps, your lifers and your trips.' },
-      { el: () => door('explore-plate'), title: 'Go birding', text: 'See what\'s about anywhere in the world, and plan a trip.' },
-      { el: () => door('quiz-plate'), title: 'Play & share', text: 'Today\'s four games, and your friends.' },
+      { el: () => door('count-plate'), title: 'Your birds', text: 'Your count, maps, lifers and trips.' },
+      { el: () => door('explore-plate'), title: 'Go birding', text: 'Find birds anywhere, and plan a trip.' },
+      { el: () => door('quiz-plate'), title: 'Play & share', text: 'Daily games, and your friends.' },
     ];
-    if (matchMedia('(max-width: 759px)').matches) steps.push({ el: () => $('.tab-bar'), above: true, title: 'Getting around', text: 'These tabs bring you back to Home, or straight to a group, where you left off.' });
-    else steps.push({ el: () => $('#home-plate h2'), title: 'Getting around', text: 'Inside a group, the buttons at the top move between its sections, and Home brings you back here.' });
+    if (matchMedia('(max-width: 759px)').matches) steps.push({ el: () => $('.tab-bar'), above: true, title: 'Getting around', text: 'These tabs take you back to where you left off.' });
+    else steps.push({ el: () => $('#home-plate h2'), title: 'Getting around', text: 'The buttons at the top move between sections. Home brings you back here.' });
     let k = 0;
     const clear = () => { document.querySelectorAll('.tour-tip').forEach(x => x.remove()); document.querySelectorAll('.tour-on').forEach(x => x.classList.remove('tour-on')); };
     tourEnd = () => { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* shown again next time */ } clear(); document.removeEventListener('keydown', onKey); tourEnd = null; };
@@ -250,7 +250,7 @@
         '<span>' + yearsAgo(Number(x.date.slice(0, 4))) + (x.country ? ', in ' + esc(countryName(x.country)) : '') + ': ' + num(x.species) + ' species</span></li>').join('') + '</ul>' : '') +
       (t.lifers.length ? '<p class="otd-lifers-head">Lifers on this date:</p><ul class="otd-lifers">' + t.lifers.map(l => { const sp = checklist.species[l.i];
         return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 36) + '<span>' + birdButton(sp.sci, esc(sp.common)) + '<span class="since-when">' + l.date.getFullYear() + '</span></span></li>'; }).join('') + '</ul>' : '') +
-      (t.days.length ? '<p class="ai-note">A date opens that day in Your trips.</p>' : '');
+      (t.days.length ? '' : '');
   }
   $('#on-this-day').addEventListener('click', e => {
     const b = e.target.closest('[data-otd-day]');
@@ -284,7 +284,7 @@
       '</dl>' +
       '<p><button type="button" class="button small primary" data-yib-story="' + yibYear + '">▶ Play ' + yibYear + ' as a story</button> ' +
         '<button type="button" class="button small" data-yib-card="' + yibYear + '-01-01|' + yibYear + '-12-31">Make a card of ' + yibYear + '</button> ' +
-        '<span class="ai-note">Opens the year in Your trips: its route, sticker wall and a card to save or share.</span></p>';
+        '</p>';
   }
   $('#year-in-birds').addEventListener('change', e => { if (e.target.matches('[data-yib-year]')) { yibYear = Number(e.target.value); renderYearInBirds(current.d); renderCalendar(current.d); } });
 
@@ -306,7 +306,7 @@
       '</div></div>' +
       '<p class="cal-key" aria-hidden="true">Fewer <span class="cal-d l1"></span><span class="cal-d l2"></span><span class="cal-d l3"></span><span class="cal-d l4"></span> more species</p>' +
       (c.top.length ? '<p class="cal-top">Busiest days: ' + c.top.map(x => '<button type="button" class="text-button" data-cal-day="' + x.date + '">' + esc(day(x.date)) + '</button> (' + num(x.species) + ')').join(', ') + '</p>' : '') +
-      '<p class="ai-note">Each square is a day; a coloured one opens that day in Your trips.</p>';
+      '<p class="ai-note">Tap a coloured day to see its birds.</p>';
   }
   $('#years-calendar').addEventListener('change', e => { if (e.target.matches('[data-cal-year]')) { yibYear = Number(e.target.value); renderCalendar(current.d); renderYearInBirds(current.d); } });
   $('#years-calendar').addEventListener('click', e => {
@@ -334,7 +334,7 @@
       const RANK = { CR: 0, EN: 1, VU: 2 };
       const list = d.lifers.map(l => ({ l, sp: checklist.species[l.i] })).filter(x => THREATENED_.test(x.sp.iucn))
         .sort((a, b) => RANK[a.sp.iucn.slice(0, 2)] - RANK[b.sp.iucn.slice(0, 2)] || a.sp.common.localeCompare(b.sp.common));
-      box.innerHTML = '<h3>Your threatened species</h3><p class="ai-note">The ' + num(list.length) + ' birds you\'ve seen that the IUCN Red List lists as Vulnerable, Endangered or Critically Endangered, the most threatened first.</p>' +
+      box.innerHTML = '<h3>Your threatened species</h3><p class="ai-note">' + num(list.length) + ' of your birds are Vulnerable, Endangered or Critically Endangered, most threatened first.</p>' +
         '<ul class="threat-list">' + list.map(({ l, sp }) => '<li>' + birdIcon(sp.sci, sp.family, sp.order, 40) + '<span>' + birdButton(sp.sci, esc(sp.common)) +
           '<span class="threat-status">' + esc(IUCN_NAMES_[sp.iucn.slice(0, 2)] || sp.iucn) + ' · first seen ' + esc(date(l.date)) + '</span></span></li>').join('') + '</ul>';
     } else {
@@ -348,14 +348,14 @@
           '<button type="button" role="tab" id="fam-tab-gaps" data-tab="gaps" aria-controls="fam-gaps">Not seen yet <span class="tab-count">' + num(gaps.length) + '</span></button>' +
           '<button type="button" role="tab" id="fam-tab-wheel" data-tab="wheel" aria-controls="fam-wheel">Bird wheel</button></div>' +
         '<div id="fam-have" role="tabpanel" aria-labelledby="fam-tab-have"><h3>Your family collections</h3>' +
-          '<p class="ai-note">How much of each family you\'ve seen, the closest to complete first' + (complete ? ': ' + num(complete) + ' complete' : '') + '. Open one for the birds you\'re missing.</p>' +
+          '<p class="ai-note">Closest to complete first' + (complete ? ' (' + num(complete) + ' complete)' : '') + '. Open one for the birds you\'re missing.</p>' +
           '<ul class="fam-list">' + shownHave.map(f => '<li><details data-fam="' + esc(f.family) + '"><summary><span class="fam-name">' + esc(f.familyEn) + ' <i>' + esc(f.family) + '</i></span>' +
             '<span class="fam-bar" role="img" aria-label="' + num(f.seen) + ' of ' + num(f.total) + '"><span style="width:' + (f.seen / f.total * 100).toFixed(1) + '%"></span></span>' +
             '<span class="fam-n">' + num(f.seen) + ' of ' + num(f.total) + (f.seen === f.total ? ' ✓' : '') + '</span></summary><div class="fam-missing"></div></details></li>').join('') + '</ul>' +
           (have.length > GAPS_FIRST ? '<p class="count-detail-more"><button type="button" class="text-button" data-fams-all>' + (famsAll ? 'Show fewer' : 'Show all ' + num(have.length)) + '</button></p>' : '') + '</div>' +
         '<div id="fam-gaps" role="tabpanel" aria-labelledby="fam-tab-gaps"><h3>Families you haven\'t seen yet <span class="ai-note">' + num(gaps.length) + ' of ' + num(d.totals.worldFamilies) + '</span></h3>' +
-        '<p class="ai-note">' + (near ? num(near) + ' of them live in parts of the world you\'ve already birded (marked), so they\'re the nearest to find; they come first, biggest families first. ' : '') +
-        'Each has an example: its most widespread bird.</p>' +
+        '<p class="ai-note">' + (near ? 'First, the ' + num(near) + ' found in regions you\'ve already birded. ' : '') +
+        'Each shows its most widespread bird.</p>' +
         '<ul class="gap-list">' + shown.map(g => { const sp = checklist.species[g.example];
           return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 40) + '<span><span class="gap-name">' + esc(g.familyEn) + ' <i>' + esc(g.family) + '</i>' +
             (g.near.length ? '<span class="gap-near">Where you\'ve birded</span>' : '') + '</span>' +

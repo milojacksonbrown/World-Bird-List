@@ -98,13 +98,13 @@
       const kids = (focus.children || []).slice().sort((a, b) => b.species - a.species);
       info = '<h4>' + esc(centreName) + (focus.latin && focus.level !== 'root' && focus.level !== 'group' ? ' <i>' + esc(focus.latin) + '</i>' : '') + '</h4>' +
         '<p class="ai-note">' + (focus.level === 'root'
-          ? 'Every bird family, arranged as the family tree arranges them: neighbouring slices are relatives. The middle ring is eleven big groups, then their orders, then the families round the edge. The more of a slice you\'ve seen, the deeper its colour. Point at a slice to see its name in the middle; tap it to zoom in.'
-          : 'Tap a slice (or a name below) to zoom in; a family shows the birds you\'ve seen in it. Tap the middle to zoom out.') + '</p>' + surpriseCard +
+          ? 'Every bird family, with relatives side by side. The deeper the colour, the more you\'ve seen. Tap a slice to zoom in.'
+          : 'Tap a slice or a name to zoom in, and the middle to zoom out.') + '</p>' + surpriseCard +
         '<ul class="wheel-kids">' + kids.map(c => '<li><button type="button" class="text-button" data-wheel="' + esc(c.key) + '">' + esc(c.level === 'order' ? c.name.charAt(0).toUpperCase() + c.name.slice(1) : c.name) + '</button> <span class="ai-note">' + num(c.seen) + ' of ' + num(c.species) + '</span></li>').join('') + '</ul>';
     }
     box.innerHTML = '<div class="wheel-wrap"><svg class="wheel" viewBox="0 0 520 520" role="group" aria-label="' + esc('The bird wheel: ' + centreName) + '"><defs>' + defs.join('') + '</defs>' + slices + centre + '</svg>' +
       '<div class="wheel-info" aria-live="polite">' + info + '</div></div>' +
-      '<p class="ai-note wheel-source">The family tree: the Open Tree of Life\'s synthesis of published studies (opentree16.1, CC0), one species for each AviList family. Slices are sized by each family\'s number of species, evened out so the smallest can still be seen.</p>';
+      '<p class="ai-note wheel-source">Family tree: Open Tree of Life (opentree16.1, CC0). Bigger families have bigger slices, but not to scale.</p>';
     // The middle names whatever slice is pointed at or tabbed to
     const svg = box.querySelector('.wheel'), cName = svg.querySelector('.wheel-centre-name'), cN = svg.querySelector('.wheel-centre-n');
     const show = el => { const t = el && el.dataset.name; cName.textContent = t ? (t.length > 22 ? t.split(/,| and /)[0] : t) : cName.dataset.default.length > 20 ? cName.dataset.default.split(/,| and /)[0] : cName.dataset.default; cN.textContent = t ? el.dataset.n : cN.dataset.default; };

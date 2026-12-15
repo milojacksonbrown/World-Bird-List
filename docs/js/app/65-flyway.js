@@ -179,22 +179,22 @@
     // Not revealed yet: the nest and a button, the clue and letters hidden until it's pressed (the clock starts then)
     if (!f.opened && !done) {
       box.innerHTML = flyHow() +
-        (f.past ? '<p class="fly-past">' + esc(date(new Date(f.day + 'T12:00:00'))) + '\'s board, from the archive · <button type="button" class="text-button" data-fly="today">Back to today\'s</button></p>' : '') +
+        (f.past ? '<p class="fly-past">' + esc(date(new Date(f.day + 'T12:00:00'))) + '\'s board · <button type="button" class="text-button" data-fly="today">Back to today\'s</button></p>' : '') +
         '<div class="fly-cover' + (flyOpening ? ' opening' : '') + '"><span class="fly-home fly-cover-nest' + (flyOpening ? ' hatching' : '') + '" aria-hidden="true">' + flyNest(true) + '</span>' +
-        '<p class="fly-cover-say">' + (f.past ? 'This board' : 'Today\'s flyway') + ' is waiting. The clock starts when you reveal it, and only runs while it\'s on your screen.</p>' +
+        '<p class="fly-cover-say">' + (f.past ? 'This board' : 'Today\'s flyway') + ' is ready. The clock starts when you reveal it.</p>' +
         '<button type="button" class="button primary" data-fly="reveal">' + (f.past ? 'Reveal this flyway' : 'Reveal today\'s flyway') + '</button></div>' + flyArchive(f);
       return;
     }
     flyClockTick();
     const line = (cells, cls) => '<polyline class="' + cls + '"' + (/sweep/.test(cls) ? ' pathLength="1"' : '') + ' points="' + cells.map(([r, c]) => (c * 100 + 50) + ',' + (r * 100 + 50)).join(' ') + '"/>';
     box.innerHTML = flyHow() +
-      (f.past ? '<p class="fly-past">' + esc(date(new Date(f.day + 'T12:00:00'))) + '\'s board, from the archive · <button type="button" class="text-button" data-fly="today">Back to today\'s</button></p>' : '') +
+      (f.past ? '<p class="fly-past">' + esc(date(new Date(f.day + 'T12:00:00'))) + '\'s board · <button type="button" class="text-button" data-fly="today">Back to today\'s</button></p>' : '') +
       '<p class="fly-clue">' + esc(p.clue) + '</p>' +
       '<p class="fly-kind-note">' + ({
-        family: 'A family round: each answer is the word that tells a bird apart (Barn Owl → BARN)',
-        habitat: 'A habitat round: each answer is the kind of bird (Tawny Owl → OWL)',
-        group: 'A group round: each answer is the kind of bird (Peregrine Falcon → FALCON)',
-        country: 'A country round: each answer is the kind of bird, among those most special to the country (Kea → KEA)',
+        family: 'Family round: the word that tells each bird apart (Barn Owl → BARN)',
+        habitat: 'Habitat round: the kind of bird (Tawny Owl → OWL)',
+        group: 'Group round: the kind of bird (Peregrine Falcon → FALCON)',
+        country: 'Country round: the kind of bird, from the country\'s own specialities (Kea → KEA)',
       }[p.kind] || '') + '</p>' + flyRoute(f) +
       '<p class="fly-count">' + num([...f.found].filter(k => !p.words[k].span).length) + ' of ' + num(flock.length) + ' birds · ' +
         (f.found.has(spanK) ? 'flyway found' : 'flyway to find') + '</p>' +
@@ -243,7 +243,7 @@
         : '<p><strong>Flyway complete:</strong> ' + esc(p.span) + ' in ' + time + ', ' + esc(flywayHintsText_(f.hints)) + '.</p>') +
       '<p class="fly-pattern" aria-label="Words in the order found: green without a hint, yellow with one, white given away; the star is the flyway">' + esc(pattern) + '</p>' +
       (!f.past && !f.gaveUp && streak && streak.streak ? '<p>' + num(streak.streak) + ' day' + (streak.streak === 1 ? '' : 's') + ' in a row' + (streak.best > streak.streak ? ' (your longest: ' + num(streak.best) + ')' : '') + '. A new board tomorrow.</p>' : '') +
-      (f.past ? '<p class="ai-note">A board from the archive: it doesn\'t count towards your streak or today\'s board with friends.</p>' : '') +
+      (f.past ? '<p class="ai-note">An earlier board: it doesn\'t count towards your streak or the leaderboard.</p>' : '') +
       '<p><button type="button" class="button small" data-fly="copy" data-text="' + esc(text) + '">Copy your result</button> <span class="ai-note fly-copied" aria-live="polite"></span></p></div>';
   }
 
@@ -454,7 +454,7 @@
     if (!current) return;
     if (!mine || !friends.length) {
       boxes.forEach(b => { b.hidden = false; });
-      boxes[0].innerHTML = boxes[1].innerHTML = '<p class="ai-note">' + (mine ? 'Add a friend in Friends and you\'ll see how you both did on today\'s Flyway.' : 'Share your list in Friends and your Flyway results go on a board with your friends\'.') + '</p>';
+      boxes[0].innerHTML = boxes[1].innerHTML = '<p class="ai-note">' + (mine ? 'Add a friend in Friends to compare Flyway results.' : 'Share your list in Friends to compare Flyway results.') + '</p>';
       return;
     }
     const today = await flywayBoard(flyToday());
@@ -475,7 +475,7 @@
             '<span class="fly-time">' + flyTime(r.seconds) + '</span></li>';
         }).join('') + '</ol>'
       : '<p class="ai-note">' + (flyResults ? 'No one has finished today\'s board yet.' : 'Today\'s results couldn\'t be fetched just now.') + '</p>') +
-      '<p class="ai-note">Fewest hints first; the quickest among equal hints. Only your first finish counts.</p>';
+      '<p class="ai-note">Fewest hints first, then quickest. Only your first finish counts.</p>';
     boxes.forEach(b => { b.innerHTML = html; b.hidden = false; });
     const all = await allTimeBoard('flyway', friends.map(x => x.code).concat([mine.code]).slice(0, 50));       // the Leaderboard has all time too
     if (ask === flyAsk) $('#friend-flyway').innerHTML = html + all;

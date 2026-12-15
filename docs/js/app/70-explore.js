@@ -872,7 +872,7 @@
       pins.forEach(p => p.birds.forEach(b => pinOf.set(b.sci, p.key)));
       const awayBirds = away.families.flatMap(f => f.birds);
       const shown = r.families.reduce((n, f) => n + f.birds.length, 0);
-      const pinsLine = pins.length && !spot ? ' The map shows where they were last reported: ' + num(pins.length) + ' place' + (pins.length === 1 ? '' : 's') + '.' : '';
+      const pinsLine = pins.length && !spot ? ' They\'re at ' + num(pins.length) + ' place' + (pins.length === 1 ? '' : 's') + ' on the map.' : '';
       const summary = rare
         ? '<strong>' + num(shown) + ' ' + rarities(shown) + '</strong> reported ' + esc(where) + ' in the last ' + reply.days + ' days' +
           (shown ? ', ' + num(r.newCount) + ' of ' + (shown === 1 ? 'it' : 'them') + ' new for you.' : '.') + (shown ? pinsLine : '')
@@ -885,8 +885,8 @@
         (spot ? '<p class="ai-note">' + (spot.species ? num(spot.species) + ' species have been recorded here altogether. ' : '') +
           '<a href="' + esc(hotspotLink({ hotspot: spot.id })) + '" target="_blank" rel="noopener">' + esc(spot.name) + ' on eBird</a> · ' +
           '<a href="' + esc(mapsLink(spot)) + '" target="_blank" rel="noopener">Google Maps</a></p>' : '') +
-        (rare && shown ? '<p class="ai-note">eBird flags a sighting as notable when the bird is unusual for the place or the time of year. Many haven\'t been checked by its reviewers yet.</p>' : '') +
-        (exploreSource.near && !nearMe && !spot ? '<p class="ai-note">eBird doesn\'t file any sightings under ' + esc(name) + ' (it counts them as part of a neighbouring area), so these are the sightings within ' + esc(name) + '\'s boundary.</p>' : '') +
+        (rare && shown ? '<p class="ai-note">Birds eBird flags as unusual for the place or time of year. Many aren\'t confirmed yet.</p>' : '') +
+        (exploreSource.near && !nearMe && !spot ? '<p class="ai-note">eBird files ' + esc(name) + '\'s sightings under a neighbouring area, so these are the ones within its boundary.</p>' : '') +
         // Around me: nearest first (or by family), both drawn, the switch shows one
         (nearMe && r.families.length ? '<div class="mode-switch explore-nearsort" role="radiogroup" aria-label="Order">' +
           '<button type="button" role="radio" data-nearsort="near">Nearest first</button><button type="button" role="radio" data-nearsort="family">By family</button></div>' : '') +
@@ -896,10 +896,9 @@
         (r.families.length ? '<div class="explore-byfamily">' + r.families.map(f =>
           '<section class="explore-family kind-' + (rare ? 'species' : 'lifer') + '"><h3>' + esc(f.family) + ' <span class="sci">' + esc(f.familyLatin) + '</span></h3><ul>' +
           f.birds.map(b => exploreBirdLi(b, pinOf, rare, fr)).join('') + '</ul></section>').join('') + '</div>'
-          : '<p class="ai-note">' + (rare ? 'No rarities reported ' + esc(where) + ' lately.' : r.total ? 'You\'ve seen every species reported here lately. Impressive!' : 'Nothing reported ' + esc(where) + ' in the last ' + reply.days + ' days.') + '</p>') +
+          : '<p class="ai-note">' + (rare ? 'No rarities reported ' + esc(where) + ' lately.' : r.total ? 'You\'ve seen every species reported here lately.' : 'Nothing reported ' + esc(where) + ' in the last ' + reply.days + ' days.') + '</p>') +
         (awayBirds.length ? '<details class="explore-away"><summary>' + num(awayBirds.length) + ' more ' + (rare ? rarities(awayBirds.length) : 'new bird' + (awayBirds.length === 1 ? '' : 's')) +
-            ' last reported just outside ' + esc(name) + '</summary><p class="ai-note">eBird counts these as ' + esc(name) + ' birds, but their latest sighting was just over the boundary. ' +
-            'Use "See other places" to check whether they\'ve also been seen inside ' + esc(name) + '.</p><ul>' + awayBirds.map(b => exploreBirdLi(b, null, rare, fr)).join('') + '</ul></details>' : '');
+            ' last reported just outside ' + esc(name) + '</summary><p class="ai-note">Their latest sighting was just over the boundary. "See other places" shows whether they\'ve been seen inside ' + esc(name) + ' too.</p><ul>' + awayBirds.map(b => exploreBirdLi(b, null, rare, fr)).join('') + '</ul></details>' : '');
       setNearSort(nearMe ? readNearSort() : '');
       refreshSaveButton();
       renderSaved();

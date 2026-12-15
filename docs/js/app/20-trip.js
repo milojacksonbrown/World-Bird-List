@@ -500,8 +500,7 @@
     if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
     if (reply.status !== 'story') throw new Error(reply.reason || 'the write-up couldn\'t be used');
     dayStory = { key: r.from + '|' + r.to, text: reply.story, html: '<blockquote class="day-story">' + esc(reply.story) + '</blockquote>' +
-      '<p class="ai-note">Written by an AI model' + (reply.backup ? ' (the backup one)' : '') + ' from a short summary of this ' + (r.totals.days > 1 ? 'trip' : 'day') +
-      ' (dates, places, totals and lifers; never your checklists), and checked to use only its numbers and names. Worth a read before you share it.</p>' };
+      '<p class="ai-note">Written by AI from this ' + (r.totals.days > 1 ? 'trip' : 'day') + '\'s dates, places, totals and lifers. Read it before you share it.</p>' };
     return reply.story;
   }
 

@@ -37,8 +37,7 @@
   function namesCheck(d, keepPlace) {
     if (!namesDialog.open) {
       if (keepPlace || !d.unmatched.length || typeof namesDialog.showModal !== 'function') return;
-      $('#names-lead').textContent = 'Your list is ready. First, ' + (d.unmatched.length === 1 ? 'one eBird name doesn\'t' : num(d.unmatched.length) + ' eBird names don\'t') +
-        ' match an AviList species, so ' + (d.unmatched.length === 1 ? 'it\'s' : 'they\'re') + ' left out of your totals for now.';
+      $('#names-lead').textContent = 'Your list is ready, with ' + (d.unmatched.length === 1 ? 'one name' : num(d.unmatched.length) + ' names') + ' to check first.';
       $('#unmatched-plate').classList.add('in-dialog');
       $('#names-slot').append($('#unmatched-plate'));
       $('#unmatched-title').after($('#names-lead'));        // under the heading, while it's in here
@@ -47,7 +46,7 @@
     }
     // Open already: a fix was just made. All done? Say so, then close by itself.
     if (!d.unmatched.length) {
-      $('#names-lead').textContent = 'All sorted: every name now matches, and your totals include them.';
+      $('#names-lead').textContent = 'All sorted: every name now matches.';
       setTimeout(() => { if (namesDialog.open) namesDialog.close(); }, 1600);
     }
   }
@@ -87,7 +86,7 @@
 
   // Shown when Lyrebird's first-choice model was out of quota or busy and a backup answered
   const backupNote = model => '<p class="backup-note">Answered by a backup AI model (' +
-    esc(String(model || 'unknown').replace(/^groq:/, '')) + '), which may be less accurate. Worth a closer look.</p>';
+    esc(String(model || 'unknown').replace(/^groq:/, '')) + '), which may be less accurate.</p>';
 
   async function suggest(li, u) {
     const btn = li.querySelector('[data-act="suggest"]'), out = li.querySelector('.um-result');

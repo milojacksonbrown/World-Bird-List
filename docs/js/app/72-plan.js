@@ -75,8 +75,8 @@
       '<p class="explore-summary"><strong>' + num(route.lifers) + ' possible lifer' + (route.lifers === 1 ? '' : 's') + '</strong> at ' + num(route.stops.length) + ' stop' + (route.stops.length === 1 ? '' : 's') +
         ', about <strong>' + esc(planMins(route.minutes)) + '</strong> with the way back (' + esc(planKm(route.km)) + ' as the crow flies).</p>' +
       (how.summary ? '<p class="plan-summary">' + esc(how.summary) + '</p>' : '') +
-      (how.notes.includes('shortened') ? '<p class="ai-note">The AI\'s plan was longer than your time, so its last stops were left off.</p>' : '') +
-      (how.notes.includes('wrongbird') ? '<p class="ai-note">A reason that named a bird not reported at that stop was left out.</p>' : '') +
+      (how.notes.includes('shortened') ? '<p class="ai-note">The AI\'s plan was too long, so its last stops were left off.</p>' : '') +
+      (how.notes.includes('wrongbird') ? '<p class="ai-note">One of the AI\'s reasons named the wrong bird, so it was left out.</p>' : '') +
       '<div class="plan-split"><div id="plan-map" class="plan-map" role="region" aria-label="Map of the planned stops, numbered in order, from where you are"></div>' +
       '<ol class="plan-stops">' + route.stops.map(s => '<li><div class="plan-stop-head"><strong>' + esc(s.name) + '</strong>' +
           '<span class="explore-when">' + esc(planMins(s.legMinutes)) + ' ' + going + ' (' + esc(planKm(s.legKm)) + ') · ' + esc(planMins(s.minutes)) + ' there</span></div>' +
@@ -84,7 +84,7 @@
         (s.birds.length ? '<p class="plan-birds">' + num(s.birds.length) + ' new: ' + s.birds.map(i => birdButton(checklist.species[i].sci, esc(commonOf(i)))).join(', ') + '</p>' : '') +
         (s.alsoHere.length ? '<p class="explore-when">Also here: ' + s.alsoHere.map(i => esc(commonOf(i))).join(', ') + '</p>' : '') +
         '<a class="text-button" href="https://www.google.com/maps/dir/?api=1&amp;destination=' + s.lat + ',' + s.lng + '&amp;travelmode=' + (opts.travel === 'car' ? 'driving' : 'walking') + '" target="_blank" rel="noopener">Directions</a></li>').join('') + '</ol></div>' +
-      '<p class="ai-note">Birds are reported, not promised: eBird\'s latest sighting at each place in the last 30 days.</p>';
+      '<p class="ai-note">From eBird sightings in the last 30 days, so the birds may have moved on.</p>';
     drawPlanMap(route, start);
     redrawTrail();
   }

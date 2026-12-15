@@ -249,7 +249,7 @@
       else if (range.key) $('#ff-map-credit').innerHTML = (range.ebird ? 'eBird records' : 'Records (none from eBird, so from all sources)') +
         ', via <a href="https://www.gbif.org/species/' + range.key + '">GBIF.org</a>' +
         (range.as ? ', where it\'s listed as <i>' + esc(range.as) + '</i>' : '') + '. ' +
-        'June–July is summer in the north and winter in the south.';
+        'June–July is winter in the south.';
     } catch (e) {
       if ($('#ff-map') === box) box.innerHTML = '<p class="ai-note">The map couldn\'t be loaded just now (' + esc(e.message) + ').</p>';
     }
@@ -259,8 +259,8 @@
   function splitSizeNote(f, parent) {
     if (!parent || f.size.some(x => x.label === 'Wingspan' || x.label === 'Folded wing')) return '';
     const p = checklist.species[checklist.bySci.get(parent.toLowerCase())];
-    return '<p class="ai-note">' + (f.size.length ? 'No measurements' : 'No size facts') + ' of its own yet: it was recently split from ' +
-      (p ? esc(p.common) : '<i>' + esc(parent) + '</i>') + ', and the published datasets still measure them together.</p>';
+    return '<p class="ai-note">' + (f.size.length ? 'No measurements' : 'No size facts') + ' yet: it was recently split from ' +
+      (p ? esc(p.common) : '<i>' + esc(parent) + '</i>') + ', and the data still counts them as one.</p>';
   }
 
   /** Nest types, each with its drawing (nest-icons.js) where it has one. */
@@ -432,8 +432,7 @@
     const sp = checklist.species[checklist.bySci.get(String(f.sci || '').toLowerCase())];
     if (!sp || !sp.code || sp.extinct) return '';
     return '<section class="ff-block ff-near"><h3>Where to see it near you</h3>' +
-      '<p class="ai-note">Where eBird birders have reported it in the last 30 days, within ' + FF_NEAR_KM + ' km of you, nearest first. ' +
-      'Your browser asks first; your position goes only to eBird, rounded to about a kilometre.</p>' +
+      '<p class="ai-note">Reported to eBird within ' + FF_NEAR_KM + ' km of you in the last 30 days. Your position is rounded to about a kilometre.</p>' +
       '<button type="button" class="button small" data-ff-near="' + esc(sp.code) + '">📍 Find it near me</button><div class="ff-near-out" aria-live="polite"></div></section>';
   }
   const herePos = () => new Promise((resolve, reject) => {

@@ -909,7 +909,7 @@
     $('#share-font').value = e.font || st.font; $('#share-border').value = e.border || st.border; $('#share-bg').value = e.bg || st.bg;
     const [pw, ph] = paperPixels(e.paper, e.orient);
     $('#share-format-note').textContent = e.format === 'poster'
-      ? 'For printing: ' + num(pw) + ' × ' + num(ph) + ' px, drawn with the full-size stickers when you download.'
+      ? 'For printing: ' + num(pw) + ' × ' + num(ph) + ' px.'
       : 'For phones and social media: 1,080 × 1,350 px.';
     document.querySelectorAll('#share-preview [data-opt]').forEach(b => {
       b.checked = e[b.dataset.opt] === true;

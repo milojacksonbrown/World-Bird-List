@@ -53,15 +53,15 @@
     const mine = readStore(SHARE_KEY, null), on = syncChoice() === true;
     $('#sync-list').checked = on;
     $('#sync-note').innerHTML = mine ? (on ? 'Linked with your code, ' + esc(mine.code) + '.' : '')
-      : on ? 'Next, once your list is open: make your code in Friends (Play &amp; share). It\'s what links your devices.'
-      : 'Already using Life List on another device? Open its device link here, or <button type="button" class="text-button" data-device-paste>paste your device key</button>.';
+      : on ? 'Next, make your code in Friends. It links your devices.'
+      : 'Already using Life List on another device? Open its link here, or <button type="button" class="text-button" data-device-paste>paste your device key</button>.';
   }
   let sendingList = false;
   /** Sends the list open here to your other devices: if it's your own file, newer than the one kept, and you've chosen to. */
   async function sendList() {
     const mine = readStore(SHARE_KEY, null);
     if (syncChoice() !== true || !ownList() || sendingList) return;
-    if (!mine) { status('To have your list on your other devices, make your code in Friends (Play & share). It\'s what links them.'); return; }
+    if (!mine) { status('Make your code in Friends first. It links your devices.'); return; }
     const mark = listMark_(current.rows);
     if (mark <= syncedMark()) return;
     sendingList = true;

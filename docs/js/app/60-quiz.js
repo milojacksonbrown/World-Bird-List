@@ -21,7 +21,7 @@
     const streak = rec && (rec.last === today || rec.last === isoDay_(y)) ? rec.streak : 0;
     const done = rec && rec.scores && rec.scores[today] !== undefined ? rec.scores[today] : undefined;      // today's score, if played
     box.innerHTML = '<div><strong>Today\'s quiz</strong> <span class="ai-note">' + DAILY_LENGTH + ' of your lifers, ' + DAILY_EACH + ' by picture and ' + DAILY_EACH +
-      ' by ear, with lookalike names: the same all day</span></div>' +
+      ' by ear</span></div>' +
       '<p class="quiz-daily-state">' + (done !== undefined ? 'Done today: ' + done + ' out of ' + DAILY_LENGTH + '. ' : '') +
         (streak ? '<strong>' + streak + ' day' + (streak === 1 ? '' : 's') + ' in a row</strong>' + (done === undefined ? ': play today to keep it going.' : '.') : 'Play every day to build a streak.') +
         (rec && rec.best > 1 ? ' Your longest: ' + rec.best + ' days.' : '') + '</p>' +
@@ -58,7 +58,7 @@
     const box = $('#quiz-practice'), birds = practicePool();
     box.innerHTML = !current || !birds.length ? '' :
       '<div><strong>Practise your mistakes</strong> <span class="ai-note">' + num(birds.length) + ' bird' + (birds.length === 1 ? '' : 's') +
-        ' you\'ve got wrong. Each goes once you name it right twice.</span></div>' +
+        ' you\'ve got wrong. Name one right twice to clear it.</span></div>' +
       '<button type="button" class="button small" id="quiz-practice-start">Practise ' + (birds.length > PRACTICE_LENGTH ? PRACTICE_LENGTH + ' of them' : birds.length === 1 ? 'it' : 'them') + '</button>';
   }
   $('#quiz-practice').addEventListener('click', e => {

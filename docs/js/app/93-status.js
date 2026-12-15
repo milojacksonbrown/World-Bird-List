@@ -16,8 +16,8 @@
     const share = c => (s.assessed ? 100 * c.mine / s.assessed : 0);
     box.innerHTML =
       '<p class="status-lead"><strong>' + num(n) + '</strong> of your ' + num(s.assessed + s.unassessed) + ' lifers ' + (n === 1 ? 'is' : 'are') +
-        ' threatened with extinction (Vulnerable or worse on the IUCN Red List): ' + num(n) + ' of the world\'s ' + num(s.threatenedWorld) + ' threatened birds.' +
-        (s.unassessed ? ' <span class="status-unassessed">(' + num(s.unassessed) + ' of yours aren\'t assessed yet, many of them newly split species.)</span>' : '') + '</p>' +
+        ' threatened with extinction, out of ' + num(s.threatenedWorld) + ' in the world.' +
+        (s.unassessed ? ' <span class="status-unassessed">(' + num(s.unassessed) + ' aren\'t assessed yet, often because they\'re new splits.)</span>' : '') + '</p>' +
       // Your lifers by category: one bar, in the Red List's colours, the world's count beside each
       '<div class="rl-bar" role="img" aria-label="' + esc(s.cats.filter(c => c.mine).map(c => num(c.mine) + ' ' + RED_LIST[c.code].name).join(', ')) + '">' +
         s.cats.filter(c => c.mine).map(c => '<span class="rl-' + c.code + '" style="flex-grow:' + share(c).toFixed(2) + '"></span>').join('') + '</div>' +
@@ -42,9 +42,9 @@
         '<span class="status-fam-bar" aria-hidden="true"><i style="width:' + (100 * f.mine / Math.max(1, f.threatened)).toFixed(1) + '%"></i></span></li>').join('') + '</ul>' : '') +
       // Near you
       '<h3 class="status-head">Threatened birds near you</h3>' +
-      '<p class="caption">Threatened and Near Threatened birds reported to eBird in the last 30 days within 25 km of you, and not on your list yet: a chance to see one, and to add to what\'s known about it.</p>' +
+      '<p class="caption">Reported within 25 km of you in the last 30 days, and not on your list yet.</p>' +
       '<p><button type="button" class="button" data-status-near>📍 Look near me</button></p><div id="status-near" aria-live="polite"></div>' +
-      '<p class="ai-note">Red List categories from the IUCN, as given in AviList. They say how much risk a species faces now, not whether its numbers are rising or falling.</p>';
+      '<p class="ai-note">IUCN Red List categories, from AviList. They show risk, not whether numbers are rising or falling.</p>';
   }
 
   $('#status-body').addEventListener('click', e => {
