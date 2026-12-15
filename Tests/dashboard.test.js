@@ -490,6 +490,7 @@ test('statusSummary_: your lifers by Red List category beside the world\'s, your
   assert.equal(plain(run('statusSummary_(SL.concat([{ i: 8, date: new Date() }]), ST)')).unassessed, 1);
   // Most at risk first; within a category, the most recent first
   assert.deepEqual(s.threatened.map(t => [t.i, t.code]), [[0, 'CR'], [3, 'VU'], [2, 'VU']]);
+  assert.deepEqual(s.nearThreatened.map(t => [t.i, t.code]), [[6, 'NT']]);            // the next step down, listed apart
   // Families: parrots (2 of yours threatened, of 3) before pigeons (1, of 1)
   assert.deepEqual(s.families.map(f => [f.familyEn, f.mine, f.threatened]), [['Parrots', 2, 3], ['Pigeons', 1, 1]]);
 });
@@ -500,6 +501,9 @@ test('threatenedNear_: threatened birds reported near you that you haven\'t seen
   ctx.TR = reply;
   const n = plain(run('threatenedNear_(TR, ST, new Set([0]))'));
   assert.deepEqual(n.map(x => [x.i, x.code, x.loc]), [[1, 'EN', 'A forest'], [3, 'VU', 'A wood']]);
+  // Near Threatened ones too, after the threatened
+  ctx.TR = { species: reply.species.concat([{ code: 'crowb', loc: 'A field', date: '2026-12-05' }]) };
+  assert.deepEqual(plain(run('threatenedNear_(TR, ST, new Set([0]))')).map(x => x.code), ['EN', 'VU', 'NT']);
   assert.deepEqual(plain(run('threatenedNear_(null, ST, new Set())')), []);
 });
 

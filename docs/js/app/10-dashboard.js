@@ -105,7 +105,7 @@
           '<button type="button" class="home-chip" data-home-explore="plan">🗺️ Plan a trip</button></span>') +
       door('quiz-plate', 'Play & share', friendNews.join(' · '), '<div id="today-card" class="home-today"></div>' +
         '<button type="button" class="home-chip home-friends" data-door-go="friends-plate">' + badge('#friends-plate') +
-          '<span>' + (fn.friends ? plural(fn.friends, 'friend', 'friends') + ': compare and challenge' : 'Share your list with friends') + '</span></button>');
+          '<span>' + (fn.friends ? plural(fn.friends, 'friend', 'friends') + ': compare your lists' : 'Share your list with friends') + '</span></button>');
     renderToday();
   }
   // ---------- A first-visit tour of Home: a pointer on each door in turn (and the tab bar on a phone), shown once ----------
@@ -166,13 +166,11 @@
       let p = null;
       try { p = (JSON.parse(localStorage.getItem('lifelist.places')) || []).find(x => x.key === place.dataset.homePlace); } catch (e) { p = null; }
       showSection('explore-plate', { push: true, scroll: true });
-      chooseSubTab($('#explore-tabs'), 'find');
       if (p && p.spot) exploreHotspot(p.spot); else if (p) exploreGo(p.region);
       return;
     }
     if (xp) {
-      showSection('explore-plate', { push: true, scroll: true });
-      chooseSubTab($('#explore-tabs'), xp.dataset.homeExplore === 'plan' ? 'plan' : 'find');
+      showSection(xp.dataset.homeExplore === 'plan' ? 'plan-plate' : 'explore-plate', { push: true, scroll: true });
       if (xp.dataset.homeExplore === 'near') $('#explore-near').click();
       else if (xp.dataset.homeExplore === 'find') $('#explore-search').focus({ preventScroll: true });
       return;

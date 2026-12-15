@@ -2277,6 +2277,25 @@ function shuffled_(list, rnd) {
   return a;
 }
 
+/**
+ * The quiz leaderboard: each person's recent quizzes added up, most birds named right first (a better share of them
+ * breaks a tie; the same on both shares a place). quizzes: [{code, quiz: {score, birds}}], as Lyrebird keeps them.
+ * @return {Array<{code, right, asked, quizzes, place}>}
+ */
+function quizTable_(quizzes) {
+  const by = new Map();
+  (quizzes || []).forEach(q => {
+    const asked = q.quiz && Array.isArray(q.quiz.birds) ? q.quiz.birds.length : 0;
+    if (!asked) return;
+    const r = by.get(q.code) || { code: q.code, right: 0, asked: 0, quizzes: 0 };
+    r.right += Number(q.quiz.score) || 0; r.asked += asked; r.quizzes++;
+    by.set(q.code, r);
+  });
+  const list = [...by.values()].sort((a, b) => b.right - a.right || a.asked - b.asked);
+  let place = 0;
+  return list.map((r, k) => { if (!k || r.right !== list[k - 1].right || r.asked !== list[k - 1].asked) place = k + 1; return Object.assign({ place }, r); });
+}
+
 /** The birds a quiz can ask about: your lifers that have a sticker, as checklist species. */
 function quizPool_(lifers, checklist, stickers) {
   return (lifers || []).map(l => checklist.species[l.i]).filter(sp => sp && stickerFor_(sp, stickers));
@@ -2506,6 +2525,23 @@ const NECK_ = { heron: 1.75, crane: 1.6, flamingo: 2.1, cormorant: 1.5, diver: 1
 function estimateLength_(t, shape) {
   if (!t || !(t.mass > 0)) return null;
   return Math.round((t.beak || 0) + (t.tail || 0) + LENGTH_K_ * (NECK_[shape] || 1) * Math.cbrt(t.mass));
+}
+
+// How tall a bird stands beside its length (beak tip to tail tip, legs not counted), as a multiple: most stand no taller
+// than they are long; long-legged, long-necked ones a little taller, the big flightless ones much taller. Without this a
+// flamingo, whose picture is tall and narrow, was drawn with its narrow width as its length: about three metres tall.
+const STANDING_ = { Struthionidae: 1.5, Rheidae: 1.35, Casuariidae: 1.25, Gruidae: 1.1, Phoenicopteridae: 1.05, Ciconiidae: 1.05, Balaenicipitidae: 1.05, Sagittariidae: 1.1 };
+
+/**
+ * How wide to draw a bird's picture, in mm, so the bird itself is to scale: its width in the picture as its length (a
+ * bird seen side on), unless that would stand it taller than such a bird stands (STANDING_); then its height sets it.
+ * @param {number} len     the bird's length in mm (estimateLength_)
+ * @param {{l,t,r,b,aspect}} box  where the bird is in its picture, as fractions, and the picture's height ÷ width
+ * @param {string} family  its family (Latin)
+ */
+function pictureWidth_(len, box, family) {
+  const bw = Math.max(0.2, box.r - box.l), bh = Math.max(0.05, box.b - box.t) * (box.aspect || 1);
+  return Math.min(len / bw, (STANDING_[family] || 1) * len / bh);
 }
 
 /** A nest site as words for the fact file: "Tree" -> "In trees" (or "in trees" after the first). */
@@ -2980,7 +3016,7 @@ function statusSummary_(lifers, checklist) {
     if (c) cats.get(c).world++;
     if (THREATENED_.test(sp.iucn || '')) famThreat.set(sp.family, (famThreat.get(sp.family) || 0) + 1);
   });
-  const threatened = [], fam = new Map();
+  const threatened = [], nearThreatened = [], fam = new Map();
   let assessed = 0, unassessed = 0;
   (lifers || []).forEach(l => {
     const sp = checklist.species[l.i], c = statusOf_(sp);
@@ -2988,6 +3024,7 @@ function statusSummary_(lifers, checklist) {
     if (!sp || !c) return;
     assessed++;
     cats.get(c).mine++;
+    if (c === 'NT') nearThreatened.push({ i: l.i, code: c, date: l.date ? isoDay_(l.date) : '' });
     if (THREATENED_.test(sp.iucn || '')) {
       threatened.push({ i: l.i, code: c, date: l.date ? isoDay_(l.date) : '' });
       const f = fam.get(sp.family) || { family: sp.family, familyEn: sp.familyEn || sp.family, mine: 0, threatened: famThreat.get(sp.family) || 0 };
@@ -2996,17 +3033,19 @@ function statusSummary_(lifers, checklist) {
     }
   });
   const rank = c => STATUS_ORDER_.indexOf(c);
-  threatened.sort((a, b) => rank(a.code) - rank(b.code) || (b.date > a.date ? 1 : b.date < a.date ? -1 : 0) || a.i - b.i);
+  const riskThenLatest = (a, b) => rank(a.code) - rank(b.code) || (b.date > a.date ? 1 : b.date < a.date ? -1 : 0) || a.i - b.i;
+  threatened.sort(riskThenLatest); nearThreatened.sort(riskThenLatest);
   return {
-    cats: [...cats.values()], threatened, assessed, unassessed,
+    cats: [...cats.values()], threatened, nearThreatened, assessed, unassessed,
     threatenedWorld: ['CR', 'EN', 'VU'].reduce((n, c) => n + cats.get(c).world, 0),
     families: [...fam.values()].sort((a, b) => b.mine - a.mine || b.threatened - a.threatened || a.familyEn.localeCompare(b.familyEn)).slice(0, 6),
   };
 }
 
 /**
- * Threatened birds reported near you (eBird's recent sightings, as Explore asks for them) that aren't on your list:
- * most at risk first, then the nearest... eBird's list gives each species' latest report, with its place.
+ * Threatened and Near Threatened birds reported near you (eBird's recent sightings, as Explore asks for them) that
+ * aren't on your list: most at risk first (Near Threatened last), then the latest. eBird's list gives each species'
+ * latest report, with its place.
  * @return {Array<{i, code, loc, date, lat, lng}>}
  */
 function threatenedNear_(reply, checklist, seen) {
@@ -3016,7 +3055,7 @@ function threatenedNear_(reply, checklist, seen) {
     const i = checklist._byCode.get(o && o.code);
     if (i === undefined || seen.has(i) || have.has(i)) return;
     const sp = checklist.species[i];
-    if (!THREATENED_.test(sp.iucn || '')) return;
+    if (!THREATENED_.test(sp.iucn || '') && statusOf_(sp) !== 'NT') return;
     have.add(i);
     out.push({ i, code: statusOf_(sp), loc: String(o.loc || ''), date: String(o.date || ''), lat: o.lat, lng: o.lng });
   });

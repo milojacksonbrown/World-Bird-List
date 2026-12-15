@@ -105,6 +105,7 @@
     let dir = -1;                                             // first crossing goes right to left
     const sideStops = [];
     for (let i = 0; i < parts.length - 1; i++) {
+      if (i === parts.length - 2) { dir = -dir; break; }      // the last gap, above the footer: the route ends there (3, below)
       const y = (parts[i].bottom + parts[i + 1].top) / 2;
       const from = dir < 0 ? content.right - 40 : content.left + 40;
       const to = dir < 0 ? content.left + 40 : content.right - 40;
@@ -127,12 +128,18 @@
       dir = -dir;
     }
 
-    // 3. Round the side of the footer text, ending below it: X marks the spot
-    const foot = parts[parts.length - 1];
-    const side = -dir;                                        // the side the last crossing finished on
-    const end = [clampX(W / 2 + side * 150), foot.bottom - 20];
-    pts.push([out(side), foot.bottom - 44], [clampX(end[0] + side * 70), foot.bottom - 24], end);
-    icons.push(['x', end[0], end[1]]);
+    // 3. The end: X marks the spot, in the open space above the footer. From the side the route came down, it sweeps in
+    //    to the middle in one curve and stops there, on every screen (it used to run on round the footer: through its
+    //    words on a phone, in a long flat line beneath it on a computer, its X half under the tab bar)
+    const foot = parts[parts.length - 1], pager = $('#section-pager');
+    const side = dir;                                         // the side the route came down: 1 right, -1 left
+    const above = Math.max(parts[parts.length - 2].bottom, pager && pager.offsetParent ? box(pager).bottom : 0);
+    const endY = Math.max(above + 34, foot.top + 40), mx = W / 2;
+    // The last turn is one curve of its own, not more points on the route: down the side, then a single bend to the X
+    const ox = out(side), y1 = above - Math.min(110, (above - parts[parts.length - 2].top) * 0.35);
+    pts.push([ox, y1]);
+    const turn = ' C' + [[ox, endY + 14], [mx + (ox - mx) * 0.55, endY + 12], [mx + side * 22, endY]].map(q => q.map(v => v.toFixed(1)).join(',')).join(' ');
+    icons.push(['x', mx, endY]);
     if (sideStops.length >= 2 && marginRoom >= 60) {          // forest and lake at bends, if they fit beside the sections
       const f = sideStops[Math.floor((sideStops.length - 1) / 2)];
       const l = sideStops[sideStops.length - 1];
@@ -151,7 +158,7 @@
       const cx = Math.max(half + 2, Math.min(W - half - 2, x));          // keep icons on screen
       return 'translate(' + Math.round(cx - ic.ax * s) + ',' + Math.round(y - ic.ay * s) + ') scale(' + s + ')';
     };
-    svg.innerHTML = '<path class="route" d="' + smoothPath(pts) + '"/>' +
+    svg.innerHTML = '<path class="route" d="' + smoothPath(pts) + turn + '"/>' +
       icons.map(ic =>
         '<g transform="' + place(ic) + '">' +
           '<g class="halo">' + ICONS[ic[0]].art + '</g>' +

@@ -126,6 +126,7 @@
     $('#section-nav').classList.toggle('at-home', id === 'home-plate');
     navLinks.forEach(a => a.classList.toggle('off-group', a !== homeLink && !(here && here.links.includes(a))));
     navGroups.forEach(g => g.head.classList.toggle('off-group', g !== here));
+    $('#section-nav').classList.toggle('few', !!here && here.links.filter(a => !a.hidden).length < 4);    // a phone: side by side, not a grid
     const hereLink = navLinks.find(a => a.classList.contains('here')), nav = $('#section-nav');     // in view, if the row scrolls sideways
     if (hereLink && nav.scrollWidth > nav.clientWidth) { const r = hereLink.getBoundingClientRect(); nav.scrollTo({ left: nav.scrollLeft + r.left - nav.getBoundingClientRect().left - nav.clientWidth / 2 + r.width / 2 }); }
     if (here) { lastIn[here.name] = id; try { localStorage.setItem(GROUP_LAST_KEY, JSON.stringify(lastIn)); } catch (e) { /* not remembered */ } }
@@ -179,6 +180,7 @@
     requestAnimationFrame(() => {
       if (id === 'world-plate' && typeof map !== 'undefined' && map) map.invalidateSize();
       if (id === 'day-plate' && dayMap) dayMap.invalidateSize();
+      if (id === 'plan-plate' && planMap) planMap.invalidateSize();
       if (id === 'explore-plate') {
         if (xMap) xMap.invalidateSize();
         // First look (the map is made now, not as the page loads): the whole world, fitted to its real size
@@ -236,7 +238,7 @@
   }
 
 
-  // ---------- Tabs inside a section (Explore, Through the years, Families): one panel at a time, remembered ----------
+  // ---------- Tabs inside a section (Through the years, Families, Compare): one panel at a time, remembered ----------
   // <div class="sub-tabs" role="tablist" data-remember="lifelist.tab.x"><button role="tab" data-tab="a" aria-controls="panel-a">…
   // A panel's tab says when it's chosen (a "subtab" event on the tab list), so it can be drawn only when it's looked at.
   function chooseSubTab(list, name, focus) {

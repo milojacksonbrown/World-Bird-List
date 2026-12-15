@@ -337,7 +337,7 @@
           '<button type="button" class="home-chip" data-home-explore="plan">🗺️ Plan a trip</button></span>') +
       door('quiz-plate', 'Play & share', friendNews.join(' · '), '<div id="today-card" class="home-today"></div>' +
         '<button type="button" class="home-chip home-friends" data-door-go="friends-plate">' + badge('#friends-plate') +
-          '<span>' + (fn.friends ? plural(fn.friends, 'friend', 'friends') + ': compare and challenge' : 'Share your list with friends') + '</span></button>');
+          '<span>' + (fn.friends ? plural(fn.friends, 'friend', 'friends') + ': compare your lists' : 'Share your list with friends') + '</span></button>');
     renderToday();
   }
   // ---------- A first-visit tour of Home: a pointer on each door in turn (and the tab bar on a phone), shown once ----------
@@ -398,13 +398,11 @@
       let p = null;
       try { p = (JSON.parse(localStorage.getItem('lifelist.places')) || []).find(x => x.key === place.dataset.homePlace); } catch (e) { p = null; }
       showSection('explore-plate', { push: true, scroll: true });
-      chooseSubTab($('#explore-tabs'), 'find');
       if (p && p.spot) exploreHotspot(p.spot); else if (p) exploreGo(p.region);
       return;
     }
     if (xp) {
-      showSection('explore-plate', { push: true, scroll: true });
-      chooseSubTab($('#explore-tabs'), xp.dataset.homeExplore === 'plan' ? 'plan' : 'find');
+      showSection(xp.dataset.homeExplore === 'plan' ? 'plan-plate' : 'explore-plate', { push: true, scroll: true });
       if (xp.dataset.homeExplore === 'near') $('#explore-near').click();
       else if (xp.dataset.homeExplore === 'find') $('#explore-search').focus({ preventScroll: true });
       return;
@@ -2779,7 +2777,7 @@
     const bb = box || { l: 0.1, t: 0.1, r: 0.9, b: 0.95, aspect: 1 };   // a guess until it's measured
     const small = len <= 200, refMm = small ? HAND_MM : PERSON_MM, H = 150;   // a hand only for birds of 20 cm or less
     const px = H / refMm;                                      // pixels per millimetre
-    const w = Math.max(6, len * px / Math.max(0.2, bb.r - bb.l));   // picture width that makes the bird itself to scale
+    const w = Math.max(6, pictureWidth_(len, bb, f.familyLatin) * px);   // picture width that makes the bird itself to scale (no taller than it stands)
     const h = w * bb.aspect;                                   // the pictures aren't square
     const inset = small ? Math.round(5 * H / 128) : 0;        // room for the hand's thumb, which reaches left
     const refW = (small ? 103 : 64) * H / 128 + inset;
@@ -3107,6 +3105,7 @@
     $('#section-nav').classList.toggle('at-home', id === 'home-plate');
     navLinks.forEach(a => a.classList.toggle('off-group', a !== homeLink && !(here && here.links.includes(a))));
     navGroups.forEach(g => g.head.classList.toggle('off-group', g !== here));
+    $('#section-nav').classList.toggle('few', !!here && here.links.filter(a => !a.hidden).length < 4);    // a phone: side by side, not a grid
     const hereLink = navLinks.find(a => a.classList.contains('here')), nav = $('#section-nav');     // in view, if the row scrolls sideways
     if (hereLink && nav.scrollWidth > nav.clientWidth) { const r = hereLink.getBoundingClientRect(); nav.scrollTo({ left: nav.scrollLeft + r.left - nav.getBoundingClientRect().left - nav.clientWidth / 2 + r.width / 2 }); }
     if (here) { lastIn[here.name] = id; try { localStorage.setItem(GROUP_LAST_KEY, JSON.stringify(lastIn)); } catch (e) { /* not remembered */ } }
@@ -3160,6 +3159,7 @@
     requestAnimationFrame(() => {
       if (id === 'world-plate' && typeof map !== 'undefined' && map) map.invalidateSize();
       if (id === 'day-plate' && dayMap) dayMap.invalidateSize();
+      if (id === 'plan-plate' && planMap) planMap.invalidateSize();
       if (id === 'explore-plate') {
         if (xMap) xMap.invalidateSize();
         // First look (the map is made now, not as the page loads): the whole world, fitted to its real size
@@ -3217,7 +3217,7 @@
   }
 
 
-  // ---------- Tabs inside a section (Explore, Through the years, Families): one panel at a time, remembered ----------
+  // ---------- Tabs inside a section (Through the years, Families, Compare): one panel at a time, remembered ----------
   // <div class="sub-tabs" role="tablist" data-remember="lifelist.tab.x"><button role="tab" data-tab="a" aria-controls="panel-a">…
   // A panel's tab says when it's chosen (a "subtab" event on the tab list), so it can be drawn only when it's looked at.
   function chooseSubTab(list, name, focus) {
@@ -4534,7 +4534,7 @@
     } catch (e) { /* sent next time it's opened */ }
     notesFriends();
   }
-  // Today's board with friends: under the game, and in Friends' Challenges (it's today's bird's, whichever way you're playing)
+  // Today's board with friends: under the game, and on the Leaderboard (it's today's bird's, whichever way you're playing)
   async function notesFriends() {
     const here = $('#notes-friends'), boxes = [here, $('#friend-notes')];
     if (!current || !(await gamesReady())) return;
@@ -4788,7 +4788,7 @@
     } catch (e) { /* sent next time */ }
     gissFriends();
   }
-  // Today's board with friends: under the game (on today's ten), and in Friends' Challenges
+  // Today's board with friends: under the game (on today's ten), and on the Leaderboard
   async function gissFriends() {
     const here = $('#shapes-friends'), boxes = [here, $('#friend-giss')];
     if (!current || !(await gamesReady())) return;
@@ -4812,8 +4812,9 @@
     here.hidden = gissMode !== 'daily';
   }
 
-  // Friends' Challenges: each board fetched when its tab is chosen
-  $('#challenge-tabs').addEventListener('subtab', e => {
+  // The Leaderboard: each board fetched when its tab is chosen
+  $('#board-tabs').addEventListener('subtab', e => {
+    if (e.detail === 'quizzes') renderQuizBoard();
     if (e.detail === 'flyway') flyFriends();
     if (e.detail === 'notes') notesFriends();
     if (e.detail === 'sizes') sizesFriends();
@@ -4825,6 +4826,8 @@
     if (e.detail === 'notes') { renderNotes(); notesFriends(); }
     if (e.detail === 'sizes') { renderSizes(); sizesFriends(); }
     if (e.detail === 'shapes') { renderShapes(); gissFriends(); }
+    if (e.detail === 'board') restoreSubTab($('#board-tabs'));                // the board you looked at last
+    $('#quiz-reset').hidden = e.detail === 'board';                           // nothing there to start again
   });
   $('#quiz-reset').addEventListener('click', () => {
     const on = name => $('#games-tab-' + name).getAttribute('aria-selected') === 'true';
@@ -5190,7 +5193,6 @@
     const R = await exploreLoading;
     if (!R || !current) { $('#explore-plate').hidden = !R; return; }
     renderSaved();                                   // your saved places, one press away
-    restoreSubTab($('#explore-tabs'));               // Find birds, or Plan my trip, as you left it
     // Start on the country of your most recent lifer
     const recent = current.d.lifers.find(l => l.place);
     const st = recent && current.d.stats && current.d.stats.species[recent.i];
@@ -6190,8 +6192,7 @@
 
 
   // Back to Find birds: its map was hidden, so it's told its size again
-  $('#explore-tabs').addEventListener('subtab', e => { if (e.detail === 'find' && xMap) setTimeout(() => xMap.invalidateSize(), 0); });
-  // ===== Part: Plan my trip, in Explore: the AI suggests an outing, this page checks it. (docs/js/app/72-plan.js) =====
+  // ===== Part: Plan a trip: the AI suggests an outing, this page checks it. (docs/js/app/72-plan.js) =====
   // 1. Where you are (rounded to about a kilometre), and eBird's recent sightings near you, through Lyrebird.
   // 2. The birds new for you, gathered into places (planCandidates_).
   // 3. The AI is sent the places (names, distances, birds; never your position) and suggests stops, an order and a reason for each.
@@ -7124,8 +7125,8 @@
     renderBoard();
   });
 
-  // ---------- Four boxes, one open at a time: The count, Compare, Explore together, Challenges ----------
-  const BOX_KEY = 'lifelist.friendsBox', BOXES = ['count', 'compare', 'explore', 'challenges'];
+  // ---------- Three boxes, one open at a time: The count, Compare, Explore together (quizzes and games: Test yourself's Leaderboard) ----------
+  const BOX_KEY = 'lifelist.friendsBox', BOXES = ['count', 'compare', 'explore'];
   let openBox = BOXES.includes(readStore(BOX_KEY, 'count')) ? readStore(BOX_KEY, 'count') : 'count';
   // ---------- Friends' trips: flagged as new until you've looked ----------
   const tripKey = t => t.from + '|' + t.to;
@@ -7171,7 +7172,7 @@
       forMe: mine ? quizOriginals().filter(q => (q.quiz.to || []).includes(mine.code) && !triedIt(q)).length : 0 };
   }
   // Your code and Add a friend: open while you're setting up; folded into one line once you've shared your list and
-  // have a friend, so the four boxes are the first thing you see (on a phone they'd otherwise fill the screen).
+  // have a friend, so the three boxes are the first thing you see (on a phone they'd otherwise fill the screen).
   // Folded once, as you finish setting up (or on arriving set up); after that it stays as you leave it.
   let setupFolded = false;
   function renderSetup(friends, mine) {
@@ -7201,8 +7202,6 @@
     badge('count', fresh ? fresh + ' new' : '');
     const trips = unseenTrips().length;
     badge('explore', trips ? trips + ' new trip' + (trips === 1 ? '' : 's') : '');
-    const forMe = mine ? quizOriginals().filter(q => (q.quiz.to || []).includes(mine.code) && !triedIt(q)).length : 0;
-    badge('challenges', forMe ? forMe + ' for you' : '');
   }
   $('#friend-boxes').addEventListener('click', e => { const t = e.target.closest('[data-fbox]'); if (t) showBox(t.dataset.fbox); });
   // Arrow keys move between the tiles, as tabs do
@@ -7226,7 +7225,7 @@
     sel.value = friends.some(f => f.code === had) ? had : '';
     $('.explore-with').hidden = !friends.length;
   }
-  /** From Friends: plan a trip with a friend, in Explore. */
+  /** From Friends: plan a trip with a friend, in Find birds. */
   document.addEventListener('click', e => {
     const plan = e.target.closest('[data-plan-with]');
     if (!plan) return;
@@ -7238,7 +7237,7 @@
   function renderPlan() {
     const box = $('#friend-plan'), friends = readStore(FRIENDS_KEY, []).filter(f => readFriend(f.code));
     box.hidden = !current || !friends.length;
-    box.innerHTML = box.hidden ? '' : '<h3>Plan a trip together</h3><p class="ai-note">Pick a friend, then any place in Explore (or Around me): it marks the birds reported there lately that would be new for you both, just for you, or just for them.</p>' +
+    box.innerHTML = box.hidden ? '' : '<h3>Plan a trip together</h3><p class="ai-note">Pick a friend, then any place in Find birds (or Around me): it marks the birds reported there lately that would be new for you both, just for you, or just for them.</p>' +
       '<div class="milestone-filter">' + friends.map(f => { const r = readFriend(f.code); return '<button type="button" class="milestone-chip" style="--accent:' + lookOf(r).hex + '" data-plan-with="' + esc(f.code) + '">' +
         avatar(lookOf(r), 18, r.friend.name) + 'With ' + esc(r.friend.name) + '</button>'; }).join('') + '</div>';
   }
@@ -7355,11 +7354,11 @@
     renderQuizInvites();
     const box = $('#friend-quizzes'), mine = readStore(SHARE_KEY, null), all = quizOriginals();
     box.hidden = !all.length || !current;
-    $('#fbox-challenges-empty').hidden = !!all.length;
+    renderQuizBoard();
     renderBoxes();
     if (box.hidden) { box.innerHTML = ''; return; }
     const shown = quizzesAll ? all : all.slice(0, 6);
-    box.innerHTML = '<h3>Quizzes</h3><p class="ai-note">Everyone\'s recent quizzes. Try a friend\'s and you get exactly the same birds, names and recordings.</p>' +
+    box.innerHTML = '<h3>Recent quizzes</h3><p class="ai-note">Everyone\'s recent quizzes. Try a friend\'s and you get exactly the same birds, names and recordings.</p>' +
       '<ul class="quiz-cards">' + shown.map(q => {
         const who = quizWho(q.code), replies = repliesTo(q), forMe = mine && (q.quiz.to || []).includes(mine.code) && !triedIt(q);
         return '<li class="quiz-card" style="--accent:' + who.look.hex + '">' + avatar(who.look, 30, who.name) +
@@ -7371,6 +7370,24 @@
           (!who.you && !triedIt(q) ? '<button type="button" class="button small primary" data-quiz-try="' + esc(q.code) + '|' + esc(q.id) + '">Try it</button>' : '') + '</li>';
       }).join('') + '</ul>' +
       (all.length > 6 ? '<button type="button" class="text-button" data-quizzes-more>' + (quizzesAll ? 'Show the latest only' : 'Show all ' + num(all.length)) + '</button>' : '');
+  }
+  /** The Leaderboard's first tab: you and your friends by birds named right, over everyone's recent quizzes. */
+  function renderQuizBoard() {
+    const box = $('#friend-quiz-board'), mine = readStore(SHARE_KEY, null), friends = readStore(FRIENDS_KEY, []);
+    if (!current) { box.innerHTML = ''; return; }
+    if (!mine || !friends.length) {
+      box.innerHTML = '<p class="ai-note">' + (mine ? 'Add a friend in Friends and you\'ll see how you both do in the quiz.' : 'Share your list in Friends and your quiz results go on a board with your friends\'.') + '</p>';
+      return;
+    }
+    const rows = quizTable_(quizList);
+    box.innerHTML = '<h3>Quiz scores with friends</h3>' + (rows.length
+      ? '<ol class="fly-board-list">' + rows.map(r => {
+          const who = quizWho(r.code);
+          return '<li class="' + (who.you ? 'you' : '') + '"><span class="fly-place">' + num(r.place) + '</span>' + avatar(who.look, 26, who.name) +
+            '<span class="fly-who">' + esc(who.name) + '</span><span class="fly-hint-count">' + num(r.right) + ' of ' + num(r.asked) + ' right</span>' +
+            '<span class="fly-time">' + Math.round(100 * r.right / r.asked) + '%</span></li>';
+        }).join('') + '</ol><p class="ai-note">The most birds named right, over each person\'s last 20 quizzes.</p>'
+      : '<p class="ai-note">No quizzes yet. Play one and it\'s shared with your friends, to try and to be challenged with.</p>');
   }
   /** In Test yourself: friends' quizzes you haven't tried, challenges first. */
   function renderQuizInvites() {
@@ -7399,6 +7416,7 @@
     const sounds = q.quiz.by === 'sound' || q.quiz.by === 'mixed' ? await loadSounds() : {};
     const built = quizFromRecord_(q.quiz, checklist, sounds);
     showSection('quiz-plate', { push: true, scroll: true });
+    chooseSubTab($('#games-tabs'), 'quiz');              // (it may be the Leaderboard that's open)
     if (built.problem) { $('#quiz-best').textContent = 'Sorry: ' + built.problem; return; }
     const who = quizWho(code);
     quizRun++;
@@ -7455,7 +7473,7 @@
       const reply = await askLyrebird({ action: 'share', op: 'quiz', code: mine.code, editKey: mine.editKey, id: box.dataset.quizId, quiz: Object.assign({}, rec, { to }) });
       if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
       const names = to.map(c => quizWho(c).name);
-      box.innerHTML = '<p class="quiz-right">Challenge sent to ' + esc(names.join(', ').replace(/, ([^,]*)$/, ' and $1')) + '. They\'ll see it in Friends and in Test yourself.</p>';
+      box.innerHTML = '<p class="quiz-right">Challenge sent to ' + esc(names.join(', ').replace(/, ([^,]*)$/, ' and $1')) + '. They\'ll see it in Test yourself.</p>';
       const q = quizList.find(x => x.id === box.dataset.quizId);
       if (q) q.quiz.to = to;
     } catch (err) { send.disabled = false; box.insertAdjacentHTML('beforeend', '<p class="ai-note">Sorry, it couldn\'t be sent just now (' + esc(err.message) + ').</p>'); }
@@ -7884,9 +7902,8 @@
     autoUpdateMine();
     renderFriendList();
     refreshFriends().then(() => {
-      restoreSubTab($('#challenge-tabs'));          // Challenges: quizzes or a game's board, as you left it (fetched as it's chosen)
-      // (and a Flyway finish that couldn't be sent at the time, offline, goes now)
-      if ($('#ch-tab-flyway').getAttribute('aria-selected') !== 'true') flyFriends();
+      if ($('#games-tab-board').getAttribute('aria-selected') === 'true') restoreSubTab($('#board-tabs'));   // its names and pictures, now they're here
+      flyFriends();                                 // (and a Flyway finish that couldn't be sent at the time, offline, goes now)
       if (pendingFriend) {
         const code = pendingFriend;
         pendingFriend = null;
@@ -9007,7 +9024,7 @@
   const RED_LIST = { CR: { name: 'Critically Endangered', colour: '#d81e05' }, EN: { name: 'Endangered', colour: '#fc7f3f' }, VU: { name: 'Vulnerable', colour: '#f9e814' },
     NT: { name: 'Near Threatened', colour: '#cce226' }, LC: { name: 'Least Concern', colour: '#60c659' }, DD: { name: 'Data Deficient', colour: '#d1d1c6' } };
   const STATUS_FIRST = 12;
-  let statusAll = false;
+  let statusAll = false, statusShow = 'threatened';             // which list: threatened, or Near Threatened
   const statusBadge = code => '<span class="rl-badge rl-' + code + '" title="' + esc(RED_LIST[code].name) + '">' + code + '</span>';
 
   function renderStatus(d) {
@@ -9026,25 +9043,33 @@
         '<span class="rl-key-n"><strong>' + num(c.mine) + '</strong> of ' + num(c.world) + '</span></li>').join('') +
         (s.unassessed ? '<li><span class="rl-badge rl-NA" title="Not yet assessed">–</span><span class="rl-key-name">Not yet assessed</span><span class="rl-key-n"><strong>' + num(s.unassessed) + '</strong></span></li>' : '') + '</ul>' +
       // Your threatened birds, most at risk first
-      (n ? '<h3 class="status-head">Your threatened birds</h3><ul class="status-birds">' + (statusAll ? s.threatened : s.threatened.slice(0, STATUS_FIRST)).map(t => {
+      // (a switch: the threatened ones, or the Near Threatened, the next step down the list)
+      (n || s.nearThreatened.length ? (() => { const nt = statusShow === 'near' && s.nearThreatened.length ? s.nearThreatened : s.threatened; return '<div class="status-birds-top"><h3 class="status-head">Your birds most at risk</h3>' +
+        '<div class="mode-switch status-switch" role="radiogroup" aria-label="Which birds to show" data-mode="' + (statusShow === 'near' ? 'near' : 'threatened') + '">' +
+        '<button type="button" role="radio" data-status-show="threatened" aria-checked="' + (statusShow !== 'near') + '">Threatened <span>' + num(n) + '</span></button>' +
+        '<button type="button" role="radio" data-status-show="near" aria-checked="' + (statusShow === 'near') + '">Near Threatened <span>' + num(s.nearThreatened.length) + '</span></button></div></div>' +
+        (nt.length ? '' : '<p class="ai-note">None on your list.</p>') + '<ul class="status-birds">' + (statusAll ? nt : nt.slice(0, STATUS_FIRST)).map(t => {
         const sp = checklist.species[t.i];
         return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 52) + '<span class="status-bird-text">' + birdButton(sp.sci, esc(sp.common)) +
           '<span class="status-bird-meta">' + statusBadge(t.code) + ' ' + esc(RED_LIST[t.code].name) + (t.date ? ' · first seen ' + esc(date(new Date(t.date + 'T12:00:00'))) : '') + '</span></span></li>';
       }).join('') + '</ul>' +
-        (n > STATUS_FIRST ? '<button type="button" class="text-button" data-status-all>' + (statusAll ? 'Show fewer' : 'Show all ' + num(n)) + '</button>' : '') : '') +
+        (nt.length > STATUS_FIRST ? '<button type="button" class="text-button" data-status-all>' + (statusAll ? 'Show fewer' : 'Show all ' + num(nt.length)) + '</button>' : ''); })() : '') +
       // The families of yours most at risk
       (s.families.length ? '<h3 class="status-head">Your families most at risk</h3><ul class="status-fams">' + s.families.map(f =>
         '<li><span class="status-fam-name">' + esc(f.familyEn) + '</span><span class="status-fam-n">' + num(f.mine) + ' of its ' + num(f.threatened) + ' threatened species</span>' +
         '<span class="status-fam-bar" aria-hidden="true"><i style="width:' + (100 * f.mine / Math.max(1, f.threatened)).toFixed(1) + '%"></i></span></li>').join('') + '</ul>' : '') +
       // Near you
       '<h3 class="status-head">Threatened birds near you</h3>' +
-      '<p class="caption">Reported to eBird in the last 30 days within 25 km of you, and not on your list yet: a chance to see one, and to add to what\'s known about it.</p>' +
+      '<p class="caption">Threatened and Near Threatened birds reported to eBird in the last 30 days within 25 km of you, and not on your list yet: a chance to see one, and to add to what\'s known about it.</p>' +
       '<p><button type="button" class="button" data-status-near>📍 Look near me</button></p><div id="status-near" aria-live="polite"></div>' +
       '<p class="ai-note">Red List categories from the IUCN, as given in AviList. They say how much risk a species faces now, not whether its numbers are rising or falling.</p>';
   }
 
   $('#status-body').addEventListener('click', e => {
     if (e.target.closest('[data-status-all]')) { statusAll = !statusAll; renderStatus(current.d); return; }
+    const show = e.target.closest('[data-status-show]');
+    if (show) { statusShow = show.dataset.statusShow; statusAll = false; renderStatus(current.d);
+      const again = $('#status-body [data-status-show="' + statusShow + '"]'); if (again) again.focus(); return; }
     if (!e.target.closest('[data-status-near]')) return;
     const out = $('#status-near');
     if (!navigator.geolocation) { out.innerHTML = '<p class="ai-note">This browser can\'t tell where you are.</p>'; return; }
@@ -9061,7 +9086,7 @@
           return '<li>' + birdIcon(sp.sci, sp.family, sp.order, 52) + '<span class="status-bird-text">' + birdButton(sp.sci, esc(sp.common)) +
             '<span class="status-bird-meta">' + statusBadge(t.code) + ' ' + esc(RED_LIST[t.code].name) + '</span>' +
             '<span class="status-bird-meta">' + esc(placeLabel_(t.loc) || 'A reported sighting') + (t.date ? ', ' + esc(date(new Date(String(t.date).slice(0, 10) + 'T12:00:00'))) : '') + '</span></span></li>';
-        }).join('') + '</ul>' : '<p class="ai-note">No threatened birds new for you have been reported near you lately.</p>';
+        }).join('') + '</ul>' : '<p class="ai-note">No threatened or Near Threatened birds new for you have been reported near you lately.</p>';
       } catch (err) {
         out.innerHTML = '<p class="ai-note">Sorry, eBird couldn\'t be asked just now (' + esc(err.message) + ').</p>';
       }
@@ -9176,6 +9201,7 @@
     let dir = -1;                                             // first crossing goes right to left
     const sideStops = [];
     for (let i = 0; i < parts.length - 1; i++) {
+      if (i === parts.length - 2) { dir = -dir; break; }      // the last gap, above the footer: the route ends there (3, below)
       const y = (parts[i].bottom + parts[i + 1].top) / 2;
       const from = dir < 0 ? content.right - 40 : content.left + 40;
       const to = dir < 0 ? content.left + 40 : content.right - 40;
@@ -9198,12 +9224,18 @@
       dir = -dir;
     }
 
-    // 3. Round the side of the footer text, ending below it: X marks the spot
-    const foot = parts[parts.length - 1];
-    const side = -dir;                                        // the side the last crossing finished on
-    const end = [clampX(W / 2 + side * 150), foot.bottom - 20];
-    pts.push([out(side), foot.bottom - 44], [clampX(end[0] + side * 70), foot.bottom - 24], end);
-    icons.push(['x', end[0], end[1]]);
+    // 3. The end: X marks the spot, in the open space above the footer. From the side the route came down, it sweeps in
+    //    to the middle in one curve and stops there, on every screen (it used to run on round the footer: through its
+    //    words on a phone, in a long flat line beneath it on a computer, its X half under the tab bar)
+    const foot = parts[parts.length - 1], pager = $('#section-pager');
+    const side = dir;                                         // the side the route came down: 1 right, -1 left
+    const above = Math.max(parts[parts.length - 2].bottom, pager && pager.offsetParent ? box(pager).bottom : 0);
+    const endY = Math.max(above + 34, foot.top + 40), mx = W / 2;
+    // The last turn is one curve of its own, not more points on the route: down the side, then a single bend to the X
+    const ox = out(side), y1 = above - Math.min(110, (above - parts[parts.length - 2].top) * 0.35);
+    pts.push([ox, y1]);
+    const turn = ' C' + [[ox, endY + 14], [mx + (ox - mx) * 0.55, endY + 12], [mx + side * 22, endY]].map(q => q.map(v => v.toFixed(1)).join(',')).join(' ');
+    icons.push(['x', mx, endY]);
     if (sideStops.length >= 2 && marginRoom >= 60) {          // forest and lake at bends, if they fit beside the sections
       const f = sideStops[Math.floor((sideStops.length - 1) / 2)];
       const l = sideStops[sideStops.length - 1];
@@ -9222,7 +9254,7 @@
       const cx = Math.max(half + 2, Math.min(W - half - 2, x));          // keep icons on screen
       return 'translate(' + Math.round(cx - ic.ax * s) + ',' + Math.round(y - ic.ay * s) + ') scale(' + s + ')';
     };
-    svg.innerHTML = '<path class="route" d="' + smoothPath(pts) + '"/>' +
+    svg.innerHTML = '<path class="route" d="' + smoothPath(pts) + turn + '"/>' +
       icons.map(ic =>
         '<g transform="' + place(ic) + '">' +
           '<g class="halo">' + ICONS[ic[0]].art + '</g>' +

@@ -85,7 +85,12 @@ async function a11y(page, where) {
     .then(r => r.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => {
       // Map pins can sit on top of each other where places are close; WCAG 2.5.8 allows that when the same thing can be done
       // another way on the page, and every pin has a button in the list beside the map. Their size is still checked
-      const nodes = v.nodes.filter(n => !(v.id === 'target-size' && n.element && n.element.closest('.leaflet-marker-icon') && /overlap|obscured|spacing/i.test(n.failureSummary || '') ));
+      const nodes = v.nodes.filter(n => !(v.id === 'target-size' && n.element && n.element.closest('.leaflet-marker-icon') && /overlap|obscured|spacing/i.test(n.failureSummary || '') ) &&
+        // Nor is something part-way under the bar at the top too small: that's only where the page happens to be scrolled
+        !(v.id === 'target-size' && n.element && /obscured/i.test(n.failureSummary || '') && (() => {
+          const bar = document.querySelector('#section-nav.stuck'), b = bar && bar.getBoundingClientRect(), r = n.element.getBoundingClientRect();
+          return b && !bar.contains(n.element) && r.top < b.bottom && r.bottom > b.top && r.height >= 24;
+        })()));
       return nodes.length ? v.id + ' (' + nodes.slice(0, 2).map(n => n.target.join(' ') + ': ' + (n.failureSummary || '').split('\n')[1]).join(', ') + ')' : '';
     }).filter(Boolean)));
   found.forEach(f => axeProblems.push(where + ': ' + f));
@@ -125,7 +130,7 @@ const routeTop = page => page.evaluate(() => {
     // ---- Wide screen: the first screen, then the sample data, section by section ----
     console.log('Wide screen (1440 × 900)');
     let page = await openPage(browser, base, 1440, 900);
-    check('the first screen shows a tile per section', (await page.locator('[data-preview]').count()) === 10);
+    check('the first screen shows a tile per section', (await page.locator('[data-preview]').count()) === 11);
     check('the dotted route is drawn', (await page.evaluate(() => (document.querySelector('#trail path.route') || {}).getTotalLength?.() || 0)) > 1000);
     await page.screenshot({ path: path.join(SHOTS, '1440-first-screen.png') });
     await a11y(page, 'first screen');
@@ -301,7 +306,14 @@ const routeTop = page => page.evaluate(() => {
       return page.evaluate(() => /of your [\d,]+ lifers (is|are) threatened/.test(document.querySelector('.status-lead').textContent) &&
         document.querySelectorAll('.rl-key li').length >= 6 && document.querySelectorAll('#status-body > .status-birds li').length >= 1 &&
         document.querySelector('#status-body > .status-birds li .rl-badge').textContent !== '' && document.querySelectorAll('.status-fams li').length >= 1 &&
-        !!document.querySelector('[data-status-near]'));
+        !!document.querySelector('[data-status-near]') && (() => {
+          // The switch: your Near Threatened birds instead of the threatened ones, and back
+          const badges = () => [...document.querySelectorAll('#status-body > .status-birds li .rl-badge')].map(b => b.textContent.trim());
+          document.querySelector('[data-status-show="near"]').click();
+          const near = badges();
+          document.querySelector('[data-status-show="threatened"]').click();
+          return near.length >= 1 && near.every(b => b === 'NT') && badges().every(b => b !== 'NT');
+        })());
     })());
     check('Today\'s quiz: ten birds, five by picture and five by ear, then a streak; a wrong answer by ear puts each bird\'s recording under its picture', await (async () => {
       await goTo(page, 'quiz-plate');
@@ -808,7 +820,7 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#cmp-tab-one');
       return /A test friend/.test(row) && walls >= 2 && /\b0$/.test(there.trim()) && /\b2$/.test(anywhere.trim());
     })());
-    check('Field notes and Pecking Order with friends: your results are sent; fewest clues and longest streaks come first; Friends\' Challenges shows each game\'s board on its own tab', await (async () => {
+    check('Field notes and Pecking Order with friends: your results are sent; fewest clues and longest streaks come first; the Leaderboard shows each game\'s board on its own tab', await (async () => {
       await page.evaluate(() => localStorage.setItem('lifelist.share', JSON.stringify({ code: 'ROBIN-TEST-0001', editKey: '0'.repeat(32), name: 'Me', species: 1, updated: Date.now() })));
       await goTo(page, 'quiz-plate');
       await page.click('#games-tab-quiz'); await page.click('#games-tab-notes');
@@ -820,16 +832,16 @@ const routeTop = page => page.evaluate(() => {
       // Two boards: today's longest streaks, and the longest ever (the test friend's 30 in a row beats the checks')
       const sizesBoards = await page.$$eval('#sizes-friends .sizes-boards > div', d => d.map(x => [x.querySelector('h3').textContent, [...x.querySelectorAll('li')].map(l => l.textContent)]));
       await page.click('#games-tab-quiz');
-      // The same boards in Friends' Challenges, one tab each (and the quizzes on their own tab)
-      await goTo(page, 'friends-plate');
-      await page.click('#fbox-tab-challenges');
-      const board = async (tab, box) => { await page.click('#ch-tab-' + tab); await page.waitForSelector(box + ' .fly-board-list li', { timeout: 10000 });
-        return { one: await page.locator('#fbox-challenges [role="tabpanel"]:not([hidden])').count() === 1, rows: await page.locator(box + ' .fly-board-list li').count() }; };
+      // The same boards on the Leaderboard, one tab each (and the quiz on its own tab)
+      await page.click('#games-tab-board');
+      const board = async (tab, box) => { await page.click('#board-tab-' + tab); await page.waitForSelector(box + ' .fly-board-list li', { timeout: 10000 });
+        return { one: await page.locator('#games-board [role="tabpanel"]:not([hidden])').count() === 1, rows: await page.locator(box + ' .fly-board-list li').count() }; };
       const chNotes = await board('notes', '#friend-notes'), chSizes = await board('sizes', '#friend-sizes'), chFly = await board('flyway', '#friend-flyway'), chGiss = await board('giss', '#friend-giss');
       const gissRows = await page.$$eval('#friend-giss .fly-board-list li', l => l.map(x => x.textContent));
-      await page.click('#ch-tab-quizzes');
-      await page.click('#fbox-tab-compare');                    // back as it was (Friends remembers the box last open)
-      const chOk = [chNotes, chSizes, chFly, chGiss].every(x => x.one && x.rows >= 1) && /^1.*A test friend.*30 \/ 30/.test(gissRows[0]) && gissRows.some(r => /You/.test(r)) && !!gameSent.giss && chNotes.rows === notesRows.length && await page.locator('#ch-quizzes').count() === 1;
+      await page.click('#board-tab-quizzes');
+      const quizRows = await page.$$eval('#friend-quiz-board .fly-board-list li', l => l.map(x => x.textContent));
+      await page.click('#games-tab-quiz');
+      const chOk = [chNotes, chSizes, chFly, chGiss].every(x => x.one && x.rows >= 1) && /^1.*A test friend.*30 \/ 30/.test(gissRows[0]) && gissRows.some(r => /You/.test(r)) && !!gameSent.giss && chNotes.rows === notesRows.length && quizRows.some(r => /A test friend.* of \d+ right/.test(r));
       await goTo(page, 'quiz-plate');
       await page.evaluate(() => localStorage.removeItem('lifelist.share'));
       await goTo(page, 'friends-plate');
@@ -856,8 +868,8 @@ const routeTop = page => page.evaluate(() => {
     check('the birds only one of you has seen show as sticker walls', await page.evaluate(() =>
       document.querySelectorAll('#friend-compare .friend-walls [data-fw-list="theirs"] .friend-wall li').length >= 1 &&
       document.querySelectorAll('#friend-compare .friend-walls [data-fw-list="mine"] .friend-wall li').length >= 1));
-    check('Friends is four boxes, with Compare open after adding a friend', await page.evaluate(() =>
-      document.querySelectorAll('#friend-boxes [role="tab"]').length === 4 && !document.querySelector('#fbox-compare').hidden && document.querySelector('#fbox-count').hidden));
+    check('Friends is three boxes, with Compare open after adding a friend', await page.evaluate(() =>
+      document.querySelectorAll('#friend-boxes [role="tab"]').length === 3 && !document.querySelector('#fbox-compare').hidden && document.querySelector('#fbox-count').hidden));
     await page.click('#fbox-tab-count');
     check('the leaderboard lists you and them', (await page.locator('#friend-board .friend-rank').count()) === 2);
     check('friends\' lists are fetched again when the app comes back after a while away, not sooner', await (async () => {
@@ -930,11 +942,14 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#friend-board [data-metric="rare-year"]');
       return /lifers in \d{4}/.test(year) && /world region|None yet/.test(await page.textContent('#friend-board'));
     })());
-    check('a friend\'s quiz is there to try, in Friends and in Test yourself', await page.evaluate(() =>
+    check('a friend\'s quiz is there to try, by the quiz and on the Leaderboard', await page.evaluate(() =>
       !!document.querySelector('#friend-quizzes [data-quiz-try]') && !!document.querySelector('#quiz-friends [data-quiz-try]')));
     let compared = [];
     check('trying it plays their quiz exactly: their birds and the names they were offered', await (async () => {
-      await page.click('#fbox-tab-challenges');
+      await goTo(page, 'quiz-plate');
+      await page.click('#games-tab-board'); await page.click('#board-tab-quizzes');
+      await a11y(page, 'the Leaderboard');
+      await page.screenshot({ path: path.join(SHOTS, '1440-leaderboard.png'), fullPage: false });
       await page.click('#friend-quizzes [data-quiz-try]');
       await page.waitForSelector('#quiz-game .quiz-option', { timeout: 10000 });
       const names = await page.$$eval('#quiz-game .quiz-option', b => b.map(x => x.textContent));
@@ -1002,9 +1017,8 @@ const routeTop = page => page.evaluate(() => {
       await goTo(page, 'friends-plate');
       return offered && second.previous && second.previous.question === 'Which birds have I seen?' && second.previous.query.table === 'species' && !third.previous;
     })());
-    check('Plan my trip: the AI\'s plan, checked, on its own map; and a plan by the page when the AI\'s fails', await (async () => {
-      await goTo(page, 'explore-plate');
-      await page.click('#explore-tab-plan');
+    check('Plan a trip: the AI\'s plan, checked, on its own map; and a plan by the page when the AI\'s fails', await (async () => {
+      await goTo(page, 'plan-plate');
       await page.click('#plan-form button[type="submit"]');
       await page.waitForSelector('#plan-result .plan-stops li', { timeout: 15000 });
       const byAi = await page.textContent('#plan-result');
@@ -1014,7 +1028,6 @@ const routeTop = page => page.evaluate(() => {
       await page.waitForSelector('#plan-result .plan-badge.by-code', { timeout: 15000 });
       const byCode = await page.textContent('#plan-result .plan-badge');
       planFails = false;
-      await page.click('#explore-tab-find');
       await goTo(page, 'friends-plate');
       return /Suggested by the AI, checked by this page/.test(byAi) && /European Bee-eater over the marsh/.test(byAi) && pins >= 2 && /Planned by this page alone/.test(byCode);
     })());
@@ -1046,7 +1059,7 @@ const routeTop = page => page.evaluate(() => {
       await page.waitForSelector('#friend-together .friend-together', { timeout: 10000 });
       const text = await page.textContent('#friend-together');
       await a11y(page, 'comparing with a friend');
-      for (const box of ['count', 'explore', 'challenges']) { await page.click('#fbox-tab-' + box); await a11y(page, 'Friends: ' + box); }
+      for (const box of ['count', 'explore']) { await page.click('#fbox-tab-' + box); await a11y(page, 'Friends: ' + box); }
       await page.evaluate(() => localStorage.removeItem('lifelist.share'));
       return /Birding together/.test(text) && /\d+ days?/.test(text) && /first day out together/.test(text);
     })());
@@ -1108,6 +1121,34 @@ const routeTop = page => page.evaluate(() => {
       await page.screenshot({ path: path.join(SHOTS, '375-' + id + '.png'), fullPage: false });
       await a11y(page, id);
     }
+    check('on a phone every section of a group is in view at once, names whole, nothing to scroll sideways', await (async () => {
+      const seen = [];
+      for (const id of ['count-plate', 'explore-plate', 'quiz-plate']) {
+        await goTo(page, id);
+        seen.push(await page.evaluate(() => {
+          const nav = document.querySelector('#section-nav'), links = [...nav.querySelectorAll('a')].filter(a => a.offsetParent);
+          return nav.scrollWidth <= nav.clientWidth && links.every(a => { const r = a.getBoundingClientRect(), l = a.querySelector('.nav-label'); return r.left >= 0 && r.right <= innerWidth && l.scrollWidth <= l.clientWidth + 1; }) ? links.length : 0;
+        }));
+      }
+      return seen.join() === '7,2,2';
+    })());
+    check('on a phone with curved corners (an iPhone), the tab bar\'s buttons sit above the curve, and the page ends above the bar', await (async () => {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
+      await page.waitForTimeout(300);
+      const ok = await page.evaluate(() => {
+        const bar = document.querySelector('.tab-bar').getBoundingClientRect(), low = Math.max(...[...document.querySelectorAll('.tab-bar .tab')].map(t => t.getBoundingClientRect().bottom));
+        return Math.abs(bar.bottom - innerHeight) < 2 && low <= innerHeight - 34 && parseFloat(getComputedStyle(document.body).paddingBottom) >= bar.height - 5;
+      });
+      await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+      return ok;
+    })());
+    check('the dotted route ends at its X in the space above the footer, clear of the words and the section', await page.evaluate(async () => {
+      scrollTo(0, document.documentElement.scrollHeight); await new Promise(r => setTimeout(r, 600));
+      const path = document.querySelector('#trail path.route'), end = path.getPointAtLength(path.getTotalLength());
+      const at = path.ownerSVGElement.getBoundingClientRect().top + end.y;
+      return at < document.querySelector('.colophon').firstElementChild.getBoundingClientRect().top && at > document.querySelector('main .current').getBoundingClientRect().bottom;
+    }));
     await page.evaluate(() => { location.hash = 'lifers-plate'; });             // a long section, to scroll past the buttons
     await page.waitForTimeout(700);
     await page.evaluate(() => scrollTo(0, document.querySelector('#section-nav').getBoundingClientRect().bottom + scrollY + 300));
@@ -1171,7 +1212,6 @@ const routeTop = page => page.evaluate(() => {
     }
     await loadSample(page);
     await goTo(page, 'explore-plate');
-    await page.click('#explore-tab-find');
     await page.selectOption('#explore-country', 'GB');
     await page.waitForSelector('#explore-result [data-pin]', { timeout: 20000 });
     await page.waitForTimeout(1500);
@@ -1392,7 +1432,7 @@ const routeTop = page => page.evaluate(() => {
     await loadSample(page);
     await goTo(page, 'friends-plate');
     await page.waitForTimeout(600);
-    check('on a phone, once you\'ve shared and have a friend, your code and Add a friend fold to one line above the four boxes', await (async () => {
+    check('on a phone, once you\'ve shared and have a friend, your code and Add a friend fold to one line above the three boxes', await (async () => {
       const folded = await page.evaluate(() => {
         const setup = document.querySelector('#friends-setup'), sum = setup.querySelector('summary').getBoundingClientRect(), boxes = document.querySelector('#friend-boxes').getBoundingClientRect();
         return !setup.open && /ROBIN-TEST-0001/.test(setup.querySelector('summary').textContent) && /1 friend/.test(setup.querySelector('summary').textContent) &&

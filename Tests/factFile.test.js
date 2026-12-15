@@ -642,3 +642,19 @@ test('Friends: the rarest lifer in a period: IUCN status first, then the fewest 
   assert.equal(run('rarestLifer_(RF, "2025", RCL)').status, 'EN');
   assert.equal(run('rarestLifer_(RF, "2024", RCL)'), null);
 });
+
+test('pictureWidth_: a bird beside a person, to scale: its length across, but never standing taller than such a bird stands', () => {
+  const w = (len, box, fam) => ctx.pictureWidth_(len, box, fam);
+  // Side on, wide: its width in the picture is its length (a 550 mm duck filling 80% of the picture's width)
+  const duck = { l: 0.1, t: 0.3, r: 0.9, b: 0.9, aspect: 0.7 };
+  assert.ok(Math.abs(w(550, duck, 'Anatidae') - 550 / 0.8) < 1);
+  // Standing, tall and narrow: a 1.3 m flamingo stands about 1.37 m, not the 3 m its narrow width alone would make it
+  const flamingo = { l: 0.35, t: 0.05, r: 0.65, b: 0.95, aspect: 1.6 }, fw = w(1300, flamingo, 'Phoenicopteridae');
+  const tall = (box, width) => (box.b - box.t) * box.aspect * width;
+  assert.ok(Math.abs(tall(flamingo, fw) - 1300 * 1.05) < 1, 'flamingo stands ' + Math.round(tall(flamingo, fw)) + ' mm');
+  assert.ok(tall(flamingo, fw) < 1750, 'shorter than a person');
+  // An upright owl stands no taller than it is long; an ostrich much taller than its length
+  const upright = { l: 0.25, t: 0.05, r: 0.75, b: 0.95, aspect: 1.3 };
+  assert.ok(tall(upright, w(600, upright, 'Strigidae')) <= 600.5);
+  assert.ok(tall(upright, w(1600, upright, 'Struthionidae')) > 2000);
+});

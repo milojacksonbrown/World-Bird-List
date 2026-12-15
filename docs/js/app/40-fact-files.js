@@ -308,7 +308,7 @@
     const bb = box || { l: 0.1, t: 0.1, r: 0.9, b: 0.95, aspect: 1 };   // a guess until it's measured
     const small = len <= 200, refMm = small ? HAND_MM : PERSON_MM, H = 150;   // a hand only for birds of 20 cm or less
     const px = H / refMm;                                      // pixels per millimetre
-    const w = Math.max(6, len * px / Math.max(0.2, bb.r - bb.l));   // picture width that makes the bird itself to scale
+    const w = Math.max(6, pictureWidth_(len, bb, f.familyLatin) * px);   // picture width that makes the bird itself to scale (no taller than it stands)
     const h = w * bb.aspect;                                   // the pictures aren't square
     const inset = small ? Math.round(5 * H / 128) : 0;        // room for the hand's thumb, which reaches left
     const refW = (small ? 103 : 64) * H / 128 + inset;

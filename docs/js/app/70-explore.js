@@ -11,7 +11,6 @@
     const R = await exploreLoading;
     if (!R || !current) { $('#explore-plate').hidden = !R; return; }
     renderSaved();                                   // your saved places, one press away
-    restoreSubTab($('#explore-tabs'));               // Find birds, or Plan my trip, as you left it
     // Start on the country of your most recent lifer
     const recent = current.d.lifers.find(l => l.place);
     const st = recent && current.d.stats && current.d.stats.species[recent.i];
@@ -1011,4 +1010,3 @@
 
 
   // Back to Find birds: its map was hidden, so it's told its size again
-  $('#explore-tabs').addEventListener('subtab', e => { if (e.detail === 'find' && xMap) setTimeout(() => xMap.invalidateSize(), 0); });

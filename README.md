@@ -28,7 +28,7 @@ Life lists are also full of questions that a spreadsheet makes awkward to answer
 - **The count, the map and the years:** species, families, orders and countries seen as a share of the world's birds; a map shaded by how much of each country's (and state's, and county's) birds you've seen; lifers by year and month.
 - **Latest lifers and fact files:** an illustrated sticker of every bird, and a fact file with its range map, sounds, size beside a person, IUCN status and your own records.
 - **Your trips:** a day, a trip or a whole year put back together from eBird's separate checklists, with a route map, the birds as stickers, an AI write-up that's checked against the facts, and a shareable card or print-size poster. [More →](documentation/trip-generator.md)
-- **Explore:** the birds reported in any place, any eBird hotspot, or around you in the last 30 days that you haven't seen, or the rarities there, with pins on a map. [More →](documentation/explore.md)
+- **Find birds:** the birds reported in any place, any eBird hotspot, or around you in the last 30 days that you haven't seen, or the rarities there, with pins on a map. [More →](documentation/explore.md)
 - **Friends:** share your list under a code and add friends by theirs: a leaderboard, what's new on their lists, the birds on their latest trips you haven't seen, and a side-by-side comparison. [More →](documentation/friends.md)
 - **Names to check:** every eBird name that doesn't match AviList, with an AI-assisted suggestion you accept or ignore.
 - **Ask your list:** questions in plain English, answered from your own data.
@@ -54,7 +54,7 @@ How it works, and what testing found: [documentation/ai.md](documentation/ai.md)
 
 - Your eBird file is read in your browser and never uploaded.
 - The AI is sent only bird names, your question, or a short summary of a trip, never your sightings.
-- Explore's "Around me" sends only a position rounded to about a kilometre, and only when you click it.
+- Find birds' "Around me" sends only a position rounded to about a kilometre, and only when you click it.
 - The sample data is my own list, with comments, counts and observer details removed and exact addresses blurred.
 - Everything that leaves your browser, what Friends keeps and how to delete it is set out on the site itself, under **Privacy and your data** at the foot of the page. Beside it, **Accessibility** says which standard the site aims for (WCAG 2.2 AA), how it's checked, and the known gaps.
 
@@ -74,7 +74,7 @@ npm install && npm run check:screens   # the screens, in a real browser
 |---|---|
 | [Features](documentation/features.md) | Everything the dashboard does, in detail |
 | [Your trips](documentation/trip-generator.md) | Stops, distance, the route, the AI write-up, the shareable card and poster |
-| [Explore](documentation/explore.md) | Live sightings from eBird, rarities, Around me, and how places are matched |
+| [Find birds](documentation/explore.md) | Live sightings from eBird, rarities, Around me, and how places are matched |
 | [Friends](documentation/friends.md) | Sharing under a code, the leaderboard, what's new, friends' trips, and what's shared |
 | [Fact files](documentation/fact-files.md) | Stickers, range maps from GBIF, sounds from xeno-canto, and the trait datasets |
 | [The AI features](documentation/ai.md) | Name fixes, Ask your list, and Lyrebird on two hosts with two AI companies |
@@ -87,7 +87,7 @@ npm install && npm run check:screens   # the screens, in a real browser
 - **Sightings and regional species totals:** [eBird](https://ebird.org) (Cornell Lab of Ornithology). This project isn't affiliated with eBird or AviList.
 - **Map pins** are drawn as SVG teardrops (tip on the spot). **Map:** country and state/province outlines from [Natural Earth](https://www.naturalearthdata.com/) (public domain; the countries built from the same detailed 1:10m data as the states, `tools/build-world.js`, so their coasts and borders line up at any zoom), drawn with [Leaflet](https://leafletjs.com/). Under the trip generator's route and Explore's map: Esri's [World Topographic Map](https://www.arcgis.com/home/item.html?id=30e5fe3149c34df1ba922e6f5bbf808f) or [World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) (satellite), credited on the map. **Charts:** [Chart.js](https://www.chartjs.org/).
 - **Bird names in other languages:** IOC World Bird List v15.2, multilingual edition (Gill, F., D. Donsker & P. Rasmussen, Eds), CC BY 3.0, via huashu-bird-sticker. One file per language (`tools/build-names.js`), loaded only when chosen.
-- **Recent sightings (Explore):** [eBird](https://ebird.org), Cornell Lab of Ornithology, through its API.
+- **Recent sightings (Find birds):** [eBird](https://ebird.org), Cornell Lab of Ornithology, through its API.
 - **Bird sounds:** [xeno-canto](https://xeno-canto.org), each recording by its recordist under its Creative Commons licence (credited beside each player).
 - **Range maps:** eBird's occurrence records (the eBird Observation Dataset), via [GBIF.org](https://www.gbif.org), fetched when a fact file opens.
 - **Bird descriptions:** [Wikipedia](https://en.wikipedia.org), CC BY-SA 4.0, each credited and linked in the fact file, fetched when it opens. The habits paragraph under it is written by code from AVONET and BIRDBASE.

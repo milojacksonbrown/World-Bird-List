@@ -435,7 +435,7 @@
     } catch (e) { /* sent next time it's opened */ }
     notesFriends();
   }
-  // Today's board with friends: under the game, and in Friends' Challenges (it's today's bird's, whichever way you're playing)
+  // Today's board with friends: under the game, and on the Leaderboard (it's today's bird's, whichever way you're playing)
   async function notesFriends() {
     const here = $('#notes-friends'), boxes = [here, $('#friend-notes')];
     if (!current || !(await gamesReady())) return;
@@ -689,7 +689,7 @@
     } catch (e) { /* sent next time */ }
     gissFriends();
   }
-  // Today's board with friends: under the game (on today's ten), and in Friends' Challenges
+  // Today's board with friends: under the game (on today's ten), and on the Leaderboard
   async function gissFriends() {
     const here = $('#shapes-friends'), boxes = [here, $('#friend-giss')];
     if (!current || !(await gamesReady())) return;
@@ -713,8 +713,9 @@
     here.hidden = gissMode !== 'daily';
   }
 
-  // Friends' Challenges: each board fetched when its tab is chosen
-  $('#challenge-tabs').addEventListener('subtab', e => {
+  // The Leaderboard: each board fetched when its tab is chosen
+  $('#board-tabs').addEventListener('subtab', e => {
+    if (e.detail === 'quizzes') renderQuizBoard();
     if (e.detail === 'flyway') flyFriends();
     if (e.detail === 'notes') notesFriends();
     if (e.detail === 'sizes') sizesFriends();
@@ -726,6 +727,8 @@
     if (e.detail === 'notes') { renderNotes(); notesFriends(); }
     if (e.detail === 'sizes') { renderSizes(); sizesFriends(); }
     if (e.detail === 'shapes') { renderShapes(); gissFriends(); }
+    if (e.detail === 'board') restoreSubTab($('#board-tabs'));                // the board you looked at last
+    $('#quiz-reset').hidden = e.detail === 'board';                           // nothing there to start again
   });
   $('#quiz-reset').addEventListener('click', () => {
     const on = name => $('#games-tab-' + name).getAttribute('aria-selected') === 'true';

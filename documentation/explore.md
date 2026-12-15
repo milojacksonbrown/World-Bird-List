@@ -1,4 +1,6 @@
-# Explore: what you could see there now
+# Find birds: what you could see there now
+
+*(In the app this section is called **Find birds**; it was Explore, with Plan a trip as its second tab, until December 2026. This page, like the code, still says Explore.)*
 
 Back to the [short README](../README.md).
 

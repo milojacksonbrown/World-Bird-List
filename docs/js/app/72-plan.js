@@ -1,4 +1,4 @@
-  // ===== Part: Plan my trip, in Explore: the AI suggests an outing, this page checks it. (docs/js/app/72-plan.js) =====
+  // ===== Part: Plan a trip: the AI suggests an outing, this page checks it. (docs/js/app/72-plan.js) =====
   // 1. Where you are (rounded to about a kilometre), and eBird's recent sightings near you, through Lyrebird.
   // 2. The birds new for you, gathered into places (planCandidates_).
   // 3. The AI is sent the places (names, distances, birds; never your position) and suggests stops, an order and a reason for each.

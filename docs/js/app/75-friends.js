@@ -824,8 +824,8 @@
     renderBoard();
   });
 
-  // ---------- Four boxes, one open at a time: The count, Compare, Explore together, Challenges ----------
-  const BOX_KEY = 'lifelist.friendsBox', BOXES = ['count', 'compare', 'explore', 'challenges'];
+  // ---------- Three boxes, one open at a time: The count, Compare, Explore together (quizzes and games: Test yourself's Leaderboard) ----------
+  const BOX_KEY = 'lifelist.friendsBox', BOXES = ['count', 'compare', 'explore'];
   let openBox = BOXES.includes(readStore(BOX_KEY, 'count')) ? readStore(BOX_KEY, 'count') : 'count';
   // ---------- Friends' trips: flagged as new until you've looked ----------
   const tripKey = t => t.from + '|' + t.to;
@@ -871,7 +871,7 @@
       forMe: mine ? quizOriginals().filter(q => (q.quiz.to || []).includes(mine.code) && !triedIt(q)).length : 0 };
   }
   // Your code and Add a friend: open while you're setting up; folded into one line once you've shared your list and
-  // have a friend, so the four boxes are the first thing you see (on a phone they'd otherwise fill the screen).
+  // have a friend, so the three boxes are the first thing you see (on a phone they'd otherwise fill the screen).
   // Folded once, as you finish setting up (or on arriving set up); after that it stays as you leave it.
   let setupFolded = false;
   function renderSetup(friends, mine) {
@@ -901,8 +901,6 @@
     badge('count', fresh ? fresh + ' new' : '');
     const trips = unseenTrips().length;
     badge('explore', trips ? trips + ' new trip' + (trips === 1 ? '' : 's') : '');
-    const forMe = mine ? quizOriginals().filter(q => (q.quiz.to || []).includes(mine.code) && !triedIt(q)).length : 0;
-    badge('challenges', forMe ? forMe + ' for you' : '');
   }
   $('#friend-boxes').addEventListener('click', e => { const t = e.target.closest('[data-fbox]'); if (t) showBox(t.dataset.fbox); });
   // Arrow keys move between the tiles, as tabs do
@@ -926,7 +924,7 @@
     sel.value = friends.some(f => f.code === had) ? had : '';
     $('.explore-with').hidden = !friends.length;
   }
-  /** From Friends: plan a trip with a friend, in Explore. */
+  /** From Friends: plan a trip with a friend, in Find birds. */
   document.addEventListener('click', e => {
     const plan = e.target.closest('[data-plan-with]');
     if (!plan) return;
@@ -938,7 +936,7 @@
   function renderPlan() {
     const box = $('#friend-plan'), friends = readStore(FRIENDS_KEY, []).filter(f => readFriend(f.code));
     box.hidden = !current || !friends.length;
-    box.innerHTML = box.hidden ? '' : '<h3>Plan a trip together</h3><p class="ai-note">Pick a friend, then any place in Explore (or Around me): it marks the birds reported there lately that would be new for you both, just for you, or just for them.</p>' +
+    box.innerHTML = box.hidden ? '' : '<h3>Plan a trip together</h3><p class="ai-note">Pick a friend, then any place in Find birds (or Around me): it marks the birds reported there lately that would be new for you both, just for you, or just for them.</p>' +
       '<div class="milestone-filter">' + friends.map(f => { const r = readFriend(f.code); return '<button type="button" class="milestone-chip" style="--accent:' + lookOf(r).hex + '" data-plan-with="' + esc(f.code) + '">' +
         avatar(lookOf(r), 18, r.friend.name) + 'With ' + esc(r.friend.name) + '</button>'; }).join('') + '</div>';
   }
@@ -1055,11 +1053,11 @@
     renderQuizInvites();
     const box = $('#friend-quizzes'), mine = readStore(SHARE_KEY, null), all = quizOriginals();
     box.hidden = !all.length || !current;
-    $('#fbox-challenges-empty').hidden = !!all.length;
+    renderQuizBoard();
     renderBoxes();
     if (box.hidden) { box.innerHTML = ''; return; }
     const shown = quizzesAll ? all : all.slice(0, 6);
-    box.innerHTML = '<h3>Quizzes</h3><p class="ai-note">Everyone\'s recent quizzes. Try a friend\'s and you get exactly the same birds, names and recordings.</p>' +
+    box.innerHTML = '<h3>Recent quizzes</h3><p class="ai-note">Everyone\'s recent quizzes. Try a friend\'s and you get exactly the same birds, names and recordings.</p>' +
       '<ul class="quiz-cards">' + shown.map(q => {
         const who = quizWho(q.code), replies = repliesTo(q), forMe = mine && (q.quiz.to || []).includes(mine.code) && !triedIt(q);
         return '<li class="quiz-card" style="--accent:' + who.look.hex + '">' + avatar(who.look, 30, who.name) +
@@ -1071,6 +1069,24 @@
           (!who.you && !triedIt(q) ? '<button type="button" class="button small primary" data-quiz-try="' + esc(q.code) + '|' + esc(q.id) + '">Try it</button>' : '') + '</li>';
       }).join('') + '</ul>' +
       (all.length > 6 ? '<button type="button" class="text-button" data-quizzes-more>' + (quizzesAll ? 'Show the latest only' : 'Show all ' + num(all.length)) + '</button>' : '');
+  }
+  /** The Leaderboard's first tab: you and your friends by birds named right, over everyone's recent quizzes. */
+  function renderQuizBoard() {
+    const box = $('#friend-quiz-board'), mine = readStore(SHARE_KEY, null), friends = readStore(FRIENDS_KEY, []);
+    if (!current) { box.innerHTML = ''; return; }
+    if (!mine || !friends.length) {
+      box.innerHTML = '<p class="ai-note">' + (mine ? 'Add a friend in Friends and you\'ll see how you both do in the quiz.' : 'Share your list in Friends and your quiz results go on a board with your friends\'.') + '</p>';
+      return;
+    }
+    const rows = quizTable_(quizList);
+    box.innerHTML = '<h3>Quiz scores with friends</h3>' + (rows.length
+      ? '<ol class="fly-board-list">' + rows.map(r => {
+          const who = quizWho(r.code);
+          return '<li class="' + (who.you ? 'you' : '') + '"><span class="fly-place">' + num(r.place) + '</span>' + avatar(who.look, 26, who.name) +
+            '<span class="fly-who">' + esc(who.name) + '</span><span class="fly-hint-count">' + num(r.right) + ' of ' + num(r.asked) + ' right</span>' +
+            '<span class="fly-time">' + Math.round(100 * r.right / r.asked) + '%</span></li>';
+        }).join('') + '</ol><p class="ai-note">The most birds named right, over each person\'s last 20 quizzes.</p>'
+      : '<p class="ai-note">No quizzes yet. Play one and it\'s shared with your friends, to try and to be challenged with.</p>');
   }
   /** In Test yourself: friends' quizzes you haven't tried, challenges first. */
   function renderQuizInvites() {
@@ -1099,6 +1115,7 @@
     const sounds = q.quiz.by === 'sound' || q.quiz.by === 'mixed' ? await loadSounds() : {};
     const built = quizFromRecord_(q.quiz, checklist, sounds);
     showSection('quiz-plate', { push: true, scroll: true });
+    chooseSubTab($('#games-tabs'), 'quiz');              // (it may be the Leaderboard that's open)
     if (built.problem) { $('#quiz-best').textContent = 'Sorry: ' + built.problem; return; }
     const who = quizWho(code);
     quizRun++;
@@ -1155,7 +1172,7 @@
       const reply = await askLyrebird({ action: 'share', op: 'quiz', code: mine.code, editKey: mine.editKey, id: box.dataset.quizId, quiz: Object.assign({}, rec, { to }) });
       if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
       const names = to.map(c => quizWho(c).name);
-      box.innerHTML = '<p class="quiz-right">Challenge sent to ' + esc(names.join(', ').replace(/, ([^,]*)$/, ' and $1')) + '. They\'ll see it in Friends and in Test yourself.</p>';
+      box.innerHTML = '<p class="quiz-right">Challenge sent to ' + esc(names.join(', ').replace(/, ([^,]*)$/, ' and $1')) + '. They\'ll see it in Test yourself.</p>';
       const q = quizList.find(x => x.id === box.dataset.quizId);
       if (q) q.quiz.to = to;
     } catch (err) { send.disabled = false; box.insertAdjacentHTML('beforeend', '<p class="ai-note">Sorry, it couldn\'t be sent just now (' + esc(err.message) + ').</p>'); }
@@ -1584,9 +1601,8 @@
     autoUpdateMine();
     renderFriendList();
     refreshFriends().then(() => {
-      restoreSubTab($('#challenge-tabs'));          // Challenges: quizzes or a game's board, as you left it (fetched as it's chosen)
-      // (and a Flyway finish that couldn't be sent at the time, offline, goes now)
-      if ($('#ch-tab-flyway').getAttribute('aria-selected') !== 'true') flyFriends();
+      if ($('#games-tab-board').getAttribute('aria-selected') === 'true') restoreSubTab($('#board-tabs'));   // its names and pictures, now they're here
+      flyFriends();                                 // (and a Flyway finish that couldn't be sent at the time, offline, goes now)
       if (pendingFriend) {
         const code = pendingFriend;
         pendingFriend = null;

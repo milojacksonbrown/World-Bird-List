@@ -81,3 +81,11 @@ test('typed answers: the bird\'s name in the language chosen on the page counts 
   assert.equal(typed('Bouvreuil pivione').correct, true);            // a slip, forgiven
   assert.equal(typed('Pinson des arbres').correct, false);           // a different bird
 });
+
+test('the quiz leaderboard: everyone\'s quizzes added up, most named right first, equal results sharing a place', () => {
+  const q = (code, score, birds) => ({ code, quiz: { score, birds: Array(birds).fill('x') } });
+  ctx.QUIZZES = [q('A', 7, 10), q('B', 9, 10), q('A', 4, 5), q('C', 9, 20), q('D', 9, 10), q('E', 0, 0)];
+  assert.deepEqual(plain(run('quizTable_(QUIZZES)')).map(r => [r.place, r.code, r.right, r.asked, r.quizzes]),
+    [[1, 'A', 11, 15, 2], [2, 'B', 9, 10, 1], [2, 'D', 9, 10, 1], [4, 'C', 9, 20, 1]]);      // E has no birds, so isn't listed
+  assert.deepEqual(plain(run('quizTable_(undefined)')), []);
+});
