@@ -5246,6 +5246,12 @@
     } else if (el._leave) { document.removeEventListener('keydown', el._leave); el._leave = null; }
   }
 
+  // The browser's Back button (or a swipe back) opens another section: full screen is left too, or the page couldn't scroll
+  window.addEventListener('hashchange', () => {
+    const b = document.querySelector('.map-full .map-full-button');
+    if (b) b.click();
+  });
+
   // ---------- "Back to the list": after a list's 📍 took you up to the map ----------
   let backTo = null;
   /** Remembers the list row to come back to, and shows the chip (on a phone, where the list is far below the map). */
@@ -5326,6 +5332,16 @@
       picked: { color: sat ? '#f4e6b0' : css('--green'), weight: 2.4, opacity: 1, fill: true, fillColor: xStyle.picked(), fillOpacity: sat ? 0.18 : 0.28 },
     };
   };
+  // Close in, outlines drawn for a whole country look like big triangles. So the place's own outlines are swapped for
+  // finer ones (finerShapes, below), and as you zoom in further every outline fades out: by then even the fine ones stray
+  // from the coast in a satellite picture. The countries around it have no finer version, so they fade sooner.
+  const fadeBetween = (from, to) => Math.max(0, Math.min(1, (to - xMap.getZoom()) / (to - from)));
+  function fadeOutlines() {
+    const place = fadeBetween(9.5, 11), around = fadeBetween(7, 8.5);
+    xMap.getPane('overlayPane').style.setProperty('--outlines', place);
+    xMap.getPane('xcountries').style.setProperty('--outlines', around);
+    finerShapes();
+  }
   let xRestyle = () => xWorld && xWorld.setStyle(xLook().base);   // how the outlines are drawn now: done again when the background changes
   const restyle = fn => { xRestyle = fn; fn(); };
   function addExploreTiles() {
@@ -5355,9 +5371,12 @@
     xMap.attributionControl.setPrefix(false);
     setExploreBase(xBase);                                 // the remembered background, and the switch showing it
     if (window.ResizeObserver) new ResizeObserver(() => xMap && xMap.invalidateSize()).observe($('#explore-map'));   // wider or narrower as results come and go
+    xMap.createPane('xcountries').style.zIndex = 390;       // the countries, under the place's own outlines
+    xMap.createPane('xcircle').style.zIndex = 420;          // the circle around you: not an outline, so it never fades
     xMap.createPane('xpins').style.zIndex = 450;            // pins above the shapes, however they're redrawn
     wheelWhenWanted(xMap);
     xWorld = L.geoJSON(world, {
+      pane: 'xcountries',
       style: () => xLook().base,
       onEachFeature: (f, layer) => {
         const cc = countryCode_(f.properties);
@@ -5368,6 +5387,7 @@
     // Fit the pins, full screen, a quieter credit (68-mapkit); overlapping pins merged afresh at each zoom
     mapControls(xMap, { fit: pinBounds, fitMax: 12, full: $('.explore-mapcol') });
     xMap.on('zoomend', regroupPins);
+    xMap.on('zoomend', fadeOutlines);
     return true;
   }
 
@@ -5486,11 +5506,43 @@
       },
     }).addTo(xMap);
     const states = xStates;
+    xStates.cc = cc;
+    finerShapes();
     restyle(() => {
       xWorld.setStyle(f => (countryCode_(f.properties) === cc ? xLook().hidden : xLook().faded));
       states.setStyle(f => (f.properties.code === picked ? xLook().picked : xLook().base));
     });
     return xStates;
+  }
+
+  /**
+   * Zoomed in far enough for the outlines' corners to show: the same shapes from the finer file (tools/build-regions.js),
+   * put into the outlines already drawn. Fetched only then, as a big country's is up to 0.5 MB to download. Only the
+   * drawing changes: whether a sighting is inside a place still uses the usual outlines. Without signal, they just stay.
+   */
+  const fineFiles = new Map();                             // cc -> its regions-fine file, on its way or here
+  async function finerShapes() {
+    const states = xStates;
+    if (!states || states.fine || !xMap) return;
+    // How far off the usual outlines can be (toleranceFor in build-regions.js, from the country's width), in pixels now
+    const whole = L.latLngBounds([]);
+    xWorld.eachLayer(l => { if (countryCode_(l.feature.properties) === states.cc) whole.extend(l.getBounds()); });
+    const wide = whole.isValid() ? whole.getEast() - whole.getWest() : 360;
+    const offBy = Math.min(0.05, Math.max(0.004, wide / 2000)) * 256 * 2 ** xMap.getZoom() / 360;
+    if (offBy < 1) return;
+    if (!fineFiles.has(states.cc)) {
+      fineFiles.set(states.cc, fetch('data/regions-fine/' + states.cc + '.json').then(r => (r.ok ? r.json() : null)).catch(() => null));
+    }
+    const file = await fineFiles.get(states.cc);
+    if (!file) { fineFiles.delete(states.cc); return; }    // tried again at the next zoom
+    if (xStates !== states || states.fine) return;         // another place by now, or already done
+    states.fine = true;
+    states.eachLayer(l => {
+      const r = file.regions[l.feature.properties.code];
+      if (!r) return;
+      const polys = (r.parts || []).reduce((all, code) => all.concat((file.regions[code] || {}).polys || []), r.polys || []);
+      if (polys.length) l.setLatLngs(L.GeoJSON.coordsToLatLngs(polys, 2));
+    });
   }
 
   /** The map for a place: its country's states (or its state's counties), it picked, zoomed to fit. */
@@ -6253,7 +6305,7 @@
     if (xStates) { xStates.remove(); xStates = null; }
     restyle(() => xWorld.setStyle(xLook().base));
     clearNearMe();
-    xNearCircle = L.circle([near.lat, near.lng], { radius: near.km * 1000, color: css('--green') || '#2f5d46', weight: 1.5, fill: false, dashArray: '4 4', interactive: false }).addTo(xMap);
+    xNearCircle = L.circle([near.lat, near.lng], { pane: 'xcircle', radius: near.km * 1000, color: css('--green') || '#2f5d46', weight: 1.5, fill: false, dashArray: '4 4', interactive: false }).addTo(xMap);
     // You are here: the same rounded position that was sent (to about a kilometre), above the pins
     xNearDot = L.marker([near.lat, near.lng], { icon: L.divIcon({ className: 'you-here', html: '<span class="you-dot"></span>', iconSize: [24, 24], iconAnchor: [12, 12] }),
       title: 'You are here', alt: 'You are here', zIndexOffset: 1000, keyboard: true })

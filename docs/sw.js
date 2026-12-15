@@ -7,7 +7,7 @@
 //   the saved copy is only used when the network can't be reached.
 // - Live things (eBird sightings through Lyrebird, the AI, sounds, range maps from GBIF) need signal.
 // Bump VERSION when this list changes, so old copies are cleared.
-const VERSION = 'lifelist-2026-12-15e';
+const VERSION = 'lifelist-2026-12-15g';
 const CORE = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/app.js', 'js/dashboard-data.js', 'js/flyway.js', 'js/birdgames.js', 'js/bird-icons.js', 'js/habitat-icons.js', 'js/nest-icons.js', 'js/config.js',
@@ -20,7 +20,7 @@ const CORE = [
   'https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js',
 ];
 // Worth keeping once seen: the sticker pictures (here and on the pinned CDN), region outlines, names, Wikipedia
-const KEEP = [/\/stickers\//, /\/data\/regions\//, /\/data\/names\//, /^https:\/\/en\.wikipedia\.org\/api\/rest_v1\/page\/summary\//,
+const KEEP = [/\/stickers\//, /\/data\/regions(-fine)?\//, /\/data\/names\//, /^https:\/\/en\.wikipedia\.org\/api\/rest_v1\/page\/summary\//,
   /^https:\/\/fonts\.(googleapis|gstatic)\.com\//, /^https:\/\/cdn\.jsdelivr\.net\/gh\/alchaincyf\/huashu-bird-sticker@/];
 
 self.addEventListener('install', e => {

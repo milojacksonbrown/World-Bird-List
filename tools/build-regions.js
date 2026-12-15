@@ -21,6 +21,11 @@
 //
 // Outlines are simplified (Douglas-Peucker), more for bigger countries, and
 // rounded: plenty for a map the size of the dashboard's.
+//
+// Zoomed in close, those look like big triangles, so it also makes a finer set,
+// docs/data/regions-fine/<CC>.json, which Find birds fetches only once you've
+// zoomed in far enough to see the difference. A group there lists its parts'
+// codes instead of repeating their outlines, which keeps the files smaller.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -31,6 +36,7 @@ const root = path.join(__dirname, '..');
 // against real sightings: coarser outlines cut off the beaches and headlands
 // where people go birding.
 const DETAIL = { perDegree: 1 / 2000, min: 0.004, max: 0.05 };   // tolerance = country width x perDegree
+const FINE = 0.001;                                              // the finer set: about 100 m, everywhere
 const toleranceFor = extentDeg => Math.min(DETAIL.max, Math.max(DETAIL.min, extentDeg * DETAIL.perDegree));
 
 const GB_NATIONS = { England: ['GB-ENG', 'England'], Scotland: ['GB-SCT', 'Scotland'], Wales: ['GB-WLS', 'Wales'], 'Northern Ireland': ['GB-NIR', 'Northern Ireland'] };
@@ -104,24 +110,25 @@ function extentOf(features) {
 }
 
 // ---------- build ----------
-function build(file) {
+function build(file, fine) {
   const g = JSON.parse(fs.readFileSync(file, 'utf8'));
   const byCountry = {};
   // group: true for a grouping of smaller regions (France's regions, Ireland's provinces,
   // Indonesia's island groups), so the map can draw one level at a time
   // inGroup: for a part (county, département...), the group it belongs to, so the map
   // can match eBird's County column within that group
-  const add = (cc, code, name, polys, group, inGroup) => {
+  // part: for a group, the code of the region being added to it
+  const add = (cc, code, name, polys, group, inGroup, part) => {
     if (!polys.length) return;
     const c = byCountry[cc] = byCountry[cc] || {};
-    const r = c[code] = c[code] || { name, polys: [], group: !!group, in: inGroup || '', pieces: 0 };
-    r.polys.push(...polys);
+    const r = c[code] = c[code] || { name, polys: [], group: !!group, in: inGroup || '', pieces: 0, parts: new Set() };
+    if (fine && part) r.parts.add(part); else r.polys.push(...polys);
     r.pieces++;
   };
   const groups = {};
   g.features.forEach(f => { const cc = f.properties.iso_a2; if (/^[A-Z]{2}$/.test(cc || '')) (groups[cc] = groups[cc] || []).push(f); });
   const tolOf = {};
-  Object.entries(groups).forEach(([cc, fs]) => { tolOf[cc] = toleranceFor(extentOf(fs)); });
+  Object.entries(groups).forEach(([cc, fs]) => { tolOf[cc] = fine ? FINE : toleranceFor(extentOf(fs)); });
   g.features.forEach(f => {
     const p = Object.assign({}, f.properties), cc = p.iso_a2;
     if (!cc || !tolOf[cc]) return;
@@ -132,7 +139,8 @@ function build(file) {
     if (cc === 'GB') {                                   // eBird: the four nations, then counties
       const n = GB_NATIONS[p.geonunit];
       if (!n) return;
-      add(cc, n[0], n[1], polys, true);                  // a group of counties
+      const part = p.region === 'Greater London' ? 'GB-LND' : code;
+      add(cc, n[0], n[1], polys, true, '', part);        // a group of counties
       if (p.region === 'Greater London') add(cc, 'GB-LND', 'London', polys, false, n[0]);   // eBird's "London": all 33 boroughs
       else if (code) add(cc, code, p.name, polys, false, n[0]);
       return;
@@ -142,16 +150,17 @@ function build(file) {
     if (code) add(cc, code, p.name, polys, false, groupCode);
     if (groupCode) {
       const groupName = cc === 'IE' ? IE_PROVINCES[groupCode][0] : cc === 'ID' ? ID_UNITS[groupCode][0] : (p.region || groupCode);
-      add(cc, groupCode, groupName, polys, true);
+      add(cc, groupCode, groupName, polys, true, '', code);
     }
   });
-  const dir = path.join(root, 'docs', 'data', 'regions');
+  const dir = path.join(root, 'docs', 'data', fine ? 'regions-fine' : 'regions');
   fs.mkdirSync(dir, { recursive: true });
   let total = 0;
   Object.entries(byCountry).sort().forEach(([cc, regions]) => {
     const out = { source: 'Natural Earth 1:10m admin-1 states and provinces, v5.1.2 (public domain), simplified', country: cc, regions: {} };
     Object.keys(regions).sort().forEach(code => {
       const r = regions[code];
+      if (fine) { out.regions[code] = Object.assign({}, r.parts.size ? { parts: [...r.parts] } : {}, r.polys.length ? { polys: r.polys } : {}); return; }
       out.regions[code] = r.group ? { name: r.name, group: true, polys: r.polys }
         : r.in ? Object.assign({ name: r.name, in: r.in }, r.pieces > 1 ? { whole: true } : {}, { polys: r.polys })   // whole: built from pieces (London's boroughs)
         : { name: r.name, polys: r.polys };
@@ -160,7 +169,7 @@ function build(file) {
     fs.writeFileSync(path.join(dir, cc + '.json'), text);
     total += text.length;
   });
-  console.log('Wrote ' + Object.keys(byCountry).length + ' countries to docs/data/regions/ (' + Math.round(total / 1024) + ' KB in all)');
+  console.log('Wrote ' + Object.keys(byCountry).length + ' countries to ' + path.relative(root, dir) + '/ (' + Math.round(total / 1024) + ' KB in all)');
   return byCountry;
 }
 
@@ -174,4 +183,5 @@ module.exports = { build, simplifyLikeRegions, toleranceFor, extentOf };
 if (require.main === module) {
   if (!process.argv[2]) { console.error('Usage: node tools/build-regions.js <admin-1 .geojson>'); process.exit(1); }
   build(process.argv[2]);
+  build(process.argv[2], true);
 }

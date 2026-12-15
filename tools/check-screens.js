@@ -125,7 +125,8 @@ const routeTop = page => page.evaluate(() => {
   const server = await serve();
   const base = 'http://127.0.0.1:' + server.address().port;
   fs.mkdirSync(SHOTS, { recursive: true });
-  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  // (No proxy: a Mac set to find one by itself can make Chrome wait 12 seconds or more before each page, and the checks time out)
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-proxy-server'] });
   try {
     // ---- Wide screen: the first screen, then the sample data, section by section ----
     console.log('Wide screen (1440 × 900)');
@@ -697,6 +698,47 @@ const routeTop = page => page.evaluate(() => {
       document.querySelector('[data-xbase="satellite"]').getAttribute('aria-pressed') === 'true' && document.querySelectorAll('#explore-map .leaflet-tile-pane .leaflet-layer').length === 1));
     check('the countries can still be clicked', (await page.locator('#explore-map path.leaflet-interactive').count()) > 100);
     await page.click('[data-xbase="map"]');
+    // With a list beside it the map also sticks 76px from the top, which once left a strip of the page showing above it
+    check('full screen fills a computer\'s window, with nothing showing above or over it, and Escape brings the stickers back', await (async () => {
+      await page.evaluate(() => { const r = document.querySelector('#explore-result'); if (!r.textContent) r.innerHTML = '<div class="test-list" style="height:2000px">A list</div>'; });
+      await page.evaluate(() => document.querySelector('#explore-map').scrollIntoView({ block: 'center' }));
+      await page.click('#explore-map .map-full-button');
+      await page.waitForTimeout(500);
+      const clear = await page.evaluate(() => { const full = document.querySelector('.map-full');
+        for (let x = 3; x < innerWidth; x += 20) for (let y = 3; y < innerHeight; y += 20) if (!full.contains(document.elementFromPoint(x, y))) return false;
+        return true; });
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(300);
+      return clear && await page.evaluate(() => !document.querySelector('.map-full') && getComputedStyle(document.querySelector('#lifer-scatter')).display !== 'none');
+    })());
+    check('the browser\'s Back button leaves full screen too', await (async () => {
+      await page.click('#explore-map .map-full-button');
+      await page.goBack();
+      await page.waitForTimeout(500);
+      const left = await page.evaluate(() => !document.querySelector('.map-full') && !document.body.classList.contains('map-full-on') && location.hash !== '#explore-plate');
+      await goTo(page, 'explore-plate');
+      await page.evaluate(() => { const t = document.querySelector('.test-list'); if (t) t.remove(); });
+      return left;
+    })());
+
+    check('zoomed in, a place\'s outlines are swapped for finer ones, then fade out', await (async () => {
+      const fetched = [];
+      const note = r => { if (/regions-fine/.test(r.url())) fetched.push(r.url()); };
+      page.on('request', note);
+      await page.selectOption('#explore-country', 'GL');
+      await page.waitForTimeout(1500);
+      const corners = () => page.evaluate(() => [...document.querySelectorAll('#explore-map .leaflet-overlay-pane path')].reduce((n, p) => n + p.getAttribute('d').split('L').length, 0));
+      const before = fetched.length, few = await corners();
+      const zoomIn = async times => { for (let k = 0; k < times; k++) { await page.click('#explore-map .leaflet-control-zoom-in'); await page.waitForTimeout(450); } };
+      await zoomIn(3);
+      await page.waitForTimeout(1000);
+      const fine = fetched.length;
+      await zoomIn(7);
+      const shown = await page.evaluate(() => getComputedStyle(document.querySelector('#explore-map .leaflet-overlay-pane svg')).opacity);
+      page.off('request', note);
+      await page.click('#explore-reset').catch(() => {});
+      return before === 0 && few > 0 && fine === 1 && shown === '0';
+    })());
 
     // ---- The trip generator and its share card ----
     await goTo(page, 'day-plate');

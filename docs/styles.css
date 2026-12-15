@@ -794,6 +794,9 @@ html { scroll-behavior: smooth; }
 .explore-trail { font-size: 0.92rem; color: var(--ink-soft); margin-bottom: 6px; min-height: 1.4em; }
 .explore-trail .text-button { padding: 0; }
 .explore-map { isolation: isolate; height: 340px; border: 1px solid var(--rule); background: var(--sea); }
+/* (--outlines: 1, falling to 0 as you zoom in close, set by fadeOutlines in 70-explore.js; a tint under the pointer would
+   show the outline's shape too, so it fades with it) */
+.explore-map :is(.leaflet-overlay-pane, .leaflet-xcountries-pane) svg { opacity: var(--outlines, 1); }
 .explore-map .leaflet-interactive:hover { fill: var(--green-soft); fill-opacity: 0.35; }
 /* On a phone the map comes first: most of the screen (it was 260 px, under a third), the list beneath */
 @media (max-width: 640px) { .explore-map { height: min(62vh, 540px); height: min(62svh, 540px); min-height: 320px; } }
@@ -2283,12 +2286,18 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .explore-places > summary span { font-weight: 400; color: var(--ink); }
 @media (min-width: 641px) { .explore-places > summary { display: none; } }
 /* Full screen: the map (and its switch) filling the screen, above the tab bar */
-.map-full { position: fixed !important; inset: 0; z-index: 2000; margin: 0 !important; background: var(--paper); display: flex; flex-direction: column; }
+/* (!important on inset: beside its list, a map also stays 76px from the top as you scroll, and that rule would otherwise
+   win and leave a strip of the page showing above) */
+.map-full { position: fixed !important; inset: 0 !important; z-index: 2000; margin: 0 !important; background: var(--paper); display: flex; flex-direction: column; }
 .map-full > .explore-map, .map-full > .day-map, .map-full .day-map, .map-full.plan-map, .map-full.day-map { flex: 1; height: auto !important; min-height: 0; }
 .map-full.plan-map, .map-full.day-map { height: 100% !important; }
 .map-full > figcaption { padding: 8px 12px; }
 .map-full .map-hint { display: none; }
 body.map-full-on { overflow: hidden; }
+/* The page's main area, with the map in it, goes above everything else on the page; the stickers in the margins, which sit
+   above the page, are put away until you leave full screen */
+body.map-full-on main { z-index: 2000; }
+body.map-full-on :is(.lifer-scatter, .trail) { display: none; }
 
 /* ---------- Your year in birds, as a story (app.js: 92-year-story) ---------- */
 .home-story { display: flex; align-items: center; gap: 14px; width: 100%; margin: 4px 0 16px; padding: 14px 18px; border: 0; border-radius: 16px; cursor: pointer; text-align: left;

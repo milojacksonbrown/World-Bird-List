@@ -162,6 +162,12 @@
     } else if (el._leave) { document.removeEventListener('keydown', el._leave); el._leave = null; }
   }
 
+  // The browser's Back button (or a swipe back) opens another section: full screen is left too, or the page couldn't scroll
+  window.addEventListener('hashchange', () => {
+    const b = document.querySelector('.map-full .map-full-button');
+    if (b) b.click();
+  });
+
   // ---------- "Back to the list": after a list's 📍 took you up to the map ----------
   let backTo = null;
   /** Remembers the list row to come back to, and shows the chip (on a phone, where the list is far below the map). */
