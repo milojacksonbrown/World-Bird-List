@@ -3257,6 +3257,14 @@
     const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (k + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
     chooseSubTab(t.closest('.sub-tabs'), tabs[next].dataset.tab, true);
   });
+
+  // Links to other sites (Wikipedia, eBird, GBIF…) open in a new tab, so your list stays open behind them.
+  // Done once here, as a link is clicked, so a link added anywhere in the app later does the same.
+  // (true: runs before the link's own handlers; noopener: the other site can't control this page)
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[href]');
+    if (a && /^https?:$/.test(a.protocol) && a.origin !== location.origin) { a.target = '_blank'; a.rel = 'noopener'; }
+  }, true);
   // ===== Part: Test yourself: the quiz. (docs/js/app/60-quiz.js) =====
   // ---------- Test yourself: name your lifers from their stickers ----------
   const QUIZ_LENGTH = 10;
