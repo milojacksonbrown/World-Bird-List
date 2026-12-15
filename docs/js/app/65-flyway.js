@@ -60,7 +60,7 @@
   setInterval(flyClockTick, 2000);                                  // (leaving the tab or section is noticed within a couple of seconds)
 
   /** A found bird's sticker while the board's being played: the picture only (no name, even on hover). */
-  const flyPic = (sp, size) => { const st = stickerFor_(sp, stickers); return st ? '<span class="icon sticker"><img src="' + esc(st.thumb) + '" width="' + size + '" height="' + size + '" alt=""></span>' : ''; };
+  const flyPic = (sp, size) => { const st = stickerFor_(sp, stickers); return st ? '<span class="icon sticker"><img decoding="sync" src="' + esc(st.thumb) + '" width="' + size + '" height="' + size + '" alt=""></span>' : ''; };
 
   /** What a board is (its words), so progress saved for one is never put on another. */
   const flyBoardSig = p => (p ? p.words.map(w => w.word).join(',') : '');
@@ -289,9 +289,9 @@
     return want.map(x => {
       const turn = ((x.sp.i * 37) % 21) - 10, style = 'top:' + x.top.toFixed(1) + '%;--x:' + x.centre.toFixed(1) + '%;--turn:' + turn + 'deg;--out:' + x.out + 'px';
       // Locked (a picture, no name, no fact file) until the board's done: the name or fact file would give the round away
-      if (!f.done) return '<span class="fly-sticker locked ' + x.side + (x.k === just ? ' just' : '') + '" style="' + style + '" aria-hidden="true"><img src="' + esc(x.st.thumb) + '" alt="" width="96" height="96"></span>';
+      if (!f.done) return '<span class="fly-sticker locked ' + x.side + (x.k === just ? ' just' : '') + '" style="' + style + '" aria-hidden="true"><img decoding="sync" src="' + esc(x.st.thumb) + '" alt="" width="96" height="96"></span>';
       return '<button type="button" class="fly-sticker bird-link ' + x.side + '" data-sci="' + esc(x.sp.sci) + '" tabindex="-1" style="' + style + '" ' +
-        'title="' + esc(x.sp.common) + '" aria-label="' + esc(x.sp.common) + '"><img src="' + esc(x.st.thumb) + '" alt="" width="96" height="96"></button>';
+        'title="' + esc(x.sp.common) + '" aria-label="' + esc(x.sp.common) + '"><img decoding="sync" src="' + esc(x.st.thumb) + '" alt="" width="96" height="96"></button>';
     }).join('');
   }
 
@@ -477,6 +477,8 @@
       : '<p class="ai-note">' + (flyResults ? 'No one has finished today\'s board yet.' : 'Today\'s results couldn\'t be fetched just now.') + '</p>') +
       '<p class="ai-note">Fewest hints first; the quickest among equal hints. Only your first finish counts.</p>';
     boxes.forEach(b => { b.innerHTML = html; b.hidden = false; });
+    const all = await allTimeBoard('flyway', friends.map(x => x.code).concat([mine.code]).slice(0, 50));       // the Leaderboard has all time too
+    if (ask === flyAsk) $('#friend-flyway').innerHTML = html + all;
   }
 
   // The section's Reset button: on the Flyway tab, the board on screen starts again (found words, hints and the clock).

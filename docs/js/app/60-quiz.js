@@ -178,8 +178,8 @@
             // Not every recording plays everywhere (a large WAV on a phone, say): another of the bird's, or a free skip
             '<p class="sound-fallback">' + (quizOtherRecording(sp) ? '<button type="button" class="text-button" data-sound-other>Not playing? Try another recording</button>'
               : '<button type="button" class="text-button" data-sound-skip>Not playing? Skip this bird (it won\'t count)</button>') + '</p></div>' +
-          '<figure class="quiz-picture quiz-reveal" hidden><img src="' + esc(st.full) + '" alt="" width="300" height="300"></figure>'
-        : '<figure class="quiz-picture"><img src="' + esc(st.full) + '" alt="A bird to name" width="300" height="300"></figure>') +
+          '<figure class="quiz-picture quiz-reveal" hidden><img decoding="sync" src="' + esc(st.full) + '" alt="" width="300" height="300"></figure>'
+        : '<figure class="quiz-picture"><img decoding="sync" src="' + esc(st.full) + '" alt="A bird to name" width="300" height="300"></figure>') +
       '<p class="quiz-ask">' + (rec ? 'Which bird is singing?' : 'What\'s this bird?') + '</p>' +
       (quiz.mode === 'choice'
         ? '<div class="quiz-options">' + quiz.options.map((o, n) =>
@@ -254,7 +254,7 @@
   function quizCompare(picked, right, heard) {
     const fig = (sp, label, r) => {
       const st = stickerFor_(sp, stickers);
-      return '<figure class="quiz-compare-bird">' + (st ? '<img src="' + esc(st.full) + '" alt="' + esc(sp.common) + '" width="160" height="160" loading="lazy">' : birdIcon(sp.sci, sp.family, sp.order, 120)) +
+      return '<figure class="quiz-compare-bird">' + (st ? '<img decoding="sync" src="' + esc(st.full) + '" alt="' + esc(sp.common) + '" width="160" height="160" loading="lazy">' : birdIcon(sp.sci, sp.family, sp.order, 120)) +
         '<figcaption><span class="quiz-compare-label">' + label + '</span>' + birdButton(sp.sci, esc(sp.common)) + '<span class="sci">' + esc(sp.sci) + '</span></figcaption>' +
         (heard ? compareSound(r, sp) : '') + '</figure>';
     };

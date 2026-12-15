@@ -1575,7 +1575,7 @@ function checkRequest_(b) {
       if (l.problem) return { problem: l.problem };
       return { problem: '', action: 'share', op, code: b.code, editKey: b.editKey, ...(b.wants != null ? { wants: w.wants } : {}), ...(b.look != null ? { look: l.summary.look } : {}) };
     }
-    if (!['put', 'get', 'many', 'delete', 'recode', 'follow', 'followers', 'mine', 'keep', 'file', 'quiz', 'quizzes', 'flyway', 'flyways', 'score', 'scores'].includes(op)) return { problem: 'That isn\'t a sharing job Lyrebird knows.' };
+    if (!['put', 'get', 'many', 'delete', 'recode', 'follow', 'followers', 'mine', 'keep', 'file', 'quiz', 'quizzes', 'flyway', 'flyways', 'score', 'scores', 'totals'].includes(op)) return { problem: 'That isn\'t a sharing job Lyrebird knows.' };
     // file: your own eBird file, sealed on your device (Lyrebird can't read it), for your other devices: kept with data,
     // fetched without. mark is its newest date and its size ("2026-11-27|00004321"), so an older file never replaces a newer one
     if (op === 'file') {
@@ -1621,6 +1621,13 @@ function checkRequest_(b) {
         b.codes.every(c => typeof c === 'string' && SHARE_CODE_.test(c));
       return ok ? { problem: '', action: 'share', op, game: b.game, ...(b.day != null ? { day: b.day } : {}), codes: [...new Set(b.codes)] }
         : { problem: 'Give a game (and, for Field notes and GISS, a day) and 1 to ' + LYREBIRD.SHARE_MANY + ' sharing codes.' };
+    }
+    // totals: you and your friends at one game, all time (every quiz or day added up). day: today where you are, so a day
+    // still being played isn't won yet
+    if (op === 'totals') {
+      const ok = dayOk && (gameOk || b.game === 'quiz' || b.game === 'flyway') && Array.isArray(b.codes) && b.codes.length >= 1 && b.codes.length <= LYREBIRD.SHARE_MANY &&
+        b.codes.every(c => typeof c === 'string' && SHARE_CODE_.test(c));
+      return ok ? { problem: '', action: 'share', op, game: b.game, day: b.day, codes: [...new Set(b.codes)] } : { problem: 'Give a game, today\'s date and 1 to ' + LYREBIRD.SHARE_MANY + ' sharing codes.' };
     }
     if (op === 'flyways') {
       const ok = dayOk && Array.isArray(b.codes) && b.codes.length >= 1 && b.codes.length <= LYREBIRD.SHARE_MANY && b.codes.every(c => typeof c === 'string' && SHARE_CODE_.test(c));
@@ -2498,7 +2505,7 @@ function json_(obj) {
 
 const WORKER = {
   // Shown when the address is opened, so you can tell which code is live
-  VERSION: '2026-11-29a (Cloudflare Worker)',
+  VERSION: '2026-12-15a (Cloudflare Worker)',
   // Web pages allowed to use it (a browser always says which page is asking). A request from no
   // page at all, such as a test from the command line, is allowed: the daily caps protect the quota.
   ORIGINS: ['https://milojacksonbrown.github.io', 'http://localhost:8765', 'http://127.0.0.1:8765'],
@@ -2645,10 +2652,11 @@ async function tables_(env) {
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS moved (old TEXT PRIMARY KEY, code TEXT NOT NULL, at INTEGER NOT NULL)').run();
   // Quizzes played, so friends can play the same one: the latest few for each code
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS quizzes (code TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (code, id))').run();
-  // flyway: each code's result on each day's Flyway board (the first finish), kept for a month
+  // flyway: each code's result on each day's Flyway board (the first finish), kept for the all-time totals
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS flyway (code TEXT NOT NULL, day TEXT NOT NULL, seconds INTEGER NOT NULL, hints INTEGER NOT NULL, board TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (code, day))').run();
-  // scores: the other games' results. Field notes: a day's mystery bird (a = clues needed, b = seconds), kept for a
-  // month; Pecking Order: each code's best streak (a), day '' for the best ever and a date for that day's best (a month)
+  // scores: the other games' results, kept for the all-time totals. Field notes: a day's mystery bird (a = clues needed,
+  // b = seconds); GISS: a = points, b = seconds; Pecking Order: each code's best streak (a), day '' for the best ever and
+  // a date for that day's best; Quiz: each quiz by its id (a = named right, b = asked), as only its latest 20 are kept whole
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS scores (code TEXT NOT NULL, game TEXT NOT NULL, day TEXT NOT NULL, a INTEGER NOT NULL, b INTEGER NOT NULL, bird TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (code, game, day))').run();
   // files: your own eBird file, for your other devices: sealed on your device with a key made from your edit key,
   // so what's kept here can't be read (the edit key itself is never kept). mark: its newest date and size, so an
@@ -2781,6 +2789,7 @@ async function shareW_(req, env) {
     const id = [...crypto.getRandomValues(new Uint8Array(8))].map(b => SHARE_LETTERS_[b % 32]).join(''), now = Date.now();
     await env.DB.prepare('INSERT OR REPLACE INTO quizzes (code, id, data, at) VALUES (?1, ?2, ?3, ?4)').bind(req.code, id, JSON.stringify(req.quiz), now).run();
     // Only the latest few are kept
+    await quizScoresKept_(env, [req.code]);                          // its score is kept for good, before only the latest few stay whole
     await env.DB.prepare('DELETE FROM quizzes WHERE code = ?1 AND id NOT IN (SELECT id FROM quizzes WHERE code = ?1 ORDER BY at DESC LIMIT ?2)').bind(req.code, LYREBIRD.QUIZ_KEEP).run();
     return { ok: true, id, at: now };
   }
@@ -2790,7 +2799,6 @@ async function shareW_(req, env) {
     if (!(await takeW_(env, 'FLY_', LYREBIRD.QUIZ_CAP))) return { ok: false, error: 'limit', message: 'Please try again tomorrow.' };
     const now = Date.now();
     await env.DB.prepare('INSERT OR IGNORE INTO flyway (code, day, seconds, hints, board, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(req.code, req.day, req.seconds, req.hints, req.board, now).run();
-    await env.DB.prepare('DELETE FROM flyway WHERE at < ?1').bind(now - 31 * 86400000).run();
     return { ok: true };
   }
   if (req.op === 'score') {
@@ -2799,20 +2807,17 @@ async function shareW_(req, env) {
     if (!(await takeW_(env, 'SCORE_', LYREBIRD.QUIZ_CAP))) return { ok: false, error: 'limit', message: 'Please try again tomorrow.' };
     const now = Date.now();
     if (req.game === 'giss') {
-      // A day's GISS: points (a) and seconds (b); only the first finish counts, kept a month
+      // A day's GISS: points (a) and seconds (b); only the first finish counts
       await env.DB.prepare('INSERT OR IGNORE INTO scores (code, game, day, a, b, bird, at) VALUES (?1, \'giss\', ?2, ?3, ?4, \'\', ?5)').bind(req.code, req.day, req.points, req.seconds, now).run();
-      await env.DB.prepare('DELETE FROM scores WHERE game = \'giss\' AND at < ?1').bind(now - 31 * 86400000).run();
     } else if (req.game === 'notes') {
       // Only the first finish of a day counts
       await env.DB.prepare('INSERT OR IGNORE INTO scores (code, game, day, a, b, bird, at) VALUES (?1, \'notes\', ?2, ?3, ?4, ?5, ?6)').bind(req.code, req.day, req.clues, req.seconds, req.bird, now).run();
-      await env.DB.prepare('DELETE FROM scores WHERE game = \'notes\' AND at < ?1').bind(now - 31 * 86400000).run();
     } else {
-      // A best streak only ever goes up: the best ever (day ''), and, with a day, that day's best (kept for a month)
+      // A best streak only ever goes up: the best ever (day ''), and, with a day, that day's best
       const best = 'INSERT INTO scores (code, game, day, a, b, bird, at) VALUES (?1, \'sizes\', ?2, ?3, 0, \'\', ?4) ON CONFLICT (code, game, day) DO UPDATE SET a = MAX(a, excluded.a), at = excluded.at';
       await env.DB.prepare(best).bind(req.code, '', req.best, now).run();
       if (req.day) {
         await env.DB.prepare(best).bind(req.code, req.day, req.today, now).run();
-        await env.DB.prepare('DELETE FROM scores WHERE game = \'sizes\' AND day != \'\' AND at < ?1').bind(now - 31 * 86400000).run();
       }
     }
     return { ok: true };
@@ -2822,6 +2827,7 @@ async function shareW_(req, env) {
     const rows = (await env.DB.prepare('SELECT code, a, b, bird FROM scores WHERE game = ?1 AND day = ?2 AND code IN (' + marks + ')').bind(req.game, req.day || '', ...req.codes).all()).results || [];
     return { ok: true, game: req.game, ...(req.day ? { day: req.day } : {}), results: rows.map(r => (req.game === 'notes' ? { code: r.code, clues: r.a, seconds: r.b, bird: r.bird } : req.game === 'giss' ? { code: r.code, points: r.a, seconds: r.b } : { code: r.code, best: r.a })) };
   }
+  if (req.op === 'totals') return { ok: true, game: req.game, results: await gameTotals_(env, req.game, req.day, req.codes) };
   if (req.op === 'flyways') {
     const marks = req.codes.map((_, k) => '?' + (k + 2)).join(',');
     const rows = (await env.DB.prepare('SELECT code, seconds, hints, board FROM flyway WHERE day = ?1 AND code IN (' + marks + ')').bind(req.day, ...req.codes).all()).results || [];
@@ -2914,3 +2920,35 @@ async function shareW_(req, env) {
   return { ok: false, error: 'unavailable', message: 'A code couldn\'t be made just now. Please try again.' };
 }
 
+/** Each kept quiz's score (named right, asked) noted in scores, where it stays once the quiz itself is let go. */
+async function quizScoresKept_(env, codes) {
+  const marks = codes.map((_, k) => '?' + (k + 1)).join(',');
+  await env.DB.prepare('INSERT OR IGNORE INTO scores (code, game, day, a, b, bird, at) SELECT code, \'quiz\', id, json_extract(data, \'$.score\'), json_array_length(data, \'$.birds\'), \'\', at ' +
+    'FROM quizzes WHERE code IN (' + marks + ')').bind(...codes).run();
+}
+
+/**
+ * All time at one game, for these codes: how many played, the figures added up, the time taken (a game counts an hour at
+ * most: before 8 December the clock ran all day), and the days won among these codes (finished days two or more played;
+ * a tie is a win for both).
+ */
+async function gameTotals_(env, game, today, codes) {
+  if (game === 'quiz') {
+    await quizScoresKept_(env, codes);
+    const marks = codes.map((_, k) => '?' + (k + 1)).join(',');
+    const rows = (await env.DB.prepare('SELECT code, COUNT(*) AS n, SUM(a) AS a, SUM(b) AS b FROM scores WHERE game = \'quiz\' AND code IN (' + marks + ') GROUP BY code').bind(...codes).all()).results || [];
+    return rows.map(r => ({ code: r.code, games: r.n, right: r.a, asked: r.b }));
+  }
+  // One row a day for each person: a and b as kept, and what decides the day (fewest hints or tries, most points, longest streak; then the time)
+  const marks = codes.map((_, k) => '?' + (k + 2)).join(',');
+  const days = game === 'flyway' ? 'SELECT code, day, board AS bird, hints AS a, seconds AS b FROM flyway WHERE code IN (' + marks + ')'
+    : 'SELECT code, day, bird, a, b FROM scores WHERE game = \'' + game + '\' AND day != \'\' AND code IN (' + marks + ')';
+  const order = game === 'flyway' || game === 'notes' ? 'a, b' : 'a DESC, b';
+  const rows = (await env.DB.prepare('SELECT code, COUNT(*) AS n, SUM(a) AS a, SUM(MIN(b, 3600)) AS b, MIN(a) AS low, MAX(a) AS high, SUM(place = 1 AND people > 1 AND day < ?1) AS wins FROM (' +
+    'SELECT *, RANK() OVER (PARTITION BY day, bird ORDER BY ' + order + ') AS place, COUNT(*) OVER (PARTITION BY day, bird) AS people FROM (' + days + ')) GROUP BY code').bind(today, ...codes).all()).results || [];
+  const out = rows.map(r => ({ code: r.code, games: r.n, total: r.a, seconds: r.b, low: r.low, high: r.high, wins: r.wins }));
+  if (game !== 'sizes') return out;
+  // Pecking Order's best ever is kept on its own (it's older than the daily ones)
+  const best = (await env.DB.prepare('SELECT code, a FROM scores WHERE game = \'sizes\' AND day = \'\' AND code IN (' + codes.map((_, k) => '?' + (k + 1)).join(',') + ')').bind(...codes).all()).results || [];
+  return best.map(x => Object.assign({ games: 0, total: 0, seconds: 0, low: 0, wins: 0 }, out.find(r => r.code === x.code), { code: x.code, high: x.a }));
+}

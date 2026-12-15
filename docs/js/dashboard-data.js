@@ -1343,12 +1343,26 @@ function practiceAfter_(list, sci, correct) {
 }
 
 /**
+ * The countries you bird in most, for the top of a list of every country: the most days out first (so home, usually),
+ * the same number in the list's own order. Only ones the list has.
+ * @param {Array<[string, string]>} all  [code, name] of every country
+ * @param {Array<{country:string}>} days  your days out (daysAndTrips_)
+ * @return {Array<[string, string]>}
+ */
+function myCountries_(all, days, most) {
+  const n = new Map();
+  (days || []).forEach(d => { if (d.country) n.set(d.country, (n.get(d.country) || 0) + 1); });
+  return all.filter(c => n.has(c[0])).sort((a, b) => n.get(b[0]) - n.get(a[0])).slice(0, most || 6);
+}
+
+/**
  * Your list and each friend's, for one place: of the species eBird has recorded there, how many each friend has
  * seen that you haven't, how many you have that they haven't, and how many you both have (seen anywhere: it's
- * about the place's birds). The most to gain from first; and "any of them": birds there any friend has, you don't.
+ * about the place's birds). The most to gain from first; and "any of them": birds there any friend has, you don't;
+ * and the other way round, birds there you have and none of them does.
  * @param {number[]} place  species numbers recorded in the place
  * @param {Array<{code, name, has:function(number):boolean}>} friends
- * @return {{rows: Array<{code, name, theirs:number[], mine:number[], both:number}>, anyTheirs: Array<{i:number, who:string[]}>, mineHere:number}}
+ * @return {{rows: Array<{code, name, theirs:number[], mine:number[], both:number}>, anyTheirs: Array<{i:number, who:string[]}>, onlyMine:number[], mineHere:number}}
  */
 function placeDiff_(place, mine, friends) {
   const rows = friends.map(f => ({ code: f.code, name: f.name,
@@ -1356,7 +1370,8 @@ function placeDiff_(place, mine, friends) {
     .sort((a, b) => b.theirs.length - a.theirs.length || a.name.localeCompare(b.name));
   const anyTheirs = place.filter(i => !mine.has(i)).map(i => ({ i, who: friends.filter(f => f.has(i)).map(f => f.name) })).filter(x => x.who.length)
     .sort((a, b) => b.who.length - a.who.length || a.i - b.i);
-  return { rows, anyTheirs, mineHere: place.filter(i => mine.has(i)).length };
+  const onlyMine = place.filter(i => mine.has(i) && !friends.some(f => f.has(i)));
+  return { rows, anyTheirs, onlyMine, mineHere: place.filter(i => mine.has(i)).length };
 }
 
 /** The daily quiz's record after a round on a day ("2026-11-29"): a streak of days in a row, and the best one. */
@@ -2277,23 +2292,54 @@ function shuffled_(list, rnd) {
   return a;
 }
 
-/**
- * The quiz leaderboard: each person's recent quizzes added up, most birds named right first (a better share of them
- * breaks a tie; the same on both shares a place). quizzes: [{code, quiz: {score, birds}}], as Lyrebird keeps them.
- * @return {Array<{code, right, asked, quizzes, place}>}
- */
-function quizTable_(quizzes) {
+/** Each person's recent quizzes added up: [{code, quiz: {score, birds}}], as Lyrebird keeps them -> [{code, games, right, asked}]. */
+function quizTotals_(quizzes) {
   const by = new Map();
   (quizzes || []).forEach(q => {
     const asked = q.quiz && Array.isArray(q.quiz.birds) ? q.quiz.birds.length : 0;
     if (!asked) return;
-    const r = by.get(q.code) || { code: q.code, right: 0, asked: 0, quizzes: 0 };
-    r.right += Number(q.quiz.score) || 0; r.asked += asked; r.quizzes++;
+    const r = by.get(q.code) || { code: q.code, games: 0, right: 0, asked: 0 };
+    r.games++; r.right += Number(q.quiz.score) || 0; r.asked += asked;
     by.set(q.code, r);
   });
-  const list = [...by.values()].sort((a, b) => b.right - a.right || a.asked - b.asked);
+  return [...by.values()];
+}
+
+/**
+ * The quiz leaderboard: the best share of birds named right first (more birds asked breaks a tie). It takes
+ * QUIZ_RANK_FROM_ birds to be placed, so one lucky round doesn't top it; until then you're listed last, with how many to go.
+ * @param {Array<{code, games, right, asked}>} totals
+ * @return {Array<{code, games, right, asked, place:(number|null), toGo:number}>}
+ */
+const QUIZ_RANK_FROM_ = 30;
+function quizTable_(totals) {
+  const share = r => r.right / r.asked, list = (totals || []).filter(r => r.asked > 0);
+  const ranked = placed_(list.filter(r => r.asked >= QUIZ_RANK_FROM_), (a, b) => share(b) - share(a) || b.asked - a.asked);
+  return ranked.map(r => Object.assign({}, r, { toGo: 0 }))
+    .concat(list.filter(r => r.asked < QUIZ_RANK_FROM_).sort((a, b) => b.asked - a.asked).map(r => Object.assign({}, r, { place: null, toGo: QUIZ_RANK_FROM_ - r.asked })));
+}
+
+/** A list in order, each with its place; equals share one (1, 2, 2, 4). */
+function placed_(list, order) {
+  const sorted = list.slice().sort(order);
   let place = 0;
-  return list.map((r, k) => { if (!k || r.right !== list[k - 1].right || r.asked !== list[k - 1].asked) place = k + 1; return Object.assign({ place }, r); });
+  return sorted.map((r, k) => { if (!k || order(sorted[k - 1], r) !== 0) place = k + 1; return Object.assign({}, r, { place }); });
+}
+
+/**
+ * A daily game's all-time board, from Lyrebird's totals ({code, games, total, seconds, low, high, wins}): the most days
+ * won first, then the better average (fewest hints or tries; most points). Pecking Order: the longest streak ever.
+ */
+function allTimeTable_(game, totals) {
+  const each = r => (r.games ? r.total / r.games : 0), lowBest = game === 'flyway' || game === 'notes';
+  if (game === 'sizes') return placed_((totals || []).filter(r => r.high > 0), (a, b) => b.high - a.high);
+  return placed_((totals || []).filter(r => r.games > 0), (a, b) => b.wins - a.wins || (lowBest ? each(a) - each(b) : each(b) - each(a)));
+}
+
+/** Time spent, in words: 45 s is "1 min", 3,900 s is "1 h 5 min", 100 hours and more in hours only. */
+function spentText_(seconds) {
+  const m = Math.max(1, Math.round((seconds || 0) / 60)), h = Math.floor(m / 60);
+  return !h ? m + ' min' : h >= 100 ? h + ' h' : h + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
 }
 
 /** The birds a quiz can ask about: your lifers that have a sticker, as checklist species. */

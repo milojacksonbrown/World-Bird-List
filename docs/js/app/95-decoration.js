@@ -192,11 +192,11 @@
   // of the page. Only where there is room (wide screens), never over the content. A seeded random
   // number generator keeps each bird in the same place every time the page is redrawn.
   // Where the stickers go. The places are fixed (the birds in them are random each load):
-  // 16 down the page, plus set places around the title card and the footer. Each place is the
+  // up to 28 down the page, plus set places around the title card and the footer. Each place is the
   // centre of a sticker: x from the page's centre (c) or across a margin (left/right, 0 = by the
   // page, 1 = the window edge); y in pixels below the top of the title card (or the footer).
   // "in" and "out" keep a sticker inside or outside the dotted route.
-  const SCATTER_BODY = 16;
+  const SCATTER_BODY = 28;
   const HEAD_PLACES = [
     { c: -265, y: 80, where: 'in' },          // beside the heading, left
     { c: -305, y: 280, where: 'in' },         // by the buttons, left
@@ -211,6 +211,9 @@
   // Once a sticker has popped in, drop the animation so hovering can straighten it
   $('#lifer-scatter').addEventListener('animationend', e => e.target.classList.remove('pop'));
   let scatterKey = '';
+  const scatterEls = new Map();          // place -> its sticker on the page
+  let scatterHint = '';
+  function clearScatter() { $('#lifer-scatter').innerHTML = ''; scatterEls.clear(); scatterKey = ''; scatterHint = ''; }
   // A fresh random choice of birds each time a file is shown (their places stay the same);
   // kept while it's on screen, so resizing the window doesn't reshuffle them.
   let scatterPick = null;                // { text, birds }
@@ -221,7 +224,7 @@
   }
   function drawScatter() {
     const box = $('#lifer-scatter');
-    if (!current || !stickers || $('#dashboard').hidden) { box.innerHTML = ''; scatterKey = ''; $('#sticker-controls').hidden = true; return; }
+    if (!current || !stickers || $('#dashboard').hidden) { clearScatter(); $('#sticker-controls').hidden = true; return; }
     // The switch and Shuffle only where there's room for stickers (set first: it changes the title card's height)
     const roomy = document.documentElement.clientWidth >= 760;           // the same rule as the stickers themselves
     if ($('#sticker-controls').hidden === roomy) $('#sticker-controls').hidden = !roomy;
@@ -232,7 +235,7 @@
         : current.d.lifers.filter(l => stickerFor_(checklist.species[l.i], stickers));
       for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }   // shuffle
       scatterPick = { text: current.text, mode: stickerMode, birds: pool.slice(0, SCATTER_ALL) };
-      scatterKey = '';                                           // new birds: let them pop in
+      clearScatter();                                            // new birds: let them pop in
     }
     const birds = scatterPick.birds;
     const main = $('main').getBoundingClientRect(), top = $('.masthead').getBoundingClientRect().top + scrollY;
@@ -248,7 +251,7 @@
     // Stickers round the title and the footer only need open space there (each is checked to stay on
     // screen and off the words); the ones down the sides need a margin wide enough to hold them.
     // So: none on phones, title and footer ones on anything wider, and the side ones where there's room.
-    if (width < 760 || !birds.length) { box.innerHTML = ''; return; }
+    if (width < 760 || !birds.length) { clearScatter(); return; }
     const margins = gutter >= 70;
     const size = Math.min(124, Math.max(0, gutter) * 0.9);     // never wider than the margin
 
@@ -304,32 +307,35 @@
       return null;                                                 // no room: leave this one out
     };
 
-    // Down the page: alternating sides, evenly spaced, with a random place, size and tilt in each slot
+    // Down the page: alternating sides, with a random place, size and tilt in each slot. The slots are measured from the
+    // top, not shared out over the page's height, so a page that grows or shrinks (a guess in a game, a longer list)
+    // gains or loses stickers at its foot and all the others stay exactly where they are
     const nHead = HEAD_PLACES.length, nFoot = FOOT_PLACES.length;
-    // As many as fit without crowding: about one per sticker's height, alternating sides (a single short
-    // section has room for fewer than the whole page did), up to SCATTER_BODY
-    const bodyN = Math.max(2, Math.min(SCATTER_BODY, Math.floor((footTop - headBottom) / (size * 1.15))));
-    const step = (footTop - headBottom - size) / bodyN;
+    const step = size * 1.3;
     box.style.height = pageBottom + 'px';
     const headPlaced = [];                                       // where the title-card stickers landed, for the hint
-    box.innerHTML = birds.map((b, i) => {
+    // The title's places first, then down the sides, then the footer's (which fit in around the rest)
+    const order = birds.map((b, i) => i), isFoot = i => i >= nHead && i < nHead + nFoot;
+    const spots = new Map();                                     // place -> where its sticker goes
+    order.filter(i => !isFoot(i)).concat(order.filter(isFoot)).forEach(i => {
       const rnd = seeded('place ' + i);                           // the place's own numbers: the same every load
       const part = i < nHead ? 'head' : i < nHead + nFoot ? 'foot' : 'body';
       let x, y, s;
       if (part === 'body') {
         const k = i - nHead - nFoot, onLeft = k % 2 === 0;
-        if (!margins || k >= bodyN) return '';
+        if (!margins) return;
         s = Math.round(size * (0.8 + rnd() * 0.2));
         const room = Math.max(0, gutter - s);
         x = onLeft ? left - 12 - s - rnd() * room : right + 12 + rnd() * room;
         y = headBottom + step * (k + 0.2 + rnd() * 0.6);
+        if (y + s > footTop - 8) return;                           // the page ends above here
         // Clear of the stickers already placed (the title's can reach down into the margins when the title area is
         // tall): nudged up or down within its own slot, else left out. (Tucking a little over the page's edge is fine.)
         if (!clearOfStickers(x, y, s, 10)) {
           const lo = headBottom + step * k, hi = Math.min(headBottom + step * (k + 1), footTop - s);
           let spot = null;
           for (let d = 12; d <= step && !spot; d += 12) for (const yy of [y + d, y - d]) if (yy >= lo && yy <= hi && clearOfStickers(x, yy, s, 10)) { spot = yy; break; }
-          if (spot === null) return '';
+          if (spot === null) return;
           y = spot;
         }
         blocked.push({ l: x, r: x + s, t: y, b: y + s });
@@ -338,17 +344,41 @@
         // By the title and the footer they aren't squeezed into a margin, so they keep a steady size
         s = Math.round(76 + rnd() * 22);
         const spot = part === 'head' ? placeSpot(HEAD_PLACES[i], s, top) : placeSpot(FOOT_PLACES[i - nHead], s, footTop);
-        if (!spot) return '';
+        if (!spot) return;
         [x, y] = spot;
         if (part === 'head') headPlaced.push({ x, y, s });
       }
       const turn = Math.round((rnd() * 2 - 1) * 14);
-      const st = stickerFor_(checklist.species[b.i], stickers);
-      // A button that opens the bird's fact file. Out of the tab order: the lifer list has the same birds for keyboards.
-      return '<button type="button" class="scatter-sticker bird-link' + (fresh ? ' pop' : '') + '" data-sci="' + esc(b.sci) + '" tabindex="-1"' +
-        ' title="' + esc(b.common) + '" style="left:' + Math.round(x) + 'px;top:' + Math.round(y) + 'px;width:' + s + 'px;height:' + s + 'px;--turn:' + turn + 'deg;animation-delay:' + (i * 60) + 'ms">' +
-        '<img src="' + esc(st.thumb) + '" alt="" width="' + s + '" height="' + s + '"></button>';
-    }).join('') + stickerHint(headPlaced, routePts, clear, width);
+      spots.set(i, { x: Math.round(x), y: Math.round(y), s, turn });
+    });
+    // Each place keeps its own sticker on the page for as long as its bird is the same, only moved if it must be. (They
+    // used to be taken off and made again whenever the page's height changed, so they flashed at every guess in a game.)
+    birds.forEach((b, i) => {
+      const at = spots.get(i);
+      let el = scatterEls.get(i);
+      if (el && el.dataset.sci !== b.sci) { el.remove(); scatterEls.delete(i); el = null; }
+      if (!at) { if (el) el.hidden = true; return; }
+      if (!el) {
+        // A button that opens the bird's fact file. Out of the tab order: the lifer list has the same birds for keyboards.
+        el = document.createElement('button');
+        el.type = 'button'; el.className = 'scatter-sticker bird-link' + (fresh ? ' pop' : ''); el.dataset.sci = b.sci; el.tabIndex = -1; el.title = b.common;
+        el.style.animationDelay = (i * 60) + 'ms';
+        el.innerHTML = '<img src="' + esc(stickerFor_(checklist.species[b.i], stickers).thumb) + '" alt="">';
+        scatterEls.set(i, el);
+        box.append(el);
+      }
+      // (a few pixels' difference, as between Home and a section, isn't worth a move)
+      if (!el.hidden && el.style.top && !isFoot(i) && Math.abs(parseFloat(el.style.top) - at.y) <= 12 && Math.abs(parseFloat(el.style.left) - at.x) <= 12) return;
+      el.hidden = false;
+      el.style.left = at.x + 'px'; el.style.top = at.y + 'px'; el.style.width = el.style.height = at.s + 'px';
+      el.style.setProperty('--turn', at.turn + 'deg');
+    });
+    const hint = stickerHint(headPlaced, routePts, clear, width);
+    if (hint !== scatterHint || !box.querySelector('.sticker-hint')) {
+      box.querySelectorAll('.sticker-hint, .sticker-hint-arrow').forEach(h => h.remove());
+      box.insertAdjacentHTML('beforeend', hint);
+      scatterHint = hint;
+    }
   }
 
   // A hint that the stickers can be clicked: "click me" and a dotted arrow pointing at the

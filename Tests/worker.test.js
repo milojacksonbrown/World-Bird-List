@@ -487,3 +487,43 @@ test('Flyway results: kept by their owner only, the first finish counts, read ba
   await post({ action: 'share', op: 'delete', code: moved.code, editKey: a.editKey });
   assert.equal((await post({ action: 'share', op: 'flyways', day: '2026-11-30', codes: [moved.code] })).results.length, 0);
 });
+
+test('totals: every quiz and day kept and added up for good, with days won among friends once the day is over', async () => {
+  const { post, DB } = await setup();
+  const person = name => post({ action: 'share', op: 'put', summary: { name, birds: [['eurrob1', '', 'GB']] } });
+  const a = await person('A'), b = await person('B'), codes = [a.code, b.code];
+  const as = (who, x) => post(Object.assign({ action: 'share', op: 'score', code: who.code, editKey: who.editKey }, x));
+  const totals = async (game, day = '2026-12-03') => Object.fromEntries((await post({ action: 'share', op: 'totals', game, day, codes })).results.map(r => [r.code === a.code ? 'A' : 'B', r]));
+  // Quiz: 23 quizzes of 3 right in 4, though only the latest 20 are kept whole
+  const quiz = { by: 'picture', mode: 'typed', level: 'easy', about: '', birds: ['eurrob1', 'hoopoe', 'mutswa', 'eubeat1'], score: 3 };
+  for (let k = 0; k < 23; k++) await post({ action: 'share', op: 'quiz', code: a.code, editKey: a.editKey, quiz });
+  assert.equal(DB.db.prepare('SELECT COUNT(*) AS n FROM quizzes').get().n, 20);
+  assert.deepEqual((await totals('quiz')).A, { code: a.code, games: 23, right: 69, asked: 92 });
+  // Field notes: A wins the 1st, they tie on the 2nd (both win), B is ahead on the 3rd (today: not won yet), and A plays the 4th alone
+  const note = (who, day, clues, seconds) => as(who, { game: 'notes', day, clues, seconds, bird: 'Aythya affinis' });
+  await note(a, '2026-12-01', 2, 60); await note(b, '2026-12-01', 3, 10); await note(a, '2026-12-02', 4, 50); await note(b, '2026-12-02', 4, 50);
+  await note(a, '2026-12-03', 9, 45000); await note(b, '2026-12-03', 1, 5);
+  let n = await totals('notes');
+  assert.deepEqual([n.A.games, n.A.total, n.A.seconds, n.A.low, n.A.wins], [3, 15, 60 + 50 + 3600, 2, 2]);        // the 12-hour game counts an hour
+  assert.deepEqual([n.B.games, n.B.total, n.B.low, n.B.wins], [3, 8, 1, 1]);
+  n = await totals('notes', '2026-12-04');
+  assert.equal(n.B.wins, 2);
+  // Flyway: fewest hints, then the quickest; GISS: most points
+  const fly = (who, hints, seconds) => post({ action: 'share', op: 'flyway', code: who.code, editKey: who.editKey, day: '2026-12-01', hints, seconds, board: 'SHEARWATER' });
+  await fly(a, 2, 900); await fly(b, 5, 100);
+  assert.deepEqual([(await totals('flyway')).A.wins, (await totals('flyway')).B.wins], [1, 0]);
+  await as(a, { game: 'giss', day: '2026-12-01', points: 20, seconds: 90 }); await as(b, { game: 'giss', day: '2026-12-01', points: 25, seconds: 300 });
+  assert.deepEqual([(await totals('giss')).A.wins, (await totals('giss')).B.wins, (await totals('giss')).B.high], [0, 1, 25]);
+  // Pecking Order: a best from before its daily board has no days
+  await as(a, { game: 'sizes', best: 12 }); await as(b, { game: 'sizes', best: 9, day: '2026-12-01', today: 6 });
+  const s = await totals('sizes');
+  assert.deepEqual([s.A.high, s.A.games, s.B.high, s.B.games, s.B.total], [12, 0, 9, 1, 6]);
+  // Results stay (nothing is cleared after a month), and go when their owner's list is deleted
+  DB.db.prepare('UPDATE scores SET at = 1').run();
+  await note(b, '2026-12-05', 2, 20);
+  assert.equal((await totals('notes', '2026-12-06')).A.games, 3);
+  await post({ action: 'share', op: 'delete', code: a.code, editKey: a.editKey });
+  assert.equal((await totals('quiz')).A, undefined);
+  assert.equal((await post({ action: 'share', op: 'totals', game: 'notes', codes })).error, 'bad-request');          // today's date is needed
+  assert.equal((await post({ action: 'share', op: 'totals', game: 'chess', day: '2026-12-03', codes })).error, 'bad-request');
+});

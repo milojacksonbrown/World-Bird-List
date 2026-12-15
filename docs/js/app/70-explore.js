@@ -7,6 +7,12 @@
   const optionsHtml = (list, first) => (first ? '<option value="">' + esc(first) + '</option>' : '') +
     list.map(([code, name]) => '<option value="' + esc(code) + '">' + esc(name) + '</option>').join('');
 
+  /** Every country for a menu, the ones you bird in most first (your home, usually, then where you've travelled). */
+  function countryOptions(all) {
+    const mine = myCountries_(all, current && current.d.outings && current.d.outings.days);
+    return mine.length ? '<optgroup label="Your countries">' + optionsHtml(mine) + '</optgroup><optgroup label="All countries">' + optionsHtml(all) + '</optgroup>' : optionsHtml(all);
+  }
+
   async function setupExplore() {
     const R = await exploreLoading;
     if (!R || !current) { $('#explore-plate').hidden = !R; return; }
@@ -16,7 +22,7 @@
     const st = recent && current.d.stats && current.d.stats.species[recent.i];
     const lastState = st && [...(st.states || [])].pop();
     const cc = lastState ? lastState.slice(0, 2) : 'GB';
-    $('#explore-country').innerHTML = optionsHtml(R.countries);
+    $('#explore-country').innerHTML = countryOptions(R.countries);
     setPicker(R.countries.some(c => c[0] === cc) ? cc : R.countries[0][0]);
     if ($('#explore-plate').classList.contains('current')) exploreMapWorld();   // else drawn when Explore is first opened
   }

@@ -82,10 +82,21 @@ test('typed answers: the bird\'s name in the language chosen on the page counts 
   assert.equal(typed('Pinson des arbres').correct, false);           // a different bird
 });
 
-test('the quiz leaderboard: everyone\'s quizzes added up, most named right first, equal results sharing a place', () => {
+test('the quiz leaderboard: best share named right first, 30 birds asked to be placed, equal results sharing a place', () => {
   const q = (code, score, birds) => ({ code, quiz: { score, birds: Array(birds).fill('x') } });
-  ctx.QUIZZES = [q('A', 7, 10), q('B', 9, 10), q('A', 4, 5), q('C', 9, 20), q('D', 9, 10), q('E', 0, 0)];
-  assert.deepEqual(plain(run('quizTable_(QUIZZES)')).map(r => [r.place, r.code, r.right, r.asked, r.quizzes]),
-    [[1, 'A', 11, 15, 2], [2, 'B', 9, 10, 1], [2, 'D', 9, 10, 1], [4, 'C', 9, 20, 1]]);      // E has no birds, so isn't listed
+  ctx.QUIZZES = [q('A', 7, 10), q('A', 4, 5), q('E', 0, 0)];
+  assert.deepEqual(plain(run('quizTotals_(QUIZZES)')), [{ code: 'A', games: 2, right: 11, asked: 15 }]);      // E has no birds, so isn't listed
+  ctx.TOTALS = [['A', 5, 40, 50], ['B', 30, 210, 300], ['C', 1, 10, 10], ['D', 5, 40, 50], ['E', 10, 80, 100]].map(([code, games, right, asked]) => ({ code, games, right, asked }));
+  assert.deepEqual(plain(run('quizTable_(TOTALS)')).map(r => [r.place, r.code, r.toGo]),
+    [[1, 'E', 0], [2, 'A', 0], [2, 'D', 0], [4, 'B', 0], [null, 'C', 20]]);      // C's one perfect round doesn't top it; nor do B's many birds
   assert.deepEqual(plain(run('quizTable_(undefined)')), []);
+});
+
+test('all-time boards: most days won, then the better average (fewest tries, most points); Pecking Order by longest streak', () => {
+  ctx.ALL = [{ code: 'A', games: 4, total: 12, wins: 2, high: 5 }, { code: 'B', games: 2, total: 4, wins: 2, high: 3 }, { code: 'C', games: 9, total: 18, wins: 0, high: 9 }, { code: 'D', games: 0, total: 0, wins: 0, high: 9 }];
+  const order = g => plain(run('allTimeTable_("' + g + '", ALL)')).map(r => r.place + r.code).join(' ');
+  assert.equal(order('notes'), '1B 2A 3C');                       // 2 tries each beats 3
+  assert.equal(order('giss'), '1A 2B 3C');                        // 3 points each beats 2
+  assert.equal(order('sizes'), '1C 1D 3A 4B');
+  assert.deepEqual([45, 600, 3900, 7200, 400000].map(x => run('spentText_(' + x + ')')), ['1 min', '10 min', '1 h 5 min', '2 h', '111 h']);
 });

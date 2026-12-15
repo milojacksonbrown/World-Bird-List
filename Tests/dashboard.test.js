@@ -647,7 +647,17 @@ test('placeDiff_: each friend against you for one place\'s birds, the most to ga
   const d = plain(run('placeDiff_(PLACE, ME, FRS)'));
   assert.deepEqual(d.rows.map(r => [r.name, r.theirs, r.mine, r.both]), [['Jasper', [1, 2, 4], [0], 1], ['Ana', [1, 2], [3], 1]]);
   assert.deepEqual(d.anyTheirs, [{ i: 1, who: ['Ana', 'Jasper'] }, { i: 2, who: ['Ana', 'Jasper'] }, { i: 4, who: ['Jasper'] }]);
+  assert.deepEqual(d.onlyMine, []);                                          // Ana has seen 0 and Jasper 3
+  assert.deepEqual(plain(run('placeDiff_(PLACE, ME, FRS.slice(0, 1))')).onlyMine, [3]);
   assert.equal(d.mineHere, 2);                                               // the bird seen elsewhere (9) isn't one of the place's
+});
+
+test('myCountries_: the countries with most days out first, for the top of a country menu', () => {
+  ctx.ALLCC = [['AU', 'Australia'], ['FR', 'France'], ['TH', 'Thailand'], ['GB', 'United Kingdom']];
+  ctx.OUT = ['GB', 'TH', 'GB', 'AU', 'GB', 'TH', '', 'XX'].map(country => ({ country }));
+  assert.deepEqual(plain(run('myCountries_(ALLCC, OUT)')).map(c => c[0]), ['GB', 'TH', 'AU']);      // not XX: it isn't in the list
+  assert.deepEqual(plain(run('myCountries_(ALLCC, OUT, 1)')), [['GB', 'United Kingdom']]);
+  assert.deepEqual(plain(run('myCountries_(ALLCC, undefined)')), []);
 });
 
 test('sharing states: each lifer\'s states as places in the shared list, read back into a friend\'s lifers', () => {

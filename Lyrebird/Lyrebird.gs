@@ -224,7 +224,7 @@ function checkRequest_(b) {
       if (l.problem) return { problem: l.problem };
       return { problem: '', action: 'share', op, code: b.code, editKey: b.editKey, ...(b.wants != null ? { wants: w.wants } : {}), ...(b.look != null ? { look: l.summary.look } : {}) };
     }
-    if (!['put', 'get', 'many', 'delete', 'recode', 'follow', 'followers', 'mine', 'keep', 'file', 'quiz', 'quizzes', 'flyway', 'flyways', 'score', 'scores'].includes(op)) return { problem: 'That isn\'t a sharing job Lyrebird knows.' };
+    if (!['put', 'get', 'many', 'delete', 'recode', 'follow', 'followers', 'mine', 'keep', 'file', 'quiz', 'quizzes', 'flyway', 'flyways', 'score', 'scores', 'totals'].includes(op)) return { problem: 'That isn\'t a sharing job Lyrebird knows.' };
     // file: your own eBird file, sealed on your device (Lyrebird can't read it), for your other devices: kept with data,
     // fetched without. mark is its newest date and its size ("2026-11-27|00004321"), so an older file never replaces a newer one
     if (op === 'file') {
@@ -270,6 +270,13 @@ function checkRequest_(b) {
         b.codes.every(c => typeof c === 'string' && SHARE_CODE_.test(c));
       return ok ? { problem: '', action: 'share', op, game: b.game, ...(b.day != null ? { day: b.day } : {}), codes: [...new Set(b.codes)] }
         : { problem: 'Give a game (and, for Field notes and GISS, a day) and 1 to ' + LYREBIRD.SHARE_MANY + ' sharing codes.' };
+    }
+    // totals: you and your friends at one game, all time (every quiz or day added up). day: today where you are, so a day
+    // still being played isn't won yet
+    if (op === 'totals') {
+      const ok = dayOk && (gameOk || b.game === 'quiz' || b.game === 'flyway') && Array.isArray(b.codes) && b.codes.length >= 1 && b.codes.length <= LYREBIRD.SHARE_MANY &&
+        b.codes.every(c => typeof c === 'string' && SHARE_CODE_.test(c));
+      return ok ? { problem: '', action: 'share', op, game: b.game, day: b.day, codes: [...new Set(b.codes)] } : { problem: 'Give a game, today\'s date and 1 to ' + LYREBIRD.SHARE_MANY + ' sharing codes.' };
     }
     if (op === 'flyways') {
       const ok = dayOk && Array.isArray(b.codes) && b.codes.length >= 1 && b.codes.length <= LYREBIRD.SHARE_MANY && b.codes.every(c => typeof c === 'string' && SHARE_CODE_.test(c));

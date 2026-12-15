@@ -1070,7 +1070,8 @@
       }).join('') + '</ul>' +
       (all.length > 6 ? '<button type="button" class="text-button" data-quizzes-more>' + (quizzesAll ? 'Show the latest only' : 'Show all ' + num(all.length)) + '</button>' : '');
   }
-  /** The Leaderboard's first tab: you and your friends by birds named right, over everyone's recent quizzes. */
+  /** The Leaderboard's first tab: you and your friends by the share of birds named right, all time, over everyone's recent quizzes. */
+  let quizAllTime = null, quizAllFor = '';                     // Lyrebird's totals, and the friends and quizzes they were fetched for
   function renderQuizBoard() {
     const box = $('#friend-quiz-board'), mine = readStore(SHARE_KEY, null), friends = readStore(FRIENDS_KEY, []);
     if (!current) { box.innerHTML = ''; return; }
@@ -1078,14 +1079,21 @@
       box.innerHTML = '<p class="ai-note">' + (mine ? 'Add a friend in Friends and you\'ll see how you both do in the quiz.' : 'Share your list in Friends and your quiz results go on a board with your friends\'.') + '</p>';
       return;
     }
-    const rows = quizTable_(quizList);
+    const codes = friends.map(x => x.code).concat([mine.code]).slice(0, 50);
+    const wanted = codes.join() + '|' + Math.max(0, ...quizList.map(q => q.at));      // again after a new quiz
+    if (wanted !== quizAllFor && box.offsetParent) {
+      quizAllFor = wanted;
+      allTimeTotals('quiz', codes).then(list => { if (quizAllFor === wanted) { quizAllTime = list; renderQuizBoard(); } });
+    }
+    const rows = quizTable_(quizAllTime || quizTotals_(quizList));
     box.innerHTML = '<h3>Quiz scores with friends</h3>' + (rows.length
       ? '<ol class="fly-board-list">' + rows.map(r => {
           const who = quizWho(r.code);
-          return '<li class="' + (who.you ? 'you' : '') + '"><span class="fly-place">' + num(r.place) + '</span>' + avatar(who.look, 26, who.name) +
-            '<span class="fly-who">' + esc(who.name) + '</span><span class="fly-hint-count">' + num(r.right) + ' of ' + num(r.asked) + ' right</span>' +
-            '<span class="fly-time">' + Math.round(100 * r.right / r.asked) + '%</span></li>';
-        }).join('') + '</ol><p class="ai-note">The most birds named right, over each person\'s last 20 quizzes.</p>'
+          return '<li class="' + (who.you ? 'you' : '') + '"><span class="fly-place">' + (r.place ? num(r.place) : '–') + '</span>' + avatar(who.look, 26, who.name) +
+            '<span class="fly-who">' + esc(who.name) + '</span><span class="fly-hint-count"></span><span class="fly-time fly-share">' + Math.round(100 * r.right / r.asked) + '%</span>' +
+            '<span class="fly-legacy">' + num(r.right) + ' of ' + num(r.asked) + ' birds right · ' + countOf(r.games, 'quiz', 'quizzes') +
+            (r.toGo ? ' · ' + num(r.toGo) + ' birds to go' : '') + '</span></li>';
+        }).join('') + '</ol><p class="ai-note">The best share of birds named right, ' + (quizAllTime ? 'over every quiz' : 'over each person\'s last 20 quizzes') + '. You\'re placed once you\'ve been asked ' + QUIZ_RANK_FROM_ + '.</p>'
       : '<p class="ai-note">No quizzes yet. Play one and it\'s shared with your friends, to try and to be challenged with.</p>');
   }
   /** In Test yourself: friends' quizzes you haven't tried, challenges first. */
@@ -1370,14 +1378,14 @@
   // eBird's list of every species recorded there (through Lyrebird), and who of you has seen each one, anywhere.
   let placeHidden = new Set(), placeLast = null;                     // friends left out by the filter; the last place's answer
   let placeThere = true;                                             // only birds each of you saw in the place (friends who share their states)
+  let placeMenuFor = null, placeOpen = null;                         // the list the menu was made for; the friend whose birds are open ('' none)
   async function setupPlacePicker() {
     const R = await exploreLoading;
-    if (!R || !current || $('#place-country').options.length) return;
-    $('#place-country').innerHTML = R.countries.map(([c, n]) => '<option value="' + esc(c) + '">' + esc(n) + '</option>').join('');
-    // Start on the country you've seen most species in
-    const counts = Object.entries((current.d.stats && current.d.stats.countries) || {}).map(([cc]) => [cc, current.d.lifers.filter(l => ((current.d.stats.species[l.i] || {}).firstCountry) === cc).length]);
-    const top = counts.sort((a, b) => b[1] - a[1])[0];
-    if (top && R.countries.some(c => c[0] === top[0])) $('#place-country').value = top[0];
+    if (!R || !current || placeMenuFor === current) return;
+    const before = placeMenuFor && $('#place-country').value;
+    placeMenuFor = current;
+    $('#place-country').innerHTML = countryOptions(R.countries);       // yours first, so it starts on the one you bird in most
+    if (before) $('#place-country').value = before;
     placeStates();
   }
   function placeStates() {
@@ -1398,6 +1406,7 @@
       if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
       const idx = codeIndex(), place = [...new Set(reply.species.map(c => idx.get(c)).filter(i => i !== undefined && !checklist.species[i].extinct))];
       placeLast = { name, place, region };
+      placeOpen = null;
       drawPlace();
     } catch (err) { out.innerHTML = '<p class="ai-note">Sorry, eBird couldn\'t be asked just now (' + esc(err.message) + ').</p>'; }
   });
@@ -1412,6 +1421,8 @@
     const mine = new Set(current.d.lifers.map(l => l.i).filter(i => !there || seenIn_((stats[i] || {}).states, region)));
     const d = placeDiff_(placeLast.place, mine, shown.map(r => ({ code: r.code, name: r.friend.name,
       has: there ? i => { const l = r.friend.lifers.get(i); return !!l && seenIn_(l.states, region); } : i => r.friend.lifers.has(i) })));
+    // One friend's birds are open from the start: the one with most to gain from, or whoever you opened last
+    const openCode = placeOpen === '' ? '' : (d.rows.find(x => x.code === placeOpen) || d.rows[0] || {}).code;
     const most = Math.max(1, ...d.rows.map(x => Math.max(x.theirs.length, x.mine.length)));
     const bar = (n, cls, label) => '<span class="fd-row"><span class="fd-track"><span class="fd-bar ' + cls + '" style="width:' + Math.max(n ? 2 : 0, n / most * 100).toFixed(1) +
       '%"></span></span><span class="fd-fig"><span class="visually-hidden">' + label + ' </span>' + num(n) + '</span></span>';
@@ -1424,31 +1435,36 @@
       (all.length > 1 ? '<div class="place-filter" role="group" aria-label="Which friends">Friends: ' + all.map(r => '<label class="place-friend"><input type="checkbox" data-place-friend="' + esc(r.code) + '"' +
         (placeHidden.has(r.code) ? '' : ' checked') + '> ' + esc(r.friend.name) + '</label>').join('') + '</div>' : '') +
       (d.rows.length ? '<p class="fd-key"><span class="key mine"></span>Only you <span class="key theirs"></span>Only them</p><ul class="place-rows">' + d.rows.map(x =>
-        '<li><details><summary class="place-row"><span class="place-name">' + esc(x.name) + '</span>' + bar(x.mine.length, 'mine', 'Only you') + bar(x.theirs.length, 'theirs', 'Only ' + x.name) +
-          '<span class="place-both">' + num(x.both) + ' both</span></summary><div class="place-walls" data-place-code="' + esc(x.code) + '"></div></details></li>').join('') + '</ul>' +
-        (d.anyTheirs.length ? '<details class="place-any"><summary><strong>' + num(d.anyTheirs.length) + ' bird' + (d.anyTheirs.length === 1 ? '' : 's') + ' of ' + esc(placeLast.name) +
-          '</strong> your ' + (shown.length === 1 ? 'friend has' : 'friends have') + ' seen and you haven\'t</summary>' + birdWall(d.anyTheirs.map(x => x.i), i => 'seen by ' + d.anyTheirs.find(x => x.i === i).who.join(', ')) + '</details>' : '')
+        '<li><details' + (x.code === openCode ? ' open' : '') + '><summary class="place-row"><span class="place-name">' + esc(x.name) + '</span>' + bar(x.mine.length, 'mine', 'Only you') + bar(x.theirs.length, 'theirs', 'Only ' + x.name) +
+          '<span class="place-both">' + num(x.both) + ' both</span></summary><div class="place-walls" data-place-code="' + esc(x.code) + '">' + (x.code === openCode ? placeWalls(x) : '') + '</div></details></li>').join('') + '</ul>' +
+        // Two friends or more: all of them together too, both ways round
+        (shown.length > 1 ? '<section class="place-walls place-all"><h3>You and ' + (shown.length === 2 ? 'both friends' : 'all ' + num(shown.length) + ' friends') + '</h3><h4>Seen by any of them, not by you <span>' + num(d.anyTheirs.length) + '</span></h4>' +
+          (d.anyTheirs.length ? birdWall(d.anyTheirs.map(x => x.i), i => 'seen by ' + d.anyTheirs.find(x => x.i === i).who.join(', ')) : NO_BIRDS) +
+          '<h4>Seen by you, not by any of them <span>' + num(d.onlyMine.length) + '</span></h4>' + (d.onlyMine.length ? birdWall(d.onlyMine) : NO_BIRDS) + '</section>' : '')
         : '<p class="ai-note">No friends chosen.</p>') +
       '<p class="ai-note">Birds of a place are the species eBird birders have recorded there. ' + (there ? 'Seen there uses the states each bird was seen in (your file, and the friends who share theirs).'
-        : 'Who has seen each counts anywhere.') + ' Open a friend for the birds.</p>';
+        : 'Who has seen each counts anywhere.') + (shown.length > 1 ? ' Tap a friend to see the birds between the two of you.' : '') + '</p>';
     redrawTrail();
   }
-  // A friend opened: the birds of the place only they have, and only you have, drawn only then
-  $('#place-result').addEventListener('toggle', e => {
-    const det = e.target;
-    if (!det.matches || !det.matches('.place-rows details') || !det.open || !placeLast) return;
-    const box = det.querySelector('.place-walls'), r = readFriend(box.dataset.placeCode);
-    if (!r || box.dataset.drawn) return;
-    box.dataset.drawn = '1';
-    const there = placeThere && r.friend.states, region = placeLast.region, stats = (current.d.stats && current.d.stats.species) || {};
-    const mine = new Set(current.d.lifers.map(l => l.i).filter(i => !there || seenIn_((stats[i] || {}).states, region)));
-    const x = placeDiff_(placeLast.place, mine, [{ code: r.code, name: r.friend.name,
-      has: there ? i => { const l = r.friend.lifers.get(i); return !!l && seenIn_(l.states, region); } : i => r.friend.lifers.has(i) }]).rows[0];
-    const who = esc(r.friend.name);
-    box.innerHTML = '<h4>Seen by ' + who + ', not by you <span>' + num(x.theirs.length) + '</span></h4>' + (x.theirs.length ? birdWall(x.theirs) : '<p class="ai-note">None.</p>') +
-      '<h4>Seen by you, not by ' + who + ' <span>' + num(x.mine.length) + '</span></h4>' + (x.mine.length ? birdWall(x.mine) : '<p class="ai-note">None.</p>');
-    redrawTrail();
-  }, true);
+  /** The place's birds only one of you has seen: theirs, then yours. x: a row of placeDiff_. */
+  const NO_BIRDS = '<p class="ai-note">None.</p>';
+  function placeWalls(x) {
+    const who = esc(x.name);
+    return '<h4>Seen by ' + who + ', not by you <span>' + num(x.theirs.length) + '</span></h4>' + (x.theirs.length ? birdWall(x.theirs) : NO_BIRDS) +
+      '<h4>Seen by you, not by ' + who + ' <span>' + num(x.mine.length) + '</span></h4>' + (x.mine.length ? birdWall(x.mine) : NO_BIRDS);
+  }
+  // A friend tapped: theirs open, anyone else's closed (the lists drawn only for the one that's open)
+  $('#place-result').addEventListener('click', e => {
+    const row = e.target.closest('.place-row');
+    if (!row) return;
+    e.preventDefault();
+    const code = row.parentElement.querySelector('.place-walls').dataset.placeCode, top = row.getBoundingClientRect().top;
+    placeOpen = row.parentElement.open ? '' : code;
+    drawPlace();
+    const again = [...document.querySelectorAll('#place-result .place-walls[data-place-code]')].find(b => b.dataset.placeCode === code).previousElementSibling;
+    again.focus({ preventScroll: true });
+    window.scrollBy({ top: again.getBoundingClientRect().top - top, behavior: 'instant' });       // the row stays under your finger
+  });
   $('#place-result').addEventListener('change', e => {
     if (e.target.closest('[data-place-there]')) { placeThere = e.target.checked; drawPlace(); return; }
     const c = e.target.closest('[data-place-friend]');

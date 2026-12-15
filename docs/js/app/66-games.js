@@ -34,7 +34,7 @@
   }
   const gamePic = (sp, size, cls, alt) => {
     const st = stickerFor_(sp, stickers);
-    return st ? '<img class="' + (cls || '') + '" src="' + esc(st.full) + '" alt="' + esc(alt || '') + '" width="' + size + '" height="' + size + '">' : birdIcon(sp.sci, sp.family, sp.order, size);
+    return st ? '<img decoding="sync" class="' + (cls || '') + '" src="' + esc(st.full) + '" alt="' + esc(alt || '') + '" width="' + size + '" height="' + size + '">' : birdIcon(sp.sci, sp.family, sp.order, size);
   };
   const gameLink = sp => '<button type="button" class="text-button bird-link" data-sci="' + esc(sp.sci) + '">' + esc(sp.common) + '</button>';
   const gamesNoData = '<p class="ai-note">The bird data these games need couldn\'t be fetched just now. Try again in a moment.</p>';
@@ -57,6 +57,33 @@
     if (mine && friends.length) return friends.map(x => x.code).concat([mine.code]).slice(0, 50);
     boxes.forEach(b => { b.hidden = false; b.innerHTML = '<p class="ai-note">' + (mine ? 'Add a friend in Friends and you\'ll see how you both did at ' + game + '.' : 'Share your list in Friends and your ' + game + ' results go on a board with your friends\'.') + '</p>'; });
     return null;
+  }
+
+  // ---------- All time: every day you and your friends have played, added up ----------
+  /** Lyrebird's totals for one game (null if it couldn't be asked). */
+  async function allTimeTotals(game, codes) {
+    try {
+      const reply = await askLyrebird({ action: 'share', op: 'totals', game, day: isoDay_(new Date()), codes });
+      return reply && reply.ok && Array.isArray(reply.results) ? reply.results : null;
+    } catch (e) { return null; }
+  }
+  const countOf = (n, one, many) => num(n) + ' ' + (n === 1 ? one : many);
+  const tenth = n => (Math.round(n * 10) / 10).toLocaleString('en-GB');
+  // What each game says about someone's days: how many, how well on average, and the time they've spent
+  const ALL_TIME_LINE = {
+    flyway: r => countOf(r.games, 'board', 'boards') + ' · ' + flywayHintsText_(Math.round(r.total / r.games)) + ' each · ' + spentText_(r.seconds) + ' in all',
+    notes: r => countOf(r.games, 'bird', 'birds') + ' · ' + tenth(r.total / r.games) + ' tries each · ' + spentText_(r.seconds) + ' in all',
+    giss: r => countOf(r.games, 'day', 'days') + ' · ' + tenth(r.total / r.games) + ' / 30 each · ' + spentText_(r.seconds) + ' in all',
+    sizes: r => (r.games ? countOf(r.games, 'day', 'days') + ' · ' + tenth(r.total / r.games) + ' on average · ' + countOf(r.wins, 'win', 'wins') : ''),
+  };
+  /** The all-time board under a game's today board ('' if it couldn't be had, so today's still shows on its own). */
+  async function allTimeBoard(game, codes) {
+    const totals = await allTimeTotals(game, codes), list = totals && allTimeTable_(game, totals);
+    if (!list || !list.length) return '';
+    return '<div class="all-time">' + gamesBoard(game === 'sizes' ? 'Longest streaks ever' : 'All time', list,
+      r => '<span class="fly-hint-count">' + (game === 'sizes' ? num(r.high) + ' in a row' : countOf(r.wins, 'win', 'wins')) + '</span><span class="fly-time"></span>' +
+        (ALL_TIME_LINE[game](r) ? '<span class="fly-legacy">' + esc(ALL_TIME_LINE[game](r)) + '</span>' : ''), '') +
+      (game === 'sizes' ? '' : '<p class="ai-note">Most days won first, then the better average. A day counts as won once it\'s over, if two or more of you played.</p>') + '</div>';
   }
 
   // ---------- Field notes: one mystery bird a day (or, any time, one from your own list) ----------
@@ -116,16 +143,17 @@
     if (notes.mine) { flyWrite(NOTES_MINE_KEY, notesKeep()); return; }
     const days = flyRead(NOTES_KEY) || {};
     days[notes.day] = Object.assign(notesKeep(), { sent: !!notes.sent });
-    Object.keys(days).sort().slice(0, -60).forEach(k => delete days[k]);       // the latest 60 days are plenty
+    Object.keys(days).sort().slice(0, -366).forEach(k => delete days[k]);      // a year's worth, for Earlier birds
     flyWrite(NOTES_KEY, days);
   }
   const notesFresh = (i, more) => Object.assign({ v: NOTES_CLUES_V, day: notesToday(), i, hints: 0, letters: 0, guesses: [], log: [], started: Date.now(), done: false, seconds: 0, sent: false }, more);
   /** Your lifers that make a good mystery bird: with a sticker, and a weight for the size hint. */
   const notesMinePool = () => quizPool_(current.d.lifers, checklist, stickers).filter(sp => { const t = traits.get(sp.sci); return t && t.mass; }).map(sp => sp.i);
-  async function notesStart(fresh) {
+  /** Starts (or picks up) a game. day: an earlier day's bird, from Earlier birds (it never goes on today's board or your streak). */
+  async function notesStart(fresh, earlier) {
     if (!(await gamesReady())) return null;
     clockStop(notes, notesSave);                                 // the game being left keeps the time it was played
-    if (notesMode === 'mine') {
+    if (notesMode === 'mine' && !earlier) {
       const pool = notesMinePool(), kept = flyRead(NOTES_MINE_KEY), saved = kept && kept.v === NOTES_CLUES_V ? kept : null;
       if (pool.length >= 5) {
         // The game you left, if it's unfinished; else a new bird (not the one just played)
@@ -138,15 +166,32 @@
       }
       notesMode = 'daily';                                       // too few of your own birds yet: today's bird instead
     }
-    const day = notesToday(), i = notesDaily_(notesPool, day, checklist, notesBefore), kept = (flyRead(NOTES_KEY) || {})[day];
+    const day = earlier || notesToday(), kept = (flyRead(NOTES_KEY) || {})[day], past = day !== notesToday();
+    // (an earlier day you finished keeps the bird you had, whatever the list of birds says now)
+    const i = past && kept && kept.done && checklist.species[kept.i] ? kept.i : notesDaily_(notesPool, day, checklist, notesBefore);
     // A game saved under other rules starts again; a finished one is kept (its result may be on the board)
     const saved = kept && kept.i === i && (kept.v === NOTES_CLUES_V || kept.done) ? kept : null;
-    notes = saved ? Object.assign(notesFresh(i), saved, { day }) : notesFresh(i);
+    notes = Object.assign(notesFresh(i), saved || {}, { day, past });
     if (!Array.isArray(notes.guesses) || notes.guesses.some(g => typeof g !== 'number')) notes.guesses = [];   // (an old finished game's guesses)
     notes.log = notes.log || [];
     notes.all = notesClues_(checklist.species[i], traits.get(checklist.species[i].sci), checklist);
-    notesSave();
+    if (!past || saved) notesSave();                             // (an earlier bird only looked at isn't "started")
     return notes;
+  }
+  // Every earlier day's bird, to play any time, as Flyway's Earlier boards: named once you've finished it
+  let notesArchiveOpen = false;
+  $('#notes-game').addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('fly-archive')) notesArchiveOpen = e.target.open; }, true);
+  function notesArchive() {
+    const days = flywayArchive_(NOTES_FIRST, notesToday()), mine = flyRead(NOTES_KEY) || {};
+    if (!days.length || notes.mine) return '';
+    return '<details class="fly-archive"' + (notes.past || notesArchiveOpen ? ' open' : '') + '><summary>Earlier birds <span class="ai-note">' + num(days.length) + '</span></summary><ul>' +
+      days.map(d => {
+        const r = mine[d], sp = r && r.done && checklist.species[r.i];
+        return '<li><button type="button" class="text-button' + (d === notes.day ? ' on' : '') + '" data-notes-day="' + d + '">' +
+          esc(new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })) + '</button>' +
+          (sp ? ' <span class="ai-note">' + (r.gaveUp ? '' : '<span class="fly-tick" aria-label="named">✓</span> ') + esc(sp.common) + '</span>'
+            : r && ((r.guesses || []).length || r.hints) ? ' <span class="ai-note">started</span>' : '') + '</li>';
+      }).join('') + '</ul></details>';
   }
 
   /** The name hint as letter tiles, word by word with a clear gap between words, and how many words there are. */
@@ -243,7 +288,7 @@
   async function renderNotes(say) {
     const box = $('#notes-game');
     if (!current) return;
-    if (!notes || !!notes.mine !== (notesMode === 'mine') || (!notes.mine && notes.day !== notesToday())) await notesStart();
+    if (!notes || !!notes.mine !== (notesMode === 'mine') || (!notes.mine && !notes.past && notes.day !== notesToday())) await notesStart();
     if (!notes) { box.innerHTML = gamesNoData; return; }
     const sp = checklist.species[notes.i], streak = flyRead(NOTES_STREAK_KEY);
     const date = new Date(notes.day + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
@@ -261,9 +306,10 @@
       const text = 'Life List Field notes, ' + date + ': ' + pattern + (notes.gaveUp ? '' : ' (' + triesSaid(tries) + ')');
       body = '<div class="notes-answer">' + gamePic(sp, 140, 'notes-pic', sp.common) +
         '<p class="notes-was">' + (notes.gaveUp ? 'It was the ' : 'Yes: the ') + gameLink(sp) + '.</p>' +
-        '<p>' + (notes.gaveUp ? (notes.mine ? 'Try another one.' : 'Better luck tomorrow.') : 'Got it in ' + triesSaid(tries) + ' (' + how + '), in ' + flyTime(notes.seconds) + '.') + '</p>' +
+        '<p>' + (notes.gaveUp ? (notes.mine || notes.past ? 'Try another one.' : 'Better luck tomorrow.') : 'Got it in ' + triesSaid(tries) + ' (' + how + '), in ' + flyTime(notes.seconds) + '.') + '</p>' +
         '<p class="fly-pattern">' + pattern + '</p>' +
-        (!notes.mine && streak && streak.last === notes.day ? '<p>' + num(streak.streak) + ' day' + (streak.streak === 1 ? '' : 's') + ' in a row. A new bird tomorrow.</p>' : '') +
+        (notes.past ? '<p class="ai-note">An earlier bird: it doesn\'t count towards your streak or the boards with friends.</p>' : '') +
+        (!notes.mine && !notes.past && streak && streak.last === notes.day ? '<p>' + num(streak.streak) + ' day' + (streak.streak === 1 ? '' : 's') + ' in a row. A new bird tomorrow.</p>' : '') +
         (notes.mine ? '<p><button type="button" class="button primary" data-notes="another">Another of your birds</button></p>'
           : '<p><button type="button" class="button" data-notes="copy" data-text="' + esc(text) + '">Copy your result</button> <span class="notes-copied ai-note" aria-live="polite"></span></p>') + '</div>';
     } else {
@@ -284,13 +330,14 @@
       '<label><input type="radio" name="notes-mode" value="daily"' + (notes.mine ? '' : ' checked') + '> Today\'s bird <span class="quiz-optional">(everyone\'s)</span></label>' +
       '<label><input type="radio" name="notes-mode" value="mine"' + (notes.mine ? ' checked' : '') + (enoughMine ? '' : ' disabled') + '> From your list <span class="quiz-optional">(any time)</span></label></fieldset>';
     box.innerHTML = modes + '<p class="notes-head"><strong>Field notes</strong> · ' + (notes.mine ? 'one of your birds' : esc(date)) + '</p>' +
+      (notes.past ? '<p class="fly-past">An earlier bird · <button type="button" class="text-button" data-notes="today">Back to today\'s</button></p>' : '') +
       '<p class="caption notes-intro">Name the mystery bird in as few tries as you can. Each wrong guess branches off its family tree, and the higher the branch, the closer you are. Hints help, but they count as tries too.</p>' +
       // (on a phone, a strip pinned at the top: how many birds still fit, what's known, the tries so far)
       (notes.done ? '' : '<p class="notes-status" aria-hidden="true"><strong>?</strong> ' + notesStatus(sp) + '</p>') +
       notesTree(sp) + hints +
       // The guess box, its buttons, and what the last guess said: together, and on a phone fixed to the bottom of the
       // screen, so a guess never needs a scroll; the result pops up just above the box, coloured as the tree is
-      '<div class="notes-bar' + (notes.done ? ' done' : '') + '"><p class="notes-say' + (say && notesLastKind ? ' ' + notesLastKind + ' fresh' : say ? ' fresh' : '') + '" aria-live="polite">' + (say || '') + '</p>' + body + '</div>';
+      '<div class="notes-bar' + (notes.done ? ' done' : '') + '"><p class="notes-say' + (say && notesLastKind ? ' ' + notesLastKind + ' fresh' : say ? ' fresh' : '') + '" aria-live="polite">' + (say || '') + '</p>' + body + '</div>' + notesArchive();
     notesLastKind = '';
     if (!notes.done) { const input = $('#notes-input'); if (input && say !== undefined) input.focus({ preventScroll: true }); }
     // Its picture, newly unblurred a step (its family reached, then its genus): shown big in the middle of the screen,
@@ -347,10 +394,10 @@
     notes.done = true;
     notes.gaveUp = !!gaveUp;
     notes.seconds = clockSeconds(notes);             // the time it was on screen, not since it was first opened
-    if (!gaveUp && !notes.mine) flyWrite(NOTES_STREAK_KEY, dailyAfter_(flyRead(NOTES_STREAK_KEY), notes.day, 1));
+    if (!gaveUp && !notes.mine && !notes.past) flyWrite(NOTES_STREAK_KEY, dailyAfter_(flyRead(NOTES_STREAK_KEY), notes.day, 1));
     notesSave();
-    if (!gaveUp && !notes.mine) setTimeout(notesSend, 0);
-    if (!notes.mine) gameFinished();                 // and on your other devices
+    if (!gaveUp && !notes.mine && !notes.past) setTimeout(notesSend, 0);
+    if (!notes.mine && !notes.past) gameFinished();                 // and on your other devices
   }
 
   /** The birds a guess can be: any bird for today's, only your lifers when the bird is from your own list. */
@@ -420,9 +467,12 @@
   $('#notes-game').addEventListener('click', async e => {
     const pick = e.target.closest('[data-notes-guess]');
     if (pick && notes && !notes.done) { $('#notes-input').value = pick.dataset.notesGuess; $('#notes-game form').requestSubmit(); return; }
+    const old = e.target.closest('[data-notes-day]');
+    if (old) { await notesStart(false, old.dataset.notesDay); await renderNotes(); $('#notes-game').scrollIntoView({ block: 'start' }); return; }
     const b = e.target.closest('[data-notes]');
     if (!b || !notes) return;
     const what = b.dataset.notes;
+    if (what === 'today') { await notesStart(); await renderNotes(); $('#notes-game').scrollIntoView({ block: 'start' }); return; }
     if (what === 'hint') { notesHint(); notesSave(); renderNotes(''); }
     else if (what === 'giveup') { notes.giveUpAsk = true; renderNotes(); }
     else if (what === 'giveup-no') { notes.giveUpAsk = false; renderNotes(); }
@@ -436,7 +486,7 @@
 
   async function notesSend() {
     const mine = readStore(SHARE_KEY, null);
-    if (!mine || !notes || notes.mine || !notes.done || notes.sent || notes.gaveUp) return;
+    if (!mine || !notes || notes.mine || notes.past || !notes.done || notes.sent || notes.gaveUp) return;
     try {
       // (Lyrebird keeps it as "clues": every try counts, up to 40)
       const reply = await askLyrebird({ action: 'share', op: 'score', game: 'notes', code: mine.code, editKey: mine.editKey, day: notes.day,
@@ -452,7 +502,7 @@
     const codes = gamesCodes(boxes, 'Field notes');
     if (notes && notes.mine) here.hidden = true;                            // your own birds: just for you
     if (!codes) return;
-    if (notes && !notes.mine && notes.done && !notes.sent && !notes.gaveUp) { notesSend(); return; }
+    if (notes && !notes.mine && !notes.past && notes.done && !notes.sent && !notes.gaveUp) { notesSend(); return; }
     const day = notesToday(), bird = checklist.species[notesDaily_(notesPool, day, checklist, notesBefore)];
     let list = null;
     try {
@@ -464,7 +514,8 @@
       r => '<span class="fly-hint-count">' + (r.clues === 1 ? '1 try' : num(r.clues) + ' tries') + '</span><span class="fly-time">' + flyTime(r.seconds) + '</span>',
       list ? 'No one has named today\'s bird yet.' : 'Today\'s results couldn\'t be fetched just now.') +
       '<p class="ai-note">Fewest tries first; the quickest among equals. Only your first go counts.</p>';
-    boxes.forEach(b => { b.innerHTML = html; });
+    here.innerHTML = html;
+    boxes[1].innerHTML = html + await allTimeBoard('notes', codes);          // the Leaderboard has all time too
     boxes[1].hidden = false;
     here.hidden = !!(notes && notes.mine);
   }
@@ -555,8 +606,9 @@
     };
     const [today, ever] = await Promise.all([fetchBoard(rec.day), fetchBoard('')]);
     const streak = r => '<span class="fly-hint-count">' + (r.best === 1 ? '1 in a row' : num(r.best) + ' in a row') + '</span>';
+    const all = await allTimeBoard('sizes', codes);            // with the days behind each streak, if they can be had
     const html = '<div class="sizes-boards"><div>' + gamesBoard('Today\'s longest streaks', today, streak, today ? 'No one has a streak today yet.' : 'Today\'s streaks couldn\'t be fetched just now.') + '</div>' +
-      '<div>' + gamesBoard('Longest streaks ever', ever, streak, ever ? 'No one has a streak yet.' : 'The streaks couldn\'t be fetched just now.') + '</div></div>';
+      '<div>' + (all || gamesBoard('Longest streaks ever', ever, streak, ever ? 'No one has a streak yet.' : 'The streaks couldn\'t be fetched just now.')) + '</div></div>';
     boxes.forEach(b => { b.innerHTML = html; b.hidden = false; });
   }
 
@@ -718,7 +770,8 @@
       r => '<span class="fly-hint-count">' + num(r.points) + ' / 30</span><span class="fly-time">' + flyTime(r.seconds) + '</span>',
       list ? 'No one has played today\'s ten yet.' : 'Today\'s results couldn\'t be fetched just now.') +
       '<p class="ai-note">Most points first; the quickest among equals. Only your first go counts.</p>';
-    boxes.forEach(b => { b.innerHTML = html; });
+    here.innerHTML = html;
+    boxes[1].innerHTML = html + await allTimeBoard('giss', codes);
     boxes[1].hidden = false;
     here.hidden = gissMode !== 'daily';
   }
@@ -749,6 +802,15 @@
       else if (shapes && !shapes.daily) renderShapes(true);
     }
     if (on('notes') && notes && notes.mine) { notesStart(true).then(() => renderNotes('A new bird.')); return; }
+    if (on('notes') && notes && notes.past) {
+      // An earlier bird, from the first clue again
+      const days = flyRead(NOTES_KEY) || {}, day = notes.day;
+      delete days[day];
+      flyWrite(NOTES_KEY, days);
+      notes = null;
+      notesStart(false, day).then(() => renderNotes('Started again.'));
+      return;
+    }
     if (on('notes') && notes && !notes.sent) {
       // Today's bird from the first clue again (a result already sent stays on the board with friends)
       const days = flyRead(NOTES_KEY) || {};

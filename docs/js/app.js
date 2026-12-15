@@ -3086,6 +3086,7 @@
   const sectionName = id => ((navLinks.find(a => a.getAttribute('href') === '#' + id) || {}).textContent || '').trim();
 
   /** Opens a section. opts.push: a new entry in the history (a click); opts.scroll: bring it into view. */
+  let restick = () => {};                      // measures the space under the stuck buttons again (set below, where they stick)
   function showSection(id, opts) {
     opts = opts || {};
     if (!isSection(id)) id = 'home-plate';
@@ -3125,6 +3126,8 @@
     if (location.hash !== '#' + id) history[opts.push ? 'pushState' : 'replaceState'](null, '', '#' + id);
     renderPager(id);
     if (changed) sectionShown(id);
+    if (changed) setTimeout(() => { flyClockTick(); gameClocksTick(); }, 0);      // a game's clock stops or starts at once, not at its next tick
+    restick();                                 // the space kept under the buttons, for this group's buttons and this section
     if (opts.scroll) {
       // Wide screens: the top of the page area (the sidebar and the section side by side); otherwise the section
       const wide = getComputedStyle($('#section-nav')).flexDirection === 'column';
@@ -3198,20 +3201,23 @@
     // stickers stay exactly where they are, and nothing redraws as it sticks or unsticks.
     const setStuck = on => {
       if (nav.classList.contains('stuck') === on) return;
-      const full = on ? nav.offsetHeight : 0;
-      nav.classList.toggle('stuck', on);
-      if (!on || full <= nav.offsetHeight) { nav.style.marginBottom = ''; return; }
-      // The space touches the next section's top margin, and touching margins merge (the larger wins),
-      // so that margin is part of the sum
       let next = nav.nextElementSibling;
       while (next && !next.offsetParent) next = next.nextElementSibling;
-      const theirs = next ? parseFloat(getComputedStyle(next).marginTop) || 0 : 0;
-      nav.style.marginBottom = (full - nav.offsetHeight + theirs) + 'px';
+      const at = () => (next ? next.getBoundingClientRect().top + scrollY : 0);
+      const full = on ? nav.offsetHeight : 0, before = at();
+      nav.classList.toggle('stuck', on);
+      if (!on || full <= nav.offsetHeight) { nav.style.marginBottom = ''; return; }
+      // Touching margins merge (the larger wins, even a margin of something inside the next section), so the space
+      // isn't added up but measured: more than enough first, then less by however far that moved the section
+      const trial = full - nav.offsetHeight + 200;
+      nav.style.marginBottom = trial + 'px';
+      nav.style.marginBottom = (trial - (at() - before)) + 'px';
     };
     new IntersectionObserver(([e]) => setStuck(e.intersectionRatio < 1 && e.boundingClientRect.top < 10),
       { threshold: [1], rootMargin: '-9px 0px 0px 0px' }).observe(nav);
     // A new window size changes its full height: measure the space beneath it again
-    addEventListener('resize', () => { if (nav.classList.contains('stuck')) { nav.classList.remove('stuck'); nav.style.marginBottom = ''; setStuck(true); } });
+    restick = () => { if (nav.classList.contains('stuck')) { nav.classList.remove('stuck'); nav.style.marginBottom = ''; setStuck(true); } };
+    addEventListener('resize', restick);
     // The strip shows once the full buttons are above the top of the window
     new IntersectionObserver(([e]) => miniNav.classList.toggle('show', !e.isIntersecting && e.boundingClientRect.top < 0)).observe(nav);
   }
@@ -3433,8 +3439,8 @@
             // Not every recording plays everywhere (a large WAV on a phone, say): another of the bird's, or a free skip
             '<p class="sound-fallback">' + (quizOtherRecording(sp) ? '<button type="button" class="text-button" data-sound-other>Not playing? Try another recording</button>'
               : '<button type="button" class="text-button" data-sound-skip>Not playing? Skip this bird (it won\'t count)</button>') + '</p></div>' +
-          '<figure class="quiz-picture quiz-reveal" hidden><img src="' + esc(st.full) + '" alt="" width="300" height="300"></figure>'
-        : '<figure class="quiz-picture"><img src="' + esc(st.full) + '" alt="A bird to name" width="300" height="300"></figure>') +
+          '<figure class="quiz-picture quiz-reveal" hidden><img decoding="sync" src="' + esc(st.full) + '" alt="" width="300" height="300"></figure>'
+        : '<figure class="quiz-picture"><img decoding="sync" src="' + esc(st.full) + '" alt="A bird to name" width="300" height="300"></figure>') +
       '<p class="quiz-ask">' + (rec ? 'Which bird is singing?' : 'What\'s this bird?') + '</p>' +
       (quiz.mode === 'choice'
         ? '<div class="quiz-options">' + quiz.options.map((o, n) =>
@@ -3509,7 +3515,7 @@
   function quizCompare(picked, right, heard) {
     const fig = (sp, label, r) => {
       const st = stickerFor_(sp, stickers);
-      return '<figure class="quiz-compare-bird">' + (st ? '<img src="' + esc(st.full) + '" alt="' + esc(sp.common) + '" width="160" height="160" loading="lazy">' : birdIcon(sp.sci, sp.family, sp.order, 120)) +
+      return '<figure class="quiz-compare-bird">' + (st ? '<img decoding="sync" src="' + esc(st.full) + '" alt="' + esc(sp.common) + '" width="160" height="160" loading="lazy">' : birdIcon(sp.sci, sp.family, sp.order, 120)) +
         '<figcaption><span class="quiz-compare-label">' + label + '</span>' + birdButton(sp.sci, esc(sp.common)) + '<span class="sci">' + esc(sp.sci) + '</span></figcaption>' +
         (heard ? compareSound(r, sp) : '') + '</figure>';
     };
@@ -3664,7 +3670,7 @@
   setInterval(flyClockTick, 2000);                                  // (leaving the tab or section is noticed within a couple of seconds)
 
   /** A found bird's sticker while the board's being played: the picture only (no name, even on hover). */
-  const flyPic = (sp, size) => { const st = stickerFor_(sp, stickers); return st ? '<span class="icon sticker"><img src="' + esc(st.thumb) + '" width="' + size + '" height="' + size + '" alt=""></span>' : ''; };
+  const flyPic = (sp, size) => { const st = stickerFor_(sp, stickers); return st ? '<span class="icon sticker"><img decoding="sync" src="' + esc(st.thumb) + '" width="' + size + '" height="' + size + '" alt=""></span>' : ''; };
 
   /** What a board is (its words), so progress saved for one is never put on another. */
   const flyBoardSig = p => (p ? p.words.map(w => w.word).join(',') : '');
@@ -3893,9 +3899,9 @@
     return want.map(x => {
       const turn = ((x.sp.i * 37) % 21) - 10, style = 'top:' + x.top.toFixed(1) + '%;--x:' + x.centre.toFixed(1) + '%;--turn:' + turn + 'deg;--out:' + x.out + 'px';
       // Locked (a picture, no name, no fact file) until the board's done: the name or fact file would give the round away
-      if (!f.done) return '<span class="fly-sticker locked ' + x.side + (x.k === just ? ' just' : '') + '" style="' + style + '" aria-hidden="true"><img src="' + esc(x.st.thumb) + '" alt="" width="96" height="96"></span>';
+      if (!f.done) return '<span class="fly-sticker locked ' + x.side + (x.k === just ? ' just' : '') + '" style="' + style + '" aria-hidden="true"><img decoding="sync" src="' + esc(x.st.thumb) + '" alt="" width="96" height="96"></span>';
       return '<button type="button" class="fly-sticker bird-link ' + x.side + '" data-sci="' + esc(x.sp.sci) + '" tabindex="-1" style="' + style + '" ' +
-        'title="' + esc(x.sp.common) + '" aria-label="' + esc(x.sp.common) + '"><img src="' + esc(x.st.thumb) + '" alt="" width="96" height="96"></button>';
+        'title="' + esc(x.sp.common) + '" aria-label="' + esc(x.sp.common) + '"><img decoding="sync" src="' + esc(x.st.thumb) + '" alt="" width="96" height="96"></button>';
     }).join('');
   }
 
@@ -4081,6 +4087,8 @@
       : '<p class="ai-note">' + (flyResults ? 'No one has finished today\'s board yet.' : 'Today\'s results couldn\'t be fetched just now.') + '</p>') +
       '<p class="ai-note">Fewest hints first; the quickest among equal hints. Only your first finish counts.</p>';
     boxes.forEach(b => { b.innerHTML = html; b.hidden = false; });
+    const all = await allTimeBoard('flyway', friends.map(x => x.code).concat([mine.code]).slice(0, 50));       // the Leaderboard has all time too
+    if (ask === flyAsk) $('#friend-flyway').innerHTML = html + all;
   }
 
   // The section's Reset button: on the Flyway tab, the board on screen starts again (found words, hints and the clock).
@@ -4133,7 +4141,7 @@
   }
   const gamePic = (sp, size, cls, alt) => {
     const st = stickerFor_(sp, stickers);
-    return st ? '<img class="' + (cls || '') + '" src="' + esc(st.full) + '" alt="' + esc(alt || '') + '" width="' + size + '" height="' + size + '">' : birdIcon(sp.sci, sp.family, sp.order, size);
+    return st ? '<img decoding="sync" class="' + (cls || '') + '" src="' + esc(st.full) + '" alt="' + esc(alt || '') + '" width="' + size + '" height="' + size + '">' : birdIcon(sp.sci, sp.family, sp.order, size);
   };
   const gameLink = sp => '<button type="button" class="text-button bird-link" data-sci="' + esc(sp.sci) + '">' + esc(sp.common) + '</button>';
   const gamesNoData = '<p class="ai-note">The bird data these games need couldn\'t be fetched just now. Try again in a moment.</p>';
@@ -4156,6 +4164,33 @@
     if (mine && friends.length) return friends.map(x => x.code).concat([mine.code]).slice(0, 50);
     boxes.forEach(b => { b.hidden = false; b.innerHTML = '<p class="ai-note">' + (mine ? 'Add a friend in Friends and you\'ll see how you both did at ' + game + '.' : 'Share your list in Friends and your ' + game + ' results go on a board with your friends\'.') + '</p>'; });
     return null;
+  }
+
+  // ---------- All time: every day you and your friends have played, added up ----------
+  /** Lyrebird's totals for one game (null if it couldn't be asked). */
+  async function allTimeTotals(game, codes) {
+    try {
+      const reply = await askLyrebird({ action: 'share', op: 'totals', game, day: isoDay_(new Date()), codes });
+      return reply && reply.ok && Array.isArray(reply.results) ? reply.results : null;
+    } catch (e) { return null; }
+  }
+  const countOf = (n, one, many) => num(n) + ' ' + (n === 1 ? one : many);
+  const tenth = n => (Math.round(n * 10) / 10).toLocaleString('en-GB');
+  // What each game says about someone's days: how many, how well on average, and the time they've spent
+  const ALL_TIME_LINE = {
+    flyway: r => countOf(r.games, 'board', 'boards') + ' · ' + flywayHintsText_(Math.round(r.total / r.games)) + ' each · ' + spentText_(r.seconds) + ' in all',
+    notes: r => countOf(r.games, 'bird', 'birds') + ' · ' + tenth(r.total / r.games) + ' tries each · ' + spentText_(r.seconds) + ' in all',
+    giss: r => countOf(r.games, 'day', 'days') + ' · ' + tenth(r.total / r.games) + ' / 30 each · ' + spentText_(r.seconds) + ' in all',
+    sizes: r => (r.games ? countOf(r.games, 'day', 'days') + ' · ' + tenth(r.total / r.games) + ' on average · ' + countOf(r.wins, 'win', 'wins') : ''),
+  };
+  /** The all-time board under a game's today board ('' if it couldn't be had, so today's still shows on its own). */
+  async function allTimeBoard(game, codes) {
+    const totals = await allTimeTotals(game, codes), list = totals && allTimeTable_(game, totals);
+    if (!list || !list.length) return '';
+    return '<div class="all-time">' + gamesBoard(game === 'sizes' ? 'Longest streaks ever' : 'All time', list,
+      r => '<span class="fly-hint-count">' + (game === 'sizes' ? num(r.high) + ' in a row' : countOf(r.wins, 'win', 'wins')) + '</span><span class="fly-time"></span>' +
+        (ALL_TIME_LINE[game](r) ? '<span class="fly-legacy">' + esc(ALL_TIME_LINE[game](r)) + '</span>' : ''), '') +
+      (game === 'sizes' ? '' : '<p class="ai-note">Most days won first, then the better average. A day counts as won once it\'s over, if two or more of you played.</p>') + '</div>';
   }
 
   // ---------- Field notes: one mystery bird a day (or, any time, one from your own list) ----------
@@ -4215,16 +4250,17 @@
     if (notes.mine) { flyWrite(NOTES_MINE_KEY, notesKeep()); return; }
     const days = flyRead(NOTES_KEY) || {};
     days[notes.day] = Object.assign(notesKeep(), { sent: !!notes.sent });
-    Object.keys(days).sort().slice(0, -60).forEach(k => delete days[k]);       // the latest 60 days are plenty
+    Object.keys(days).sort().slice(0, -366).forEach(k => delete days[k]);      // a year's worth, for Earlier birds
     flyWrite(NOTES_KEY, days);
   }
   const notesFresh = (i, more) => Object.assign({ v: NOTES_CLUES_V, day: notesToday(), i, hints: 0, letters: 0, guesses: [], log: [], started: Date.now(), done: false, seconds: 0, sent: false }, more);
   /** Your lifers that make a good mystery bird: with a sticker, and a weight for the size hint. */
   const notesMinePool = () => quizPool_(current.d.lifers, checklist, stickers).filter(sp => { const t = traits.get(sp.sci); return t && t.mass; }).map(sp => sp.i);
-  async function notesStart(fresh) {
+  /** Starts (or picks up) a game. day: an earlier day's bird, from Earlier birds (it never goes on today's board or your streak). */
+  async function notesStart(fresh, earlier) {
     if (!(await gamesReady())) return null;
     clockStop(notes, notesSave);                                 // the game being left keeps the time it was played
-    if (notesMode === 'mine') {
+    if (notesMode === 'mine' && !earlier) {
       const pool = notesMinePool(), kept = flyRead(NOTES_MINE_KEY), saved = kept && kept.v === NOTES_CLUES_V ? kept : null;
       if (pool.length >= 5) {
         // The game you left, if it's unfinished; else a new bird (not the one just played)
@@ -4237,15 +4273,32 @@
       }
       notesMode = 'daily';                                       // too few of your own birds yet: today's bird instead
     }
-    const day = notesToday(), i = notesDaily_(notesPool, day, checklist, notesBefore), kept = (flyRead(NOTES_KEY) || {})[day];
+    const day = earlier || notesToday(), kept = (flyRead(NOTES_KEY) || {})[day], past = day !== notesToday();
+    // (an earlier day you finished keeps the bird you had, whatever the list of birds says now)
+    const i = past && kept && kept.done && checklist.species[kept.i] ? kept.i : notesDaily_(notesPool, day, checklist, notesBefore);
     // A game saved under other rules starts again; a finished one is kept (its result may be on the board)
     const saved = kept && kept.i === i && (kept.v === NOTES_CLUES_V || kept.done) ? kept : null;
-    notes = saved ? Object.assign(notesFresh(i), saved, { day }) : notesFresh(i);
+    notes = Object.assign(notesFresh(i), saved || {}, { day, past });
     if (!Array.isArray(notes.guesses) || notes.guesses.some(g => typeof g !== 'number')) notes.guesses = [];   // (an old finished game's guesses)
     notes.log = notes.log || [];
     notes.all = notesClues_(checklist.species[i], traits.get(checklist.species[i].sci), checklist);
-    notesSave();
+    if (!past || saved) notesSave();                             // (an earlier bird only looked at isn't "started")
     return notes;
+  }
+  // Every earlier day's bird, to play any time, as Flyway's Earlier boards: named once you've finished it
+  let notesArchiveOpen = false;
+  $('#notes-game').addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('fly-archive')) notesArchiveOpen = e.target.open; }, true);
+  function notesArchive() {
+    const days = flywayArchive_(NOTES_FIRST, notesToday()), mine = flyRead(NOTES_KEY) || {};
+    if (!days.length || notes.mine) return '';
+    return '<details class="fly-archive"' + (notes.past || notesArchiveOpen ? ' open' : '') + '><summary>Earlier birds <span class="ai-note">' + num(days.length) + '</span></summary><ul>' +
+      days.map(d => {
+        const r = mine[d], sp = r && r.done && checklist.species[r.i];
+        return '<li><button type="button" class="text-button' + (d === notes.day ? ' on' : '') + '" data-notes-day="' + d + '">' +
+          esc(new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })) + '</button>' +
+          (sp ? ' <span class="ai-note">' + (r.gaveUp ? '' : '<span class="fly-tick" aria-label="named">✓</span> ') + esc(sp.common) + '</span>'
+            : r && ((r.guesses || []).length || r.hints) ? ' <span class="ai-note">started</span>' : '') + '</li>';
+      }).join('') + '</ul></details>';
   }
 
   /** The name hint as letter tiles, word by word with a clear gap between words, and how many words there are. */
@@ -4342,7 +4395,7 @@
   async function renderNotes(say) {
     const box = $('#notes-game');
     if (!current) return;
-    if (!notes || !!notes.mine !== (notesMode === 'mine') || (!notes.mine && notes.day !== notesToday())) await notesStart();
+    if (!notes || !!notes.mine !== (notesMode === 'mine') || (!notes.mine && !notes.past && notes.day !== notesToday())) await notesStart();
     if (!notes) { box.innerHTML = gamesNoData; return; }
     const sp = checklist.species[notes.i], streak = flyRead(NOTES_STREAK_KEY);
     const date = new Date(notes.day + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
@@ -4360,9 +4413,10 @@
       const text = 'Life List Field notes, ' + date + ': ' + pattern + (notes.gaveUp ? '' : ' (' + triesSaid(tries) + ')');
       body = '<div class="notes-answer">' + gamePic(sp, 140, 'notes-pic', sp.common) +
         '<p class="notes-was">' + (notes.gaveUp ? 'It was the ' : 'Yes: the ') + gameLink(sp) + '.</p>' +
-        '<p>' + (notes.gaveUp ? (notes.mine ? 'Try another one.' : 'Better luck tomorrow.') : 'Got it in ' + triesSaid(tries) + ' (' + how + '), in ' + flyTime(notes.seconds) + '.') + '</p>' +
+        '<p>' + (notes.gaveUp ? (notes.mine || notes.past ? 'Try another one.' : 'Better luck tomorrow.') : 'Got it in ' + triesSaid(tries) + ' (' + how + '), in ' + flyTime(notes.seconds) + '.') + '</p>' +
         '<p class="fly-pattern">' + pattern + '</p>' +
-        (!notes.mine && streak && streak.last === notes.day ? '<p>' + num(streak.streak) + ' day' + (streak.streak === 1 ? '' : 's') + ' in a row. A new bird tomorrow.</p>' : '') +
+        (notes.past ? '<p class="ai-note">An earlier bird: it doesn\'t count towards your streak or the boards with friends.</p>' : '') +
+        (!notes.mine && !notes.past && streak && streak.last === notes.day ? '<p>' + num(streak.streak) + ' day' + (streak.streak === 1 ? '' : 's') + ' in a row. A new bird tomorrow.</p>' : '') +
         (notes.mine ? '<p><button type="button" class="button primary" data-notes="another">Another of your birds</button></p>'
           : '<p><button type="button" class="button" data-notes="copy" data-text="' + esc(text) + '">Copy your result</button> <span class="notes-copied ai-note" aria-live="polite"></span></p>') + '</div>';
     } else {
@@ -4383,13 +4437,14 @@
       '<label><input type="radio" name="notes-mode" value="daily"' + (notes.mine ? '' : ' checked') + '> Today\'s bird <span class="quiz-optional">(everyone\'s)</span></label>' +
       '<label><input type="radio" name="notes-mode" value="mine"' + (notes.mine ? ' checked' : '') + (enoughMine ? '' : ' disabled') + '> From your list <span class="quiz-optional">(any time)</span></label></fieldset>';
     box.innerHTML = modes + '<p class="notes-head"><strong>Field notes</strong> · ' + (notes.mine ? 'one of your birds' : esc(date)) + '</p>' +
+      (notes.past ? '<p class="fly-past">An earlier bird · <button type="button" class="text-button" data-notes="today">Back to today\'s</button></p>' : '') +
       '<p class="caption notes-intro">Name the mystery bird in as few tries as you can. Each wrong guess branches off its family tree, and the higher the branch, the closer you are. Hints help, but they count as tries too.</p>' +
       // (on a phone, a strip pinned at the top: how many birds still fit, what's known, the tries so far)
       (notes.done ? '' : '<p class="notes-status" aria-hidden="true"><strong>?</strong> ' + notesStatus(sp) + '</p>') +
       notesTree(sp) + hints +
       // The guess box, its buttons, and what the last guess said: together, and on a phone fixed to the bottom of the
       // screen, so a guess never needs a scroll; the result pops up just above the box, coloured as the tree is
-      '<div class="notes-bar' + (notes.done ? ' done' : '') + '"><p class="notes-say' + (say && notesLastKind ? ' ' + notesLastKind + ' fresh' : say ? ' fresh' : '') + '" aria-live="polite">' + (say || '') + '</p>' + body + '</div>';
+      '<div class="notes-bar' + (notes.done ? ' done' : '') + '"><p class="notes-say' + (say && notesLastKind ? ' ' + notesLastKind + ' fresh' : say ? ' fresh' : '') + '" aria-live="polite">' + (say || '') + '</p>' + body + '</div>' + notesArchive();
     notesLastKind = '';
     if (!notes.done) { const input = $('#notes-input'); if (input && say !== undefined) input.focus({ preventScroll: true }); }
     // Its picture, newly unblurred a step (its family reached, then its genus): shown big in the middle of the screen,
@@ -4446,10 +4501,10 @@
     notes.done = true;
     notes.gaveUp = !!gaveUp;
     notes.seconds = clockSeconds(notes);             // the time it was on screen, not since it was first opened
-    if (!gaveUp && !notes.mine) flyWrite(NOTES_STREAK_KEY, dailyAfter_(flyRead(NOTES_STREAK_KEY), notes.day, 1));
+    if (!gaveUp && !notes.mine && !notes.past) flyWrite(NOTES_STREAK_KEY, dailyAfter_(flyRead(NOTES_STREAK_KEY), notes.day, 1));
     notesSave();
-    if (!gaveUp && !notes.mine) setTimeout(notesSend, 0);
-    if (!notes.mine) gameFinished();                 // and on your other devices
+    if (!gaveUp && !notes.mine && !notes.past) setTimeout(notesSend, 0);
+    if (!notes.mine && !notes.past) gameFinished();                 // and on your other devices
   }
 
   /** The birds a guess can be: any bird for today's, only your lifers when the bird is from your own list. */
@@ -4519,9 +4574,12 @@
   $('#notes-game').addEventListener('click', async e => {
     const pick = e.target.closest('[data-notes-guess]');
     if (pick && notes && !notes.done) { $('#notes-input').value = pick.dataset.notesGuess; $('#notes-game form').requestSubmit(); return; }
+    const old = e.target.closest('[data-notes-day]');
+    if (old) { await notesStart(false, old.dataset.notesDay); await renderNotes(); $('#notes-game').scrollIntoView({ block: 'start' }); return; }
     const b = e.target.closest('[data-notes]');
     if (!b || !notes) return;
     const what = b.dataset.notes;
+    if (what === 'today') { await notesStart(); await renderNotes(); $('#notes-game').scrollIntoView({ block: 'start' }); return; }
     if (what === 'hint') { notesHint(); notesSave(); renderNotes(''); }
     else if (what === 'giveup') { notes.giveUpAsk = true; renderNotes(); }
     else if (what === 'giveup-no') { notes.giveUpAsk = false; renderNotes(); }
@@ -4535,7 +4593,7 @@
 
   async function notesSend() {
     const mine = readStore(SHARE_KEY, null);
-    if (!mine || !notes || notes.mine || !notes.done || notes.sent || notes.gaveUp) return;
+    if (!mine || !notes || notes.mine || notes.past || !notes.done || notes.sent || notes.gaveUp) return;
     try {
       // (Lyrebird keeps it as "clues": every try counts, up to 40)
       const reply = await askLyrebird({ action: 'share', op: 'score', game: 'notes', code: mine.code, editKey: mine.editKey, day: notes.day,
@@ -4551,7 +4609,7 @@
     const codes = gamesCodes(boxes, 'Field notes');
     if (notes && notes.mine) here.hidden = true;                            // your own birds: just for you
     if (!codes) return;
-    if (notes && !notes.mine && notes.done && !notes.sent && !notes.gaveUp) { notesSend(); return; }
+    if (notes && !notes.mine && !notes.past && notes.done && !notes.sent && !notes.gaveUp) { notesSend(); return; }
     const day = notesToday(), bird = checklist.species[notesDaily_(notesPool, day, checklist, notesBefore)];
     let list = null;
     try {
@@ -4563,7 +4621,8 @@
       r => '<span class="fly-hint-count">' + (r.clues === 1 ? '1 try' : num(r.clues) + ' tries') + '</span><span class="fly-time">' + flyTime(r.seconds) + '</span>',
       list ? 'No one has named today\'s bird yet.' : 'Today\'s results couldn\'t be fetched just now.') +
       '<p class="ai-note">Fewest tries first; the quickest among equals. Only your first go counts.</p>';
-    boxes.forEach(b => { b.innerHTML = html; });
+    here.innerHTML = html;
+    boxes[1].innerHTML = html + await allTimeBoard('notes', codes);          // the Leaderboard has all time too
     boxes[1].hidden = false;
     here.hidden = !!(notes && notes.mine);
   }
@@ -4654,8 +4713,9 @@
     };
     const [today, ever] = await Promise.all([fetchBoard(rec.day), fetchBoard('')]);
     const streak = r => '<span class="fly-hint-count">' + (r.best === 1 ? '1 in a row' : num(r.best) + ' in a row') + '</span>';
+    const all = await allTimeBoard('sizes', codes);            // with the days behind each streak, if they can be had
     const html = '<div class="sizes-boards"><div>' + gamesBoard('Today\'s longest streaks', today, streak, today ? 'No one has a streak today yet.' : 'Today\'s streaks couldn\'t be fetched just now.') + '</div>' +
-      '<div>' + gamesBoard('Longest streaks ever', ever, streak, ever ? 'No one has a streak yet.' : 'The streaks couldn\'t be fetched just now.') + '</div></div>';
+      '<div>' + (all || gamesBoard('Longest streaks ever', ever, streak, ever ? 'No one has a streak yet.' : 'The streaks couldn\'t be fetched just now.')) + '</div></div>';
     boxes.forEach(b => { b.innerHTML = html; b.hidden = false; });
   }
 
@@ -4817,7 +4877,8 @@
       r => '<span class="fly-hint-count">' + num(r.points) + ' / 30</span><span class="fly-time">' + flyTime(r.seconds) + '</span>',
       list ? 'No one has played today\'s ten yet.' : 'Today\'s results couldn\'t be fetched just now.') +
       '<p class="ai-note">Most points first; the quickest among equals. Only your first go counts.</p>';
-    boxes.forEach(b => { b.innerHTML = html; });
+    here.innerHTML = html;
+    boxes[1].innerHTML = html + await allTimeBoard('giss', codes);
     boxes[1].hidden = false;
     here.hidden = gissMode !== 'daily';
   }
@@ -4848,6 +4909,15 @@
       else if (shapes && !shapes.daily) renderShapes(true);
     }
     if (on('notes') && notes && notes.mine) { notesStart(true).then(() => renderNotes('A new bird.')); return; }
+    if (on('notes') && notes && notes.past) {
+      // An earlier bird, from the first clue again
+      const days = flyRead(NOTES_KEY) || {}, day = notes.day;
+      delete days[day];
+      flyWrite(NOTES_KEY, days);
+      notes = null;
+      notesStart(false, day).then(() => renderNotes('Started again.'));
+      return;
+    }
     if (on('notes') && notes && !notes.sent) {
       // Today's bird from the first clue again (a result already sent stays on the board with friends)
       const days = flyRead(NOTES_KEY) || {};
@@ -5199,6 +5269,12 @@
   const optionsHtml = (list, first) => (first ? '<option value="">' + esc(first) + '</option>' : '') +
     list.map(([code, name]) => '<option value="' + esc(code) + '">' + esc(name) + '</option>').join('');
 
+  /** Every country for a menu, the ones you bird in most first (your home, usually, then where you've travelled). */
+  function countryOptions(all) {
+    const mine = myCountries_(all, current && current.d.outings && current.d.outings.days);
+    return mine.length ? '<optgroup label="Your countries">' + optionsHtml(mine) + '</optgroup><optgroup label="All countries">' + optionsHtml(all) + '</optgroup>' : optionsHtml(all);
+  }
+
   async function setupExplore() {
     const R = await exploreLoading;
     if (!R || !current) { $('#explore-plate').hidden = !R; return; }
@@ -5208,7 +5284,7 @@
     const st = recent && current.d.stats && current.d.stats.species[recent.i];
     const lastState = st && [...(st.states || [])].pop();
     const cc = lastState ? lastState.slice(0, 2) : 'GB';
-    $('#explore-country').innerHTML = optionsHtml(R.countries);
+    $('#explore-country').innerHTML = countryOptions(R.countries);
     setPicker(R.countries.some(c => c[0] === cc) ? cc : R.countries[0][0]);
     if ($('#explore-plate').classList.contains('current')) exploreMapWorld();   // else drawn when Explore is first opened
   }
@@ -7381,7 +7457,8 @@
       }).join('') + '</ul>' +
       (all.length > 6 ? '<button type="button" class="text-button" data-quizzes-more>' + (quizzesAll ? 'Show the latest only' : 'Show all ' + num(all.length)) + '</button>' : '');
   }
-  /** The Leaderboard's first tab: you and your friends by birds named right, over everyone's recent quizzes. */
+  /** The Leaderboard's first tab: you and your friends by the share of birds named right, all time, over everyone's recent quizzes. */
+  let quizAllTime = null, quizAllFor = '';                     // Lyrebird's totals, and the friends and quizzes they were fetched for
   function renderQuizBoard() {
     const box = $('#friend-quiz-board'), mine = readStore(SHARE_KEY, null), friends = readStore(FRIENDS_KEY, []);
     if (!current) { box.innerHTML = ''; return; }
@@ -7389,14 +7466,21 @@
       box.innerHTML = '<p class="ai-note">' + (mine ? 'Add a friend in Friends and you\'ll see how you both do in the quiz.' : 'Share your list in Friends and your quiz results go on a board with your friends\'.') + '</p>';
       return;
     }
-    const rows = quizTable_(quizList);
+    const codes = friends.map(x => x.code).concat([mine.code]).slice(0, 50);
+    const wanted = codes.join() + '|' + Math.max(0, ...quizList.map(q => q.at));      // again after a new quiz
+    if (wanted !== quizAllFor && box.offsetParent) {
+      quizAllFor = wanted;
+      allTimeTotals('quiz', codes).then(list => { if (quizAllFor === wanted) { quizAllTime = list; renderQuizBoard(); } });
+    }
+    const rows = quizTable_(quizAllTime || quizTotals_(quizList));
     box.innerHTML = '<h3>Quiz scores with friends</h3>' + (rows.length
       ? '<ol class="fly-board-list">' + rows.map(r => {
           const who = quizWho(r.code);
-          return '<li class="' + (who.you ? 'you' : '') + '"><span class="fly-place">' + num(r.place) + '</span>' + avatar(who.look, 26, who.name) +
-            '<span class="fly-who">' + esc(who.name) + '</span><span class="fly-hint-count">' + num(r.right) + ' of ' + num(r.asked) + ' right</span>' +
-            '<span class="fly-time">' + Math.round(100 * r.right / r.asked) + '%</span></li>';
-        }).join('') + '</ol><p class="ai-note">The most birds named right, over each person\'s last 20 quizzes.</p>'
+          return '<li class="' + (who.you ? 'you' : '') + '"><span class="fly-place">' + (r.place ? num(r.place) : '–') + '</span>' + avatar(who.look, 26, who.name) +
+            '<span class="fly-who">' + esc(who.name) + '</span><span class="fly-hint-count"></span><span class="fly-time fly-share">' + Math.round(100 * r.right / r.asked) + '%</span>' +
+            '<span class="fly-legacy">' + num(r.right) + ' of ' + num(r.asked) + ' birds right · ' + countOf(r.games, 'quiz', 'quizzes') +
+            (r.toGo ? ' · ' + num(r.toGo) + ' birds to go' : '') + '</span></li>';
+        }).join('') + '</ol><p class="ai-note">The best share of birds named right, ' + (quizAllTime ? 'over every quiz' : 'over each person\'s last 20 quizzes') + '. You\'re placed once you\'ve been asked ' + QUIZ_RANK_FROM_ + '.</p>'
       : '<p class="ai-note">No quizzes yet. Play one and it\'s shared with your friends, to try and to be challenged with.</p>');
   }
   /** In Test yourself: friends' quizzes you haven't tried, challenges first. */
@@ -7681,14 +7765,14 @@
   // eBird's list of every species recorded there (through Lyrebird), and who of you has seen each one, anywhere.
   let placeHidden = new Set(), placeLast = null;                     // friends left out by the filter; the last place's answer
   let placeThere = true;                                             // only birds each of you saw in the place (friends who share their states)
+  let placeMenuFor = null, placeOpen = null;                         // the list the menu was made for; the friend whose birds are open ('' none)
   async function setupPlacePicker() {
     const R = await exploreLoading;
-    if (!R || !current || $('#place-country').options.length) return;
-    $('#place-country').innerHTML = R.countries.map(([c, n]) => '<option value="' + esc(c) + '">' + esc(n) + '</option>').join('');
-    // Start on the country you've seen most species in
-    const counts = Object.entries((current.d.stats && current.d.stats.countries) || {}).map(([cc]) => [cc, current.d.lifers.filter(l => ((current.d.stats.species[l.i] || {}).firstCountry) === cc).length]);
-    const top = counts.sort((a, b) => b[1] - a[1])[0];
-    if (top && R.countries.some(c => c[0] === top[0])) $('#place-country').value = top[0];
+    if (!R || !current || placeMenuFor === current) return;
+    const before = placeMenuFor && $('#place-country').value;
+    placeMenuFor = current;
+    $('#place-country').innerHTML = countryOptions(R.countries);       // yours first, so it starts on the one you bird in most
+    if (before) $('#place-country').value = before;
     placeStates();
   }
   function placeStates() {
@@ -7709,6 +7793,7 @@
       if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'no answer');
       const idx = codeIndex(), place = [...new Set(reply.species.map(c => idx.get(c)).filter(i => i !== undefined && !checklist.species[i].extinct))];
       placeLast = { name, place, region };
+      placeOpen = null;
       drawPlace();
     } catch (err) { out.innerHTML = '<p class="ai-note">Sorry, eBird couldn\'t be asked just now (' + esc(err.message) + ').</p>'; }
   });
@@ -7723,6 +7808,8 @@
     const mine = new Set(current.d.lifers.map(l => l.i).filter(i => !there || seenIn_((stats[i] || {}).states, region)));
     const d = placeDiff_(placeLast.place, mine, shown.map(r => ({ code: r.code, name: r.friend.name,
       has: there ? i => { const l = r.friend.lifers.get(i); return !!l && seenIn_(l.states, region); } : i => r.friend.lifers.has(i) })));
+    // One friend's birds are open from the start: the one with most to gain from, or whoever you opened last
+    const openCode = placeOpen === '' ? '' : (d.rows.find(x => x.code === placeOpen) || d.rows[0] || {}).code;
     const most = Math.max(1, ...d.rows.map(x => Math.max(x.theirs.length, x.mine.length)));
     const bar = (n, cls, label) => '<span class="fd-row"><span class="fd-track"><span class="fd-bar ' + cls + '" style="width:' + Math.max(n ? 2 : 0, n / most * 100).toFixed(1) +
       '%"></span></span><span class="fd-fig"><span class="visually-hidden">' + label + ' </span>' + num(n) + '</span></span>';
@@ -7735,31 +7822,36 @@
       (all.length > 1 ? '<div class="place-filter" role="group" aria-label="Which friends">Friends: ' + all.map(r => '<label class="place-friend"><input type="checkbox" data-place-friend="' + esc(r.code) + '"' +
         (placeHidden.has(r.code) ? '' : ' checked') + '> ' + esc(r.friend.name) + '</label>').join('') + '</div>' : '') +
       (d.rows.length ? '<p class="fd-key"><span class="key mine"></span>Only you <span class="key theirs"></span>Only them</p><ul class="place-rows">' + d.rows.map(x =>
-        '<li><details><summary class="place-row"><span class="place-name">' + esc(x.name) + '</span>' + bar(x.mine.length, 'mine', 'Only you') + bar(x.theirs.length, 'theirs', 'Only ' + x.name) +
-          '<span class="place-both">' + num(x.both) + ' both</span></summary><div class="place-walls" data-place-code="' + esc(x.code) + '"></div></details></li>').join('') + '</ul>' +
-        (d.anyTheirs.length ? '<details class="place-any"><summary><strong>' + num(d.anyTheirs.length) + ' bird' + (d.anyTheirs.length === 1 ? '' : 's') + ' of ' + esc(placeLast.name) +
-          '</strong> your ' + (shown.length === 1 ? 'friend has' : 'friends have') + ' seen and you haven\'t</summary>' + birdWall(d.anyTheirs.map(x => x.i), i => 'seen by ' + d.anyTheirs.find(x => x.i === i).who.join(', ')) + '</details>' : '')
+        '<li><details' + (x.code === openCode ? ' open' : '') + '><summary class="place-row"><span class="place-name">' + esc(x.name) + '</span>' + bar(x.mine.length, 'mine', 'Only you') + bar(x.theirs.length, 'theirs', 'Only ' + x.name) +
+          '<span class="place-both">' + num(x.both) + ' both</span></summary><div class="place-walls" data-place-code="' + esc(x.code) + '">' + (x.code === openCode ? placeWalls(x) : '') + '</div></details></li>').join('') + '</ul>' +
+        // Two friends or more: all of them together too, both ways round
+        (shown.length > 1 ? '<section class="place-walls place-all"><h3>You and ' + (shown.length === 2 ? 'both friends' : 'all ' + num(shown.length) + ' friends') + '</h3><h4>Seen by any of them, not by you <span>' + num(d.anyTheirs.length) + '</span></h4>' +
+          (d.anyTheirs.length ? birdWall(d.anyTheirs.map(x => x.i), i => 'seen by ' + d.anyTheirs.find(x => x.i === i).who.join(', ')) : NO_BIRDS) +
+          '<h4>Seen by you, not by any of them <span>' + num(d.onlyMine.length) + '</span></h4>' + (d.onlyMine.length ? birdWall(d.onlyMine) : NO_BIRDS) + '</section>' : '')
         : '<p class="ai-note">No friends chosen.</p>') +
       '<p class="ai-note">Birds of a place are the species eBird birders have recorded there. ' + (there ? 'Seen there uses the states each bird was seen in (your file, and the friends who share theirs).'
-        : 'Who has seen each counts anywhere.') + ' Open a friend for the birds.</p>';
+        : 'Who has seen each counts anywhere.') + (shown.length > 1 ? ' Tap a friend to see the birds between the two of you.' : '') + '</p>';
     redrawTrail();
   }
-  // A friend opened: the birds of the place only they have, and only you have, drawn only then
-  $('#place-result').addEventListener('toggle', e => {
-    const det = e.target;
-    if (!det.matches || !det.matches('.place-rows details') || !det.open || !placeLast) return;
-    const box = det.querySelector('.place-walls'), r = readFriend(box.dataset.placeCode);
-    if (!r || box.dataset.drawn) return;
-    box.dataset.drawn = '1';
-    const there = placeThere && r.friend.states, region = placeLast.region, stats = (current.d.stats && current.d.stats.species) || {};
-    const mine = new Set(current.d.lifers.map(l => l.i).filter(i => !there || seenIn_((stats[i] || {}).states, region)));
-    const x = placeDiff_(placeLast.place, mine, [{ code: r.code, name: r.friend.name,
-      has: there ? i => { const l = r.friend.lifers.get(i); return !!l && seenIn_(l.states, region); } : i => r.friend.lifers.has(i) }]).rows[0];
-    const who = esc(r.friend.name);
-    box.innerHTML = '<h4>Seen by ' + who + ', not by you <span>' + num(x.theirs.length) + '</span></h4>' + (x.theirs.length ? birdWall(x.theirs) : '<p class="ai-note">None.</p>') +
-      '<h4>Seen by you, not by ' + who + ' <span>' + num(x.mine.length) + '</span></h4>' + (x.mine.length ? birdWall(x.mine) : '<p class="ai-note">None.</p>');
-    redrawTrail();
-  }, true);
+  /** The place's birds only one of you has seen: theirs, then yours. x: a row of placeDiff_. */
+  const NO_BIRDS = '<p class="ai-note">None.</p>';
+  function placeWalls(x) {
+    const who = esc(x.name);
+    return '<h4>Seen by ' + who + ', not by you <span>' + num(x.theirs.length) + '</span></h4>' + (x.theirs.length ? birdWall(x.theirs) : NO_BIRDS) +
+      '<h4>Seen by you, not by ' + who + ' <span>' + num(x.mine.length) + '</span></h4>' + (x.mine.length ? birdWall(x.mine) : NO_BIRDS);
+  }
+  // A friend tapped: theirs open, anyone else's closed (the lists drawn only for the one that's open)
+  $('#place-result').addEventListener('click', e => {
+    const row = e.target.closest('.place-row');
+    if (!row) return;
+    e.preventDefault();
+    const code = row.parentElement.querySelector('.place-walls').dataset.placeCode, top = row.getBoundingClientRect().top;
+    placeOpen = row.parentElement.open ? '' : code;
+    drawPlace();
+    const again = [...document.querySelectorAll('#place-result .place-walls[data-place-code]')].find(b => b.dataset.placeCode === code).previousElementSibling;
+    again.focus({ preventScroll: true });
+    window.scrollBy({ top: again.getBoundingClientRect().top - top, behavior: 'instant' });       // the row stays under your finger
+  });
   $('#place-result').addEventListener('change', e => {
     if (e.target.closest('[data-place-there]')) { placeThere = e.target.checked; drawPlace(); return; }
     const c = e.target.closest('[data-place-friend]');
@@ -9298,11 +9390,11 @@
   // of the page. Only where there is room (wide screens), never over the content. A seeded random
   // number generator keeps each bird in the same place every time the page is redrawn.
   // Where the stickers go. The places are fixed (the birds in them are random each load):
-  // 16 down the page, plus set places around the title card and the footer. Each place is the
+  // up to 28 down the page, plus set places around the title card and the footer. Each place is the
   // centre of a sticker: x from the page's centre (c) or across a margin (left/right, 0 = by the
   // page, 1 = the window edge); y in pixels below the top of the title card (or the footer).
   // "in" and "out" keep a sticker inside or outside the dotted route.
-  const SCATTER_BODY = 16;
+  const SCATTER_BODY = 28;
   const HEAD_PLACES = [
     { c: -265, y: 80, where: 'in' },          // beside the heading, left
     { c: -305, y: 280, where: 'in' },         // by the buttons, left
@@ -9317,6 +9409,9 @@
   // Once a sticker has popped in, drop the animation so hovering can straighten it
   $('#lifer-scatter').addEventListener('animationend', e => e.target.classList.remove('pop'));
   let scatterKey = '';
+  const scatterEls = new Map();          // place -> its sticker on the page
+  let scatterHint = '';
+  function clearScatter() { $('#lifer-scatter').innerHTML = ''; scatterEls.clear(); scatterKey = ''; scatterHint = ''; }
   // A fresh random choice of birds each time a file is shown (their places stay the same);
   // kept while it's on screen, so resizing the window doesn't reshuffle them.
   let scatterPick = null;                // { text, birds }
@@ -9327,7 +9422,7 @@
   }
   function drawScatter() {
     const box = $('#lifer-scatter');
-    if (!current || !stickers || $('#dashboard').hidden) { box.innerHTML = ''; scatterKey = ''; $('#sticker-controls').hidden = true; return; }
+    if (!current || !stickers || $('#dashboard').hidden) { clearScatter(); $('#sticker-controls').hidden = true; return; }
     // The switch and Shuffle only where there's room for stickers (set first: it changes the title card's height)
     const roomy = document.documentElement.clientWidth >= 760;           // the same rule as the stickers themselves
     if ($('#sticker-controls').hidden === roomy) $('#sticker-controls').hidden = !roomy;
@@ -9338,7 +9433,7 @@
         : current.d.lifers.filter(l => stickerFor_(checklist.species[l.i], stickers));
       for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }   // shuffle
       scatterPick = { text: current.text, mode: stickerMode, birds: pool.slice(0, SCATTER_ALL) };
-      scatterKey = '';                                           // new birds: let them pop in
+      clearScatter();                                            // new birds: let them pop in
     }
     const birds = scatterPick.birds;
     const main = $('main').getBoundingClientRect(), top = $('.masthead').getBoundingClientRect().top + scrollY;
@@ -9354,7 +9449,7 @@
     // Stickers round the title and the footer only need open space there (each is checked to stay on
     // screen and off the words); the ones down the sides need a margin wide enough to hold them.
     // So: none on phones, title and footer ones on anything wider, and the side ones where there's room.
-    if (width < 760 || !birds.length) { box.innerHTML = ''; return; }
+    if (width < 760 || !birds.length) { clearScatter(); return; }
     const margins = gutter >= 70;
     const size = Math.min(124, Math.max(0, gutter) * 0.9);     // never wider than the margin
 
@@ -9410,32 +9505,35 @@
       return null;                                                 // no room: leave this one out
     };
 
-    // Down the page: alternating sides, evenly spaced, with a random place, size and tilt in each slot
+    // Down the page: alternating sides, with a random place, size and tilt in each slot. The slots are measured from the
+    // top, not shared out over the page's height, so a page that grows or shrinks (a guess in a game, a longer list)
+    // gains or loses stickers at its foot and all the others stay exactly where they are
     const nHead = HEAD_PLACES.length, nFoot = FOOT_PLACES.length;
-    // As many as fit without crowding: about one per sticker's height, alternating sides (a single short
-    // section has room for fewer than the whole page did), up to SCATTER_BODY
-    const bodyN = Math.max(2, Math.min(SCATTER_BODY, Math.floor((footTop - headBottom) / (size * 1.15))));
-    const step = (footTop - headBottom - size) / bodyN;
+    const step = size * 1.3;
     box.style.height = pageBottom + 'px';
     const headPlaced = [];                                       // where the title-card stickers landed, for the hint
-    box.innerHTML = birds.map((b, i) => {
+    // The title's places first, then down the sides, then the footer's (which fit in around the rest)
+    const order = birds.map((b, i) => i), isFoot = i => i >= nHead && i < nHead + nFoot;
+    const spots = new Map();                                     // place -> where its sticker goes
+    order.filter(i => !isFoot(i)).concat(order.filter(isFoot)).forEach(i => {
       const rnd = seeded('place ' + i);                           // the place's own numbers: the same every load
       const part = i < nHead ? 'head' : i < nHead + nFoot ? 'foot' : 'body';
       let x, y, s;
       if (part === 'body') {
         const k = i - nHead - nFoot, onLeft = k % 2 === 0;
-        if (!margins || k >= bodyN) return '';
+        if (!margins) return;
         s = Math.round(size * (0.8 + rnd() * 0.2));
         const room = Math.max(0, gutter - s);
         x = onLeft ? left - 12 - s - rnd() * room : right + 12 + rnd() * room;
         y = headBottom + step * (k + 0.2 + rnd() * 0.6);
+        if (y + s > footTop - 8) return;                           // the page ends above here
         // Clear of the stickers already placed (the title's can reach down into the margins when the title area is
         // tall): nudged up or down within its own slot, else left out. (Tucking a little over the page's edge is fine.)
         if (!clearOfStickers(x, y, s, 10)) {
           const lo = headBottom + step * k, hi = Math.min(headBottom + step * (k + 1), footTop - s);
           let spot = null;
           for (let d = 12; d <= step && !spot; d += 12) for (const yy of [y + d, y - d]) if (yy >= lo && yy <= hi && clearOfStickers(x, yy, s, 10)) { spot = yy; break; }
-          if (spot === null) return '';
+          if (spot === null) return;
           y = spot;
         }
         blocked.push({ l: x, r: x + s, t: y, b: y + s });
@@ -9444,17 +9542,41 @@
         // By the title and the footer they aren't squeezed into a margin, so they keep a steady size
         s = Math.round(76 + rnd() * 22);
         const spot = part === 'head' ? placeSpot(HEAD_PLACES[i], s, top) : placeSpot(FOOT_PLACES[i - nHead], s, footTop);
-        if (!spot) return '';
+        if (!spot) return;
         [x, y] = spot;
         if (part === 'head') headPlaced.push({ x, y, s });
       }
       const turn = Math.round((rnd() * 2 - 1) * 14);
-      const st = stickerFor_(checklist.species[b.i], stickers);
-      // A button that opens the bird's fact file. Out of the tab order: the lifer list has the same birds for keyboards.
-      return '<button type="button" class="scatter-sticker bird-link' + (fresh ? ' pop' : '') + '" data-sci="' + esc(b.sci) + '" tabindex="-1"' +
-        ' title="' + esc(b.common) + '" style="left:' + Math.round(x) + 'px;top:' + Math.round(y) + 'px;width:' + s + 'px;height:' + s + 'px;--turn:' + turn + 'deg;animation-delay:' + (i * 60) + 'ms">' +
-        '<img src="' + esc(st.thumb) + '" alt="" width="' + s + '" height="' + s + '"></button>';
-    }).join('') + stickerHint(headPlaced, routePts, clear, width);
+      spots.set(i, { x: Math.round(x), y: Math.round(y), s, turn });
+    });
+    // Each place keeps its own sticker on the page for as long as its bird is the same, only moved if it must be. (They
+    // used to be taken off and made again whenever the page's height changed, so they flashed at every guess in a game.)
+    birds.forEach((b, i) => {
+      const at = spots.get(i);
+      let el = scatterEls.get(i);
+      if (el && el.dataset.sci !== b.sci) { el.remove(); scatterEls.delete(i); el = null; }
+      if (!at) { if (el) el.hidden = true; return; }
+      if (!el) {
+        // A button that opens the bird's fact file. Out of the tab order: the lifer list has the same birds for keyboards.
+        el = document.createElement('button');
+        el.type = 'button'; el.className = 'scatter-sticker bird-link' + (fresh ? ' pop' : ''); el.dataset.sci = b.sci; el.tabIndex = -1; el.title = b.common;
+        el.style.animationDelay = (i * 60) + 'ms';
+        el.innerHTML = '<img src="' + esc(stickerFor_(checklist.species[b.i], stickers).thumb) + '" alt="">';
+        scatterEls.set(i, el);
+        box.append(el);
+      }
+      // (a few pixels' difference, as between Home and a section, isn't worth a move)
+      if (!el.hidden && el.style.top && !isFoot(i) && Math.abs(parseFloat(el.style.top) - at.y) <= 12 && Math.abs(parseFloat(el.style.left) - at.x) <= 12) return;
+      el.hidden = false;
+      el.style.left = at.x + 'px'; el.style.top = at.y + 'px'; el.style.width = el.style.height = at.s + 'px';
+      el.style.setProperty('--turn', at.turn + 'deg');
+    });
+    const hint = stickerHint(headPlaced, routePts, clear, width);
+    if (hint !== scatterHint || !box.querySelector('.sticker-hint')) {
+      box.querySelectorAll('.sticker-hint, .sticker-hint-arrow').forEach(h => h.remove());
+      box.insertAdjacentHTML('beforeend', hint);
+      scatterHint = hint;
+    }
   }
 
   // A hint that the stickers can be clicked: "click me" and a dotted arrow pointing at the

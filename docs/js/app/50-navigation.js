@@ -107,6 +107,7 @@
   const sectionName = id => ((navLinks.find(a => a.getAttribute('href') === '#' + id) || {}).textContent || '').trim();
 
   /** Opens a section. opts.push: a new entry in the history (a click); opts.scroll: bring it into view. */
+  let restick = () => {};                      // measures the space under the stuck buttons again (set below, where they stick)
   function showSection(id, opts) {
     opts = opts || {};
     if (!isSection(id)) id = 'home-plate';
@@ -146,6 +147,8 @@
     if (location.hash !== '#' + id) history[opts.push ? 'pushState' : 'replaceState'](null, '', '#' + id);
     renderPager(id);
     if (changed) sectionShown(id);
+    if (changed) setTimeout(() => { flyClockTick(); gameClocksTick(); }, 0);      // a game's clock stops or starts at once, not at its next tick
+    restick();                                 // the space kept under the buttons, for this group's buttons and this section
     if (opts.scroll) {
       // Wide screens: the top of the page area (the sidebar and the section side by side); otherwise the section
       const wide = getComputedStyle($('#section-nav')).flexDirection === 'column';
@@ -219,20 +222,23 @@
     // stickers stay exactly where they are, and nothing redraws as it sticks or unsticks.
     const setStuck = on => {
       if (nav.classList.contains('stuck') === on) return;
-      const full = on ? nav.offsetHeight : 0;
-      nav.classList.toggle('stuck', on);
-      if (!on || full <= nav.offsetHeight) { nav.style.marginBottom = ''; return; }
-      // The space touches the next section's top margin, and touching margins merge (the larger wins),
-      // so that margin is part of the sum
       let next = nav.nextElementSibling;
       while (next && !next.offsetParent) next = next.nextElementSibling;
-      const theirs = next ? parseFloat(getComputedStyle(next).marginTop) || 0 : 0;
-      nav.style.marginBottom = (full - nav.offsetHeight + theirs) + 'px';
+      const at = () => (next ? next.getBoundingClientRect().top + scrollY : 0);
+      const full = on ? nav.offsetHeight : 0, before = at();
+      nav.classList.toggle('stuck', on);
+      if (!on || full <= nav.offsetHeight) { nav.style.marginBottom = ''; return; }
+      // Touching margins merge (the larger wins, even a margin of something inside the next section), so the space
+      // isn't added up but measured: more than enough first, then less by however far that moved the section
+      const trial = full - nav.offsetHeight + 200;
+      nav.style.marginBottom = trial + 'px';
+      nav.style.marginBottom = (trial - (at() - before)) + 'px';
     };
     new IntersectionObserver(([e]) => setStuck(e.intersectionRatio < 1 && e.boundingClientRect.top < 10),
       { threshold: [1], rootMargin: '-9px 0px 0px 0px' }).observe(nav);
     // A new window size changes its full height: measure the space beneath it again
-    addEventListener('resize', () => { if (nav.classList.contains('stuck')) { nav.classList.remove('stuck'); nav.style.marginBottom = ''; setStuck(true); } });
+    restick = () => { if (nav.classList.contains('stuck')) { nav.classList.remove('stuck'); nav.style.marginBottom = ''; setStuck(true); } };
+    addEventListener('resize', restick);
     // The strip shows once the full buttons are above the top of the window
     new IntersectionObserver(([e]) => miniNav.classList.toggle('show', !e.isIntersecting && e.boundingClientRect.top < 0)).observe(nav);
   }
