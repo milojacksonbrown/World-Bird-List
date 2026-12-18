@@ -84,6 +84,7 @@
     if (!xMap) return;
     addExploreTiles();
     xRestyle();
+    if (xRange) xRange.restyle();                // a bird's range: its colours for the new background
   }
   document.querySelectorAll('[data-xbase]').forEach(b => b.addEventListener('click', () => setExploreBase(b.dataset.xbase)));
 
@@ -536,6 +537,29 @@
     });
     return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([cc]) => cc);
   }
+  // The range on the map: the squares as one shape (so no grid of lines between them, and no darker seams), and a line
+  // round its outside only: an edge two squares share is inside the range, so it's left out. Green on the map; on the
+  // satellite pictures, where dark green is lost (and pale colours look like haze, or like the cream country borders),
+  // a bright coral, the app's red made lighter, edged in a pale tint of it.
+  const rangeLook = () => xBase === 'satellite'
+    ? { fill: { fillColor: '#ff7a59', fillOpacity: 0.5 }, line: { color: '#ffe1d6', weight: 1.8, opacity: 1 } }
+    : { fill: { fillColor: css('--green') || '#1b4332', fillOpacity: 0.3 }, line: { color: css('--green') || '#1b4332', weight: 1.4, opacity: 0.85 } };
+  function rangeLayer(cells) {
+    const key = (lat, lng) => lat.toFixed(4) + ',' + lng.toFixed(4), edges = new Map();
+    const squares = cells.map(({ box: { lat: [s, n], lon: [w, e] } }) => {
+      [[[s, w], [s, e]], [[s, e], [n, e]], [[n, w], [n, e]], [[s, w], [n, w]]].forEach(ab => {
+        const k = key(...ab[0]) + '|' + key(...ab[1]);
+        edges.set(k, edges.has(k) ? null : ab);                // seen twice: shared, so inside
+      });
+      return [[[s, w], [s, e], [n, e], [n, w]]];                // one polygon of one ring
+    });
+    const look = rangeLook();
+    const fill = L.polygon(squares, Object.assign({ pane: 'xcountries', className: 'x-range', stroke: false, interactive: false }, look.fill));
+    const line = L.polyline([...edges.values()].filter(Boolean), Object.assign({ pane: 'xcountries', className: 'x-range-edge', interactive: false, lineCap: 'square' }, look.line));
+    const group = L.featureGroup([fill, line]);
+    group.restyle = () => { const l = rangeLook(); fill.setStyle(l.fill); line.setStyle(l.line); };
+    return group;
+  }
   const birdHead = (sp, where) => {
     const mine = current.d.lifers.find(l => l.i === sp.i);
     return '<div class="explore-bird-head">' + birdIcon(sp.sci, sp.family, sp.order, 56) + '<div><h3>' + birdButton(sp.sci, esc(sp.common)) + localNameHtml(sp.i) +
@@ -571,9 +595,7 @@
         (range.key ? '<p class="explore-when">Range from ' + (range.ebird ? 'eBird records' : 'records') + ', via <a href="https://www.gbif.org/species/' + range.key + '" target="_blank" rel="noopener">GBIF.org</a>.</p>' : '') +
         '</section>';
       if (xMap && cells.length) {
-        const fill = css('--green') || '#1b4332';
-        xRange = L.featureGroup(cells.map(c => L.rectangle([[c.box.lat[0], c.box.lon[0]], [c.box.lat[1], c.box.lon[1]]],
-          { pane: 'xcountries', className: 'x-range', color: fill, weight: 1, opacity: 0.5, fillColor: fill, fillOpacity: 0.45, interactive: false }))).addTo(xMap);
+        xRange = rangeLayer(cells).addTo(xMap);
         const b = xRange.getBounds();
         if (b.isValid()) xMap.fitBounds(b, { padding: [20, 20], maxZoom: 5 });
       }

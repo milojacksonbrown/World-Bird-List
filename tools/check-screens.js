@@ -1616,7 +1616,7 @@ const routeTop = page => page.evaluate(() => {
       return page.evaluate(asked => {
         const chips = [...document.querySelectorAll('#explore-result .explore-countries [data-bird-in]')].map(b => b.dataset.birdIn);
         return !asked.length && /across the world/.test(document.querySelector('#explore-result').textContent) && /^World/.test(document.querySelector('#explore-trail').textContent.trim()) &&
-          ['ES', 'KE', 'IN'].every(cc => chips.includes(cc)) && document.querySelectorAll('#explore-map path.x-range').length >= 6;
+          ['ES', 'KE', 'IN'].every(cc => chips.includes(cc)) && document.querySelectorAll('#explore-map path.x-range').length === 1 && document.querySelectorAll('#explore-map path.x-range-edge').length === 1;
       }, recentAsks.slice());
     })());
     check('a country there shows its recent sightings, the bird drawn in the same card as a family of birds', await (async () => {
