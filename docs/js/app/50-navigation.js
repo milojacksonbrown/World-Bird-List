@@ -139,7 +139,6 @@
     if (id === 'home-plate' || id === 'friends-plate') freshenFriends();           // friends' lists, if fetched a while ago
     if (id === 'home-plate' || id === 'quiz-plate') syncSoon();                    // games finished on your other devices
     if (id === 'home-plate' && typeof renderHome === 'function') renderHome();     // today's games and your places, as they stand now
-    if (id === 'home-plate') setTimeout(homeTour, 600); else endHomeTour();        // the first-visit tour (once only)
     if (id === 'world-plate') drawWorldMap();
     if (id === 'years-plate') drawYears();
     if (id === 'day-plate') drawPendingDayMap();
@@ -150,10 +149,19 @@
     if (changed) setTimeout(() => { flyClockTick(); gameClocksTick(); }, 0);      // a game's clock stops or starts at once, not at its next tick
     restick();                                 // the space kept under the buttons, for this group's buttons and this section
     if (opts.scroll) {
-      // Wide screens: the top of the page area (the sidebar and the section side by side); otherwise the section
-      const wide = getComputedStyle($('#section-nav')).flexDirection === 'column';
-      const target = wide ? $('main') : holderOf(id);
-      const top = target.getBoundingClientRect().top + scrollY - (wide ? 8 : parseFloat(getComputedStyle(target).scrollMarginTop) || 0);
+      // The section's top, just clear of the buttons. On a wider screen they stick at the top of the window, shrunk, so
+      // the space they'll take is measured shrunk (a fixed scroll margin left the section's heading part under them);
+      // on a phone the section's own scroll margin already allows for the strip
+      const nav = $('#section-nav'), target = holderOf(id);
+      const wide = matchMedia('(min-width: 760px)').matches;
+      let clear = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+      if (wide) {
+        const was = nav.classList.contains('stuck');
+        if (!was) nav.classList.add('stuck');                    // measured as it will be, then put back (no paint between)
+        clear = Math.max(clear, (parseFloat(getComputedStyle(nav).top) || 0) + nav.offsetHeight + 16);
+        if (!was) nav.classList.remove('stuck');
+      }
+      const top = target.getBoundingClientRect().top + scrollY - clear;
       if (Math.abs(scrollY - top) > 4) window.scrollTo({ top, behavior: 'smooth' });
     }
   }
@@ -208,7 +216,8 @@
     if (!$('#dashboard').hidden && SECTIONS.includes(id)) showSection(id, { scroll: true });
   });
   document.addEventListener('click', e => {
-    const a = e.target.closest('#section-nav a, .mini-nav a, #section-pager a');
+    const a = e.target.closest('#section-nav a, .mini-nav a, #section-pager a, .title-link');
+    if (a && a.classList.contains('title-link') && $('#dashboard').hidden) { e.preventDefault(); return; }   // no Home yet: the title stays put
     if (!a || $('#dashboard').hidden) return;
     e.preventDefault();                                  // no jump to a hidden element: open it instead
     showSection(a.getAttribute('href').slice(1), { push: true, scroll: true });

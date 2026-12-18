@@ -41,8 +41,6 @@ function serve() {
 /** A page at a window size, with outside services blocked and its errors collected. */
 async function openPage(browser, base, width, height, extra) {
   const context = await browser.newContext(Object.assign({ viewport: { width, height }, serviceWorkers: 'block' }, extra && extra.context));
-  // Home's first-visit tour is checked on its own (below): everywhere else it's already been seen
-  if (!(extra && extra.tour)) await context.addInitScript(() => { try { localStorage.setItem('lifelist.toured', '1'); } catch (e) { /* no storage */ } });
   if (extra && extra.init) await context.addInitScript(extra.init, extra.initArg);
   const page = await context.newPage();
   page.errors = [];
@@ -1521,27 +1519,121 @@ const routeTop = page => page.evaluate(() => {
     check('the button opens the browser\'s install prompt, then goes', await page.evaluate(() => window.__prompted === true) && !(await page.isVisible('#install-button')));
     check('no errors while installing', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
-    // Home's first-visit tour: a pointer on each door in turn, then the tab bar; once only
-    page = await openPage(browser, base, 375, 812, { tour: true });
+    // ---- Block 1 of the redesign: the fixes ----
+    console.log('Block 1: the fixes');
+    // No first-visit tour (it was taken out), and its old setting is tidied away
+    page = await openPage(browser, base, 375, 812, { init: () => { localStorage.setItem('lifelist.toured', '1'); } });
     await loadSample(page);
-    await page.waitForSelector('.tour-tip', { timeout: 5000 }).catch(() => {});
-    check('a first visit gets a short tour of Home: each door in turn, then the tab bar, and never again', await (async () => {
-      const steps = [];
-      for (let k = 0; k < 6; k++) {
-        const at = await page.evaluate(() => { const t = document.querySelector('.tour-tip'); if (!t) return null;
-          const host = t.parentElement, r = t.getBoundingClientRect();
-          return { where: host.dataset.door || (host.classList.contains('tab-bar') ? 'tabs' : host.tagName), count: t.querySelector('.tour-count').textContent, inView: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth }; });
-        if (!at) break;
-        steps.push(at);
-        await page.click('.tour-tip [data-tour="next"]');
-        await page.waitForTimeout(500);
+    await page.waitForTimeout(1200);
+    check('no first-visit tour on Home, and its old setting is tidied out of the browser', await page.evaluate(() =>
+      !document.querySelector('.tour-tip, .tour-on') && localStorage.getItem('lifelist.toured') === null));
+    // The title goes Home, from any section
+    check('the "Life List" title opens Home from any section', await (async () => {
+      for (const id of ['world-plate', 'explore-plate', 'quiz-plate']) {
+        await goTo(page, id);
+        await page.evaluate(() => scrollTo(0, 0));
+        await page.click('.masthead .title-link');
+        await page.waitForTimeout(400);
+        if (!(await page.evaluate(() => location.hash === '#home-plate' && document.querySelector('#home-plate').classList.contains('current')))) return false;
       }
-      const remembered = await page.evaluate(() => localStorage.getItem('lifelist.toured') === '1' && !document.querySelector('.tour-tip, .tour-on'));
-      await goTo(page, 'count-plate'); await goTo(page, 'home-plate');
-      await page.waitForTimeout(900);
-      const once = !(await page.locator('.tour-tip').count());
-      return steps.map(s => s.where).join() === 'count-plate,explore-plate,quiz-plate,tabs' && steps[0].count === '1 of 4' && steps.every(s => s.inView) && remembered && once;
+      return true;
     })());
+    // Your birds' door on Home lists its sections, each going straight there
+    check('the Your birds door lists its sections as links, and one opens its section', await (async () => {
+      const names = await page.$$eval('#home-doors [data-door="count-plate"] .home-sections [data-door-go]', bs => bs.map(b => b.dataset.doorGo));
+      if (!(names.length >= 6 && names.includes('years-plate') && names.includes('day-plate'))) return false;
+      await page.click('#home-doors [data-door="count-plate"] .home-sections [data-door-go="years-plate"]');
+      await page.waitForTimeout(500);
+      return page.evaluate(() => location.hash === '#years-plate');
+    })());
+    // A section's heading isn't hidden under the stuck buttons, however it's opened (a door, the buttons, the pager),
+    // on a phone and a computer, even from far down the page
+    const headingsClear = async pg => {
+      const bad = [];
+      // Measured once the page has stopped scrolling (a section with a map can take a moment to start its smooth scroll)
+      const settle = () => pg.evaluate(async () => { let last = -1, still = 0;
+        for (let i = 0; i < 40 && still < 3; i++) { await new Promise(r => setTimeout(r, 100)); still = scrollY === last ? still + 1 : 0; last = scrollY; } });
+      const measure = async () => { await settle(); return pg.evaluate(() => {
+        const sec = document.querySelector('main > .current'), h = sec && sec.querySelector('h2');
+        const bars = [...document.querySelectorAll('#section-nav, .mini-nav')].filter(e => { const s = getComputedStyle(e); return (s.position === 'sticky' || s.position === 'fixed') && e.offsetHeight && s.display !== 'none' && e.getBoundingClientRect().top < 200; });
+        const under = Math.max(0, ...bars.map(e => e.getBoundingClientRect().bottom));
+        return { id: (sec.id || 'count') + ': heading at ' + Math.round(h ? h.getBoundingClientRect().top : -1) + ' px, buttons to ' + Math.round(under) + ' px', ok: !!h && h.getBoundingClientRect().top >= under - 1 && h.getBoundingClientRect().top < innerHeight / 2 };
+      }); };
+      for (const id of ['count-plate', 'world-plate', 'lifers-plate', 'day-plate', 'explore-plate', 'plan-plate', 'friends-plate', 'quiz-plate']) {
+        await pg.evaluate(() => scrollTo(0, document.body.scrollHeight)); await pg.waitForTimeout(150);
+        await pg.evaluate(id => { location.hash = id; }, id); await pg.waitForTimeout(500);
+        const m = await measure(); if (!m.ok) bad.push(m.id);
+      }
+      for (let k = 0; k < 2; k++) {
+        await pg.evaluate(() => scrollTo(0, document.body.scrollHeight)); await pg.waitForTimeout(150);
+        const next = await pg.$('#section-pager .pager-next'); if (!next) break;
+        await next.click(); await pg.waitForTimeout(500);
+        const m = await measure(); if (!m.ok) bad.push(m.id + ' (pager)');
+      }
+      return bad;
+    };
+    { const bad = await headingsClear(page); check('on a phone, opening a section leaves its heading in view below the buttons', !bad.length, bad.join(', ')); }
+    check('no errors in block 1\'s fixes on a phone', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
+    await page.context().close();
+
+    // Find birds on a computer: headings clear of the buttons; a bird searched for follows the place trail (after
+    // London then World, a flamingo is looked for across the world, not in London); one bird in a card; the map's key
+    {
+      // A Greater Flamingo range already remembered in this browser (as the fact file keeps them), in Spain, Kenya and India
+      const gh = (lat, lng, len) => { const B = '0123456789bcdefghjkmnpqrstuvwxyz', la = [-90, 90], lo = [-180, 180]; let h = '', even = true, bit = 0, ch = 0;
+        while (h.length < len) { const r = even ? lo : la, v = even ? lng : lat, mid = (r[0] + r[1]) / 2; if (v >= mid) { ch = ch * 2 + 1; r[0] = mid; } else { ch *= 2; r[1] = mid; }
+          even = !even; if (++bit === 5) { h += B[ch]; bit = 0; ch = 0; } } return h; };
+      const cells = [[37.6, -4.0], [38.9, -3.5], [-0.4, 36.1], [-1.0, 37.0], [23.0, 75.0], [22.0, 79.0]].map(([la, lo]) => [gh(la, lo, 3), 'both', 20]);
+      page = await openPage(browser, base, 1440, 900, { init: c => { localStorage.setItem('lifelist.rangeMaps.v1', JSON.stringify({ 'Phoenicopterus roseus': { t: Date.now(), key: 2480519, ebird: true, as: '', cells: c } })); }, initArg: cells });
+    }
+    const recentAsks = [];
+    await page.route('https://lyrebird.lifelist.workers.dev/**', route => {
+      const ask = JSON.parse(route.request().postData() || '{}');
+      if (ask.action === 'recent') recentAsks.push(ask);
+      if (ask.action === 'recent' && ask.species) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, days: 30, places: [{ loc: 'Laguna de Fuente de Piedra', date: '2026-12-10', lat: 37.11, lng: -4.75 }] }) });
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify(ask.action === 'recent' ? { ok: true, days: 30, species: [] } : { ok: true }) });
+    });
+    await loadSample(page);
+    { const bad = await headingsClear(page); check('on a computer, opening a section leaves its heading in view below the buttons', !bad.length, bad.join(', ')); }
+    await goTo(page, 'explore-plate');
+    await page.waitForTimeout(800);
+    const searchBird = async () => {
+      await page.fill('#explore-search', 'Greater Flamingo');
+      await page.waitForSelector('#explore-suggest [data-n]', { timeout: 5000 });
+      const n = await page.$$eval('#explore-suggest [data-n]', lis => { const li = lis.find(l => /Phoenicopterus roseus/.test(l.textContent)); return li ? li.dataset.n : null; });
+      await page.dispatchEvent('#explore-suggest [data-n="' + n + '"]', 'mousedown');
+    };
+    check('after a place, then World, a bird searched for is looked for across the world: where it lives, the countries it\'s recorded in, its range on the map', await (async () => {
+      await page.selectOption('#explore-country', 'GB');
+      await page.waitForFunction(() => /United Kingdom/.test(document.querySelector('#explore-trail').textContent), null, { timeout: 10000 });
+      await page.waitForTimeout(1200);
+      await page.click('#explore-trail [data-xgo="world"]');
+      await page.waitForTimeout(500);
+      recentAsks.length = 0;
+      await searchBird();
+      await page.waitForSelector('#explore-result .explore-countries', { timeout: 15000 });
+      await page.waitForTimeout(500);
+      return page.evaluate(asked => {
+        const chips = [...document.querySelectorAll('#explore-result .explore-countries [data-bird-in]')].map(b => b.dataset.birdIn);
+        return !asked.length && /across the world/.test(document.querySelector('#explore-result').textContent) && /^World/.test(document.querySelector('#explore-trail').textContent.trim()) &&
+          ['ES', 'KE', 'IN'].every(cc => chips.includes(cc)) && document.querySelectorAll('#explore-map path.x-range').length >= 6;
+      }, recentAsks.slice());
+    })());
+    check('a country there shows its recent sightings, the bird drawn in the same card as a family of birds', await (async () => {
+      await page.click('#explore-result .explore-countries [data-bird-in="ES"]');
+      await page.waitForSelector('#explore-result .explore-one ol li', { timeout: 10000 });
+      return page.evaluate(asked => {
+        const one = document.querySelector('#explore-result .explore-one'), s = getComputedStyle(one);
+        return asked.some(a => a.region === 'ES' && a.species) && one.classList.contains('explore-family') && parseFloat(s.borderTopWidth) >= 3 &&
+          s.backgroundColor !== 'rgba(0, 0, 0, 0)' && /Spain/.test(document.querySelector('#explore-trail').textContent);
+      }, recentAsks.slice());
+    })());
+    check('the Find birds map has a key: pins are places with sightings, a numbered circle is several places close together', await page.evaluate(() => {
+      const k = document.querySelector('.map-key'), r = k && k.getBoundingClientRect(), m = document.querySelector('#explore-map').getBoundingClientRect();
+      return !!k && r.height > 0 && r.top >= m.bottom - 1 && /sightings/.test(k.textContent) && /zoom in/.test(k.textContent);
+    }));
+    await page.screenshot({ path: path.join(SHOTS, '1440-explore-bird.png') });
+    check('no errors in Find birds\' fixes', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
 
     // Friends once set up (a shared list and a friend): your code and Add a friend fold to one line, so the four boxes come first

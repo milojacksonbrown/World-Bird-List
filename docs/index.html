@@ -33,7 +33,7 @@
 
   <header class="masthead">
     <p class="kicker">A field guide to your birds</p>
-    <h1>Life List</h1>
+    <h1><a href="#home-plate" class="title-link">Life List</a></h1>
     <p class="lede">Upload your eBird data and see every species you've seen, matched to
       <a href="https://www.avilist.org/">AviList</a>, the global checklist of the world's birds.</p>
 
@@ -339,6 +339,8 @@
             <button type="button" class="text-button" data-xbase="satellite" aria-pressed="false">Satellite</button>
           </div>
           <div id="explore-map" class="explore-map" role="region" aria-label="World map for choosing a place to explore. The place menus above do the same."></div>
+          <!-- The map's key: what a pin and a numbered circle are -->
+          <p class="map-key"><span class="map-key-pin" aria-hidden="true"></span> A place with sightings · <span class="map-key-group" aria-hidden="true">3</span> Several places close together: zoom in to split them</p>
           <p class="map-hint">To zoom with a mouse wheel, click the map first or hold ⌘/Ctrl.</p>
         </div>
         <div id="explore-result" class="explore-result" aria-live="polite"></div>

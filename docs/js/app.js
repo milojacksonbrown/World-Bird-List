@@ -325,7 +325,10 @@
           '<span class="home-chip-label">Latest lifer</span><span class="home-lifer-name">' + esc(lifer.common) + '</span>' +
           '<span class="home-sub">' + esc(date(lifer.date)) + '</span></button>' +
           // The others from the 30 days before it: a way on to Latest lifers
-          (moreLifers ? '<button type="button" class="home-chip home-more-lifers" data-door-go="lifers-plate">+' + num(moreLifers) + ' more that month</button>' : '') + '</div>' : '') + '</div>', 'has-lifer') +
+          (moreLifers ? '<button type="button" class="home-chip home-more-lifers" data-door-go="lifers-plate">+' + num(moreLifers) + ' more that month</button>' : '') + '</div>' : '') + '</div>' +
+        // Its sections, each a way straight there (as Go birding's are): the door said what was inside only once you'd opened it
+        '<span class="home-chips home-sections">' + ((groupOf('count-plate') || { links: [] }).links.filter(a => !a.hidden).map(a =>
+          '<button type="button" class="home-chip" data-door-go="' + esc(a.getAttribute('href').slice(1)) + '">' + esc(a.textContent.trim()) + '</button>').join('')) + '</span>', 'has-lifer') +
       door('explore-plate', 'Go birding', '',
         (places.length
           ? '<span class="home-big">' + num(places.length) + '</span><span class="home-main">saved place' + (places.length === 1 ? '' : 's') + '</span>' +
@@ -340,55 +343,9 @@
           '<span>' + (fn.friends ? plural(fn.friends, 'friend', 'friends') + ': compare your lists' : 'Share your list with friends') + '</span></button>');
     renderToday();
   }
-  // ---------- A first-visit tour of Home: a pointer on each door in turn (and the tab bar on a phone), shown once ----------
-  // Next or Skip; Escape skips; going anywhere else ends it. Remembered in this browser, so it's only ever seen once.
-  const TOUR_KEY = 'lifelist.toured';
-  let tourEnd = null;
-  function homeTour() {
-    try { if (localStorage.getItem(TOUR_KEY)) return; } catch (e) { return; }
-    if (tourEnd || $('#home-plate').offsetParent === null) return;
-    const dlg = $('#names-dialog');
-    if (dlg && dlg.open) { dlg.addEventListener('close', () => setTimeout(homeTour, 400), { once: true }); return; }    // after Names to check
-    const door = id => $('#home-doors [data-door="' + id + '"]');
-    const steps = [
-      { el: () => door('count-plate'), title: 'Your birds', text: 'Your count, maps, lifers and trips.' },
-      { el: () => door('explore-plate'), title: 'Go birding', text: 'Find birds anywhere, and plan a trip.' },
-      { el: () => door('quiz-plate'), title: 'Play & share', text: 'Daily games, and your friends.' },
-    ];
-    if (matchMedia('(max-width: 759px)').matches) steps.push({ el: () => $('.tab-bar'), above: true, title: 'Getting around', text: 'These tabs take you back to where you left off.' });
-    else steps.push({ el: () => $('#home-plate h2'), title: 'Getting around', text: 'The buttons at the top move between sections. Home brings you back here.' });
-    let k = 0;
-    const clear = () => { document.querySelectorAll('.tour-tip').forEach(x => x.remove()); document.querySelectorAll('.tour-on').forEach(x => x.classList.remove('tour-on')); };
-    tourEnd = () => { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* shown again next time */ } clear(); document.removeEventListener('keydown', onKey); tourEnd = null; };
-    const onKey = e => { if (e.key === 'Escape') tourEnd(); };
-    document.addEventListener('keydown', onKey);
-    const show = () => {
-      clear();
-      const st = steps[k], el = st.el();
-      if (!el) { tourEnd(); return; }
-      el.classList.add('tour-on');
-      const tip = document.createElement('div');
-      tip.className = 'tour-tip' + (st.above ? ' above' : '');
-      tip.setAttribute('role', 'dialog');
-      tip.setAttribute('aria-label', 'A quick tour, ' + (k + 1) + ' of ' + steps.length);
-      tip.innerHTML = '<p><strong>' + esc(st.title) + '.</strong> ' + esc(st.text) + '</p><p class="tour-actions"><span class="tour-count">' + (k + 1) + ' of ' + steps.length + '</span>' +
-        (k < steps.length - 1 ? '<button type="button" class="text-button" data-tour="skip">Skip</button>' : '') +
-        '<button type="button" class="button small primary" data-tour="next">' + (k < steps.length - 1 ? 'Next' : 'Got it') + '</button></p>';
-      el.append(tip);
-      if (!st.above) el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-      tip.querySelector('[data-tour="next"]').focus({ preventScroll: true });
-    };
-    document.addEventListener('click', function onClick(e) {
-      const b = e.target.closest('[data-tour]');
-      if (!tourEnd) { document.removeEventListener('click', onClick, true); return; }
-      if (!b) return;
-      e.preventDefault(); e.stopPropagation();
-      if (b.dataset.tour === 'skip' || k === steps.length - 1) tourEnd(); else { k++; show(); }
-    }, true);
-    show();
-  }
-  /** Going anywhere but Home ends the tour (it isn't offered again). */
-  function endHomeTour() { if (tourEnd) tourEnd(); }
+  // There used to be a first-visit tour of Home here: it was taken out in the redesign (REDESIGN.md, block 1), as the doors explain themselves.
+  // Its one setting, remembering it had been seen, is tidied out of browsers that still have it.
+  try { localStorage.removeItem('lifelist.toured'); } catch (e) { /* no storage */ }
 
   $('#home-doors').addEventListener('click', e => {
     const sci = e.target.closest('[data-home-sci]'), place = e.target.closest('[data-home-place]'), game = e.target.closest('[data-today]');
@@ -412,7 +369,6 @@
       chooseSubTab($('#games-tabs'), game.dataset.today);
       return;
     }
-    if (e.target.closest('.tour-tip')) return;                 // the tour's own words: not a way through the door
     const direct = e.target.closest('[data-door-go]');
     if (direct) { showSection(direct.dataset.doorGo, { push: true, scroll: true }); return; }
     // The door's name, or anywhere else on it: its group, at the section you were last on there
@@ -3116,7 +3072,6 @@
     if (id === 'home-plate' || id === 'friends-plate') freshenFriends();           // friends' lists, if fetched a while ago
     if (id === 'home-plate' || id === 'quiz-plate') syncSoon();                    // games finished on your other devices
     if (id === 'home-plate' && typeof renderHome === 'function') renderHome();     // today's games and your places, as they stand now
-    if (id === 'home-plate') setTimeout(homeTour, 600); else endHomeTour();        // the first-visit tour (once only)
     if (id === 'world-plate') drawWorldMap();
     if (id === 'years-plate') drawYears();
     if (id === 'day-plate') drawPendingDayMap();
@@ -3127,10 +3082,19 @@
     if (changed) setTimeout(() => { flyClockTick(); gameClocksTick(); }, 0);      // a game's clock stops or starts at once, not at its next tick
     restick();                                 // the space kept under the buttons, for this group's buttons and this section
     if (opts.scroll) {
-      // Wide screens: the top of the page area (the sidebar and the section side by side); otherwise the section
-      const wide = getComputedStyle($('#section-nav')).flexDirection === 'column';
-      const target = wide ? $('main') : holderOf(id);
-      const top = target.getBoundingClientRect().top + scrollY - (wide ? 8 : parseFloat(getComputedStyle(target).scrollMarginTop) || 0);
+      // The section's top, just clear of the buttons. On a wider screen they stick at the top of the window, shrunk, so
+      // the space they'll take is measured shrunk (a fixed scroll margin left the section's heading part under them);
+      // on a phone the section's own scroll margin already allows for the strip
+      const nav = $('#section-nav'), target = holderOf(id);
+      const wide = matchMedia('(min-width: 760px)').matches;
+      let clear = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+      if (wide) {
+        const was = nav.classList.contains('stuck');
+        if (!was) nav.classList.add('stuck');                    // measured as it will be, then put back (no paint between)
+        clear = Math.max(clear, (parseFloat(getComputedStyle(nav).top) || 0) + nav.offsetHeight + 16);
+        if (!was) nav.classList.remove('stuck');
+      }
+      const top = target.getBoundingClientRect().top + scrollY - clear;
       if (Math.abs(scrollY - top) > 4) window.scrollTo({ top, behavior: 'smooth' });
     }
   }
@@ -3185,7 +3149,8 @@
     if (!$('#dashboard').hidden && SECTIONS.includes(id)) showSection(id, { scroll: true });
   });
   document.addEventListener('click', e => {
-    const a = e.target.closest('#section-nav a, .mini-nav a, #section-pager a');
+    const a = e.target.closest('#section-nav a, .mini-nav a, #section-pager a, .title-link');
+    if (a && a.classList.contains('title-link') && $('#dashboard').hidden) { e.preventDefault(); return; }   // no Home yet: the title stays put
     if (!a || $('#dashboard').hidden) return;
     e.preventDefault();                                  // no jump to a hidden element: open it instead
     showSection(a.getAttribute('href').slice(1), { push: true, scroll: true });
@@ -5311,6 +5276,7 @@
   let xPins = null, xPinByKey = new Map();   // the sighting pins for the place being explored
   let xPinList = [];                         // the same pins' details, for the search box
   let xBirdPins = null, xBirdMarkers = [];   // one bird's other places ("See other places"), in green
+  let xRange = null;                         // a bird searched for across the world: the squares where it's recorded
   let exploreRegion = '';                    // the eBird region code being shown
   let exploreSource = null;                  // how eBird was asked about it: { region } or { near: { lat, lng, km } }
   let exploreArea = null;                    // its outline and its neighbours', to keep only sightings inside it
@@ -5619,6 +5585,7 @@
   const SEARCH_HINT = $('#explore-search').placeholder;
   function clearBirdPins() {
     if (xBirdPins) { xBirdPins.remove(); xBirdPins = null; }
+    if (xRange) { xRange.remove(); xRange = null; }
     xBirdMarkers = [];
   }
   const linksHtml = p => (p.personal ? '<p class="pin-personal">A birder\'s own eBird location, not a hotspot.</p>' : '') +
@@ -5776,20 +5743,82 @@
         if (around && around.ok && Array.isArray(around.places)) { reply = around; exploreSource = { near }; }
       }
       const { places } = speciesPlaces(reply);
-      const mine = current.d.lifers.find(l => l.i === sp.i);
-      // Nothing here: offer the bigger areas it's in (the state, then the country)
+      // Nothing here: offer the bigger areas it's in (the state, then the country, then the whole world)
       const parts = region.split('-'), wider = parts.slice(0, -1).map((_, k) => parts.slice(0, k + 1).join('-')).reverse();
-      out.innerHTML = '<div class="explore-bird-head">' + birdIcon(sp.sci, sp.family, sp.order, 56) + '<div><h3>' + birdButton(sp.sci, esc(sp.common)) + localNameHtml(sp.i) +
-          ' <span class="sci">' + esc(sp.sci) + '</span></h3><p class="explore-when">' +
-          (mine ? 'On your list since ' + esc(date(mine.date)) : 'Not on your list yet') + ' · in ' + esc(name) + '</p></div></div>' +
+      // In a card, as a family's birds are, not loose on the page
+      out.innerHTML = '<section class="explore-family explore-one kind-lifer">' + birdHead(sp, 'in ' + name) +
         (places.length ? placesListHtml(reply)
           : '<p>No reports of ' + esc(sp.common) + ' in ' + esc(name) + ' in the last ' + reply.days + ' days.' +
-            (wider.length ? ' Try a bigger area: ' + wider.map(c => '<button type="button" class="text-button" data-bird-in="' + esc(c) + '">' +
-              esc(inSentence(c)) + '</button>').join(' or ') + '.' : '') + '</p>');
+            ' Try a bigger area: ' + wider.map(c => '<button type="button" class="text-button" data-bird-in="' + esc(c) + '">' +
+              esc(inSentence(c)) + '</button>').concat('<button type="button" class="text-button" data-bird-world>the whole world</button>').join(' or ') + '.</p>') + '</section>';
       markPlaces(places, sp.common, css('--rust') || '#9a4a26', 7);
     } catch (err) {
       if (run !== exploreRun) return;
       out.innerHTML = '<p class="ai-note">Sorry, its sightings couldn\'t be fetched just now (' + esc(err.message) + ').</p>';
+    } finally {
+      if (run === exploreRun) $('#explore-loading').hidden = true;
+      redrawTrail();
+    }
+  }
+
+  // ---------- A bird searched for with the whole world showing ----------
+  // eBird gives recent sightings for a country or smaller, never the world at once. So the world answer is where the bird
+  // lives: its range from GBIF's eBird records (the fact file's range map, on this map), AviList's words, and the
+  // countries it's recorded in, each a button for that country's last 30 days.
+  /** The countries a range's squares are in, the one with most squares first (a square out at sea is in none). */
+  function countriesOfCells(cells, areas) {
+    const list = [...areas].filter(([cc]) => exploreRegions.countries.some(c => c[0] === cc)), count = new Map();
+    cells.forEach(c => {
+      const lat = (c.box.lat[0] + c.box.lat[1]) / 2, lng = (c.box.lon[0] + c.box.lon[1]) / 2;
+      const hit = list.find(([, a]) => inArea_(a, lat, lng));
+      if (hit) count.set(hit[0], (count.get(hit[0]) || 0) + 1);
+    });
+    return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([cc]) => cc);
+  }
+  const birdHead = (sp, where) => {
+    const mine = current.d.lifers.find(l => l.i === sp.i);
+    return '<div class="explore-bird-head">' + birdIcon(sp.sci, sp.family, sp.order, 56) + '<div><h3>' + birdButton(sp.sci, esc(sp.common)) + localNameHtml(sp.i) +
+      ' <span class="sci">' + esc(sp.sci) + '</span></h3><p class="explore-when">' +
+      (mine ? 'On your list since ' + esc(date(mine.date)) : 'Not on your list yet') + ' · ' + esc(where) + '</p></div></div>';
+  };
+  async function exploreBirdWorld(sp) {
+    const run = ++exploreRun, out = $('#explore-result');
+    goRun++;
+    clearTimeout(pickerTimer);
+    clearNearMe();
+    exploreRegion = ''; exploreArea = null; exploreSource = null; exploreBird = sp; exploreLast = null;
+    out.innerHTML = '<p class="working">Finding where ' + esc(sp.common) + ' lives…</p>' + skeleton('rows', 4);
+    clearPins();
+    $('#explore-loading').hidden = false;
+    await exploreMapWorld();                 // the whole world, before the range is drawn on it
+    if (run !== exploreRun) return;
+    try {
+      const [range, ranges, areas] = await Promise.all([loadRange(sp.sci).catch(() => ({ cells: [] })), loadRanges(), countryAreas()]);
+      if (run !== exploreRun) return;
+      const cells = (range.cells || []).filter(c => c.box), lives = (ranges || {})[sp.sci] || '';
+      const all = countriesOfCells(cells, areas), MOST = 30;
+      // Many countries (a Barn Swallow's are most of the world): the 30 with the most records, by name
+      const shown = all.slice(0, MOST).sort((a, b) => countryName(a).localeCompare(countryName(b)));
+      out.innerHTML = '<section class="explore-family explore-one kind-lifer">' + birdHead(sp, 'across the world') +
+        (lives ? '<p><strong>Where it lives:</strong> ' + esc(lives) + ' <span class="src">AviList</span></p>' : '') +
+        (shown.length
+          ? '<p>Recorded in ' + num(all.length) + ' ' + (all.length === 1 ? 'country' : 'countries') + ', shaded on the map. ' +
+              'eBird gives recent sightings one country at a time: choose one for the last 30 days.</p>' +
+            '<p class="explore-countries">' + shown.map(cc => '<button type="button" class="home-chip" data-bird-in="' + esc(cc) + '">' + esc(countryName(cc)) + '</button>').join('') + '</p>' +
+            (all.length > MOST ? '<p class="explore-when">The ' + MOST + ' with the most records. For the other ' + num(all.length - MOST) + ', choose a country on the map or in the menus, then search again.</p>' : '')
+          : '<p>No mapped records for it on GBIF. Choose a country on the map or in the menus, then search again, to ask eBird.</p>') +
+        (range.key ? '<p class="explore-when">Range from ' + (range.ebird ? 'eBird records' : 'records') + ', via <a href="https://www.gbif.org/species/' + range.key + '" target="_blank" rel="noopener">GBIF.org</a>.</p>' : '') +
+        '</section>';
+      if (xMap && cells.length) {
+        const fill = css('--green') || '#1b4332';
+        xRange = L.featureGroup(cells.map(c => L.rectangle([[c.box.lat[0], c.box.lon[0]], [c.box.lat[1], c.box.lon[1]]],
+          { pane: 'xcountries', className: 'x-range', color: fill, weight: 1, opacity: 0.5, fillColor: fill, fillOpacity: 0.45, interactive: false }))).addTo(xMap);
+        const b = xRange.getBounds();
+        if (b.isValid()) xMap.fitBounds(b, { padding: [20, 20], maxZoom: 5 });
+      }
+    } catch (err) {
+      if (run !== exploreRun) return;
+      out.innerHTML = '<p class="ai-note">Sorry, where it lives couldn\'t be fetched just now (' + esc(err.message) + ').</p>';
     } finally {
       if (run === exploreRun) $('#explore-loading').hidden = true;
       redrawTrail();
@@ -5827,6 +5856,7 @@
     if (more) { showOtherPlaces(more); return; }
     const wider = e.target.closest('[data-bird-in]');
     if (wider && exploreBird) { exploreGo(wider.dataset.birdIn, { bird: exploreBird, keepSearch: true }); return; }
+    if (e.target.closest('[data-bird-world]') && exploreBird) { exploreBirdWorld(exploreBird); return; }
     const bp = e.target.closest('[data-bpin]');
     // A 📍: up to its pin; on a phone, with a chip to come back down to this bird in the list
     if (bp) { const m = xBirdMarkers[Number(bp.dataset.bpin)]; if (m) { goToMarker(m); offerBack(bp.closest('li')); } return; }
@@ -5869,7 +5899,7 @@
       const n = exploreLast.nearMe;
       return { key: 'near:' + n.lat + ',' + n.lng, ask: { near: n }, name: 'near you', region: '' };
     }
-    const code = (exploreLast && exploreLast.scope) || pickerCode();
+    const code = (exploreLast && exploreLast.scope) || trailAt;      // the whole world: too many hotspots to offer
     if (!code) return null;
     const region = code.split('-').slice(0, 2).join('-');
     return { key: region, ask: { region }, name: inSentence(region), region };
@@ -5939,7 +5969,9 @@
     $('#explore-search').value = x.name;
     if (x.kind === 'pin') { showPin(x.key, ''); return; }
     if (x.kind === 'hotspot') { exploreHotspot(x); return; }
-    if (x.kind === 'bird') { exploreGo(pickerCode(), { bird: checklist.species[x.i], keepSearch: true }); return; }   // where it's been, in the area chosen
+    // A bird: where it's been, in the place the trail shows (the menus can still say an earlier place: after London,
+    // then World, they still say London, which is how a search for a flamingo used to look only in London)
+    if (x.kind === 'bird') { const sp = checklist.species[x.i]; if (trailAt) exploreGo(trailAt, { bird: sp, keepSearch: true }); else exploreBirdWorld(sp); return; }
     exploreGo(x.code, { keepSearch: true, toMap: true });
   }
   $('#explore-search').addEventListener('input', showSuggestions);
@@ -5958,10 +5990,12 @@
   });
 
   /** "World › United Kingdom › Scotland › Edinburgh": where you are, each step a way back up. */
+  let trailAt = '';                    // the place the trail shows ('' for the whole world): what a search covers
   function exploreTrail(code) {
+    trailAt = code || '';
     const parts = code ? code.split('-') : [];
     const steps = parts.map((_, n) => parts.slice(0, n + 1).join('-')).map(c => [c, c.length === 2 ? countryName(c) : regionName(c)]);
-    $('#explore-trail').innerHTML = (steps.length ? '<button type="button" class="text-button" data-xgo="world">World</button>' : '<span>Click a country, or search</span>') +
+    $('#explore-trail').innerHTML = (steps.length ? '<button type="button" class="text-button" data-xgo="world">World</button>' : '<strong>World</strong> <span>· click a country, or search</span>') +
       steps.map((s, i) => ' › ' + (i < steps.length - 1 ? '<button type="button" class="text-button" data-xgo="' + esc(s[0]) + '">' + esc(s[1]) + '</button>' : '<strong>' + esc(s[1]) + '</strong>')).join('');
   }
   $('#explore-trail').addEventListener('click', e => {

@@ -93,7 +93,10 @@
           '<span class="home-chip-label">Latest lifer</span><span class="home-lifer-name">' + esc(lifer.common) + '</span>' +
           '<span class="home-sub">' + esc(date(lifer.date)) + '</span></button>' +
           // The others from the 30 days before it: a way on to Latest lifers
-          (moreLifers ? '<button type="button" class="home-chip home-more-lifers" data-door-go="lifers-plate">+' + num(moreLifers) + ' more that month</button>' : '') + '</div>' : '') + '</div>', 'has-lifer') +
+          (moreLifers ? '<button type="button" class="home-chip home-more-lifers" data-door-go="lifers-plate">+' + num(moreLifers) + ' more that month</button>' : '') + '</div>' : '') + '</div>' +
+        // Its sections, each a way straight there (as Go birding's are): the door said what was inside only once you'd opened it
+        '<span class="home-chips home-sections">' + ((groupOf('count-plate') || { links: [] }).links.filter(a => !a.hidden).map(a =>
+          '<button type="button" class="home-chip" data-door-go="' + esc(a.getAttribute('href').slice(1)) + '">' + esc(a.textContent.trim()) + '</button>').join('')) + '</span>', 'has-lifer') +
       door('explore-plate', 'Go birding', '',
         (places.length
           ? '<span class="home-big">' + num(places.length) + '</span><span class="home-main">saved place' + (places.length === 1 ? '' : 's') + '</span>' +
@@ -108,55 +111,9 @@
           '<span>' + (fn.friends ? plural(fn.friends, 'friend', 'friends') + ': compare your lists' : 'Share your list with friends') + '</span></button>');
     renderToday();
   }
-  // ---------- A first-visit tour of Home: a pointer on each door in turn (and the tab bar on a phone), shown once ----------
-  // Next or Skip; Escape skips; going anywhere else ends it. Remembered in this browser, so it's only ever seen once.
-  const TOUR_KEY = 'lifelist.toured';
-  let tourEnd = null;
-  function homeTour() {
-    try { if (localStorage.getItem(TOUR_KEY)) return; } catch (e) { return; }
-    if (tourEnd || $('#home-plate').offsetParent === null) return;
-    const dlg = $('#names-dialog');
-    if (dlg && dlg.open) { dlg.addEventListener('close', () => setTimeout(homeTour, 400), { once: true }); return; }    // after Names to check
-    const door = id => $('#home-doors [data-door="' + id + '"]');
-    const steps = [
-      { el: () => door('count-plate'), title: 'Your birds', text: 'Your count, maps, lifers and trips.' },
-      { el: () => door('explore-plate'), title: 'Go birding', text: 'Find birds anywhere, and plan a trip.' },
-      { el: () => door('quiz-plate'), title: 'Play & share', text: 'Daily games, and your friends.' },
-    ];
-    if (matchMedia('(max-width: 759px)').matches) steps.push({ el: () => $('.tab-bar'), above: true, title: 'Getting around', text: 'These tabs take you back to where you left off.' });
-    else steps.push({ el: () => $('#home-plate h2'), title: 'Getting around', text: 'The buttons at the top move between sections. Home brings you back here.' });
-    let k = 0;
-    const clear = () => { document.querySelectorAll('.tour-tip').forEach(x => x.remove()); document.querySelectorAll('.tour-on').forEach(x => x.classList.remove('tour-on')); };
-    tourEnd = () => { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* shown again next time */ } clear(); document.removeEventListener('keydown', onKey); tourEnd = null; };
-    const onKey = e => { if (e.key === 'Escape') tourEnd(); };
-    document.addEventListener('keydown', onKey);
-    const show = () => {
-      clear();
-      const st = steps[k], el = st.el();
-      if (!el) { tourEnd(); return; }
-      el.classList.add('tour-on');
-      const tip = document.createElement('div');
-      tip.className = 'tour-tip' + (st.above ? ' above' : '');
-      tip.setAttribute('role', 'dialog');
-      tip.setAttribute('aria-label', 'A quick tour, ' + (k + 1) + ' of ' + steps.length);
-      tip.innerHTML = '<p><strong>' + esc(st.title) + '.</strong> ' + esc(st.text) + '</p><p class="tour-actions"><span class="tour-count">' + (k + 1) + ' of ' + steps.length + '</span>' +
-        (k < steps.length - 1 ? '<button type="button" class="text-button" data-tour="skip">Skip</button>' : '') +
-        '<button type="button" class="button small primary" data-tour="next">' + (k < steps.length - 1 ? 'Next' : 'Got it') + '</button></p>';
-      el.append(tip);
-      if (!st.above) el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-      tip.querySelector('[data-tour="next"]').focus({ preventScroll: true });
-    };
-    document.addEventListener('click', function onClick(e) {
-      const b = e.target.closest('[data-tour]');
-      if (!tourEnd) { document.removeEventListener('click', onClick, true); return; }
-      if (!b) return;
-      e.preventDefault(); e.stopPropagation();
-      if (b.dataset.tour === 'skip' || k === steps.length - 1) tourEnd(); else { k++; show(); }
-    }, true);
-    show();
-  }
-  /** Going anywhere but Home ends the tour (it isn't offered again). */
-  function endHomeTour() { if (tourEnd) tourEnd(); }
+  // There used to be a first-visit tour of Home here: it was taken out in the redesign (REDESIGN.md, block 1), as the doors explain themselves.
+  // Its one setting, remembering it had been seen, is tidied out of browsers that still have it.
+  try { localStorage.removeItem('lifelist.toured'); } catch (e) { /* no storage */ }
 
   $('#home-doors').addEventListener('click', e => {
     const sci = e.target.closest('[data-home-sci]'), place = e.target.closest('[data-home-place]'), game = e.target.closest('[data-today]');
@@ -180,7 +137,6 @@
       chooseSubTab($('#games-tabs'), game.dataset.today);
       return;
     }
-    if (e.target.closest('.tour-tip')) return;                 // the tour's own words: not a way through the door
     const direct = e.target.closest('[data-door-go]');
     if (direct) { showSection(direct.dataset.doorGo, { push: true, scroll: true }); return; }
     // The door's name, or anywhere else on it: its group, at the section you were last on there

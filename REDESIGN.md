@@ -192,6 +192,8 @@ Open question for Ben, who offered to help.
 
 ### Block 1: Fixes
 
+**Done** (branch `block-1-fixes`). One thing turned out differently: eBird gives recent sightings for a country or smaller, never the whole world at once. So a bird searched for at World shows where it lives instead: its range from GBIF's eBird records shaded on the map, AviList's description, and the countries it's recorded in. Each country is a button for that country's last 30 days.
+
 | Change | Done means |
 |---|---|
 | Remove the first-visit tour | No tour on a first visit. Its code, styles and the `lifelist.toured` setting are gone. |
