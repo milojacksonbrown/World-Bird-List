@@ -188,6 +188,10 @@
   function sectionShown(id) {
     const holder = holderOf(id);
     holder.classList.remove('section-in'); void holder.offsetWidth; holder.classList.add('section-in');   // a gentle fade in
+    // It rises 6 px as it fades in, and the route below is drawn on the first frame, from where it is then: draw it
+    // again once it has settled, or the route round the title keeps a kink 6 px out of place until something redraws it
+    const settled = e => { if (e.target !== holder) return; holder.removeEventListener('animationend', settled); redrawTrail(); };
+    holder.addEventListener('animationend', settled);
     requestAnimationFrame(() => {
       if (id === 'world-plate' && typeof map !== 'undefined' && map) map.invalidateSize();
       if (id === 'day-plate' && dayMap) dayMap.invalidateSize();
@@ -254,7 +258,7 @@
 
 
   // ---------- Tabs inside a section (Through the years, Families, Compare): one panel at a time, remembered ----------
-  // <div class="sub-tabs" role="tablist" data-remember="lifelist.tab.x"><button role="tab" data-tab="a" aria-controls="panel-a">…
+  // <div class="switch sub-tabs" role="tablist" data-remember="lifelist.tab.x"><button role="tab" data-tab="a" aria-controls="panel-a">…
   // A panel's tab says when it's chosen (a "subtab" event on the tab list), so it can be drawn only when it's looked at.
   function chooseSubTab(list, name, focus) {
     const tabs = [...list.querySelectorAll('[role="tab"]')];

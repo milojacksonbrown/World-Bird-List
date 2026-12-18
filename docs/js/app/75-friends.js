@@ -798,7 +798,7 @@
     box.hidden = false;
     box.innerHTML = '<div class="friend-board-head"><h3>You and your friends</h3><button type="button" class="text-button" data-friends-refresh>Refresh</button></div>' +
       '<div class="milestone-filter board-metrics" role="group" aria-label="Rank by">' + METRICS.map(([k, label]) =>
-        '<button type="button" class="milestone-chip" data-metric="' + k + '" aria-pressed="' + (boardMetric === k) + '">' + esc(label) + '</button>').join('') + '</div>' +
+        '<button type="button" class="chip milestone-chip" data-metric="' + k + '" aria-pressed="' + (boardMetric === k) + '">' + esc(label) + '</button>').join('') + '</div>' +
       '<ol class="friend-ranks">' + rows.map(r => {
         const m = r.m, place = m ? ++rank : null;
         const lk = lookOf(r);
@@ -935,7 +935,7 @@
     const box = $('#friend-plan'), friends = readStore(FRIENDS_KEY, []).filter(f => readFriend(f.code));
     box.hidden = !current || !friends.length;
     box.innerHTML = box.hidden ? '' : '<h3>Plan a trip together</h3><p class="ai-note">Pick a friend, then a place in Find birds, to see what would be new for either of you.</p>' +
-      '<div class="milestone-filter">' + friends.map(f => { const r = readFriend(f.code); return '<button type="button" class="milestone-chip" style="--accent:' + lookOf(r).hex + '" data-plan-with="' + esc(f.code) + '">' +
+      '<div class="milestone-filter">' + friends.map(f => { const r = readFriend(f.code); return '<button type="button" class="chip milestone-chip" style="--accent:' + lookOf(r).hex + '" data-plan-with="' + esc(f.code) + '">' +
         avatar(lookOf(r), 18, r.friend.name) + 'With ' + esc(r.friend.name) + '</button>'; }).join('') + '</div>';
   }
 
@@ -974,8 +974,8 @@
   }
   function wantsEditor(my) {
     return '<div class="wants-editor"><div class="milestone-filter" role="group" aria-label="Choosing">' +
-      '<button type="button" class="milestone-chip kind-lifer" data-wants-target="bogey" aria-pressed="' + (wantsTarget === 'bogey') + '">Bogey bird</button>' +
-      '<button type="button" class="milestone-chip kind-species" data-wants-target="list" aria-pressed="' + (wantsTarget === 'list') + '">Most wanted (' + my.list.length + ' of 5)</button></div>' +
+      '<button type="button" class="chip milestone-chip kind-lifer" data-wants-target="bogey" aria-pressed="' + (wantsTarget === 'bogey') + '">Bogey bird</button>' +
+      '<button type="button" class="chip milestone-chip kind-species" data-wants-target="list" aria-pressed="' + (wantsTarget === 'list') + '">Most wanted (' + my.list.length + ' of 5)</button></div>' +
       '<input type="search" class="code-search wants-search" placeholder="Search for a bird, e.g. Wallcreeper" autocomplete="off" aria-label="Search for a bird">' +
       '<div class="code-birds wants-results"></div>' +
       (my.bogey || my.list.length ? '<p class="ai-note">Tap one of yours above to remove it.</p>' : '') +
@@ -1161,7 +1161,7 @@
     const friends = readStore(FRIENDS_KEY, []).filter(f => readFriend(f.code));
     box.innerHTML = '<p class="ai-note">Shared with your friends.</p>' + (friends.length ? '<div class="quiz-challenge" data-quiz-id="' + saved.id + '">' +
       '<p class="quiz-friends-head">Challenge a friend to the same quiz</p><div class="milestone-filter">' +
-      friends.map(f => { const r = readFriend(f.code); return '<button type="button" class="milestone-chip" style="--accent:' + lookOf(r).hex + '" data-challenge="' + esc(f.code) + '" aria-pressed="false">' +
+      friends.map(f => { const r = readFriend(f.code); return '<button type="button" class="chip milestone-chip" style="--accent:' + lookOf(r).hex + '" data-challenge="' + esc(f.code) + '" aria-pressed="false">' +
         avatar(lookOf(r), 18, r.friend.name) + esc(r.friend.name) + '</button>'; }).join('') + '</div>' +
       '<p><button type="button" class="button small primary" data-challenge-send>Send the challenge</button></p></div>' : '');
     box.dataset.rec = JSON.stringify(rec);
@@ -1212,10 +1212,10 @@
       ['country', 'Countries', counts.country, 'kind-place']];
     box.innerHTML = '<h3>Your friends\' milestones</h3><div class="feed-filters">' +
       '<span class="feed-label" aria-hidden="true">Show</span><div class="milestone-filter" role="group" aria-label="Show milestones for">' + FILTERS.filter(([k, , n]) => k === 'all' || n).map(([k, label, n, cls]) =>
-        '<button type="button" class="milestone-chip ' + cls + '" data-fkind="' + k + '" aria-pressed="' + (feedKind === k) + '">' + esc(label) + ' <span>' + num(n) + '</span></button>').join('') + '</div>' +
+        '<button type="button" class="chip milestone-chip ' + cls + '" data-fkind="' + k + '" aria-pressed="' + (feedKind === k) + '">' + esc(label) + ' <span>' + num(n) + '</span></button>').join('') + '</div>' +
       (people.length > 1 ? '<span class="feed-label" aria-hidden="true">Whose</span><div class="milestone-filter feed-people" role="group" aria-label="Show milestones of">' +
-        '<button type="button" class="milestone-chip" data-fwho="" aria-pressed="' + !feedWho + '">Everyone</button>' +
-        people.map(([w, lk]) => '<button type="button" class="milestone-chip" style="--accent:' + lk.hex + '" data-fwho="' + esc(w) + '" aria-pressed="' + (feedWho === w) + '">' + avatar(lk, 18, w) + esc(w) + '</button>').join('') + '</div>' : '') +
+        '<button type="button" class="chip milestone-chip" data-fwho="" aria-pressed="' + !feedWho + '">Everyone</button>' +
+        people.map(([w, lk]) => '<button type="button" class="chip milestone-chip" style="--accent:' + lk.hex + '" data-fwho="' + esc(w) + '" aria-pressed="' + (feedWho === w) + '">' + avatar(lk, 18, w) + esc(w) + '</button>').join('') + '</div>' : '') +
       '</div>' +
       '<ol class="milestone-list">' + shown.map(m => {
         const sp = m.i !== undefined && checklist.species[m.i];

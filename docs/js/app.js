@@ -531,7 +531,7 @@
       const gaps = familyGaps_(d.lifers, checklist, mine), near = gaps.filter(g => g.near.length).length;
       const have = familyProgress_(d.lifers, checklist), complete = have.filter(f => f.seen === f.total).length;
       const shown = gapsAll ? gaps : gaps.slice(0, GAPS_FIRST), shownHave = famsAll ? have : have.slice(0, GAPS_FIRST);
-      box.innerHTML = '<div class="sub-tabs" role="tablist" aria-label="Families" data-remember="lifelist.tab.families">' +
+      box.innerHTML = '<div class="switch sub-tabs" role="tablist" aria-label="Families" data-remember="lifelist.tab.families">' +
           '<button type="button" role="tab" id="fam-tab-have" data-tab="have" aria-controls="fam-have">Your families <span class="tab-count">' + num(have.length) + '</span></button>' +
           '<button type="button" role="tab" id="fam-tab-gaps" data-tab="gaps" aria-controls="fam-gaps">Not seen yet <span class="tab-count">' + num(gaps.length) + '</span></button>' +
           '<button type="button" role="tab" id="fam-tab-wheel" data-tab="wheel" aria-controls="fam-wheel">Bird wheel</button></div>' +
@@ -669,7 +669,7 @@
       ['country', 'Countries', counts.country, 'kind-place']];
     box.innerHTML = '<div class="milestones-top"><h2 class="milestones-head">Milestones <span>' + num(list.length) + ' so far</span></h2>' +
       '<div class="milestone-filter" role="group" aria-label="Show milestones for">' + FILTERS.filter(([k, , n]) => k === 'all' || n).map(([k, label, n, cls]) =>
-        '<button type="button" class="milestone-chip ' + cls + '" data-mkind="' + k + '" aria-pressed="' + (milestonesKind === k) + '">' + esc(label) + ' <span>' + num(n) + '</span></button>').join('') +
+        '<button type="button" class="chip milestone-chip ' + cls + '" data-mkind="' + k + '" aria-pressed="' + (milestonesKind === k) + '">' + esc(label) + ' <span>' + num(n) + '</span></button>').join('') +
       '</div></div>' + nextUp(d) + '<ol class="milestone-list">' + shown.map(card).join('') + '</ol>' +
       (milestonesKind === 'all' && picked.length > 6 ? '<button type="button" class="text-button milestones-more">' + (milestonesAll ? 'Show the latest only' : 'Show all ' + num(picked.length)) + '</button>' : '');
     // New since the last visit? (Only for your own files, and not the first time: then everything would be "new")
@@ -1062,8 +1062,8 @@
         '<button type="button" class="button small share-button" data-day-act="image">' + SHARE_ICON + 'Share trip</button></div>' +
       '<div class="day-story-box">' + story + '</div>' +
       // On wide screens the route stays in view beside the birds as they scroll (styles.css)
-      '<div class="day-split"><figure class="day-route"><figcaption>The route <span class="day-base" role="group" aria-label="Under the route">' +
-        ['map', 'satellite'].map(b => '<button type="button" class="text-button" data-base="' + b + '" aria-pressed="' + (dayBase === b) + '">' + (b === 'map' ? 'Map' : 'Satellite') + '</button>').join('') +
+      '<div class="day-split"><figure class="day-route"><figcaption>The route <span class="switch day-base" role="group" aria-label="Under the route">' +
+        ['map', 'satellite'].map(b => '<button type="button" data-base="' + b + '" aria-pressed="' + (dayBase === b) + '">' + (b === 'map' ? 'Map' : 'Satellite') + '</button>').join('') +
         '</span></figcaption><div id="day-map" class="day-map"></div>' +
         '<p class="map-hint">Stops are numbered in the order you visited them and joined by straight lines (eBird\'s export has no GPS tracks). ' +
         'Click a stop for its list' + (t.untimed ? '; ' + num(t.untimed) + ' list' + (t.untimed === 1 ? ' has' : 's have') + ' no start time, so ' + (t.untimed === 1 ? 'it comes' : 'they come') + ' last in ' + (t.days > 1 ? 'their day' : 'the day') : '') + '.</p></figure>' +
@@ -1072,7 +1072,7 @@
         (stop !== undefined ? '<button type="button" class="text-button" data-stop="' + stop + '">' + esc(text) + '</button>' : '<span>' + esc(text) + '</span>') + '</div>').join('') + '</div>' +
       '<div class="day-sub-row"><h4 class="day-sub">Everything you saw <span>' + (t.lifers ? 'Lifers have a gold ring. ' : '') + 'Click a bird for its fact file.</span></h4>' +
         // All birds, or just the lifers (the same switch as the stickers' at the top of the page)
-        (t.lifers ? '<div class="mode-switch day-wall-switch" role="radiogroup" aria-label="Show in the sticker wall" data-mode="' + (wallMode === 'lifers' ? 'lifers' : 'all') + '">' +
+        (t.lifers ? '<div class="switch mode-switch day-wall-switch" role="radiogroup" aria-label="Show in the sticker wall" data-mode="' + (wallMode === 'lifers' ? 'lifers' : 'all') + '">' +
           '<button type="button" role="radio" data-mode="lifers" aria-checked="' + (wallMode === 'lifers') + '" tabindex="' + (wallMode === 'lifers' ? 0 : -1) + '">Lifers (' + num(t.lifers) + ')</button>' +
           '<button type="button" role="radio" data-mode="all" aria-checked="' + (wallMode !== 'lifers') + '" tabindex="' + (wallMode !== 'lifers' ? 0 : -1) + '">All birds (' + num(t.species) + ')</button></div>' : '') +
       '</div>' +
@@ -3121,6 +3121,10 @@
   function sectionShown(id) {
     const holder = holderOf(id);
     holder.classList.remove('section-in'); void holder.offsetWidth; holder.classList.add('section-in');   // a gentle fade in
+    // It rises 6 px as it fades in, and the route below is drawn on the first frame, from where it is then: draw it
+    // again once it has settled, or the route round the title keeps a kink 6 px out of place until something redraws it
+    const settled = e => { if (e.target !== holder) return; holder.removeEventListener('animationend', settled); redrawTrail(); };
+    holder.addEventListener('animationend', settled);
     requestAnimationFrame(() => {
       if (id === 'world-plate' && typeof map !== 'undefined' && map) map.invalidateSize();
       if (id === 'day-plate' && dayMap) dayMap.invalidateSize();
@@ -3187,7 +3191,7 @@
 
 
   // ---------- Tabs inside a section (Through the years, Families, Compare): one panel at a time, remembered ----------
-  // <div class="sub-tabs" role="tablist" data-remember="lifelist.tab.x"><button role="tab" data-tab="a" aria-controls="panel-a">…
+  // <div class="switch sub-tabs" role="tablist" data-remember="lifelist.tab.x"><button role="tab" data-tab="a" aria-controls="panel-a">…
   // A panel's tab says when it's chosen (a "subtab" event on the tab list), so it can be drawn only when it's looked at.
   function chooseSubTab(list, name, focus) {
     const tabs = [...list.querySelectorAll('[role="tab"]')];
@@ -6264,7 +6268,7 @@
         (rare && shown ? '<p class="ai-note">Birds eBird flags as unusual for the place or time of year. Many aren\'t confirmed yet.</p>' : '') +
         (exploreSource.near && !nearMe && !spot ? '<p class="ai-note">eBird files ' + esc(name) + '\'s sightings under a neighbouring area, so these are the ones within its boundary.</p>' : '') +
         // Around me: nearest first (or by family), both drawn, the switch shows one
-        (nearMe && r.families.length ? '<div class="mode-switch explore-nearsort" role="radiogroup" aria-label="Order">' +
+        (nearMe && r.families.length ? '<div class="switch mode-switch explore-nearsort" role="radiogroup" aria-label="Order">' +
           '<button type="button" role="radio" data-nearsort="near">Nearest first</button><button type="button" role="radio" data-nearsort="family">By family</button></div>' : '') +
         (nearMe && r.families.length ? '<section class="explore-family explore-nearest kind-' + (rare ? 'species' : 'lifer') + '"><h3>Nearest first</h3><ul>' +
           r.families.flatMap(f => f.birds).map(b => ({ b, km: kmFromYou(b) })).sort((x, y) => (x.km === null ? 1e9 : x.km) - (y.km === null ? 1e9 : y.km))
@@ -7298,7 +7302,7 @@
     box.hidden = false;
     box.innerHTML = '<div class="friend-board-head"><h3>You and your friends</h3><button type="button" class="text-button" data-friends-refresh>Refresh</button></div>' +
       '<div class="milestone-filter board-metrics" role="group" aria-label="Rank by">' + METRICS.map(([k, label]) =>
-        '<button type="button" class="milestone-chip" data-metric="' + k + '" aria-pressed="' + (boardMetric === k) + '">' + esc(label) + '</button>').join('') + '</div>' +
+        '<button type="button" class="chip milestone-chip" data-metric="' + k + '" aria-pressed="' + (boardMetric === k) + '">' + esc(label) + '</button>').join('') + '</div>' +
       '<ol class="friend-ranks">' + rows.map(r => {
         const m = r.m, place = m ? ++rank : null;
         const lk = lookOf(r);
@@ -7435,7 +7439,7 @@
     const box = $('#friend-plan'), friends = readStore(FRIENDS_KEY, []).filter(f => readFriend(f.code));
     box.hidden = !current || !friends.length;
     box.innerHTML = box.hidden ? '' : '<h3>Plan a trip together</h3><p class="ai-note">Pick a friend, then a place in Find birds, to see what would be new for either of you.</p>' +
-      '<div class="milestone-filter">' + friends.map(f => { const r = readFriend(f.code); return '<button type="button" class="milestone-chip" style="--accent:' + lookOf(r).hex + '" data-plan-with="' + esc(f.code) + '">' +
+      '<div class="milestone-filter">' + friends.map(f => { const r = readFriend(f.code); return '<button type="button" class="chip milestone-chip" style="--accent:' + lookOf(r).hex + '" data-plan-with="' + esc(f.code) + '">' +
         avatar(lookOf(r), 18, r.friend.name) + 'With ' + esc(r.friend.name) + '</button>'; }).join('') + '</div>';
   }
 
@@ -7474,8 +7478,8 @@
   }
   function wantsEditor(my) {
     return '<div class="wants-editor"><div class="milestone-filter" role="group" aria-label="Choosing">' +
-      '<button type="button" class="milestone-chip kind-lifer" data-wants-target="bogey" aria-pressed="' + (wantsTarget === 'bogey') + '">Bogey bird</button>' +
-      '<button type="button" class="milestone-chip kind-species" data-wants-target="list" aria-pressed="' + (wantsTarget === 'list') + '">Most wanted (' + my.list.length + ' of 5)</button></div>' +
+      '<button type="button" class="chip milestone-chip kind-lifer" data-wants-target="bogey" aria-pressed="' + (wantsTarget === 'bogey') + '">Bogey bird</button>' +
+      '<button type="button" class="chip milestone-chip kind-species" data-wants-target="list" aria-pressed="' + (wantsTarget === 'list') + '">Most wanted (' + my.list.length + ' of 5)</button></div>' +
       '<input type="search" class="code-search wants-search" placeholder="Search for a bird, e.g. Wallcreeper" autocomplete="off" aria-label="Search for a bird">' +
       '<div class="code-birds wants-results"></div>' +
       (my.bogey || my.list.length ? '<p class="ai-note">Tap one of yours above to remove it.</p>' : '') +
@@ -7661,7 +7665,7 @@
     const friends = readStore(FRIENDS_KEY, []).filter(f => readFriend(f.code));
     box.innerHTML = '<p class="ai-note">Shared with your friends.</p>' + (friends.length ? '<div class="quiz-challenge" data-quiz-id="' + saved.id + '">' +
       '<p class="quiz-friends-head">Challenge a friend to the same quiz</p><div class="milestone-filter">' +
-      friends.map(f => { const r = readFriend(f.code); return '<button type="button" class="milestone-chip" style="--accent:' + lookOf(r).hex + '" data-challenge="' + esc(f.code) + '" aria-pressed="false">' +
+      friends.map(f => { const r = readFriend(f.code); return '<button type="button" class="chip milestone-chip" style="--accent:' + lookOf(r).hex + '" data-challenge="' + esc(f.code) + '" aria-pressed="false">' +
         avatar(lookOf(r), 18, r.friend.name) + esc(r.friend.name) + '</button>'; }).join('') + '</div>' +
       '<p><button type="button" class="button small primary" data-challenge-send>Send the challenge</button></p></div>' : '');
     box.dataset.rec = JSON.stringify(rec);
@@ -7712,10 +7716,10 @@
       ['country', 'Countries', counts.country, 'kind-place']];
     box.innerHTML = '<h3>Your friends\' milestones</h3><div class="feed-filters">' +
       '<span class="feed-label" aria-hidden="true">Show</span><div class="milestone-filter" role="group" aria-label="Show milestones for">' + FILTERS.filter(([k, , n]) => k === 'all' || n).map(([k, label, n, cls]) =>
-        '<button type="button" class="milestone-chip ' + cls + '" data-fkind="' + k + '" aria-pressed="' + (feedKind === k) + '">' + esc(label) + ' <span>' + num(n) + '</span></button>').join('') + '</div>' +
+        '<button type="button" class="chip milestone-chip ' + cls + '" data-fkind="' + k + '" aria-pressed="' + (feedKind === k) + '">' + esc(label) + ' <span>' + num(n) + '</span></button>').join('') + '</div>' +
       (people.length > 1 ? '<span class="feed-label" aria-hidden="true">Whose</span><div class="milestone-filter feed-people" role="group" aria-label="Show milestones of">' +
-        '<button type="button" class="milestone-chip" data-fwho="" aria-pressed="' + !feedWho + '">Everyone</button>' +
-        people.map(([w, lk]) => '<button type="button" class="milestone-chip" style="--accent:' + lk.hex + '" data-fwho="' + esc(w) + '" aria-pressed="' + (feedWho === w) + '">' + avatar(lk, 18, w) + esc(w) + '</button>').join('') + '</div>' : '') +
+        '<button type="button" class="chip milestone-chip" data-fwho="" aria-pressed="' + !feedWho + '">Everyone</button>' +
+        people.map(([w, lk]) => '<button type="button" class="chip milestone-chip" style="--accent:' + lk.hex + '" data-fwho="' + esc(w) + '" aria-pressed="' + (feedWho === w) + '">' + avatar(lk, 18, w) + esc(w) + '</button>').join('') + '</div>' : '') +
       '</div>' +
       '<ol class="milestone-list">' + shown.map(m => {
         const sp = m.i !== undefined && checklist.species[m.i];
@@ -9255,7 +9259,7 @@
       // Your threatened birds, most at risk first
       // (a switch: the threatened ones, or the Near Threatened, the next step down the list)
       (n || s.nearThreatened.length ? (() => { const nt = statusShow === 'near' && s.nearThreatened.length ? s.nearThreatened : s.threatened; return '<div class="status-birds-top"><h3 class="status-head">Your birds most at risk</h3>' +
-        '<div class="mode-switch status-switch" role="radiogroup" aria-label="Which birds to show" data-mode="' + (statusShow === 'near' ? 'near' : 'threatened') + '">' +
+        '<div class="switch mode-switch status-switch" role="radiogroup" aria-label="Which birds to show" data-mode="' + (statusShow === 'near' ? 'near' : 'threatened') + '">' +
         '<button type="button" role="radio" data-status-show="threatened" aria-checked="' + (statusShow !== 'near') + '">Threatened <span>' + num(n) + '</span></button>' +
         '<button type="button" role="radio" data-status-show="near" aria-checked="' + (statusShow === 'near') + '">Near Threatened <span>' + num(s.nearThreatened.length) + '</span></button></div></div>' +
         (nt.length ? '' : '<p class="ai-note">None on your list.</p>') + '<ul class="status-birds">' + (statusAll ? nt : nt.slice(0, STATUS_FIRST)).map(t => {
@@ -9545,7 +9549,10 @@
     }
     const birds = scatterPick.birds;
     const main = $('main').getBoundingClientRect(), top = $('.masthead').getBoundingClientRect().top + scrollY;
-    const headBottom = $('#dashboard').getBoundingClientRect().top + scrollY;
+    // Where the sections start: the foot of the title area, which is the same on every page. (Not the top of
+    // #dashboard: a section's own top margin can show through it, a few px different on Home, and that was enough
+    // to nudge the stickers beside the title each time you went Home and back.)
+    const headBottom = $('#dashboard').hidden ? $('#dashboard').getBoundingClientRect().top + scrollY : $('.masthead').getBoundingClientRect().bottom + scrollY;
     const footTop = $('.colophon').getBoundingClientRect().top + scrollY;
     const pageBottom = document.documentElement.scrollHeight;
     const left = main.left + 16, right = main.right - 16, width = document.documentElement.clientWidth;

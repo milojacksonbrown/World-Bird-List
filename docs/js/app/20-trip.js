@@ -300,8 +300,8 @@
         '<button type="button" class="button small share-button" data-day-act="image">' + SHARE_ICON + 'Share trip</button></div>' +
       '<div class="day-story-box">' + story + '</div>' +
       // On wide screens the route stays in view beside the birds as they scroll (styles.css)
-      '<div class="day-split"><figure class="day-route"><figcaption>The route <span class="day-base" role="group" aria-label="Under the route">' +
-        ['map', 'satellite'].map(b => '<button type="button" class="text-button" data-base="' + b + '" aria-pressed="' + (dayBase === b) + '">' + (b === 'map' ? 'Map' : 'Satellite') + '</button>').join('') +
+      '<div class="day-split"><figure class="day-route"><figcaption>The route <span class="switch day-base" role="group" aria-label="Under the route">' +
+        ['map', 'satellite'].map(b => '<button type="button" data-base="' + b + '" aria-pressed="' + (dayBase === b) + '">' + (b === 'map' ? 'Map' : 'Satellite') + '</button>').join('') +
         '</span></figcaption><div id="day-map" class="day-map"></div>' +
         '<p class="map-hint">Stops are numbered in the order you visited them and joined by straight lines (eBird\'s export has no GPS tracks). ' +
         'Click a stop for its list' + (t.untimed ? '; ' + num(t.untimed) + ' list' + (t.untimed === 1 ? ' has' : 's have') + ' no start time, so ' + (t.untimed === 1 ? 'it comes' : 'they come') + ' last in ' + (t.days > 1 ? 'their day' : 'the day') : '') + '.</p></figure>' +
@@ -310,7 +310,7 @@
         (stop !== undefined ? '<button type="button" class="text-button" data-stop="' + stop + '">' + esc(text) + '</button>' : '<span>' + esc(text) + '</span>') + '</div>').join('') + '</div>' +
       '<div class="day-sub-row"><h4 class="day-sub">Everything you saw <span>' + (t.lifers ? 'Lifers have a gold ring. ' : '') + 'Click a bird for its fact file.</span></h4>' +
         // All birds, or just the lifers (the same switch as the stickers' at the top of the page)
-        (t.lifers ? '<div class="mode-switch day-wall-switch" role="radiogroup" aria-label="Show in the sticker wall" data-mode="' + (wallMode === 'lifers' ? 'lifers' : 'all') + '">' +
+        (t.lifers ? '<div class="switch mode-switch day-wall-switch" role="radiogroup" aria-label="Show in the sticker wall" data-mode="' + (wallMode === 'lifers' ? 'lifers' : 'all') + '">' +
           '<button type="button" role="radio" data-mode="lifers" aria-checked="' + (wallMode === 'lifers') + '" tabindex="' + (wallMode === 'lifers' ? 0 : -1) + '">Lifers (' + num(t.lifers) + ')</button>' +
           '<button type="button" role="radio" data-mode="all" aria-checked="' + (wallMode !== 'lifers') + '" tabindex="' + (wallMode !== 'lifers' ? 0 : -1) + '">All birds (' + num(t.species) + ')</button></div>' : '') +
       '</div>' +

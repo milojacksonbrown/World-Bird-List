@@ -113,7 +113,7 @@
     <!-- Which birds the stickers around the page show, and a shuffle (app.js; wide screens only) -->
     <div id="sticker-controls" class="sticker-controls" hidden>
       <span id="sticker-mode-label">Stickers of</span>
-      <div class="mode-switch" role="radiogroup" aria-labelledby="sticker-mode-label" data-mode="lifers">
+      <div class="switch mode-switch" role="radiogroup" aria-labelledby="sticker-mode-label" data-mode="lifers">
         <button type="button" role="radio" aria-checked="true" data-mode="lifers">Your lifers</button>
         <button type="button" role="radio" aria-checked="false" data-mode="all" tabindex="-1">All birds</button>
       </div>
@@ -231,7 +231,7 @@
       <!-- On this day in earlier years: days out and lifers on today's date (app.js: renderOnThisDay) -->
       <section id="on-this-day" class="on-this-day kind-time" aria-labelledby="on-this-day-title" hidden></section>
       <!-- Three tabs, one shown at a time (app.js: 50-navigation, sub-tabs) -->
-      <div id="years-tabs" class="sub-tabs" role="tablist" aria-label="Through the years" data-remember="lifelist.tab.years">
+      <div id="years-tabs" class="switch sub-tabs" role="tablist" aria-label="Through the years" data-remember="lifelist.tab.years">
         <button type="button" role="tab" id="years-tab-charts" data-tab="charts" aria-controls="years-charts">Charts</button>
         <button type="button" role="tab" id="years-tab-calendar" data-tab="calendar" aria-controls="years-calendar">Calendar</button>
         <button type="button" role="tab" id="years-tab-year" data-tab="year" aria-controls="year-in-birds">Year in birds</button>
@@ -239,7 +239,7 @@
       <div id="years-charts" role="tabpanel" aria-labelledby="years-tab-charts">
       <div class="years-tools">
         <p class="caption">Months add all your years together. The line on All species is how many checklists you did.</p>
-        <div class="mode-switch years-switch" role="radiogroup" aria-label="Which charts to show" data-mode="lifers">
+        <div class="switch mode-switch years-switch" role="radiogroup" aria-label="Which charts to show" data-mode="lifers">
           <button type="button" role="radio" data-ymode="lifers" aria-checked="true" tabindex="0">Lifers</button>
           <button type="button" role="radio" data-ymode="all" aria-checked="false" tabindex="-1">All species</button>
         </div>
@@ -309,7 +309,7 @@
           <ul id="explore-suggest" class="explore-suggest" role="listbox" aria-label="Matching places" hidden></ul>
         </div>
         <div class="explore-tools">
-          <div class="mode-switch explore-mode" role="radiogroup" aria-label="Which birds to show" data-mode="new">
+          <div class="switch mode-switch explore-mode" role="radiogroup" aria-label="Which birds to show" data-mode="new">
             <button type="button" role="radio" data-xmode="new" aria-checked="true" tabindex="0">New for you</button>
             <button type="button" role="radio" data-xmode="rare" aria-checked="false" tabindex="-1">Rarities</button>
           </div>
@@ -334,9 +334,9 @@
       <!-- On wide screens the map stays in view beside the list as it scrolls (styles.css) -->
       <div class="explore-split">
         <div class="explore-mapcol">
-          <div class="explore-base" role="group" aria-label="Under the map">
-            <button type="button" class="text-button" data-xbase="map" aria-pressed="true">Map</button>
-            <button type="button" class="text-button" data-xbase="satellite" aria-pressed="false">Satellite</button>
+          <div class="switch explore-base" role="group" aria-label="Under the map">
+            <button type="button" data-xbase="map" aria-pressed="true">Map</button>
+            <button type="button" data-xbase="satellite" aria-pressed="false">Satellite</button>
           </div>
           <div id="explore-map" class="explore-map" role="region" aria-label="World map for choosing a place to explore. The place menus above do the same."></div>
           <!-- The map's key: what a pin and a numbered circle are -->
@@ -411,7 +411,7 @@
       </div>
       <div id="fbox-compare" class="fbox" role="tabpanel" aria-labelledby="fbox-tab-compare" hidden>
         <!-- One friend's list beside yours, or every friend's for one place (app.js: 75-friends) -->
-        <div id="compare-tabs" class="sub-tabs" role="tablist" aria-label="Compare" data-remember="lifelist.tab.compare">
+        <div id="compare-tabs" class="switch sub-tabs" role="tablist" aria-label="Compare" data-remember="lifelist.tab.compare">
           <button type="button" role="tab" id="cmp-tab-one" data-tab="one" aria-controls="cmp-one">One friend</button>
           <button type="button" role="tab" id="cmp-tab-place" data-tab="place" aria-controls="cmp-place">By place</button>
         </div>
@@ -627,7 +627,7 @@
       <img id="share-img" class="share-img" alt="">
       <div class="share-edit">
         <!-- The editor in three tabs, so it fits without scrolling (app.js: share tabs) -->
-        <div class="share-tabs" role="tablist" aria-label="Edit the card">
+        <div class="switch share-tabs" role="tablist" aria-label="Edit the card">
           <button type="button" role="tab" id="share-tab-layout" aria-controls="share-panel-layout" aria-selected="true">Layout</button>
           <button type="button" role="tab" id="share-tab-words" aria-controls="share-panel-words" aria-selected="false" tabindex="-1">Words</button>
           <button type="button" role="tab" id="share-tab-birds" aria-controls="share-panel-birds" aria-selected="false" tabindex="-1">Birds</button>
@@ -635,7 +635,7 @@
         <div class="share-panel" id="share-panel-layout" role="tabpanel" aria-labelledby="share-tab-layout">
           <p class="share-field" id="share-format-label">Format</p>
           <div class="share-format-row">
-            <div class="mode-switch share-format" role="radiogroup" aria-labelledby="share-format-label" data-mode="phone">
+            <div class="switch mode-switch share-format" role="radiogroup" aria-labelledby="share-format-label" data-mode="phone">
               <button type="button" role="radio" aria-checked="true" data-format="phone">Phone</button>
               <button type="button" role="radio" aria-checked="false" data-format="poster" tabindex="-1">Poster</button>
             </div>

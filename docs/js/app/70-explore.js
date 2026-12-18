@@ -1025,7 +1025,7 @@
         (rare && shown ? '<p class="ai-note">Birds eBird flags as unusual for the place or time of year. Many aren\'t confirmed yet.</p>' : '') +
         (exploreSource.near && !nearMe && !spot ? '<p class="ai-note">eBird files ' + esc(name) + '\'s sightings under a neighbouring area, so these are the ones within its boundary.</p>' : '') +
         // Around me: nearest first (or by family), both drawn, the switch shows one
-        (nearMe && r.families.length ? '<div class="mode-switch explore-nearsort" role="radiogroup" aria-label="Order">' +
+        (nearMe && r.families.length ? '<div class="switch mode-switch explore-nearsort" role="radiogroup" aria-label="Order">' +
           '<button type="button" role="radio" data-nearsort="near">Nearest first</button><button type="button" role="radio" data-nearsort="family">By family</button></div>' : '') +
         (nearMe && r.families.length ? '<section class="explore-family explore-nearest kind-' + (rare ? 'species' : 'lifer') + '"><h3>Nearest first</h3><ul>' +
           r.families.flatMap(f => f.birds).map(b => ({ b, km: kmFromYou(b) })).sort((x, y) => (x.km === null ? 1e9 : x.km) - (y.km === null ? 1e9 : y.km))

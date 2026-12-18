@@ -27,7 +27,7 @@
       // Your threatened birds, most at risk first
       // (a switch: the threatened ones, or the Near Threatened, the next step down the list)
       (n || s.nearThreatened.length ? (() => { const nt = statusShow === 'near' && s.nearThreatened.length ? s.nearThreatened : s.threatened; return '<div class="status-birds-top"><h3 class="status-head">Your birds most at risk</h3>' +
-        '<div class="mode-switch status-switch" role="radiogroup" aria-label="Which birds to show" data-mode="' + (statusShow === 'near' ? 'near' : 'threatened') + '">' +
+        '<div class="switch mode-switch status-switch" role="radiogroup" aria-label="Which birds to show" data-mode="' + (statusShow === 'near' ? 'near' : 'threatened') + '">' +
         '<button type="button" role="radio" data-status-show="threatened" aria-checked="' + (statusShow !== 'near') + '">Threatened <span>' + num(n) + '</span></button>' +
         '<button type="button" role="radio" data-status-show="near" aria-checked="' + (statusShow === 'near') + '">Near Threatened <span>' + num(s.nearThreatened.length) + '</span></button></div></div>' +
         (nt.length ? '' : '<p class="ai-note">None on your list.</p>') + '<ul class="status-birds">' + (statusAll ? nt : nt.slice(0, STATUS_FIRST)).map(t => {

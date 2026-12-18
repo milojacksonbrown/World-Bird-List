@@ -1160,6 +1160,26 @@ const routeTop = page => page.evaluate(() => {
     check('no errors on the wide screen', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
 
+    // ---- One of each control (REDESIGN.md, Controls): every section's switches, buttons and chips are each one height ----
+    // (In a page of its own: visiting every section draws them all, which the checks above mustn't see)
+    page = await openPage(browser, base, 1440, 900);
+    await loadSample(page);
+    const controlSizes = await page.evaluate(async () => {
+      const seen = { switch: new Set(), button: new Set(), chip: new Set() }, here = location.hash;
+      for (const p of document.querySelectorAll('main .plate[id]')) {
+        location.hash = p.id; await new Promise(r => setTimeout(r, 400));
+        for (const el of p.querySelectorAll('.switch, .button, .chip')) {
+          const h = Math.round(el.getBoundingClientRect().height); if (!h || !el.offsetParent) continue;
+          seen[el.classList.contains('switch') ? 'switch' : el.classList.contains('chip') ? 'chip' : 'button'].add(h);
+        }
+      }
+      location.hash = here; await new Promise(r => setTimeout(r, 400));
+      return Object.fromEntries(Object.entries(seen).map(([k, v]) => [k, [...v]]));
+    });
+    check('one switch size (36 px), one button size (44 px) and one chip size (32 px), in every section',
+      controlSizes.switch.join() === '36' && controlSizes.button.join() === '44' && controlSizes.chip.join() === '32', JSON.stringify(controlSizes));
+    await page.context().close();
+
     // ---- Laptop: the bar at the top shrinks to pictures without moving the page ----
     console.log('Laptop (1100 × 800)');
     page = await openPage(browser, base, 1100, 800);

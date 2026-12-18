@@ -86,3 +86,19 @@ test('every named value is defined as something other than itself', () => {
   const loops = [...SOURCE.matchAll(/--([\w-]+):\s*var\(--([\w-]+)\)/g)].filter(m => m[1] === m[2]).map(m => '--' + m[1]);
   assert.deepEqual(loops, []);
 });
+
+test('controls: every switch in the page and its scripts uses the one .switch style', () => {
+  // The old switches (mode-switch, sub-tabs, share-tabs, the Map / Satellite pairs) keep their names for their scripts,
+  // but each must also be a .switch, so they all look the same. Game and Leaderboard tiles are tabs drawn as tiles.
+  const root = path.join(__dirname, '..', 'docs');
+  const files = ['index.html', ...fs.readdirSync(path.join(root, 'js', 'app')).map(f => path.join('js', 'app', f))];
+  const missing = [];
+  for (const f of files) {
+    for (const m of fs.readFileSync(path.join(root, f), 'utf8').matchAll(/class=\\?"([^"\\]*\b(mode-switch|sub-tabs|share-tabs|explore-base|day-base)\b[^"\\]*)\\?"/g)) {
+      const cls = m[1].split(/\s+/);
+      if (!cls.includes('switch') && !cls.includes('game-tiles')) missing.push(f + ': ' + m[1]);
+    }
+  }
+  assert.deepEqual(missing, []);
+  assert.doesNotMatch(SOURCE, /\.mode-switch::before|(^|\n)\.button\.small\s*\{/, 'the old sliding switch and small button styles are gone');
+});

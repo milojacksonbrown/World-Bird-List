@@ -239,7 +239,10 @@
     }
     const birds = scatterPick.birds;
     const main = $('main').getBoundingClientRect(), top = $('.masthead').getBoundingClientRect().top + scrollY;
-    const headBottom = $('#dashboard').getBoundingClientRect().top + scrollY;
+    // Where the sections start: the foot of the title area, which is the same on every page. (Not the top of
+    // #dashboard: a section's own top margin can show through it, a few px different on Home, and that was enough
+    // to nudge the stickers beside the title each time you went Home and back.)
+    const headBottom = $('#dashboard').hidden ? $('#dashboard').getBoundingClientRect().top + scrollY : $('.masthead').getBoundingClientRect().bottom + scrollY;
     const footTop = $('.colophon').getBoundingClientRect().top + scrollY;
     const pageBottom = document.documentElement.scrollHeight;
     const left = main.left + 16, right = main.right - 16, width = document.documentElement.clientWidth;

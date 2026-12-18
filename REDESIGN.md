@@ -158,7 +158,7 @@ One card style:
 | Chip | Rounded outline, Small text | 32 px | Filters, such as milestone kinds |
 | Link row | Icon, label, arrow, 6 px corners | 44 px | A list of places to go, as on Home's doors |
 
-**One of each, everywhere.** Today there are at least six different switches (`mode-switch`, `years-switch`, `share-tabs`, `day-wall-switch`, `sub-tabs`, `gtree-pill`), and New for you / Rarities is much bigger than the others. They become one switch.
+**One of each, everywhere.** In `styles.css`: `.switch`, `.button` (with `.primary` for the main one), `.text-button` and `.chip`. Button text is Small (15 px), the same as switches and chips. A screen check measures every one in every section. Before this there were at least six different switches (`mode-switch`, `years-switch`, `share-tabs`, `day-wall-switch`, `sub-tabs`, `gtree-pill`), and New for you / Rarities is much bigger than the others. They become one switch.
 
 ### Navigation
 
@@ -222,7 +222,7 @@ Open question for Ben, who offered to help.
 |---|---|
 | Colour, text, spacing, corners, shadows | **Done.** `styles.css` uses only the named values above. A test fails if a new raw size, shadow or colour is added without a written reason. |
 | One card | **Done.** No top or left colour strips remain. Clickable cards are raised; information cards are flat. |
-| One of each control | All switches share one class and one size. Buttons, chips and link rows are as in the table. |
+| One of each control | **Done** (link rows come with Home's doors). All switches share one class (`.switch`) and one size. Buttons and chips are as in the table. |
 | Icons | Icon style B: pale discs with two-tone pictures, each game in its own colours (see the game table). Lucide shapes for groups and sections, the games' own pictures for the games. No pale squares and no emoji. |
 | Navigation | Three levels, each smaller than the one above. The bar hides on scroll down and returns on scroll up. Previous/Next is a text line on a computer. |
 | Home's doors | On a computer, Your birds runs the full width, with its latest lifer, up to four headline numbers (block 6) and its sections in one row of link rows. Go birding and Play & share sit side by side below it. On a phone all three stack, and Your birds is kept short so Go birding starts on the first screen: the latest lifer and two numbers (species, families) on one line, and its sections as a 2 × 2 grid. Every door uses the same link rows: same shape, same icons. |
