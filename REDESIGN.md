@@ -1,0 +1,327 @@
+# Design: Redesign after Ben's review
+
+Status: draft for Ben to review, 18 Dec 2026. Nothing below is built yet.
+
+Look: **pack B, Specimen labels** (chosen 18 Dec 2026), in `redesign/packs.html`. **Every section in pack B, on a computer and a phone, is in `redesign/design-sheet.html`.** Layouts for Find birds and the phone are in `redesign/mockups.html`. Pictures of both are at the end.
+
+## Problem
+
+Ben reviewed the site on a 1080p screen in Chrome (not on a phone). His main points:
+
+- The look isn't consistent. Cards, switches, buttons and icons are each styled several ways.
+- Some of it looks AI-made, such as icons in pale rounded squares and a coloured strip along the top of cards.
+- Navigation is unclear: the main tabs are smaller than the tabs inside a section, and opening a section scrolls its top under the sticky bar.
+- Find birds is cramped on a computer, and some of its behaviour is confusing or wrong.
+
+The styles file confirms the first point. It has 20 different corner sizes, about 50 different shadows, 43 text sizes and 74 colours. Eleven kinds of card use a coloured top strip, and nineteen use a coloured left strip.
+
+## Goal
+
+- One small design system, written down, that every part of the app follows.
+- Clear navigation: you always know where you are, and nothing hides under the bar.
+- Fix the bugs Ben found, and add the features worth adding.
+- **Phones come first.** Most visitors will be on a phone, which Ben didn't test. Every change must leave the phone layout at least as good as it is now.
+
+## How the work is packaged
+
+Seven blocks, each with its own branch, done in this order. Block 1 is fixes that don't depend on the new look. Block 2 sets the look, before anything bigger is built.
+
+| Block | What | Size |
+|---|---|---|
+| 1. Fixes | Bugs and small changes Ben found | 1 session |
+| 2. Design system | The rules below, applied across the app | 2–3 sessions |
+| 3. Find birds | Wider layout, search that stays visible, filter by borough, group by place | 2 sessions |
+| 4. Year story | Bars that fill over time, smoother changes, save and copy link | 1 session |
+| 5. Plan a trip | Set your location by hand, public transport | 1 session |
+| 6. Home numbers | Coverage of the bird families, range-restricted birds, friends | 1–2 sessions |
+| 7. Fact files | How to recognise it | 1 session |
+
+A block is done when every "Done means" line below is true, the unit tests and screen checks pass, and it has been checked at phone size (375 px wide) and desktop size (1440 px).
+
+---
+
+## The design system
+
+The field-guide look stays: warm paper, dark ink, greens and earth colours, serif headings, sans-serif for everything else, light mode only. What changes is that it becomes a short list of rules, with nothing styled outside them.
+
+### Colour
+
+The existing colours stay. They're now named by what they're for:
+
+| Name | Colour | Used for |
+|---|---|---|
+| `--paper` | #f4eee1 | Page background |
+| `--card` | #fbf8f1 | Cards |
+| `--ink` | #2a2721 | Text |
+| `--ink-soft` | #5e574b | Secondary text |
+| `--rule` | #cdbfa3 | Borders and dividers |
+| `--green` | #1b4332 | Main buttons, the tab you're on, links |
+| `--green-soft` | #2d6a4f | Hover, focus ring |
+| `--rust` | #9a4a26 | Warnings, wrong answers |
+| `--gold` | #c9a227 | Lifers, and the Your birds group |
+| `--trail` | #b23a28 | The route drawing and map pins only |
+
+Maps keep their five shades of green, and conservation status keeps its IUCN colours. Any other colour needs a reason written next to it in `styles.css`.
+
+**Group colours: pack B, Specimen labels.** Four packs were tried (`redesign/packs.html`), and B was chosen on 18 Dec 2026. Each group keeps its colour from the app's existing key, shown in small, strong doses, like the coloured dots on museum specimen labels. Cards stay cream.
+
+| Group | Disc colour | Deep colour (text) | Wash (tags) |
+|---|---|---|---|
+| Home | #b23a28 red | #7f2618 | #f6e3dc |
+| Your birds | #a8851a gold | #6e5208 | #f5ebc5 |
+| Go birding | #3f8460 green | #1b4332 | #dcebd5 |
+| Play & share | #8f7cbf heather | #4e3d7d | #e9e3f4 |
+
+Where each group's colour appears:
+- **Disc:** a solid circle in the disc colour with a white line icon. It's 38 px on a card heading and 30 px in the top bar. This replaces the pale squares.
+- **Card heading:** the serif title in the deep colour.
+- **Label tag:** a small upper-case tag ("Today", "Near you"), deep text on the wash. Only where it says something useful; never repeating a number next to it.
+- **Dots and chips:** a 10 px dot in the disc colour where a row needs its group shown, and filter chips outlined in it.
+- **Navigation:** the current group and section are outlined in their colour (2 px), with deep text. Groups you're not on show their disc faded to its wash, with the icon in the deep colour, in both the top bar and the phone's tab bar.
+- **Games keep their own colours:** Flyway's board stays green for a bird found, gold for the flyway and blue for the letters being traced, and Field notes keeps its tree's green, orange and rust.
+- **Section headings:** each section's title has its group's disc and is in the deep colour.
+
+Everything else stays neutral: main buttons and switches are `--green`, cards are cream, and text is ink. That's what keeps it crisp.
+
+**Contrast:** the Your birds disc is #a8851a, not the app's #c9a227. White icons on the lighter gold only reach 2.4:1, below the 3:1 icons need, while #a8851a reaches 3.5:1. Text uses the deep colours, which all pass WCAG AA (6:1 or better on their washes).
+
+### Text sizes
+
+Six sizes, replacing 43:
+
+| Name | Size | Font | Used for |
+|---|---|---|---|
+| Display | 40 px | Serif | Big numbers (649 species) |
+| Heading 1 | 28 px | Serif | Section titles |
+| Heading 2 | 21 px | Serif | Card titles |
+| Body | 17 px | Sans | Everything else |
+| Small | 15 px | Sans | Captions, notes, table detail |
+| Tiny | 13 px | Sans | Map credits and labels only |
+
+### Spacing and corners
+
+- Spacing comes in steps of 4 px: 4, 8, 12, 16, 24, 32, 48.
+- Only three corner sizes:
+  - 6 px for inputs and small buttons;
+  - 12 px for cards, dialogs and the map;
+  - fully round for switches and filter chips only.
+
+### Shadows
+
+A shadow means "this is above the page, or you can click the whole thing". Only three levels:
+
+| Level | Looks like | Used for |
+|---|---|---|
+| Flat | 1 px `--rule` border, no shadow | Every card that's only information |
+| Raised | Border plus one soft shadow; slightly stronger on hover | Cards you click as a whole: Home's doors, the year card, game tiles |
+| Floating | Stronger shadow, no border | Sticky bar, dialogs, map pop-ups, the phone's map sheet |
+
+This answers Ben's point about the 2026 card: it keeps its shadow because you click it, and every other card you click as a whole gets the same one.
+
+### Cards
+
+One card style:
+- `--card` background, flat or raised as above, 12 px corners, 16 px padding (24 px on desktop);
+- a serif heading, with an optional icon before it.
+
+**Removed:** the coloured top strip and the coloured left strip. Where a colour shows a kind of thing (lifers are gold, places red), it goes on the icon or a small dot, not the card's edge.
+
+### Icons
+
+- Use [Lucide](https://lucide.dev/icons/) icons (ISC licence, free to use). Each one is copied into the app as SVG code, so there's no library to install, and they still work offline.
+- 2 px lines, drawn in the colour of the text around them, at 20 px beside text and 24 px on their own. In a group's disc they're white.
+- **The app's own two-tone icons are retired** with pack B: the discs use Lucide line icons instead. The custom drawings that have no Lucide match (the signpost and the route icons along the trail) stay as decoration.
+- **No pale rounded square behind icons.**
+- Where Lucide has nothing suitable, such as bird-specific things, draw a custom icon on the same 24 px grid with the same line weight.
+- **No emoji in buttons or labels** (there are 📍 and 🗺️ today). Emoji stay only inside bird content, such as game results.
+
+### Controls
+
+| Control | Looks like | Size | Used for |
+|---|---|---|---|
+| Main button | Filled `--green`, white text | 44 px tall | The one main action in a place ("Show new birds") |
+| Second button | Outline, green text | 44 px | Other actions ("Around me", "Reset") |
+| Text button | Green text, no box | 44 px tap area | Minor actions ("Show all") |
+| Switch | Rounded track, the chosen option filled | 36 px tall, Small text | Choosing a view: New for you / Rarities, Map / Satellite, Your lifers / All birds |
+| Chip | Rounded outline, Small text | 32 px | Filters, such as milestone kinds |
+| Link row | Icon, label, arrow, 6 px corners | 44 px | A list of places to go, as on Home's doors |
+
+**One of each, everywhere.** Today there are at least six different switches (`mode-switch`, `years-switch`, `share-tabs`, `day-wall-switch`, `sub-tabs`, `gtree-pill`), and New for you / Rarities is much bigger than the others. They become one switch.
+
+### Navigation
+
+Three levels, each smaller than the one above:
+
+1. **Groups:** Home, Your birds, Go birding, Play & share. Biggest: icon and label, 44 px tall, with the current group filled in green. On a phone this is the bottom tab bar, as now, with every group's full name: "Play & share", not "Play", so the social side is clear.
+2. **Sections in a group:** such as Find birds and Plan a trip. Tabs at body size (17 px) with an icon in the group's colour. The current one is clearly marked in the chosen pack's style: a wash, an outline or a fill. They mustn't be so quiet that they're missed. On a phone they scroll sideways if they don't fit.
+3. **Views inside a section:** such as Calendar or Charts. The standard switch.
+
+How the bar behaves:
+- **The title goes Home.** Clicking "Life List" opens Home.
+- **Nothing hides under the bar.** When a section opens, its heading lands just below the bar (CSS `scroll-margin-top`), with no jump.
+- **The bar gets out of the way.** Scrolling down slides it away; scrolling up a little brings it back. This works the same on a phone, where hovering isn't possible.
+- **Previous and Next.** On a computer, this becomes one line of small text links at the foot of a section. On a phone it stays a card, where it helps more. The browser's Back button already goes back a section.
+
+### Page width
+
+- Reading sections stay at 980 px, the width now.
+- Map sections (Find birds, Plan a trip, and Your trips' route) go up to 1280 px on wide screens.
+- Margin stickers appear only where there's at least 140 px of margin each side. That's most 1440 px screens and none at 1080 px wide, so on Ben's screen the map wins over the stickers.
+
+### Movement
+
+- Changes take 150–250 ms and ease out.
+- Anything that moves by itself, such as the year story playing, stops for people whose device asks for less motion.
+
+### The sticker switch
+
+"Stickers of: Your lifers / All birds" and Shuffle move from above the tabs to the footer, beside "Bird names in". They're decoration settings, not navigation.
+
+### Logo
+
+A mark to go with the "Life List" wordmark. It must:
+- work at 32 px (the browser tab) and 512 px (the phone icon);
+- work in one colour;
+- fit the field-guide look.
+
+Open question for Ben, who offered to help.
+
+---
+
+## The blocks
+
+### Block 1: Fixes
+
+| Change | Done means |
+|---|---|
+| Remove the first-visit tour | No tour on a first visit. Its code, styles and the `lifelist.toured` setting are gone. |
+| "Life List" title goes Home | Clicking the title in any section opens Home. |
+| Section heading not hidden | Opening any section from the bar, a door or the pager leaves its heading fully visible below the bar, at 375 px and 1440 px. |
+| Find birds search after "World" | After going to London and then clicking "World", searching for Greater Flamingo searches the whole world. Rule: **a search always covers whatever the place trail shows.** |
+| One bird searched gets a card | A single-species result is drawn in the same card as a family group, not on the bare page. |
+| Map key | A one-line key under the Find birds map: "Pins are places with sightings; a numbered circle is several nearby places, so zoom in to split it." |
+| "Your birds" door lists its sections | The Your birds card on Home lists its sections as links, as Go birding does. |
+
+### Block 2: Design system
+
+| Change | Done means |
+|---|---|
+| Colour, text, spacing, corners, shadows | `styles.css` uses only the named values above. A test fails if a new raw size, shadow or colour is added without a written reason. |
+| One card | No top or left colour strips remain. Clickable cards are raised; information cards are flat. |
+| One of each control | All switches share one class and one size. Buttons, chips and link rows are as in the table. |
+| Icons | Navigation and buttons use Lucide (or matching custom) icons, with no pale squares and no emoji. |
+| Navigation | Three levels, each smaller than the one above. The bar hides on scroll down and returns on scroll up. Previous/Next is a text line on a computer. |
+| Home's doors | On a computer, Your birds runs the full width, with its latest lifer, up to four headline numbers (block 6) and its sections in one row of link rows. Go birding and Play & share sit side by side below it. On a phone all three stack, and Your birds is kept short so Go birding starts on the first screen: the latest lifer and two numbers (species, families) on one line, and its sections as a 2 × 2 grid. Every door uses the same link rows: same shape, same icons. |
+| Sticker switch | Moved to the footer. |
+
+### Block 3: Find birds
+
+| Change | Done means |
+|---|---|
+| Wider on a computer | Up to 1280 px. At 1440 px wide: the map on the left, the list on the right, and the map at least 700 px wide. Phone layout unchanged. |
+| Search stays visible | The search box and New for you / Rarities stick under the bar while the list scrolls. **No box scrolling inside the page:** that's awkward on a phone. |
+| Group by family or place | A switch above the list: **Family** (as now) or **Place** (each place, with the birds last seen there, busiest place first). |
+| Borough names | Hovering a London borough shows its own name. This means keeping the borough names in the outline files, as only "London" is kept today. |
+| Filter by subdivision | Where eBird has no list of its own for a smaller area (London's boroughs, for example), **clicking** it filters the list to sightings whose pins are inside it. A chip says "Showing: Camden ×". Clicking another area switches to it. Clicking it again, the ×, Escape or a new search clears it. **Hovering only highlights the area, and the list doesn't change.** A list changing as the mouse passes over it is jumpy, and phones can't hover. |
+| London outlines | Check them after the 15 Dec finer outlines: neighbouring boroughs meet with no gaps or overlaps at zoom 12. |
+
+### Block 4: Year story
+
+| Change | Done means |
+|---|---|
+| Bars fill over time | Each card plays for 6 seconds, its bar filling as it goes, then moves on. Touching and holding pauses it. Tapping the left or right side goes back or on. With less motion asked for, it doesn't play by itself. |
+| Smoother changes | Cards slide or fade between each other in about 200 ms. |
+| Sharing | On a phone: **Share**, as now, which opens the phone's own share menu (Instagram, WhatsApp and so on are in it). On a computer: **Save image** and **Copy link**. |
+
+### Block 5: Plan a trip
+
+| Change | Done means |
+|---|---|
+| Set your location by hand | "Start from" offers **Use my location**, or a box that takes a place name, a UK postcode or coordinates. You can also tap the map to set the start. |
+| Public transport | A "By public transport" option that opens Google Maps directions by public transport. |
+
+How each kind of start is found:
+- **Place names:** Photon, a free place search built on OpenStreetMap that allows search-as-you-type. Nominatim, the better-known OpenStreetMap search, forbids search-as-you-type in its usage policy.
+- **UK postcodes:** postcodes.io, which is free and open.
+- **Coordinates:** read in the browser, with nothing sent.
+
+The Privacy text will say what's typed is sent to Photon or postcodes.io. Building our own public transport route planner, through Transitous for example, is left for later, if Google Maps' links aren't enough.
+
+### Block 6: Home numbers
+
+At most four numbers, shown in the full-width Your birds card, so Home stays uncluttered:
+
+| Number | How it's worked out |
+|---|---|
+| Families seen | Families on your list out of all bird families in AviList, as a share. Also orders and genera, one tap away. |
+| Range-restricted birds | Species on your list whose whole range is under 50,000 km², which is BirdLife's definition of range-restricted. From the AVONET range sizes the app already has. |
+| Threatened birds | Species on your list rated Vulnerable or worse by the IUCN. Already worked out in Conservation status. |
+| Among friends | Your place among friends this year. Only if you've added friends. |
+
+**Not doing:** a rarity score from eBird's "how often is it reported" figures. These aren't in eBird's free API, and its Status & Trends data needs an access request and has licence limits. Range size and IUCN status are open data, and simple to explain.
+
+### Block 7: Fact files
+
+| Change | Done means |
+|---|---|
+| How to recognise it | A "How to recognise it" section from the Description or Identification part of the bird's Wikipedia article, shortened, credited (CC BY-SA) and linked. If the article has no such part, the section isn't shown. |
+| Clickable citations | Open question: Ben to say which citations he means. |
+
+Whether to shorten the Wikipedia text with AI is decided during the build. If AI is used, it's labelled as an AI summary, its source is linked, and it may only use that text.
+
+---
+
+## Not doing, and why
+
+| Suggestion | Why not |
+|---|---|
+| Pulsing cards in place of the tour | Movement that never stops is distracting, and the cards already explain themselves. |
+| Changing the list as you hover over the map | Jumpy, and phones can't hover. Click to filter instead (block 3). |
+| Only the list scrolls, in its own box | A box scrolling inside a page is awkward on a phone. The search sticks instead (block 3). |
+| Identification tips from forums | Forum posts can be wrong, and Merlin's text is copyrighted. Wikipedia can be reused with credit (block 7). |
+| A row of social media buttons | Instagram and TikTok don't let websites post an image. The phone's Share menu already includes them (block 4). |
+| Our own public transport routes (Citymapper) | Citymapper has no free API. A Google Maps link does the job (block 5). |
+| Plus codes | Few people use them. Place names, postcodes and coordinates cover nearly everyone. |
+| A design-system extractor website | We know the app's styles already. The system above is written from them. |
+
+## Open questions for Ben
+
+1. Which citations in the fact file should be clickable? A screenshot would help.
+2. The logo: would you like to sketch some ideas?
+3. Is there anything in "Not doing" you'd argue for?
+4. How to recognise it needs a source we're allowed to use (Birds of the World needs a subscription). Any ideas?
+5. Your birds has seven sections, and their tabs only just fit a computer screen. Should two merge, such as Conservation into The count?
+6. On a phone, the Leaderboard's game switch can't fit all five games. Should it scroll sideways?
+
+## How it will be tested
+
+- Unit tests (`npm test`) for anything worked out: the Find birds search scope, filtering by borough, the Home numbers, reading coordinates and postcodes.
+- Screen checks (`npm run check:screens`) for each "Done means" that can be seen. For example: the section heading is below the bar, there's one switch size, there are no colour strips, and Find birds' map is 700 px wide at 1440 px.
+- A look at 375 px and 1440 px wide before each block is committed. A real phone for blocks 2, 3 and 4.
+
+## Mock-ups
+
+The chosen look, pack B:
+
+![Pack B, Specimen labels](redesign/pack-b.png)
+
+On a phone:
+
+![Pack B on a phone](redesign/pack-b-phone.png)
+
+Every section, on a computer and a phone (`redesign/design-sheet.html`):
+
+![The kit](redesign/sheet/kit.png)
+![Home](redesign/sheet/home.png)
+![Your birds](redesign/sheet/birds.png)
+![Go birding](redesign/sheet/going.png)
+![Play & share](redesign/sheet/play.png)
+![Your data](redesign/sheet/data.png)
+![Games, being played](redesign/sheet/games.png)
+![Fact files](redesign/sheet/facts.png)
+
+The other packs, for comparison: [A. Washes](redesign/pack-a.png), [C. Bold bands](redesign/pack-c.png), [D. Field sketch](redesign/pack-d.png).
+
+Layouts for Find birds, navigation and the phone. These came before the colour packs, so their colours are too plain: pack B's colours apply.
+
+![Layouts of the navigation bar, Home, Find birds and the phone](redesign/mockups.png)

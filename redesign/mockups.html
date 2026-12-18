@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Life List: redesign mock-ups</title>
+<!-- Mock-ups for REDESIGN.md. Not part of the site: it isn't in docs/, so GitHub Pages doesn't serve it.
+     Icons are from Lucide (lucide.dev, ISC licence), copied in by hand; stickers are the app's own. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  /* ---- The design system's values (REDESIGN.md) ---- */
+  :root {
+    --paper: #f4eee1; --card: #fbf8f1; --ink: #2a2721; --ink-soft: #5e574b; --rule: #cdbfa3;
+    --green: #1b4332; --green-soft: #2d6a4f; --rust: #9a4a26; --gold: #c9a227; --trail: #b23a28;
+    --serif: 'Fraunces', Georgia, serif; --sans: 'Source Sans 3', system-ui, sans-serif;
+    --t-display: 40px; --t-h1: 28px; --t-h2: 21px; --t-body: 17px; --t-small: 15px; --t-tiny: 13px;
+    --r-small: 6px; --r-card: 12px; --r-round: 999px;
+    --raised: 0 1px 2px rgba(42, 39, 33, 0.06), 0 4px 12px rgba(42, 39, 33, 0.07);
+    --raised-hover: 0 2px 4px rgba(42, 39, 33, 0.08), 0 8px 20px rgba(42, 39, 33, 0.1);
+    --floating: 0 4px 10px rgba(42, 39, 33, 0.1), 0 12px 32px rgba(42, 39, 33, 0.14);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: var(--t-body)/1.5 var(--sans); }
+  h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; color: var(--green); }
+  .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .icon.big { width: 24px; height: 24px; }
+
+  /* ---- The mock-up page itself ---- */
+  .sheet { max-width: 1360px; margin: 0 auto; padding: 32px 24px 64px; }
+  .sheet > header h1 { font-size: 34px; }
+  .sheet > header p { color: var(--ink-soft); margin: 4px 0 0; max-width: 60em; }
+  .part { margin-top: 48px; }
+  .part > h2 { font-size: var(--t-h1); border-bottom: 1px solid var(--rule); padding-bottom: 6px; margin-bottom: 16px; }
+  .part > p.note { color: var(--ink-soft); font-size: var(--t-small); margin: -8px 0 16px; max-width: 70em; }
+  .label { font: 600 var(--t-tiny)/1.3 var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); margin: 0 0 8px; }
+  .frame { border: 1px dashed #b9ab8e; border-radius: 4px; background: var(--paper); overflow: hidden; }
+  .compare { display: grid; grid-template-columns: 1fr; gap: 24px; max-width: 1100px; }
+  .compare img { width: 100%; display: block; border: 1px solid var(--rule); }
+
+  /* ---- Components, as specified ---- */
+  .card { background: var(--card); border: 1px solid var(--rule); border-radius: var(--r-card); padding: 24px; }
+  .card.raised { box-shadow: var(--raised); cursor: pointer; transition: box-shadow 200ms ease-out, transform 200ms ease-out; }
+  .card.raised:hover { box-shadow: var(--raised-hover); transform: translateY(-1px); }
+  .card h3 { font-size: var(--t-h2); display: flex; align-items: center; gap: 10px; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: var(--r-small); font: 600 var(--t-body) var(--sans); border: 1px solid var(--green); cursor: pointer; }
+  .btn.main { background: var(--green); color: #fff; }
+  .btn.second { background: var(--card); color: var(--green); }
+  .btn.text { border-color: transparent; background: none; color: var(--green); padding: 0 6px; text-decoration: underline; text-underline-offset: 3px; }
+  .switch { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--rule); border-radius: var(--r-round); background: var(--card); height: 36px; }
+  .switch span { display: inline-flex; align-items: center; padding: 0 14px; border-radius: var(--r-round); font-size: var(--t-small); font-weight: 600; color: var(--ink-soft); }
+  .switch span.on { background: var(--green); color: #fff; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: var(--r-round); font-size: var(--t-small); background: var(--card); }
+  .chip.on { border-color: var(--green); color: var(--green); font-weight: 600; background: #eef3ee; }
+  .rows { display: grid; gap: 8px; }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border: 1px solid var(--rule); border-radius: var(--r-small); background: #fff; color: var(--ink); font-weight: 600; font-size: var(--t-small); }
+  .row .icon { color: var(--green-soft); }
+  .row .go { margin-left: auto; color: var(--ink-soft); }
+  .row small { font-weight: 400; color: var(--ink-soft); margin-left: auto; }
+  .row small + .go { margin-left: 0; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  /* Design system swatches */
+  .tokens { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 24px; }
+  .swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .swatch { font-size: var(--t-tiny); color: var(--ink-soft); }
+  .swatch i { display: block; height: 44px; border-radius: var(--r-small); border: 1px solid rgba(0, 0, 0, 0.08); margin-bottom: 4px; }
+  .types p { margin: 0 0 6px; display: flex; align-items: baseline; gap: 14px; }
+  .types p em { font: var(--t-tiny) var(--sans); color: var(--ink-soft); font-style: normal; width: 92px; flex: none; }
+  .levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .levels div { height: 76px; background: var(--card); border-radius: var(--r-card); display: grid; place-items: center; font-size: var(--t-small); color: var(--ink-soft); text-align: center; }
+  .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 8px; }
+
+  /* Navigation bar, proposed */
+  .bar { background: var(--card); box-shadow: var(--floating); border-radius: 0 0 var(--r-card) var(--r-card); }
+  .bar-top { display: flex; align-items: center; gap: 24px; padding: 10px 24px; }
+  .wordmark { font: 600 24px var(--serif); color: var(--green); display: flex; align-items: center; gap: 10px; text-decoration: none; }
+  .wordmark .logo { width: 30px; height: 30px; border-radius: 50%; border: 2px dashed var(--rule); display: grid; place-items: center; font: 600 10px var(--sans); color: var(--ink-soft); }
+  .groups { display: flex; gap: 6px; }
+  .group { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: var(--r-round); font-weight: 600; color: var(--ink); }
+  .group.on { background: var(--green); color: #fff; }
+  .sections { display: flex; gap: 26px; padding: 0 24px; border-top: 1px solid #e8dfcc; }
+  .sections span { padding: 10px 0 9px; font-size: var(--t-small); font-weight: 600; color: var(--ink-soft); border-bottom: 3px solid transparent; }
+  .sections span.on { color: var(--green); border-color: var(--green); }
+
+  /* Home */
+  .page { padding: 28px 32px 36px; }
+  .page h2 { font-size: var(--t-h1); }
+  .page .when { font: italic var(--t-small) var(--serif); color: var(--ink-soft); margin: 2px 0 18px; }
+  .year { display: flex; align-items: center; gap: 16px; background: linear-gradient(135deg, #1b4332, #2f5d47 60%, #3c6e52); color: #fff; border-radius: var(--r-card); padding: 18px 22px; box-shadow: var(--raised); }
+  .year .play { width: 40px; height: 40px; border-radius: 50%; background: rgba(255, 255, 255, 0.16); display: grid; place-items: center; }
+  .year b { font: 600 var(--t-h2) var(--serif); }
+  .year small { display: block; opacity: 0.8; font-size: var(--t-small); }
+  .numbers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0; }
+  .num { background: var(--card); border: 1px solid var(--rule); border-radius: var(--r-card); padding: 12px 16px; }
+  .num b { display: block; font: 600 28px var(--serif); color: var(--green); }
+  .num span { font-size: var(--t-small); color: var(--ink-soft); }
+  .doors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .door { display: flex; flex-direction: column; gap: 12px; }
+  .door .head { display: flex; align-items: center; gap: 10px; }
+  .door .head .icon { color: var(--green-soft); }
+  .door .lead { font-size: var(--t-small); color: var(--ink-soft); margin: -6px 0 2px; }
+  .big-num { font: 600 var(--t-display)/1 var(--serif); color: var(--green); }
+  .lifer { display: flex; align-items: center; gap: 10px; font-size: var(--t-small); }
+  .lifer img { width: 58px; height: 58px; object-fit: contain; }
+
+  /* Find birds */
+  .find { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .searchbar { display: flex; gap: 12px; align-items: center; padding: 12px 16px; background: var(--card); border: 1px solid var(--rule); border-radius: var(--r-card); box-shadow: var(--floating); margin-bottom: 16px; }
+  .searchbar .box { flex: 1; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border: 1px solid var(--rule); border-radius: var(--r-small); background: #fff; color: var(--ink-soft); }
+  .trail { font-size: var(--t-small); color: var(--ink-soft); margin: 0 0 10px; }
+  .trail a { color: var(--green-soft); }
+  .map { position: relative; height: 470px; border-radius: var(--r-card); overflow: hidden; border: 1px solid var(--rule); background: #d8e4e2; }
+  .map svg.land { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .map .tip { position: absolute; left: 47%; top: 34%; background: #fff; border-radius: var(--r-small); padding: 3px 9px; font-size: var(--t-small); font-weight: 600; box-shadow: var(--floating); }
+  .mapkey { display: flex; gap: 18px; align-items: center; font-size: var(--t-tiny); color: var(--ink-soft); margin-top: 8px; }
+  .pin { display: inline-block; width: 12px; height: 12px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--trail); }
+  .cluster { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--trail); color: #fff; font: 700 11px var(--sans); border: 2px solid #fff; }
+  .listhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .listhead h3 { font-size: var(--t-h2); }
+  .family { padding: 14px 16px; margin-bottom: 10px; }
+  .family h4 { margin: 0 0 8px; font: 600 var(--t-small) var(--sans); color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.05em; }
+  .bird { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid #ece4d2; }
+  .bird:first-of-type { border-top: 0; }
+  .bird img { width: 44px; height: 44px; object-fit: contain; }
+  .bird b { display: block; font-size: var(--t-body); }
+  .bird span { font-size: var(--t-small); color: var(--ink-soft); }
+  .bird em { font-size: var(--t-small); color: var(--ink-soft); font-style: normal; white-space: nowrap; }
+
+  /* Phone */
+  .phones { display: flex; gap: 32px; align-items: flex-start; flex-wrap: wrap; }
+  .phone { width: 375px; height: 780px; border: 10px solid #2a2721; border-radius: 40px; background: var(--paper); overflow: hidden; position: relative; flex: none; }
+  .phone .top { padding: 14px 16px 8px; display: flex; align-items: center; justify-content: space-between; }
+  .phone .top .wordmark { font-size: 21px; }
+  .phone .content { padding: 0 14px; }
+  .phone .tabbar { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); box-shadow: var(--floating); padding: 6px 4px 18px; }
+  .phone .tabbar span { display: grid; justify-items: center; gap: 2px; font-size: 12px; font-weight: 600; color: var(--ink-soft); padding: 4px 0; border-radius: 10px; }
+  .phone .tabbar span.on { color: var(--green); background: #e7efe7; }
+  .phone .sectiontabs { display: flex; gap: 20px; padding: 0 16px; border-bottom: 1px solid var(--rule); margin-bottom: 12px; }
+  .phone .sectiontabs span { padding: 8px 0 7px; font-size: var(--t-small); font-weight: 600; color: var(--ink-soft); border-bottom: 3px solid transparent; white-space: nowrap; }
+  .phone .sectiontabs span.on { color: var(--green); border-color: var(--green); }
+  .phone .door { padding: 16px; margin-bottom: 12px; }
+  .side-notes { max-width: 380px; font-size: var(--t-small); color: var(--ink-soft); }
+  .side-notes li { margin-bottom: 8px; }
+  .callout { font-size: var(--t-tiny); color: var(--rust); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <header>
+    <h1>Life List: redesign mock-ups</h1>
+    <p>Goes with <code>REDESIGN.md</code>. They show the look and layout, not finished pages: the numbers and birds are examples. The logo is a placeholder until it's designed.</p>
+  </header>
+
+  <!-- 1. The design system -->
+  <section class="part">
+    <h2>1. The design system</h2>
+    <div class="tokens">
+      <div>
+        <p class="label">Colours, each with one job</p>
+        <div class="swatches">
+          <div class="swatch"><i style="background:#f4eee1"></i>Paper</div>
+          <div class="swatch"><i style="background:#fbf8f1"></i>Card</div>
+          <div class="swatch"><i style="background:#2a2721"></i>Ink</div>
+          <div class="swatch"><i style="background:#5e574b"></i>Soft ink</div>
+          <div class="swatch"><i style="background:#cdbfa3"></i>Rule</div>
+          <div class="swatch"><i style="background:#1b4332"></i>Green</div>
+          <div class="swatch"><i style="background:#2d6a4f"></i>Soft green</div>
+          <div class="swatch"><i style="background:#9a4a26"></i>Rust: warnings</div>
+          <div class="swatch"><i style="background:#c9a227"></i>Gold: lifers</div>
+          <div class="swatch"><i style="background:#b23a28"></i>Trail: pins, route</div>
+        </div>
+      </div>
+      <div class="types">
+        <p class="label">Six text sizes (now 43)</p>
+        <p><em>Display 40</em><span style="font:600 40px/1 var(--serif);color:var(--green)">649</span></p>
+        <p><em>Heading 1 · 28</em><span style="font:600 28px var(--serif);color:var(--green)">Find birds</span></p>
+        <p><em>Heading 2 · 21</em><span style="font:600 21px var(--serif);color:var(--green)">Ducks and geese</span></p>
+        <p><em>Body · 17</em><span>Common Eider</span></p>
+        <p><em>Small · 15</em><span style="font-size:15px;color:var(--ink-soft)">Last seen 13 Dec, Kew Gardens</span></p>
+        <p><em>Tiny · 13</em><span style="font-size:13px;color:var(--ink-soft)">Map © Esri</span></p>
+      </div>
+      <div>
+        <p class="label">Three shadow levels (now about 50)</p>
+        <div class="levels">
+          <div style="border:1px solid var(--rule)">Flat<br>information</div>
+          <div style="border:1px solid var(--rule);box-shadow:var(--raised)">Raised<br>click it</div>
+          <div style="box-shadow:var(--floating)">Floating<br>bar, dialog</div>
+        </div>
+        <p class="label" style="margin-top:16px">Three corners (now 20)</p>
+        <div class="controls">
+          <span style="width:56px;height:40px;border:2px solid var(--green);border-radius:6px"></span><small>6 inputs</small>
+          <span style="width:56px;height:40px;border:2px solid var(--green);border-radius:12px"></span><small>12 cards</small>
+          <span style="width:56px;height:40px;border:2px solid var(--green);border-radius:999px"></span><small>round: switches</small>
+        </div>
+      </div>
+    </div>
+
+    <p class="label" style="margin-top:28px">Controls: one of each, everywhere</p>
+    <div class="controls">
+      <span class="btn main"><svg class="icon" data-i="search"></svg>Show new birds</span>
+      <span class="btn second"><svg class="icon" data-i="locate"></svg>Around me</span>
+      <span class="btn text">Show all</span>
+      <span class="switch"><span class="on">New for you</span><span>Rarities</span></span>
+      <span class="chip on">Lifers <svg class="icon" style="width:16px;height:16px" data-i="x"></svg></span>
+      <span class="chip">Countries</span>
+      <span class="row" style="width:260px"><svg class="icon" data-i="search"></svg>Find birds<svg class="icon go" data-i="chevron"></svg></span>
+    </div>
+    <p class="label" style="margin-top:20px">Icons: Lucide line icons, the colour of the text, with no square behind them and no emoji</p>
+    <div class="controls" style="color:var(--green-soft);gap:22px">
+      <svg class="icon big" data-i="house"></svg><svg class="icon big" data-i="chart"></svg><svg class="icon big" data-i="binoculars"></svg>
+      <svg class="icon big" data-i="bulb"></svg><svg class="icon big" data-i="search"></svg><svg class="icon big" data-i="pin"></svg>
+      <svg class="icon big" data-i="route"></svg><svg class="icon big" data-i="globe"></svg><svg class="icon big" data-i="feather"></svg>
+      <svg class="icon big" data-i="users"></svg><svg class="icon big" data-i="trophy"></svg><svg class="icon big" data-i="calendar"></svg>
+    </div>
+  </section>
+
+  <!-- 2. Navigation -->
+  <section class="part">
+    <h2>2. Navigation: now and proposed</h2>
+    <p class="note">Now (top): the section tab "Find birds" is bigger than the group tabs, and the section's own heading is hidden under the bar. Proposed (below): three levels, each smaller than the one above. The title goes to Home. The bar slides away as you scroll down and comes back as you scroll up.</p>
+    <div class="compare">
+      <div><p class="label">Now</p><img src="now-find-birds.png" alt="The current Find birds screen"></div>
+      <div>
+        <p class="label">Proposed</p>
+        <div class="frame">
+          <div class="bar">
+            <div class="bar-top">
+              <a class="wordmark"><span class="logo">logo</span>Life List</a>
+              <div class="groups">
+                <span class="group"><svg class="icon" data-i="house"></svg>Home</span>
+                <span class="group"><svg class="icon" data-i="chart"></svg>Your birds</span>
+                <span class="group on"><svg class="icon" data-i="binoculars"></svg>Go birding</span>
+                <span class="group"><svg class="icon" data-i="bulb"></svg>Play &amp; share</span>
+              </div>
+            </div>
+            <div class="sections"><span class="on">Find birds</span><span>Plan a trip</span></div>
+          </div>
+          <div class="page" style="padding-top:22px">
+            <h2>Find birds</h2>
+            <p class="when">Birds reported in the last 30 days that would be new for you.</p>
+            <p style="font-size:15px;color:var(--ink-soft);margin:0">The heading lands just below the bar, never under it.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Home -->
+  <section class="part">
+    <h2>3. Home, on a computer</h2>
+    <p class="note">One card style. Clickable cards are raised, and the coloured top strips are gone. All three doors list what's inside them with the same link rows. The numbers along the top are block 6: four at most.</p>
+    <div class="frame" style="max-width:1080px">
+      <div class="page">
+        <h2>Home</h2>
+        <p class="when">Friday 18 December</p>
+        <div class="year"><span class="play"><svg class="icon" data-i="play"></svg></span><div><b>Your 2026 in birds</b><small>87 lifers, your best year yet · a minute to watch</small></div></div>
+        <div class="numbers">
+          <div class="num"><b>649</b><span>species · 109 of 250 families (44%)</span></div>
+          <div class="num"><b>31</b><span>range-restricted birds: whole range under 50,000 km²</span></div>
+          <div class="num"><b>12</b><span>threatened: Vulnerable or worse</span></div>
+          <div class="num"><b>2nd</b><span>of 5 friends this year</span></div>
+        </div>
+        <div class="doors">
+          <div class="card raised door">
+            <div class="head"><svg class="icon big" data-i="chart"></svg><h3>Your birds</h3></div>
+            <div class="lifer"><img src="../docs/stickers/Somateria_mollissima.webp" alt=""><div><span class="label" style="margin:0;display:block">Latest lifer</span><b>Common Eider</b><br><span style="color:var(--ink-soft)">25 Nov 2026</span></div></div>
+            <div class="rows">
+              <span class="row"><svg class="icon" data-i="globe"></svg>Where in the world<svg class="icon go" data-i="chevron"></svg></span>
+              <span class="row"><svg class="icon" data-i="calendar"></svg>Through the years<svg class="icon go" data-i="chevron"></svg></span>
+              <span class="row"><svg class="icon" data-i="feather"></svg>Lifers and milestones<svg class="icon go" data-i="chevron"></svg></span>
+              <span class="row"><svg class="icon" data-i="route"></svg>Your trips<svg class="icon go" data-i="chevron"></svg></span>
+            </div>
+          </div>
+          <div class="card raised door">
+            <div class="head"><svg class="icon big" data-i="binoculars"></svg><h3>Go birding</h3></div>
+            <p class="lead">Recent sightings anywhere in the world</p>
+            <div class="rows">
+              <span class="row"><svg class="icon" data-i="search"></svg>Find birds<svg class="icon go" data-i="chevron"></svg></span>
+              <span class="row"><svg class="icon" data-i="locate"></svg>Around me<svg class="icon go" data-i="chevron"></svg></span>
+              <span class="row"><svg class="icon" data-i="pin"></svg>Plan a trip<svg class="icon go" data-i="chevron"></svg></span>
+            </div>
+          </div>
+          <div class="card raised door">
+            <div class="head"><svg class="icon big" data-i="bulb"></svg><h3>Play &amp; share</h3></div>
+            <p class="lead">4 of 4 of today's games played</p>
+            <div class="rows">
+              <span class="row"><svg class="icon" data-i="bulb"></svg>Quiz<small>6/10</small><svg class="icon go" data-i="chevron"></svg></span>
+              <span class="row"><svg class="icon" data-i="route"></svg>Flyway<small>0:40</small><svg class="icon go" data-i="chevron"></svg></span>
+              <span class="row"><svg class="icon" data-i="feather"></svg>Field notes<small>0:30</small><svg class="icon go" data-i="chevron"></svg></span>
+              <span class="row"><svg class="icon" data-i="trophy"></svg>Leaderboard<svg class="icon go" data-i="chevron"></svg></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Find birds -->
+  <section class="part">
+    <h2>4. Find birds, on a computer (up to 1280 px wide)</h2>
+    <p class="note">The search stays stuck under the bar while the list scrolls. Hovering over a borough shows its name and highlights it; clicking it filters the list ("Showing: Camden ×"). A one-line key explains pins and numbered circles. The list can be grouped by family or by place.</p>
+    <div class="frame" style="max-width:1280px">
+      <div class="page" style="padding-top:20px">
+        <div class="searchbar">
+          <span class="box"><svg class="icon" data-i="search"></svg>A place, hotspot or bird</span>
+          <span class="switch"><span class="on">New for you</span><span>Rarities</span></span>
+          <span class="btn second"><svg class="icon" data-i="locate"></svg>Around me</span>
+        </div>
+        <p class="trail"><a>World</a> › <a>United Kingdom</a> › <a>England</a> › <b>London</b></p>
+        <div class="find">
+          <div>
+            <div class="map">
+              <svg class="land" viewBox="0 0 700 470" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M0 0H700V470H0Z" fill="#e9efe4"/>
+                <path d="M0 268 C120 250 190 300 300 282 S470 240 560 262 700 250 700 250 V300 C600 308 520 290 430 312 S260 332 170 320 0 330 0 330Z" fill="#c9dbe0"/>
+                <g fill="none" stroke="rgba(42,39,33,0.45)" stroke-width="1.3">
+                  <path d="M60 60 L230 40 L260 150 L200 250 L70 230Z"/><path d="M230 40 L400 55 L380 170 L260 150Z"/>
+                  <path d="M400 55 L560 70 L600 190 L470 200 L380 170Z"/><path d="M260 150 L380 170 L360 270 L230 262 L200 250Z"/>
+                  <path d="M380 170 L470 200 L460 280 L360 270Z"/><path d="M470 200 L600 190 L640 300 L460 280Z"/>
+                  <path d="M70 330 L230 330 L250 440 L60 440Z"/><path d="M230 330 L420 325 L430 440 L250 440Z"/><path d="M420 325 L640 310 L660 440 L430 440Z"/>
+                </g>
+                <path d="M380 170 L470 200 L460 280 L360 270Z" fill="rgba(45,106,79,0.22)" stroke="#1b4332" stroke-width="2.4"/>
+              </svg>
+              <span class="tip">Camden</span>
+              <span class="pin" style="position:absolute;left:31%;top:24%"></span><span class="pin" style="position:absolute;left:64%;top:58%"></span>
+              <span class="pin" style="position:absolute;left:58%;top:49%"></span><span class="pin" style="position:absolute;left:22%;top:78%"></span>
+              <span class="cluster" style="position:absolute;left:44%;top:63%">5</span><span class="cluster" style="position:absolute;left:73%;top:30%">3</span>
+            </div>
+            <div class="mapkey"><span><span class="pin"></span>&nbsp; a place with sightings</span><span><span class="cluster">5</span>&nbsp; several nearby places: zoom in to split them</span></div>
+          </div>
+          <div>
+            <div class="listhead">
+              <h3>4 of 14 new birds</h3>
+              <span class="switch"><span class="on">Family</span><span>Place</span></span>
+            </div>
+            <p style="margin:0 0 10px"><span class="chip on">Showing: Camden <svg class="icon" style="width:16px;height:16px" data-i="x"></svg></span></p>
+            <div class="card family">
+              <h4>Ducks, geese and swans</h4>
+              <div class="bird"><img src="../docs/stickers/Aix_galericulata.webp" alt=""><div><b>Mandarin Duck</b><span>Regent's Park</span></div><em>14 Dec</em></div>
+              <div class="bird"><img src="../docs/stickers/Mergus_merganser.webp" alt=""><div><b>Goosander</b><span>Hampstead Heath</span></div><em>12 Dec</em></div>
+            </div>
+            <div class="card family">
+              <h4>Parrots</h4>
+              <div class="bird"><img src="../docs/stickers/Psittacula_krameri.webp" alt=""><div><b>Rose-ringed Parakeet</b><span>Regent's Park</span></div><em>16 Dec</em></div>
+            </div>
+            <div class="card family">
+              <h4>Herons and egrets</h4>
+              <div class="bird"><img src="../docs/stickers/Ardea_alba.webp" alt=""><div><b>Great Egret</b><span>Camley Street Nature Park</span></div><em>9 Dec</em></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Phone -->
+  <section class="part">
+    <h2>5. On a phone</h2>
+    <p class="note">The same system at 375 px. Groups stay in the bottom tab bar; sections are text tabs that scroll sideways; Home's doors stack.</p>
+    <div class="phones">
+      <div class="phone">
+        <div class="top"><a class="wordmark"><span class="logo">logo</span>Life List</a></div>
+        <div class="content">
+          <div class="year" style="padding:14px 16px"><span class="play"><svg class="icon" data-i="play"></svg></span><div><b style="font-size:19px">Your 2026 in birds</b><small>87 lifers</small></div></div>
+          <div class="numbers" style="grid-template-columns:1fr 1fr;gap:8px;margin:12px 0">
+            <div class="num"><b>649</b><span>species</span></div>
+            <div class="num"><b>44%</b><span>of bird families</span></div>
+          </div>
+          <div class="card raised door">
+            <div class="head"><svg class="icon big" data-i="binoculars"></svg><h3>Go birding</h3></div>
+            <div class="rows">
+              <span class="row"><svg class="icon" data-i="search"></svg>Find birds<svg class="icon go" data-i="chevron"></svg></span>
+              <span class="row"><svg class="icon" data-i="locate"></svg>Around me<svg class="icon go" data-i="chevron"></svg></span>
+              <span class="row"><svg class="icon" data-i="pin"></svg>Plan a trip<svg class="icon go" data-i="chevron"></svg></span>
+            </div>
+          </div>
+        </div>
+        <div class="tabbar">
+          <span class="on"><svg class="icon big" data-i="house"></svg>Home</span>
+          <span><svg class="icon big" data-i="chart"></svg>Your birds</span>
+          <span><svg class="icon big" data-i="binoculars"></svg>Go birding</span>
+          <span><svg class="icon big" data-i="bulb"></svg>Play</span>
+        </div>
+      </div>
+      <div class="phone">
+        <div class="top"><a class="wordmark"><span class="logo">logo</span>Life List</a></div>
+        <div class="sectiontabs"><span class="on">Find birds</span><span>Plan a trip</span></div>
+        <div class="content">
+          <div class="searchbar" style="flex-wrap:wrap;padding:10px;gap:8px">
+            <span class="box"><svg class="icon" data-i="search"></svg>A place, hotspot or bird</span>
+            <span class="switch"><span class="on">New for you</span><span>Rarities</span></span>
+            <span class="btn second" style="min-height:36px;padding:0 12px;font-size:15px"><svg class="icon" data-i="locate"></svg>Around me</span>
+          </div>
+          <div class="map" style="height:220px"><svg class="land" viewBox="0 0 700 470" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H700V470H0Z" fill="#e9efe4"/><g fill="none" stroke="rgba(42,39,33,0.45)" stroke-width="2"><path d="M60 60 L230 40 L260 150 L200 250 L70 230Z"/><path d="M230 40 L400 55 L380 170 L260 150Z"/><path d="M400 55 L560 70 L600 190 L470 200 L380 170Z"/><path d="M380 170 L470 200 L460 280 L360 270Z"/></g></svg><span class="cluster" style="position:absolute;left:44%;top:50%">5</span></div>
+          <div class="listhead" style="margin-top:12px"><h3>14 new birds</h3><span class="switch"><span class="on">Family</span><span>Place</span></span></div>
+          <div class="card family" style="padding:12px">
+            <h4>Ducks, geese and swans</h4>
+            <div class="bird"><img src="../docs/stickers/Aix_galericulata.webp" alt=""><div><b>Mandarin Duck</b><span>Regent's Park</span></div><em>14 Dec</em></div>
+          </div>
+        </div>
+        <div class="tabbar">
+          <span><svg class="icon big" data-i="house"></svg>Home</span>
+          <span><svg class="icon big" data-i="chart"></svg>Your birds</span>
+          <span class="on"><svg class="icon big" data-i="binoculars"></svg>Go birding</span>
+          <span><svg class="icon big" data-i="bulb"></svg>Play</span>
+        </div>
+      </div>
+      <ul class="side-notes">
+        <li>The tab bar is "floating": it sits above the page with the strongest shadow.</li>
+        <li>On a phone, the search card sticks under the section tabs as the list scrolls, just as on a computer.</li>
+        <li>Tapping a borough filters the list, the same as clicking on a computer. Hovering isn't needed for anything.</li>
+      </ul>
+    </div>
+  </section>
+</div>
+
+<script>
+  // Lucide icons (lucide.dev, ISC licence), as used in the mock-ups
+  const ICONS = {
+    house: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/>',
+    binoculars: '<path d="M10 10h4"/><path d="M19 7V4a1 1 0 0 0-1-1h-2a1 1 0 0 0-1 1v3"/><path d="M20 21a2 2 0 0 0 2-2v-3.851c0-1.39-2-2.962-2-4.829V8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v11a2 2 0 0 0 2 2z"/><path d="M22 16H2"/><path d="M4 21a2 2 0 0 1-2-2v-3.851c0-1.39 2-2.962 2-4.829V8a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v11a2 2 0 0 1-2 2z"/><path d="M9 7V4a1 1 0 0 0-1-1H6a1 1 0 0 0-1 1v3"/>',
+    bulb: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    pin: '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+    route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
+    globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+    feather: '<path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
+    calendar: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+    locate: '<line x1="2" x2="5" y1="12" y2="12"/><line x1="19" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="5"/><line x1="12" x2="12" y1="19" y2="22"/><circle cx="12" cy="12" r="7"/>',
+    chevron: '<path d="m9 18 6-6-6-6"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+  };
+  document.querySelectorAll('svg[data-i]').forEach(s => { s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = ICONS[s.dataset.i] || ''; });
+</script>
+</body>
+</html>
