@@ -67,6 +67,11 @@
     const link = href => $('#section-nav a[href="' + href + '"]');
     // A section's own badge, in its own colours (the count's red line, Test yourself's yellow bulb), whatever the door's colour
     const badge = href => { const a = link(href); return a ? a.querySelector('.nav-badge').outerHTML.replace('<span class="nav-badge"', '<span class="nav-badge" style="' + esc(a.getAttribute('style') || '') + '"') : ''; };
+    // A link row (REDESIGN.md, Controls): a disc, a name and an arrow, 44 px tall: the one way every door lists its places
+    const row = (attrs, icon, label) => '<button type="button" class="link-row" ' + attrs + '>' + icon + '<span class="link-row-label">' + esc(label) + '</span>' +
+      '<span class="link-row-arrow" aria-hidden="true">→</span></button>';
+    // A small drawing (a pin, a map) in Go birding's disc, for rows that aren't a section of their own
+    const birdingDisc = svg => '<span class="nav-badge" style="--disc:var(--birding-disc);--deep:var(--birding-deep);--wash:var(--birding-wash)">' + svg.replace('class="ui-icon"', 'class="nav-icon"') + '</span>';
     const plural = (n, one, many) => num(n) + ' ' + (n === 1 ? one : many);
     // A door: its name (to the group, where you were last), what's new there (a small flag), and its headline
     // Its top edge follows the colour key: gold for Your birds (your lifers), purple for Play & share (today's games),
@@ -86,7 +91,7 @@
     box.innerHTML =
       door('count-plate', 'Your birds', '',
         '<div class="home-birds"><div class="home-figures"><span class="home-big">' + num(t.species) + '</span><span class="home-main">species</span>' +
-          '<span class="home-sub">' + plural(t.families, 'family', 'families') + ' · ' + plural(t.countries, 'country', 'countries') + '</span>' +
+          '<span class="home-sub">' + plural(t.families, 'family', 'families') + '<span class="home-countries"> · ' + plural(t.countries, 'country', 'countries') + '</span></span>' +
           (unmatched ? '<button type="button" class="home-chip home-names" data-door-go="unmatched-plate">' + badge('#unmatched-plate') + '<span>Check ' + plural(unmatched, 'name', 'names') + '</span></button>' : '') +
         '</div>' +
         (lifer ? '<div class="home-lifer-col"><button type="button" class="home-lifer" data-home-sci="' + esc(lifer.sci) + '">' + birdIcon(lifer.sci, lifer.familyLatin, lifer.order, 132) +
@@ -95,20 +100,20 @@
           // The others from the 30 days before it: a way on to Latest lifers
           (moreLifers ? '<button type="button" class="home-chip home-more-lifers" data-door-go="lifers-plate">+' + num(moreLifers) + ' more that month</button>' : '') + '</div>' : '') + '</div>' +
         // Its sections, each a way straight there (as Go birding's are): the door said what was inside only once you'd opened it
-        '<span class="home-chips home-sections">' + ((groupOf('count-plate') || { links: [] }).links.filter(a => !a.hidden).map(a =>
-          '<button type="button" class="home-chip" data-door-go="' + esc(a.getAttribute('href').slice(1)) + '">' + esc(a.textContent.trim()) + '</button>').join('')) + '</span>', 'has-lifer') +
+        '<div class="link-rows home-sections">' + ((groupOf('count-plate') || { links: [] }).links.filter(a => !a.hidden).map(a =>
+          row('data-door-go="' + esc(a.getAttribute('href').slice(1)) + '"', badge(a.getAttribute('href')), a.textContent.trim())).join('')) + '</div>', 'has-lifer') +
       door('explore-plate', 'Go birding', '',
         (places.length
           ? '<span class="home-big">' + num(places.length) + '</span><span class="home-main">saved place' + (places.length === 1 ? '' : 's') + '</span>' +
             '<span class="home-sub">See what would be new for you</span>' +
-            '<span class="home-chips">' + places.slice(0, 3).map(p => '<button type="button" class="home-chip" data-home-place="' + esc(p.key) + '">' + esc(p.name) + '</button>').join('') + '</span>'
+            '<div class="link-rows">' + places.slice(0, 3).map(p => row('data-home-place="' + esc(p.key) + '"', birdingDisc(PIN_ICON), p.name)).join('') + '</div>'
           : '<span class="home-main">Where next?</span><span class="home-sub">Recent sightings anywhere in the world</span>') +
-        '<span class="home-chips"><button type="button" class="home-chip" data-home-explore="find">' + SEARCH_ICON + 'Find birds</button>' +
-          '<button type="button" class="home-chip" data-home-explore="near">' + PIN_ICON + 'Around me</button>' +
-          '<button type="button" class="home-chip" data-home-explore="plan">' + MAP_ICON + 'Plan a trip</button></span>') +
+        '<div class="link-rows">' + row('data-home-explore="find"', badge('#explore-plate'), 'Find birds') +
+          row('data-home-explore="near"', birdingDisc(PIN_ICON), 'Around me') +
+          row('data-home-explore="plan"', badge('#plan-plate'), 'Plan a trip') + '</div>') +
       door('quiz-plate', 'Play & share', friendNews.join(' · '), '<div id="today-card" class="home-today"></div>' +
-        '<button type="button" class="home-chip home-friends" data-door-go="friends-plate">' + badge('#friends-plate') +
-          '<span>' + (fn.friends ? plural(fn.friends, 'friend', 'friends') + ': compare your lists' : 'Share your list with friends') + '</span></button>');
+        '<div class="link-rows">' + row('data-door-go="friends-plate"', badge('#friends-plate'),
+          fn.friends ? plural(fn.friends, 'friend', 'friends') + ': compare your lists' : 'Share your list with friends') + '</div>');
     renderToday();
   }
   // There used to be a first-visit tour of Home here: it was taken out in the redesign (REDESIGN.md, block 1), as the doors explain themselves.

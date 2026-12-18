@@ -217,7 +217,7 @@ body:not(.loaded) .change-file { display: none; }
   border: 1px solid var(--rule);
   box-shadow: 0 0 0 4px var(--card), 0 0 0 5px var(--rule);   /* double rule, like a printed plate */
 }
-.plate h2 { margin: 2px 0 4px; font-family: var(--serif); font-weight: 600; font-size: var(--text-h1); color: var(--green); }
+.plate h2 { margin: 2px 0 4px; font-family: var(--serif); font-weight: 600; font-size: var(--text-h1); color: var(--deep, var(--green)); }   /* in its group's deep colour */
 /* Each section's picture from the section buttons, beside its title (added by app.js) */
 .plate h2 .plate-badge { display: inline-grid; width: 40px; height: 40px; margin: 0 12px 0 0; vertical-align: -8px; }
 .plate h2 .plate-badge .nav-icon { width: 26px; height: 26px; }
@@ -675,17 +675,19 @@ body:not(.loaded) .change-file { display: none; }
 .quiz-again { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
 @media (max-width: 560px) { .quiz-options { grid-template-columns: 1fr; } }
 
-/* ---------- section buttons ---------- */
-/* Rounded tiles, each with a small line drawing in the site's ink: tally marks, a globe, a calendar... */
+/* ---------- The bar: three levels, each smaller than the one above (REDESIGN.md, Navigation) ----------
+   1. Home and the groups (.nav-groups): 44 px, the biggest.  2. The group's sections (the links below): 40 px.
+   3. Views inside a section: the switch (.switch).  The one you're on is outlined in its group's colour, its words
+   in the deep colour: with pale discs everywhere, the outline is what marks where you are. */
 .section-nav {
   display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
   margin: 24px 0 0; padding: 12px 12px;
   background: color-mix(in srgb, var(--paper) 94%, transparent); border: 1px solid var(--rule); border-radius: var(--radius-card);
 }
 .section-nav a {
-  display: inline-flex; align-items: center; gap: 8px; padding: 4px 16px 4px 8px;
-  border: 1px solid var(--rule); border-radius: var(--radius-card); background: var(--card);
-  color: var(--ink); font-size: var(--text-small); text-decoration: none; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 3px 16px 3px 3px;
+  border: 1px solid var(--rule); border-radius: var(--radius-round); background: var(--card);
+  color: var(--ink); font-size: var(--text-body); text-decoration: none; white-space: nowrap;
   transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 .nav-badge {
@@ -704,9 +706,9 @@ body:not(.loaded) .change-file { display: none; }
 .nav-icon .gk { fill: var(--disc); }
 .nav-icon .gs { fill: var(--disc); stroke-width: 0.8; }
 .nav-icon .lat { stroke: var(--white); }   /* the globe's lines of latitude, on its solid disc */
-.section-nav a:hover { border-color: var(--green-soft); color: var(--green); box-shadow: var(--shadow-raised-hover); }
+.section-nav a:hover { border-color: var(--disc, var(--green-soft)); color: var(--deep, var(--green)); }
 .section-nav a:hover .nav-badge { transform: rotate(-4deg) scale(1.06); }
-.section-nav a.here { background: var(--green); border-color: var(--green); color: var(--paper); }
+.section-nav a.here { background: var(--white); border-color: var(--disc, var(--green)); box-shadow: inset 0 0 0 1px var(--disc, var(--green)); color: var(--deep, var(--green)); font-weight: 600; }   /* a 2 px outline: the border and a ring inside it */
 .section-nav a[hidden] { display: none; }
 /* On wider screens the buttons stay at the top of the window while you scroll; once they're
    stuck there, they shrink to their pictures (the name on hover) except the section you're reading */
@@ -719,6 +721,10 @@ body:not(.loaded) .change-file { display: none; }
   /* Its own change is a quick fade, not a resize, so it can't move the page */
   .section-nav.stuck { animation: nav-compact 0.22s ease; }
 }
+/* Scrolling down, the stuck bar slides up out of the way; scrolling up a little brings it back (app.js: 50-navigation) */
+.section-nav { transition: transform 0.22s ease-out; }
+.section-nav.stuck.away { transform: translateY(calc(-100% - 16px)); }
+@media (prefers-reduced-motion: reduce) { .section-nav { transition: none; } }
 @keyframes nav-compact { from { opacity: 0.55; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .section-nav.stuck { animation: none; } }
 /* Phones: every section of the group in view at once, the picture above the name, four to a row (three on the narrowest);
@@ -743,13 +749,13 @@ body:not(.loaded) .change-file { display: none; }
 /* Wider screens: a row of Home and the groups (as the phone's tab bar), its own line at the top of the buttons; the
    group's sections beneath. It replaces the old "← Home | YOUR BIRDS" start of the row. */
 .nav-groups { flex-basis: 100%; display: flex; justify-content: center; gap: 4px; margin: 0 auto 2px; }
-.nav-group-tab { display: inline-flex; align-items: center; gap: 8px; padding: 4px 16px 4px 4px; border: 1px solid transparent; border-radius: var(--radius-round);
-  background: none; color: var(--ink-soft); font: 600 var(--text-small) var(--sans); cursor: pointer; white-space: nowrap;
+.nav-group-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 16px 4px 4px; border: 1px solid transparent; border-radius: var(--radius-round);
+  background: none; color: var(--ink-soft); font: 600 var(--text-body) var(--sans); cursor: pointer; white-space: nowrap;
   transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease; }
-.nav-group-tab .nav-badge { width: 28px; height: 28px; }
-.nav-group-tab .nav-icon { width: 20px; height: 20px; }
-.nav-group-tab:hover { color: var(--green); border-color: var(--rule); background: var(--card); }
-.nav-group-tab.here { color: var(--green); background: var(--card); border-color: var(--green-soft); box-shadow: inset 0 -2px 0 var(--green); }
+.nav-group-tab .nav-badge { width: 34px; height: 34px; }
+.nav-group-tab .nav-icon { width: 23px; height: 23px; }
+.nav-group-tab:hover { color: var(--deep, var(--green)); border-color: var(--rule); background: var(--card); }
+.nav-group-tab.here { color: var(--deep, var(--green)); background: var(--white); border-color: var(--disc, var(--green)); box-shadow: inset 0 0 0 1px var(--disc, var(--green)); }
 .nav-group-tab:focus-visible { outline: 2px solid var(--green-soft); outline-offset: 2px; }
 @media (min-width: 760px) {
   .section-nav .nav-home, .section-nav .nav-group { display: none; }     /* the row above does both */
@@ -1023,7 +1029,7 @@ html { scroll-behavior: smooth; }
   .mini-nav.show { transform: none; }
   .mini-nav a { flex: none; display: block; padding: 3px; border: 1px solid var(--rule); border-radius: var(--radius-card); background: var(--card); }
   .mini-nav a[hidden] { display: none; }
-  .mini-nav a.here { background: var(--green); border-color: var(--green); }
+  .mini-nav a.here { background: var(--white); border-color: var(--disc, var(--green)); box-shadow: inset 0 0 0 1px var(--disc, var(--green)); }
   .plate, main > .current { scroll-margin-top: 68px; }
 }
 @media (max-width: 759px) and (prefers-reduced-motion: reduce) { .mini-nav { transition: none; } }
@@ -1189,6 +1195,14 @@ main:not(.single) .section-pager { display: none; }
 .pager-label { flex-basis: 100%; font: 600 var(--text-tiny) var(--sans); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-soft); }
 .pager-name { font: 600 var(--text-body) var(--serif); color: var(--green); }
 @media (prefers-reduced-motion: reduce) { .section-pager a { transition: none; } }
+@media (min-width: 760px) {
+  .section-pager { display: flex; justify-content: space-between; gap: 16px; margin: 0 0 24px; padding: 0 4px; }
+  .section-pager a { display: inline-flex; flex-wrap: nowrap; align-items: baseline; gap: 4px; padding: 4px 0; border: 0; background: none; box-shadow: none; font-size: var(--text-small); color: var(--green-soft); }
+  .section-pager a:hover { transform: none; color: var(--rust); }
+  .section-pager .pager-label { flex-basis: auto; font: inherit; letter-spacing: 0; text-transform: none; color: var(--ink-soft); }
+  .section-pager .pager-label::after { content: ':'; }
+  .section-pager .pager-name { font: 600 var(--text-small) var(--sans); color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+}
 
 /* ---------- wide screens: the open section a little wider, with room either side for the bird stickers ---------- */
 @media (min-width: 1280px) { main:not([hidden]) { max-width: 1100px; } }
@@ -2122,15 +2136,15 @@ body.loaded .masthead .source-line { margin-top: 2px; }
   .tab .nav-badge { width: 30px; height: 30px; }
   .tab .nav-icon { width: 21px; height: 21px; }
   .tab-icon { display: grid; place-items: center; width: 30px; height: 30px; font-size: var(--text-body); color: var(--ink-soft); }
-  .tab.here { background: var(--green); color: var(--paper); }
-  .tab.here .tab-icon { color: var(--paper); }
+  .tab.here { background: var(--white); color: var(--deep, var(--green)); box-shadow: inset 0 0 0 2px var(--disc, var(--green)); }
+  .tab.here .tab-icon { color: var(--deep, var(--green)); }
   .tab:focus-visible { outline: 2px solid var(--green-soft); outline-offset: 1px; }
   .tab-sheet { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 6px); padding: 12px; border: 1px solid var(--rule); border-radius: var(--radius-card); background: var(--card);
     box-shadow: var(--shadow-floating); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; animation: notes-in 0.2s ease both; }
   .tab-sheet[hidden] { display: none; }
   .tab-sheet-title { grid-column: 1 / -1; margin: 0 0 2px; font: 600 var(--text-tiny) var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
   .tab-sheet a { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 8px; border: 1px solid var(--rule); border-radius: var(--radius-card); background: var(--card); color: var(--ink); text-decoration: none; font-size: var(--text-small); }
-  .tab-sheet a.here { background: var(--green); border-color: var(--green); color: var(--paper); }
+  .tab-sheet a.here { background: var(--white); border-color: var(--disc, var(--green)); box-shadow: inset 0 0 0 1px var(--disc, var(--green)); color: var(--deep, var(--green)); }
   .tab-sheet a .nav-badge { width: 28px; height: 28px; }
   /* What sticks to the bottom of a game (Flyway's buttons, Field notes' guess box) sits above the bar; Field notes' strip at the very top */
   .fly-actions { bottom: calc(var(--tabbar-h) + 8px) !important; }
@@ -2178,7 +2192,27 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .home-chip-label { display: block; font: 600 var(--text-tiny) var(--sans); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-soft); }
 .home-today { display: flex; flex-direction: column; gap: 2px; width: 100%; }
 .home-today .today-games { margin-top: 12px; }
+/* Computers: Your birds runs the full width (its numbers, its latest lifer, then its sections in link rows);
+   Go birding and Play & share side by side beneath it. Phones: all three stacked. (REDESIGN.md, Home's doors) */
+.home-doors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.home-door[data-door="count-plate"] { grid-column: 1 / -1; }
 @media (max-width: 860px) { .home-doors { grid-template-columns: 1fr; } }
+
+/* Link rows: a list of places to go, the same in every door. A disc, the name, an arrow; 44 px tall, 6 px corners */
+.link-rows { display: grid; gap: 8px; width: 100%; margin-top: 12px; }
+.link-row { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 12px 4px 4px; border: 1px solid var(--rule); border-radius: var(--radius-small);
+  background: var(--card); color: var(--ink); font: 600 var(--text-small) var(--sans); text-align: left; cursor: pointer; transition: border-color 0.2s ease, background 0.2s ease; }
+.link-row .nav-badge { width: 34px; height: 34px; }
+.link-row .nav-icon { width: 22px; height: 22px; }
+.link-row-label { flex: 1; min-width: 0; }
+.link-row-arrow { color: var(--ink-soft); transition: transform 0.2s ease; }
+.link-row:hover, .link-row:focus-visible { border-color: var(--disc, var(--green-soft)); background: var(--white); }
+.link-row:hover .link-row-arrow { transform: translateX(2px); }
+.link-row:focus-visible { outline: 2px solid var(--green-soft); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .link-row, .link-row-arrow { transition: none; } }
+/* Your birds' sections: one row of four on a computer (seven make two rows), two to a row on a phone */
+.home-door[data-door="count-plate"] .link-rows { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 860px) { .home-door[data-door="count-plate"] .link-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .home-door { transition: none; } .home-door:hover { transform: none; } }
 
 /* ---------- The section buttons: just the open group's sections, after a way back Home ---------- */
@@ -2216,7 +2250,28 @@ body.loaded .masthead .source-line { margin-top: 2px; }
   body.loaded .masthead h1 { font-size: var(--text-display); margin: 0; line-height: 1.1; }
   body.loaded .masthead .source-line { margin-top: 8px; }
   body.loaded .masthead .bird-find { margin-top: 12px; }
-  .home-lifer .icon { width: 104px; height: 104px; }
+  /* Your birds kept short, so Go birding starts on the first screen (REDESIGN.md, Home's doors): the numbers and the
+     latest lifer side by side on one line, the lifer small; its sections two by two, the first four (the door's own
+     arrow and the tab bar reach the rest) */
+  .home-door[data-door="count-plate"] { padding-bottom: 12px; }
+  .home-door[data-door="count-plate"] .home-door-go { margin-bottom: 4px; }
+  .home-figures { flex-flow: row wrap; align-items: baseline; column-gap: 8px; row-gap: 0; }
+  .home-figures .home-sub { flex-basis: 100%; }
+  .home-figures { column-gap: 4px; }
+  .home-figures .home-main { font-size: var(--text-small); }
+  .home-countries, .home-more-lifers, .home-lifer .home-sub { display: none; }
+  .home-figures .home-chip { margin-top: 8px; }
+  .home-lifer { display: grid; grid-template-columns: 56px auto; column-gap: 8px; align-items: center; justify-items: start; text-align: left; }
+  .home-lifer .icon { grid-row: 1 / 3; width: 56px; height: 56px; margin: 0; }
+  .home-lifer-name { font-size: var(--text-small); }
+  .home-door[data-door="count-plate"] .link-row:nth-child(n+5) { display: none; }
+  .home-door[data-door="count-plate"] .link-rows { margin-top: 8px; }
+  .home-birds { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .home-figures .home-chip { white-space: nowrap; padding-top: 2px; padding-bottom: 2px; }
+  .home-figures .home-chip .nav-badge { width: 28px; height: 28px; }
+  .link-row { gap: 4px; padding: 4px 8px 4px 4px; line-height: 1.2; }
+  .link-row .nav-badge { width: 28px; height: 28px; }
+  .link-row .nav-icon { width: 19px; height: 19px; }
 }
 .home-door { background: var(--card); }
 .home-door .home-chip, .home-door .today-game:not(.played) { background: var(--card); }

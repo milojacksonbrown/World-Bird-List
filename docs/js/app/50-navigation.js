@@ -106,6 +106,7 @@
   const isSection = id => SECTIONS.includes(id) && $('#' + id) && !$('#' + id).hidden;
   const sectionName = id => ((navLinks.find(a => a.getAttribute('href') === '#' + id) || {}).textContent || '').trim();
 
+  let navQuietUntil = 0;                                // till then, scrolling doesn't slide the bar away (a jump in progress)
   /** Opens a section. opts.push: a new entry in the history (a click); opts.scroll: bring it into view. */
   let restick = () => {};                      // measures the space under the stuck buttons again (set below, where they stick)
   function showSection(id, opts) {
@@ -149,6 +150,7 @@
     if (changed) setTimeout(() => { flyClockTick(); gameClocksTick(); }, 0);      // a game's clock stops or starts at once, not at its next tick
     restick();                                 // the space kept under the buttons, for this group's buttons and this section
     if (opts.scroll) {
+      navQuietUntil = Date.now() + 1200;                // the bar stays in view while this jump scrolls
       // The section's top, just clear of the buttons. On a wider screen they stick at the top of the window, shrunk, so
       // the space they'll take is measured shrunk (a fixed scroll margin left the section's heading part under them);
       // on a phone the section's own scroll margin already allows for the strip
@@ -252,6 +254,19 @@
     // A new window size changes its full height: measure the space beneath it again
     restick = () => { if (nav.classList.contains('stuck')) { nav.classList.remove('stuck'); nav.style.marginBottom = ''; setStuck(true); } };
     addEventListener('resize', restick);
+    // Out of the way while you read: scrolling down 24 px or more slides the stuck bar up; any scroll back up brings it
+    // straight back. It stays while a jump you asked for is scrolling (a section opened from the bar), while it has the
+    // keyboard focus, and near the top of the page. (REDESIGN.md, Navigation)
+    let lastY = scrollY, downBy = 0;
+    const setAway = on => nav.classList.toggle('away', on);
+    addEventListener('scroll', () => {
+      const y = scrollY, dy = y - lastY; lastY = y;
+      if (!nav.classList.contains('stuck') || y < 200 || Date.now() < navQuietUntil || nav.contains(document.activeElement)) { downBy = 0; setAway(false); return; }
+      if (dy < 0) { downBy = 0; setAway(false); return; }
+      downBy += dy;
+      if (downBy >= 24) setAway(true);
+    }, { passive: true });
+    nav.addEventListener('focusin', () => setAway(false));
     // The strip shows once the full buttons are above the top of the window
     new IntersectionObserver(([e]) => miniNav.classList.toggle('show', !e.isIntersecting && e.boundingClientRect.top < 0)).observe(nav);
   }

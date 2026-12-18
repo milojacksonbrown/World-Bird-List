@@ -221,10 +221,10 @@ Open question for Ben, who offered to help.
 |---|---|
 | Colour, text, spacing, corners, shadows | **Done.** `styles.css` uses only the named values above. A test fails if a new raw size, shadow or colour is added without a written reason. |
 | One card | **Done.** No top or left colour strips remain. Clickable cards are raised; information cards are flat. |
-| One of each control | **Done** (link rows come with Home's doors). All switches share one class (`.switch`) and one size. Buttons and chips are as in the table. |
+| One of each control | **Done**, link rows too (`.link-row`, on Home's doors). All switches share one class (`.switch`) and one size. Buttons and chips are as in the table. |
 | Icons | **Done.** Icon style B: pale discs with two-tone pictures, each game in its own colours (see the game table). Lucide shapes for groups and sections, the games' own pictures for the games. No pale squares and no emoji. |
-| Navigation | Three levels, each smaller than the one above. The bar hides on scroll down and returns on scroll up. Previous/Next is a text line on a computer. |
-| Home's doors | On a computer, Your birds runs the full width, with its latest lifer, up to four headline numbers (block 6) and its sections in one row of link rows. Go birding and Play & share sit side by side below it. On a phone all three stack, and Your birds is kept short so Go birding starts on the first screen: the latest lifer and two numbers (species, families) on one line, and its sections as a 2 × 2 grid. Every door uses the same link rows: same shape, same icons. |
+| Navigation | **Done.** Three levels, each smaller than the one above. The bar hides on scroll down and returns on scroll up. Previous/Next is a text line on a computer. |
+| Home's doors | **Done** (the four headline numbers come in block 6). On a computer, Your birds runs the full width, with its latest lifer, up to four headline numbers (block 6) and its sections in one row of link rows. Go birding and Play & share sit side by side below it. On a phone all three stack, and Your birds is kept short so Go birding starts on the first screen: the latest lifer and two numbers (species, families) on one line, and its sections as a 2 × 2 grid. Every door uses the same link rows: same shape, same icons. |
 | Sticker switch | Moved to the footer. |
 
 ### Block 3: Find birds
