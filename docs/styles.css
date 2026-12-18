@@ -2224,7 +2224,10 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .section-nav .nav-home + .nav-group { margin-left: 4px; padding-left: 12px; border-left: 1px solid var(--rule); }
 .mini-nav { display: none !important; }
 /* The bird-names language, now in the footer */
-.colophon .names-lang { margin: 0 0 12px; }
+/* The page's settings, side by side at the top of the footer: bird names, and the stickers in the margins */
+.colophon-settings { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px 24px; margin: 0 auto 12px; }
+.colophon .names-lang { margin: 0; }
+.colophon .sticker-controls { margin: 0; }
 /* Home's Your birds door: the figures, with the latest lifer's sticker filling the space beside them */
 .home-birds { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; width: 100%; align-items: center; }
 .home-figures { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
