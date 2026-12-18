@@ -43,7 +43,7 @@
       // Near you
       '<h3 class="status-head">Threatened birds near you</h3>' +
       '<p class="caption">Reported within 25 km of you in the last 30 days, and not on your list yet.</p>' +
-      '<p><button type="button" class="button" data-status-near>📍 Look near me</button></p><div id="status-near" aria-live="polite"></div>' +
+      '<p><button type="button" class="button" data-status-near>' + PIN_ICON + 'Look near me</button></p><div id="status-near" aria-live="polite"></div>' +
       '<p class="ai-note">IUCN Red List categories, from AviList. They show risk, not whether numbers are rising or falling.</p>';
   }
 

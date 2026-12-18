@@ -140,12 +140,11 @@ One card style:
 
 ### Icons
 
-- Use [Lucide](https://lucide.dev/icons/) icons (ISC licence, free to use). Each one is copied into the app as SVG code, so there's no library to install, and they still work offline.
-- 2 px lines, drawn in the colour of the text around them, at 20 px beside text and 24 px on their own. In a disc they're in the deep colour, with the two-tone fills described under the disc.
-- **The games keep their own two-tone pictures** (redrawn on the 24 px grid, as in `redesign/icon-drafts.html`): the nest and eggs, the silhouette, the trophy's star. Groups and sections use Lucide shapes in the same two-tone style. The trail's signpost and route drawings stay as decoration.
+- **Groups, sections and games: icon style B** (see Group colours). The app's own two-tone pictures, in pale discs: lines in the deep colour, white inside, solid parts in the disc colour, on the wash, ringed in the disc colour. Sections take their group's colours; each game has its own. The colours are named in `styles.css` (`--birds-disc`, `--quiz-wash`...), and each section's button names its group's three, so its heading, the tab bar and Home all match.
+- **Small icons in buttons and links** (a map pin, a map, a search glass) are [Lucide](https://lucide.dev/icons/) icons (ISC licence, free to use), copied in as SVG code so they work offline, drawn in the button's own colour.
 - **No pale rounded square behind icons.**
 - Where Lucide has nothing suitable, such as bird-specific things, draw a custom icon on the same 24 px grid with the same line weight.
-- **No emoji in buttons or labels** (there are 📍 and 🗺️ today). Emoji stay only inside bird content, such as game results.
+- **No emoji in buttons or labels** (📍, 🗺️ and 🔍 were replaced). Text symbols such as ✓ and ▶ are fine, and emoji stay inside bird content, such as a shared Flyway result. A test checks every button.
 
 ### Controls
 
@@ -223,7 +222,7 @@ Open question for Ben, who offered to help.
 | Colour, text, spacing, corners, shadows | **Done.** `styles.css` uses only the named values above. A test fails if a new raw size, shadow or colour is added without a written reason. |
 | One card | **Done.** No top or left colour strips remain. Clickable cards are raised; information cards are flat. |
 | One of each control | **Done** (link rows come with Home's doors). All switches share one class (`.switch`) and one size. Buttons and chips are as in the table. |
-| Icons | Icon style B: pale discs with two-tone pictures, each game in its own colours (see the game table). Lucide shapes for groups and sections, the games' own pictures for the games. No pale squares and no emoji. |
+| Icons | **Done.** Icon style B: pale discs with two-tone pictures, each game in its own colours (see the game table). Lucide shapes for groups and sections, the games' own pictures for the games. No pale squares and no emoji. |
 | Navigation | Three levels, each smaller than the one above. The bar hides on scroll down and returns on scroll up. Previous/Next is a text line on a computer. |
 | Home's doors | On a computer, Your birds runs the full width, with its latest lifer, up to four headline numbers (block 6) and its sections in one row of link rows. Go birding and Play & share sit side by side below it. On a phone all three stack, and Your birds is kept short so Go birding starts on the first screen: the latest lifer and two numbers (species, families) on one line, and its sections as a 2 × 2 grid. Every door uses the same link rows: same shape, same icons. |
 | Sticker switch | Moved to the footer. |

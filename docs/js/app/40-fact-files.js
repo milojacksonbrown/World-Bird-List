@@ -433,7 +433,7 @@
     if (!sp || !sp.code || sp.extinct) return '';
     return '<section class="ff-block ff-near"><h3>Where to see it near you</h3>' +
       '<p class="ai-note">Reported to eBird within ' + FF_NEAR_KM + ' km of you in the last 30 days. Your position is rounded to about a kilometre.</p>' +
-      '<button type="button" class="button small" data-ff-near="' + esc(sp.code) + '">📍 Find it near me</button><div class="ff-near-out" aria-live="polite"></div></section>';
+      '<button type="button" class="button small" data-ff-near="' + esc(sp.code) + '">' + PIN_ICON + 'Find it near me</button><div class="ff-near-out" aria-live="polite"></div></section>';
   }
   const herePos = () => new Promise((resolve, reject) => {
     if (ffHere && Date.now() - ffHere.at < 10 * 60 * 1000) { resolve(ffHere); return; }

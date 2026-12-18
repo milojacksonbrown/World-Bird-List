@@ -65,6 +65,17 @@
   /* The Red List's official category colours (red CR to green LC), as IUCN publishes them, for How your birds are doing */
   --rl-cr: #d81e05; --rl-en: #fc7f3f; --rl-vu: #f9e814; --rl-nt: #cce226; --rl-lc: #60c659; --rl-dd: #d1d1c6; --rl-na: #ece7dc;
   /* Your year in birds: a story told on a dark green night sky, with warm sunset accents */
+  /* Icon style B (REDESIGN.md, Group colours): a pale disc in a wash, ringed in the disc colour, holding a two-tone
+     picture: lines in the deep colour, white inside, solid parts in the disc colour. Each group has a set... */
+  --home-disc: #b23a28;    --home-deep: #7f2618;    --home-wash: #f6e3dc;
+  --birds-disc: #a8851a;   --birds-deep: #6e5208;   --birds-wash: #f5ebc5;
+  --birding-disc: #3f8460; --birding-deep: #1b4332; --birding-wash: #dcebd5;
+  --play-disc: #8f7cbf;    --play-deep: #4e3d7d;    --play-wash: #e9e3f4;
+  --data-disc: #8a8478;    --data-deep: #2a2721;    --data-wash: #ebe2cf;
+  /* ...and so does each game, so the games don't all look alike */
+  --quiz-disc: #c49a1c;    --quiz-deep: #6e5208;    --quiz-wash: #f7edc9;
+  --giss-disc: #4a6178;    --giss-deep: #24323f;    --giss-wash: #dfe6ee;
+  --board-disc: #c0782a;   --board-deep: #7a4510;   --board-wash: #f6e5cf;
   --story-mid: #2f5d47; --story-end: #3c6e52; --story-night: #141e18; --story-sunset: #e0a37c; --story-sunset-text: #f4c9a8; --story-sage: #a9c2b2;
 }
 
@@ -208,8 +219,8 @@ body:not(.loaded) .change-file { display: none; }
 }
 .plate h2 { margin: 2px 0 4px; font-family: var(--serif); font-weight: 600; font-size: var(--text-h1); color: var(--green); }
 /* Each section's picture from the section buttons, beside its title (added by app.js) */
-.plate h2 .plate-badge { display: inline-grid; width: 44px; height: 44px; border-radius: var(--radius-card); margin: 0 12px 0 0; vertical-align: -9px; }
-.plate h2 .plate-badge .nav-icon { width: 32px; height: 32px; }
+.plate h2 .plate-badge { display: inline-grid; width: 40px; height: 40px; margin: 0 12px 0 0; vertical-align: -8px; }
+.plate h2 .plate-badge .nav-icon { width: 26px; height: 26px; }
 /* A plate title with a Reset link at the right */
 .plate-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .plate-reset { flex: none; display: inline-flex; align-items: center; gap: 8px; align-self: center; }
@@ -337,6 +348,9 @@ body:not(.loaded) .change-file { display: none; }
 .text-button:hover { color: var(--rust); }
 /* The tap area: at least 44 × 44 px, centred on the words, without making the line any taller */
 .text-button::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+/* A small line drawing in a button or link (a map pin), in its own colour */
+.ui-icon { flex: none; width: 1.1em; height: 1.1em; margin-right: 4px; vertical-align: -0.15em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.button .ui-icon { margin-right: 0; }
 .um-result .working { margin: 12px 0 0; color: var(--ink-soft); font-style: italic; }
 .suggestion { margin-top: 12px; padding: 12px 16px; background: var(--paper); }
 .backup-note { margin: 4px 0 8px; font-size: var(--text-small); color: var(--rust); font-style: italic; }
@@ -675,24 +689,24 @@ body:not(.loaded) .change-file { display: none; }
   transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 .nav-badge {
-  flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-small);
-  background: var(--tint, var(--paper)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
+  flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  background: var(--wash, var(--paper)); box-shadow: inset 0 0 0 1px var(--disc, var(--rule));
   transition: transform 0.2s ease, background 0.2s ease;
 }
-/* Two-tone line drawings, like a field guide's plates: ink lines over a white fill, one accent colour */
+/* Two-tone line drawings, like a field guide's plates: lines in the deep colour over a white fill, solid parts in the disc colour */
 .nav-icon {
-  width: 24px; height: 24px; fill: none; stroke: var(--green); stroke-width: 1.5;
+  width: 24px; height: 24px; fill: none; stroke: var(--deep, var(--green)); stroke-width: 1.5;
   stroke-linecap: round; stroke-linejoin: round;
 }
-.nav-icon .f { fill: var(--card); stroke: none; }
-.nav-icon .g { fill: var(--accent); stroke: none; }
-.nav-icon .k { stroke: var(--accent); stroke-width: 1.8; }
-.nav-icon .gk { fill: var(--accent); }
-.nav-icon .gs { fill: var(--accent); stroke-width: 0.8; }
+.nav-icon .f { fill: var(--white); stroke: none; }
+.nav-icon .g { fill: var(--disc); stroke: none; }
+.nav-icon .k { stroke: var(--disc); stroke-width: 1.8; }
+.nav-icon .gk { fill: var(--disc); }
+.nav-icon .gs { fill: var(--disc); stroke-width: 0.8; }
+.nav-icon .lat { stroke: var(--white); }   /* the globe's lines of latitude, on its solid disc */
 .section-nav a:hover { border-color: var(--green-soft); color: var(--green); box-shadow: var(--shadow-raised-hover); }
 .section-nav a:hover .nav-badge { transform: rotate(-4deg) scale(1.06); }
 .section-nav a.here { background: var(--green); border-color: var(--green); color: var(--paper); }
-.section-nav a.here .nav-badge { background: var(--card); box-shadow: 0 0 0 2px color-mix(in srgb, var(--card) 25%, transparent); }
 .section-nav a[hidden] { display: none; }
 /* On wider screens the buttons stay at the top of the window while you scroll; once they're
    stuck there, they shrink to their pictures (the name on hover) except the section you're reading */
@@ -732,7 +746,7 @@ body:not(.loaded) .change-file { display: none; }
 .nav-group-tab { display: inline-flex; align-items: center; gap: 8px; padding: 4px 16px 4px 4px; border: 1px solid transparent; border-radius: var(--radius-round);
   background: none; color: var(--ink-soft); font: 600 var(--text-small) var(--sans); cursor: pointer; white-space: nowrap;
   transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease; }
-.nav-group-tab .nav-badge { width: 28px; height: 28px; border-radius: 50%; }
+.nav-group-tab .nav-badge { width: 28px; height: 28px; }
 .nav-group-tab .nav-icon { width: 20px; height: 20px; }
 .nav-group-tab:hover { color: var(--green); border-color: var(--rule); background: var(--card); }
 .nav-group-tab.here { color: var(--green); background: var(--card); border-color: var(--green-soft); box-shadow: inset 0 -2px 0 var(--green); }
@@ -1010,7 +1024,6 @@ html { scroll-behavior: smooth; }
   .mini-nav a { flex: none; display: block; padding: 3px; border: 1px solid var(--rule); border-radius: var(--radius-card); background: var(--card); }
   .mini-nav a[hidden] { display: none; }
   .mini-nav a.here { background: var(--green); border-color: var(--green); }
-  .mini-nav a.here .nav-badge { background: var(--card); }
   .plate, main > .current { scroll-margin-top: 68px; }
 }
 @media (max-width: 759px) and (prefers-reduced-motion: reduce) { .mini-nav { transition: none; } }
@@ -1026,7 +1039,7 @@ body:has(#dashboard:not([hidden])) .preview { display: none; }
   border: 1px solid var(--rule); border-radius: var(--radius-card); background: var(--card);
   transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
-.preview-tiles .nav-badge { grid-row: 1 / 3; width: 44px; height: 44px; border-radius: var(--radius-card); }
+.preview-tiles .nav-badge { grid-row: 1 / 3; width: 44px; height: 44px; }
 .preview-tiles .nav-badge .nav-icon { width: 32px; height: 32px; }
 .preview-tiles strong { font: 600 var(--text-body) var(--serif); color: var(--green); align-self: end; }
 .preview-tiles span:not(.nav-badge) { font-size: var(--text-small); color: var(--ink-soft); line-height: 1.35; align-self: start; }
@@ -1486,8 +1499,22 @@ body.loaded .masthead .source-line { margin-top: 2px; }
   transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease; }
 .fbox-tiles button:hover { transform: translateY(-2px); box-shadow: var(--shadow-raised-hover); }
 .fbox-tiles button[aria-selected="true"] { background: var(--white); border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
-.fbox-icon { grid-row: 1 / 3; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-card); background: color-mix(in srgb, var(--accent) 16%, var(--white)); }
-.fbox-icon svg { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fbox-icon { grid-row: 1 / 3; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--wash, var(--play-wash)); box-shadow: inset 0 0 0 1px var(--disc, var(--play-disc)); }
+.fbox-icon svg { width: 22px; height: 22px; fill: none; stroke: var(--deep, var(--play-deep)); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* The two-tone parts of the games' pictures: the solid shape (GISS's silhouette) deep, the coloured parts (Flyway's nest,
+   the trophy's star) in the disc colour, eggs and the like white */
+.fbox-icon svg .solid { fill: var(--deep, var(--play-deep)); stroke: none; }
+.fbox-icon svg .solid-accent { fill: var(--disc, var(--play-disc)); stroke: none; }
+.fbox-icon svg .egg { fill: var(--white); stroke-width: 1.4; }
+.fbox-icon svg .solid-legs { stroke: var(--deep, var(--play-deep)); }
+/* Each game's colours: the tiles in Test yourself and the Leaderboard, and Home's today's games */
+.game-quiz { --disc: var(--quiz-disc); --deep: var(--quiz-deep); --wash: var(--quiz-wash); }
+.game-flyway { --disc: var(--home-disc); --deep: var(--home-deep); --wash: var(--home-wash); }
+.game-notes { --disc: var(--birding-disc); --deep: var(--birding-deep); --wash: var(--birding-wash); }
+.game-sizes { --disc: var(--play-disc); --deep: var(--play-deep); --wash: var(--play-wash); }
+.game-shapes { --disc: var(--giss-disc); --deep: var(--giss-deep); --wash: var(--giss-wash); }
+.game-board { --disc: var(--board-disc); --deep: var(--board-deep); --wash: var(--board-wash); }
 .fbox-tiles strong { font: 600 var(--text-small) var(--serif); color: var(--green); align-self: end; }
 .fbox-desc { font-size: var(--text-tiny); color: var(--ink-soft); line-height: 1.3; align-self: start; }
 .fbox-badge { position: absolute; top: -8px; right: 8px; padding: 1px 8px; border-radius: var(--radius-round); background: var(--kind-lifer); color: var(--ink); font: 600 var(--text-tiny) var(--sans); }   /* dark on gold: white on gold is too faint to read */
@@ -1838,14 +1865,11 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 /* The games as tiles, like Friends' boxes: six across, the icon above the name; three across on a tablet, the
    descriptions dropped on a phone. (They're tabs, but tiles, not a switch) */
 .kind-shape { --accent: var(--slate); }
-.game-tiles .fbox-icon svg .solid { fill: var(--ink); stroke: none; }
-.game-tiles .fbox-icon svg .solid-accent { fill: var(--accent); stroke: none; }     /* Flyway: the nest, solid, with its eggs in it */
-.game-tiles .fbox-icon svg .egg { fill: var(--white); stroke-width: 1.4; }                 /* GISS: a bird blacked out, as a silhouette */                                           /* slate: a shape against the sky */
 .sub-tabs.game-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .sub-tabs.game-tiles [role="tab"] { grid-template-columns: 1fr; grid-template-rows: auto auto auto; justify-items: center; row-gap: 4px; padding: 12px 8px;
   text-align: center; border-radius: var(--radius-card); min-height: 0; font: inherit; color: var(--ink); background: var(--card); }
 .sub-tabs.game-tiles [role="tab"]:hover { background: var(--card); }
-.sub-tabs.game-tiles [role="tab"][aria-selected="true"] { background: var(--white); color: var(--ink); border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.sub-tabs.game-tiles [role="tab"][aria-selected="true"] { background: var(--white); color: var(--ink); border-color: var(--disc, var(--accent)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--disc, var(--accent)) 30%, transparent); }
 .game-tiles .fbox-icon { grid-row: auto; }
 .game-tiles strong { align-self: center; line-height: 1.2; }
 .game-tiles .fbox-desc { align-self: start; }
@@ -2099,7 +2123,6 @@ body.loaded .masthead .source-line { margin-top: 2px; }
   .tab .nav-icon { width: 21px; height: 21px; }
   .tab-icon { display: grid; place-items: center; width: 30px; height: 30px; font-size: var(--text-body); color: var(--ink-soft); }
   .tab.here { background: var(--green); color: var(--paper); }
-  .tab.here .nav-badge { background: var(--card); }
   .tab.here .tab-icon { color: var(--paper); }
   .tab:focus-visible { outline: 2px solid var(--green-soft); outline-offset: 1px; }
   .tab-sheet { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 6px); padding: 12px; border: 1px solid var(--rule); border-radius: var(--radius-card); background: var(--card);
@@ -2199,11 +2222,8 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .home-door .home-chip, .home-door .today-game:not(.played) { background: var(--card); }
 /* Home's game buttons: each with its game's icon, as on Test yourself's tiles */
 .today-game { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: center; }
-.today-game .fbox-icon { grid-row: 1 / 3; width: 30px; height: 30px; border-radius: var(--radius-small); }
+.today-game .fbox-icon { grid-row: 1 / 3; width: 30px; height: 30px; }
 .today-game .fbox-icon svg { width: 19px; height: 19px; }
-.today-game .fbox-icon svg .solid { fill: var(--ink); stroke: none; }
-.today-game .fbox-icon svg .solid-accent { fill: var(--accent); stroke: none; }
-.today-game .fbox-icon svg .egg { fill: var(--white); stroke-width: 1.4; }
 .today-game.played { border-color: color-mix(in srgb, var(--green-soft) 50%, var(--rule)); }
 
 /* ---------- Friends: your code and Add a friend, folded to one line once you're set up ---------- */
@@ -2456,7 +2476,7 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
 /* The same cards, colours and icons as the games above, a level down, so a little smaller */
 .sub-tabs.board-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; max-width: 720px; margin: 16px auto; padding-top: 16px; border-top: 1px solid var(--rule); }
 .sub-tabs.board-tiles [role="tab"] { padding: 8px 8px; row-gap: 2px; }
-.board-tiles .fbox-icon { width: 28px; height: 28px; border-radius: var(--radius-small); }
+.board-tiles .fbox-icon { width: 28px; height: 28px; }
 .board-tiles .fbox-icon svg { width: 17px; height: 17px; }
 .board-tiles strong { font-size: var(--text-small); }
 .board-tiles .fbox-desc { font-size: var(--text-tiny); }

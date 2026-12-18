@@ -102,3 +102,21 @@ test('controls: every switch in the page and its scripts uses the one .switch st
   assert.deepEqual(missing, []);
   assert.doesNotMatch(SOURCE, /\.mode-switch::before|(^|\n)\.button\.small\s*\{/, 'the old sliding switch and small button styles are gone');
 });
+
+test('icons: style B discs take their colours from the named group and game colours, and buttons have no emoji', () => {
+  // (Each section's button names its group's three colours; its picture is copied to its heading, the tab bar and
+  // Home, so they all match. The old one-off --tint and --accent hex values on each button are gone.)
+  const root = path.join(__dirname, '..', 'docs');
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const navLinks = html.slice(html.indexOf('id="section-nav"'), html.indexOf('</nav>', html.indexOf('id="section-nav"'))).match(/<a href="#[a-z-]+-plate"[^>]*>/g);
+  assert.ok(navLinks.length >= 10);
+  for (const a of navLinks) assert.match(a, /style="--disc:var\(--(home|birds|birding|play|data)-disc\);--deep:var\(--\1-deep\);--wash:var\(--\1-wash\)"/, a);
+  assert.doesNotMatch(html, /--tint/);
+  // No emoji in a button's words (text symbols such as ✓ ▶ ★ are fine; bird content, such as a shared Flyway result, may still have them)
+  const files = ['index.html', ...fs.readdirSync(path.join(root, 'js', 'app')).map(f => path.join('js', 'app', f))];
+  const emojiButtons = [];
+  for (const f of files) for (const m of fs.readFileSync(path.join(root, f), 'utf8').matchAll(/<button[^>]*>([^<]*)/g)) {
+    if (/\p{Extended_Pictographic}/u.test(m[1].replace(/[✓★☆♪▶]/g, ''))) emojiButtons.push(f + ': ' + m[1].trim());
+  }
+  assert.deepEqual(emojiButtons, []);
+});

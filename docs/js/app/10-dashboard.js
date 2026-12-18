@@ -103,9 +103,9 @@
             '<span class="home-sub">See what would be new for you</span>' +
             '<span class="home-chips">' + places.slice(0, 3).map(p => '<button type="button" class="home-chip" data-home-place="' + esc(p.key) + '">' + esc(p.name) + '</button>').join('') + '</span>'
           : '<span class="home-main">Where next?</span><span class="home-sub">Recent sightings anywhere in the world</span>') +
-        '<span class="home-chips"><button type="button" class="home-chip" data-home-explore="find">🔍 Find birds</button>' +
-          '<button type="button" class="home-chip" data-home-explore="near">📍 Around me</button>' +
-          '<button type="button" class="home-chip" data-home-explore="plan">🗺️ Plan a trip</button></span>') +
+        '<span class="home-chips"><button type="button" class="home-chip" data-home-explore="find">' + SEARCH_ICON + 'Find birds</button>' +
+          '<button type="button" class="home-chip" data-home-explore="near">' + PIN_ICON + 'Around me</button>' +
+          '<button type="button" class="home-chip" data-home-explore="plan">' + MAP_ICON + 'Plan a trip</button></span>') +
       door('quiz-plate', 'Play & share', friendNews.join(' · '), '<div id="today-card" class="home-today"></div>' +
         '<button type="button" class="home-chip home-friends" data-door-go="friends-plate">' + badge('#friends-plate') +
           '<span>' + (fn.friends ? plural(fn.friends, 'friend', 'friends') + ': compare your lists' : 'Share your list with friends') + '</span></button>');
@@ -149,7 +149,7 @@
   // Each game's icon and colour, borrowed from its tile in Test yourself, so the two always match
   const gameTile = tab => $('#games-tab-' + tab);
   const gameIcon = tab => { const i = gameTile(tab) && gameTile(tab).querySelector('.fbox-icon'); return i ? i.outerHTML : ''; };
-  const gameKind = tab => { const t = gameTile(tab); return t ? [...t.classList].filter(c => c.startsWith('kind-')).join(' ') : ''; };
+  const gameKind = tab => { const t = gameTile(tab); return t ? [...t.classList].filter(c => c.startsWith('kind-') || c.startsWith('game-')).join(' ') : ''; };
   function renderToday() {
     const box = $('#today-card');
     if (!box) return;

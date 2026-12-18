@@ -4,6 +4,10 @@
 // Wrapped in a function so its names can't clash with the shared LifeList.js code.
 
 (() => {
+  // Lucide's map pin and map (ISC licence), for buttons: a drawing in the button's own colour, never an emoji (REDESIGN.md, Icons)
+  const PIN_ICON = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>';
+  const MAP_ICON = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.1 5.9 9.9 3.8a2 2 0 0 0-1.8 0L3.6 6A1 1 0 0 0 3 7v12.4a.6.6 0 0 0 .9.5l4.2-2.1a2 2 0 0 1 1.8 0l4.2 2.1a2 2 0 0 0 1.8 0l4.5-2.3a1 1 0 0 0 .6-.9V4.6a.6.6 0 0 0-.9-.5l-4.2 2.1a2 2 0 0 1-1.8 0z"/><path d="M15 6v15M9 3v15"/></svg>';
+  const SEARCH_ICON = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>';
   // ===== Part: The basics every part uses (helpers, the checklist, loading a file), and drawing the dashboard. (docs/js/app/00-core.js) =====
   const $ = sel => document.querySelector(sel);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
@@ -335,9 +339,9 @@
             '<span class="home-sub">See what would be new for you</span>' +
             '<span class="home-chips">' + places.slice(0, 3).map(p => '<button type="button" class="home-chip" data-home-place="' + esc(p.key) + '">' + esc(p.name) + '</button>').join('') + '</span>'
           : '<span class="home-main">Where next?</span><span class="home-sub">Recent sightings anywhere in the world</span>') +
-        '<span class="home-chips"><button type="button" class="home-chip" data-home-explore="find">🔍 Find birds</button>' +
-          '<button type="button" class="home-chip" data-home-explore="near">📍 Around me</button>' +
-          '<button type="button" class="home-chip" data-home-explore="plan">🗺️ Plan a trip</button></span>') +
+        '<span class="home-chips"><button type="button" class="home-chip" data-home-explore="find">' + SEARCH_ICON + 'Find birds</button>' +
+          '<button type="button" class="home-chip" data-home-explore="near">' + PIN_ICON + 'Around me</button>' +
+          '<button type="button" class="home-chip" data-home-explore="plan">' + MAP_ICON + 'Plan a trip</button></span>') +
       door('quiz-plate', 'Play & share', friendNews.join(' · '), '<div id="today-card" class="home-today"></div>' +
         '<button type="button" class="home-chip home-friends" data-door-go="friends-plate">' + badge('#friends-plate') +
           '<span>' + (fn.friends ? plural(fn.friends, 'friend', 'friends') + ': compare your lists' : 'Share your list with friends') + '</span></button>');
@@ -381,7 +385,7 @@
   // Each game's icon and colour, borrowed from its tile in Test yourself, so the two always match
   const gameTile = tab => $('#games-tab-' + tab);
   const gameIcon = tab => { const i = gameTile(tab) && gameTile(tab).querySelector('.fbox-icon'); return i ? i.outerHTML : ''; };
-  const gameKind = tab => { const t = gameTile(tab); return t ? [...t.classList].filter(c => c.startsWith('kind-')).join(' ') : ''; };
+  const gameKind = tab => { const t = gameTile(tab); return t ? [...t.classList].filter(c => c.startsWith('kind-') || c.startsWith('game-')).join(' ') : ''; };
   function renderToday() {
     const box = $('#today-card');
     if (!box) return;
@@ -2857,7 +2861,7 @@
     if (!sp || !sp.code || sp.extinct) return '';
     return '<section class="ff-block ff-near"><h3>Where to see it near you</h3>' +
       '<p class="ai-note">Reported to eBird within ' + FF_NEAR_KM + ' km of you in the last 30 days. Your position is rounded to about a kilometre.</p>' +
-      '<button type="button" class="button small" data-ff-near="' + esc(sp.code) + '">📍 Find it near me</button><div class="ff-near-out" aria-live="polite"></div></section>';
+      '<button type="button" class="button small" data-ff-near="' + esc(sp.code) + '">' + PIN_ICON + 'Find it near me</button><div class="ff-near-out" aria-live="polite"></div></section>';
   }
   const herePos = () => new Promise((resolve, reject) => {
     if (ffHere && Date.now() - ffHere.at < 10 * 60 * 1000) { resolve(ffHere); return; }
@@ -5709,7 +5713,7 @@
         ? '<p>Reported at ' + num(places.length) + ' place' + (places.length === 1 ? '' : 's') + ' in the last ' + reply.days + ' days' +
             (places.length > 1 ? ', latest first:' : ':') + '</p><ol>' +
           places.map((p, n) => '<li>' + esc(p.loc || 'A reported sighting') + ' <span class="explore-when">' + esc(exploreDate(p.date)) + '</span> ' +
-            '<button type="button" class="text-button explore-pin" data-bpin="' + n + '" aria-label="Show ' + esc(p.loc || 'this place') + ' on the map">📍 Map</button></li>').join('') + '</ol>'
+            '<button type="button" class="text-button explore-pin" data-bpin="' + n + '" aria-label="Show ' + esc(p.loc || 'this place') + ' on the map">' + PIN_ICON + 'Map</button></li>').join('') + '</ol>'
         : '<p>No places to show.</p>') +
       (away && !(exploreSource || {}).near ? '<p class="explore-when">' + num(away) + ' more place' + (away === 1 ? '' : 's') + ' just outside ' + esc(inSentence(exploreRegion)) + ' not shown.</p>' : '');
   }
@@ -5969,7 +5973,7 @@
     const optionHtml = x => {
       const k = n++;
       return '<li role="option" id="xs-' + k + '" data-n="' + k + '"' + (k === suggestAt ? ' aria-selected="true"' : '') + '>' +
-        (x.kind === 'pin' ? '📍 ' : x.kind === 'hotspot' ? '<span class="xs-spot" aria-hidden="true">◉</span> ' : x.kind === 'bird' ? birdIcon(x.where, checklist.species[x.i].family, checklist.species[x.i].order, 22) + ' ' : '') +
+        (x.kind === 'pin' ? PIN_ICON : x.kind === 'hotspot' ? '<span class="xs-spot" aria-hidden="true">◉</span> ' : x.kind === 'bird' ? birdIcon(x.where, checklist.species[x.i].family, checklist.species[x.i].order, 22) + ' ' : '') +
         '<strong>' + esc(x.name) + '</strong> <span' + (x.kind === 'bird' ? ' class="sci"' : '') + '>' + esc(x.where) + '</span></li>';
     };
     list.innerHTML = suggestions.length || loadingNote
@@ -6157,7 +6161,7 @@
       '<span class="explore-actions">' +
       (sp.code ? '<button type="button" class="text-button explore-more" aria-expanded="false" data-code="' + esc(sp.code) + '" data-sci="' + esc(b.sci) + '" data-common="' + esc(b.common) + '">See other places</button>' : '') +
       (pinOf && pinOf.has(b.sci) ? '<button type="button" class="text-button explore-pin" data-pin="' + esc(pinOf.get(b.sci)) + '" data-sci="' + esc(b.sci) + '"' +
-        ' aria-label="Show where ' + esc(b.common) + ' was last reported on the map">📍 Map</button>' : '') + '</span>' +
+        ' aria-label="Show where ' + esc(b.common) + ' was last reported on the map">' + PIN_ICON + 'Map</button>' : '') + '</span>' +
       (sp.code ? '<div class="explore-places" hidden></div>' : '') + '</div></li>';
   }
   const exploreDay = d => { const t = new Date(String(d) + 'T12:00:00'); return isNaN(t) ? String(d || '') : date(t); };   // the raw date if it can't be read
@@ -9275,7 +9279,7 @@
       // Near you
       '<h3 class="status-head">Threatened birds near you</h3>' +
       '<p class="caption">Reported within 25 km of you in the last 30 days, and not on your list yet.</p>' +
-      '<p><button type="button" class="button" data-status-near>📍 Look near me</button></p><div id="status-near" aria-live="polite"></div>' +
+      '<p><button type="button" class="button" data-status-near>' + PIN_ICON + 'Look near me</button></p><div id="status-near" aria-live="polite"></div>' +
       '<p class="ai-note">IUCN Red List categories, from AviList. They show risk, not whether numbers are rising or falling.</p>';
   }
 
