@@ -73,17 +73,27 @@ Maps keep their five shades of green, and conservation status keeps its IUCN col
 | Play & share | #8f7cbf heather | #4e3d7d | #e9e3f4 |
 
 Where each group's colour appears:
-- **Disc:** a solid circle in the disc colour with a white line icon. It's 38 px on a card heading and 30 px in the top bar. This replaces the pale squares.
+- **Disc (icon style B, chosen 18 Dec 2026):** a pale disc in the wash, with a thin ring in the disc colour, and a two-tone picture: lines in the deep colour, white inside shapes, and solid parts in the disc colour. It's 38 px on a card heading and 30 px in the top bar. This replaces the pale squares, and the solid discs with white line icons first drafted. Four styles were tried (`redesign/icon-drafts.html`); B keeps the character of the old pictures in pack B's round shape.
 - **Card heading:** the serif title in the deep colour.
 - **Label tag:** a small upper-case tag ("Today", "Near you"), deep text on the wash. Only where it says something useful; never repeating a number next to it.
 - **Dots and chips:** a 10 px dot in the disc colour where a row needs its group shown, and filter chips outlined in it.
-- **Navigation:** the current group and section are outlined in their colour (2 px), with deep text. Groups you're not on show their disc faded to its wash, with the icon in the deep colour, in both the top bar and the phone's tab bar.
+- **Navigation:** the current group and section are outlined in their colour (2 px), with deep text, in both the top bar and the phone's tab bar. (With pale discs everywhere, the outline is what marks where you are.)
 - **Games keep their own colours:** Flyway's board stays green for a bird found, gold for the flyway and blue for the letters being traced, and Field notes keeps its tree's green, orange and rust.
+- **Each game has its own disc colours,** so the games don't all look the same. Play & share's heather stays for the group itself and its sections.
+
+| Game | Disc colour | Deep colour | Wash | Its picture |
+|---|---|---|---|---|
+| Quiz | #c49a1c gold | #6e5208 | #f7edc9 | a speech bubble with a question mark |
+| Flyway | #b23a28 red | #7f2618 | #f6e3dc | the dotted route to a nest of eggs |
+| Field notes | #3f8460 green | #1b4332 | #dcebd5 | a notebook with a coloured spine |
+| Pecking Order | #8f7cbf heather | #4e3d7d | #e9e3f4 | scales with filled pans |
+| GISS | #4a6178 slate | #24323f | #dfe6ee | a solid bird silhouette |
+| Leaderboard | #c0782a bronze | #7a4510 | #f6e5cf | a trophy with a star |
 - **Section headings:** each section's title has its group's disc and is in the deep colour.
 
 Everything else stays neutral: main buttons and switches are `--green`, cards are cream, and text is ink. That's what keeps it crisp.
 
-**Contrast:** the Your birds disc is #a8851a, not the app's #c9a227. White icons on the lighter gold only reach 2.4:1, below the 3:1 icons need, while #a8851a reaches 3.5:1. Text uses the deep colours, which all pass WCAG AA (6:1 or better on their washes).
+**Contrast:** icon lines are in the deep colours, which reach 6:1 or better on their washes, well above the 3:1 icons need. The solid parts in the disc colour are extra detail, not the only way to read the picture. Text uses the deep colours too, which all pass WCAG AA.
 
 ### Text sizes
 
@@ -101,6 +111,8 @@ Six sizes, replacing 43:
 ### Spacing and corners
 
 - Spacing comes in steps of 4 px: 4, 8, 12, 16, 24, 32, 48.
+- A 1–3 px nudge is allowed, to line something up with its neighbour (an icon with the first line of text, say).
+- Anything that truly can't follow these rules (the title's screen-sized wordmark, a line drawn in a game) says why on the same line of `styles.css`, in a comment starting `why:`. `Tests/styles.test.js` fails on any raw colour, size, shadow, corner or spacing without one.
 - Only three corner sizes:
   - 6 px for inputs and small buttons;
   - 12 px for cards, dialogs and the map;
@@ -129,8 +141,8 @@ One card style:
 ### Icons
 
 - Use [Lucide](https://lucide.dev/icons/) icons (ISC licence, free to use). Each one is copied into the app as SVG code, so there's no library to install, and they still work offline.
-- 2 px lines, drawn in the colour of the text around them, at 20 px beside text and 24 px on their own. In a group's disc they're white.
-- **The app's own two-tone icons are retired** with pack B: the discs use Lucide line icons instead. The custom drawings that have no Lucide match (the signpost and the route icons along the trail) stay as decoration.
+- 2 px lines, drawn in the colour of the text around them, at 20 px beside text and 24 px on their own. In a disc they're in the deep colour, with the two-tone fills described under the disc.
+- **The games keep their own two-tone pictures** (redrawn on the 24 px grid, as in `redesign/icon-drafts.html`): the nest and eggs, the silhouette, the trophy's star. Groups and sections use Lucide shapes in the same two-tone style. The trail's signpost and route drawings stay as decoration.
 - **No pale rounded square behind icons.**
 - Where Lucide has nothing suitable, such as bird-specific things, draw a custom icon on the same 24 px grid with the same line weight.
 - **No emoji in buttons or labels** (there are 📍 and 🗺️ today). Emoji stay only inside bird content, such as game results.
@@ -208,10 +220,10 @@ Open question for Ben, who offered to help.
 
 | Change | Done means |
 |---|---|
-| Colour, text, spacing, corners, shadows | `styles.css` uses only the named values above. A test fails if a new raw size, shadow or colour is added without a written reason. |
-| One card | No top or left colour strips remain. Clickable cards are raised; information cards are flat. |
+| Colour, text, spacing, corners, shadows | **Done.** `styles.css` uses only the named values above. A test fails if a new raw size, shadow or colour is added without a written reason. |
+| One card | **Done.** No top or left colour strips remain. Clickable cards are raised; information cards are flat. |
 | One of each control | All switches share one class and one size. Buttons, chips and link rows are as in the table. |
-| Icons | Navigation and buttons use Lucide (or matching custom) icons, with no pale squares and no emoji. |
+| Icons | Icon style B: pale discs with two-tone pictures, each game in its own colours (see the game table). Lucide shapes for groups and sections, the games' own pictures for the games. No pale squares and no emoji. |
 | Navigation | Three levels, each smaller than the one above. The bar hides on scroll down and returns on scroll up. Previous/Next is a text line on a computer. |
 | Home's doors | On a computer, Your birds runs the full width, with its latest lifer, up to four headline numbers (block 6) and its sections in one row of link rows. Go birding and Play & share sit side by side below it. On a phone all three stack, and Your birds is kept short so Go birding starts on the first screen: the latest lifer and two numbers (species, families) on one line, and its sections as a 2 × 2 grid. Every door uses the same link rows: same shape, same icons. |
 | Sticker switch | Moved to the footer. |
@@ -321,6 +333,12 @@ Every section, on a computer and a phone (`redesign/design-sheet.html`):
 ![Your data](redesign/sheet/data.png)
 ![Games, being played](redesign/sheet/games.png)
 ![Fact files](redesign/sheet/facts.png)
+
+The icons: style B, pale discs with two-tone pictures (`redesign/icon-drafts.html`). It replaces the solid discs with white icons in the pictures above, which were drawn before this choice.
+
+![Icon style B](redesign/icons/b.png)
+
+The other icon drafts, for comparison: [the app before](redesign/icons/now.png), [pack B as first drafted](redesign/icons/packb.png), [A. Coloured discs](redesign/icons/a.png), [C. Group frame](redesign/icons/c.png), [D. Stickers](redesign/icons/d.png).
 
 The other packs, for comparison: [A. Washes](redesign/pack-a.png), [C. Bold bands](redesign/pack-c.png), [D. Field sketch](redesign/pack-d.png).
 

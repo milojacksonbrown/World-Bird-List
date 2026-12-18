@@ -1619,12 +1619,12 @@ const routeTop = page => page.evaluate(() => {
           ['ES', 'KE', 'IN'].every(cc => chips.includes(cc)) && document.querySelectorAll('#explore-map path.x-range').length === 1 && document.querySelectorAll('#explore-map path.x-range-edge').length === 1;
       }, recentAsks.slice());
     })());
-    check('a country there shows its recent sightings, the bird drawn in the same card as a family of birds', await (async () => {
+    check('a country there shows its recent sightings, the bird drawn in the same card as a family of birds (bordered, rounded, filled)', await (async () => {
       await page.click('#explore-result .explore-countries [data-bird-in="ES"]');
       await page.waitForSelector('#explore-result .explore-one ol li', { timeout: 10000 });
       return page.evaluate(asked => {
         const one = document.querySelector('#explore-result .explore-one'), s = getComputedStyle(one);
-        return asked.some(a => a.region === 'ES' && a.species) && one.classList.contains('explore-family') && parseFloat(s.borderTopWidth) >= 3 &&
+        return asked.some(a => a.region === 'ES' && a.species) && one.classList.contains('explore-family') && parseFloat(s.borderTopWidth) >= 1 && parseFloat(s.borderTopLeftRadius) >= 6 &&
           s.backgroundColor !== 'rgba(0, 0, 0, 0)' && /Spain/.test(document.querySelector('#explore-trail').textContent);
       }, recentAsks.slice());
     })());
