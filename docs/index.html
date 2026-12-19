@@ -828,11 +828,18 @@
     <div class="ys-stage" aria-live="polite"></div>
     <div class="ys-nav"><button type="button" class="ys-step" data-ys="back" aria-label="Previous card">‹</button>
       <span class="ys-count visually-hidden" aria-live="polite"></span>
-      <!-- A card as a picture: on a phone, Share (the phone's own menu, with Instagram, WhatsApp…); on a computer, Save image and Copy image -->
+      <!-- A card as a picture. A phone that can share files: Share opens the phone's own menu (Instagram, WhatsApp…, with
+           the picture). Anything else: Share opens this small menu, with the social sites and the picture to save or copy. -->
       <span class="ys-actions-bar">
-        <button type="button" class="ys-share" data-ys="share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8"/><path d="M5 12v7.5h14V12"/></svg>Share</button>
-        <button type="button" class="ys-share" data-ys="save" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5V15M7.5 10.5 12 15l4.5-4.5"/><path d="M5 17v2.5h14V17"/></svg>Save image</button>
-        <button type="button" class="ys-share" data-ys="copy" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg><span>Copy image</span></button>
+        <button type="button" class="ys-share" data-ys="share" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8"/><path d="M5 12v7.5h14V12"/></svg>Share</button>
+        <div class="ys-share-menu" role="group" aria-label="Share this card" hidden>
+          <p class="ys-menu-title">Post on</p>
+          <div class="ys-menu-posts"></div>
+          <p class="ys-menu-note">Posts a few words and a link. To add the picture, save or copy it first.</p>
+          <button type="button" class="ys-menu-item" data-ys="save"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5V15M7.5 10.5 12 15l4.5-4.5"/><path d="M5 17v2.5h14V17"/></svg><span>Save image</span></button>
+          <button type="button" class="ys-menu-item" data-ys="copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg><span>Copy image</span></button>
+          <button type="button" class="ys-menu-item" data-ys="more" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8"/><path d="M5 12v7.5h14V12"/></svg><span>More ways to share</span></button>
+        </div>
       </span>
       <span class="ys-said visually-hidden" aria-live="polite"></span>
       <button type="button" class="ys-step" data-ys="next" aria-label="Next card">›</button></div>

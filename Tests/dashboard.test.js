@@ -703,3 +703,18 @@ test('sharing states: each lifer\'s states as places in the shared list, read ba
   assert.equal(run('seenIn_(["AU-VICX"], "AU-VIC")'), false);
   assert.equal(run('seenIn_(undefined, "AU")'), false);
 });
+
+const call = (fn, ...args) => { ctx.ARGS = args; return plain(run(fn + '(...ARGS)')); };
+test('the year story\'s Share menu: a few words about the year and a link, for each social site', () => {
+  const r = call('storyPosts_', { year: 2026, species: 1234, lifers: 602 }, 'https://example.org/ll/');
+  assert.equal(r.text, 'My 2026 in birds: 1,234 species, 602 of them new to me. Made with Life List');
+  assert.deepEqual(r.posts.map(p => p.name), ['WhatsApp', 'Facebook', 'X', 'Bluesky']);
+  const by = Object.fromEntries(r.posts.map(p => [p.name, new URL(p.url)]));
+  assert.equal(by.WhatsApp.searchParams.get('text'), r.text + ' https://example.org/ll/');
+  assert.equal(by.Facebook.searchParams.get('u'), 'https://example.org/ll/');
+  assert.equal(by.X.searchParams.get('text'), r.text);
+  assert.equal(by.X.searchParams.get('url'), 'https://example.org/ll/');
+  assert.equal(by.Bluesky.searchParams.get('text'), r.text + ' https://example.org/ll/');
+  // No lifers that year: just the species
+  assert.equal(call('storyPosts_', { year: 2025, species: 80, lifers: 0 }, 'x').text, 'My 2025 in birds: 80 species. Made with Life List');
+});

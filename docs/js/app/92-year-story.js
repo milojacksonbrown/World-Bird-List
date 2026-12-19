@@ -10,7 +10,7 @@
 
   let story = null;                           // { year, cards, at }
   // Why it isn't playing: the pause button (or less motion), a finger held down, the page hidden, a picture being made
-  const held = { button: false, hold: false, hidden: false, busy: false };
+  const held = { button: false, hold: false, hidden: false, busy: false, menu: false };
   const lessMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** Plays or pauses the current card's bar (and so the story), from what's holding it, and shows it on the button. */
   function setPlaying() {
@@ -49,6 +49,7 @@
   }
 
   function showCard(n) {
+    if (held.menu) shareMenu(false);
     if (!story) return;
     const was = story.at;
     story.at = Math.max(0, Math.min(story.cards.length - 1, n));
@@ -293,18 +294,32 @@
     if ('letterSpacing' in g) g.letterSpacing = '0px';
     return cv;
   }
-  // ---------- Sharing a card: what suits the device ----------
-  // A phone (a touch screen that can share files): Share, which opens the phone's own menu, with Instagram, WhatsApp
-  // and the rest in it (they don't let a website post a picture itself). A computer: Save image, and Copy image to
-  // paste into an email or a chat. (A link wouldn't do: the story is made from the list on this device.)
+  // ---------- Sharing a card: one Share button, doing what suits the device ----------
+  // A phone (a touch screen that can share files): the phone's own menu, with Instagram, WhatsApp and the rest, the
+  // card's picture in it (those apps don't let a website post a picture itself). Anything else: a small menu with the
+  // social sites (a few words and a link to Life List), the picture to save or copy, and the computer's own share
+  // menu when it has one. (The link is to Life List, not the story: the story is made from the list on this device.)
+  const SITE = 'https://milojacksonbrown.github.io/World-Bird-List/';
   const ysFile = () => new File([new Blob()], 'x.png', { type: 'image/png' });
   const phoneShare = () => matchMedia('(pointer: coarse)').matches && !!(navigator.canShare && navigator.canShare({ files: [ysFile()] }));
   const canCopyImage = () => !!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem);
   function shareButtons() {
-    const box = $('#year-story'), phone = phoneShare();
-    box.querySelector('[data-ys="share"]').hidden = !phone;
-    box.querySelector('[data-ys="save"]').hidden = phone;
-    box.querySelector('[data-ys="copy"]').hidden = phone || !canCopyImage();
+    const box = $('#year-story');
+    shareMenu(false);
+    box.querySelector('[data-ys="copy"]').hidden = !canCopyImage();
+    box.querySelector('[data-ys="more"]').hidden = !(navigator.canShare && navigator.canShare({ files: [ysFile()] }));
+  }
+  /** Opens or closes the Share menu (the story waits while it's open). */
+  function shareMenu(open) {
+    const box = $('#year-story'), menu = box.querySelector('.ys-share-menu');
+    if (open && story) {
+      const { posts } = storyPosts_(story.cards[0], SITE);
+      menu.querySelector('.ys-menu-posts').innerHTML = posts.map(p => '<a class="ys-post" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.name) + '</a>').join('');
+    }
+    menu.hidden = !open;
+    box.querySelector('[data-ys="share"]').setAttribute('aria-expanded', String(!!open));
+    held.menu = !!open; setPlaying();
+    if (open) menu.querySelector('a, button').focus();
   }
   const cardName = () => 'life-list-' + story.year + '-' + story.cards[story.at].kind + '.png';
   /** Makes the card on screen into a picture and does something with it, the story paused meanwhile. */
@@ -317,11 +332,18 @@
   }
   const say = t => { $('#year-story .ys-said').textContent = t; };
   async function shareStoryCard(button) {
+    if (!phoneShare()) { shareMenu($('#year-story .ys-share-menu').hidden); return; }
     await withCardPicture(button, async blobP => {
       const blob = await blobP, file = new File([blob], cardName(), { type: 'image/png' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try { await navigator.share({ files: [file], title: 'My ' + story.year + ' in birds' }); } catch (e) { /* closed the share sheet */ }
       } else saveBlob(blob, cardName());
+    });
+  }
+  async function shareWithDevice(button) {
+    await withCardPicture(button, async blobP => {
+      const file = new File([await blobP], cardName(), { type: 'image/png' });
+      try { await navigator.share({ files: [file], title: 'My ' + story.year + ' in birds' }); } catch (e) { /* closed the share menu */ }
     });
   }
   async function saveStoryCard(button) {
@@ -350,6 +372,12 @@
     box.querySelector('[data-ys="share"]').addEventListener('click', e => shareStoryCard(e.currentTarget));
     box.querySelector('[data-ys="save"]').addEventListener('click', e => saveStoryCard(e.currentTarget));
     box.querySelector('[data-ys="copy"]').addEventListener('click', e => copyStoryCard(e.currentTarget));
+    // The computer's own share menu (Messages, Mail, AirDrop… on a Mac), with the picture
+    box.querySelector('[data-ys="more"]').addEventListener('click', e => { shareMenu(false); shareWithDevice(e.currentTarget); });
+    box.querySelector('.ys-menu-posts').addEventListener('click', e => { if (e.target.closest('a')) shareMenu(false); });
+    // Closing the menu: Escape (rather than closing the story), a click anywhere else, or moving to another card
+    box.addEventListener('cancel', e => { if (!box.querySelector('.ys-share-menu').hidden) { e.preventDefault(); shareMenu(false); box.querySelector('[data-ys="share"]').focus(); } });
+    box.addEventListener('click', e => { if (!e.target.closest('.ys-share-menu, [data-ys="share"]') && !box.querySelector('.ys-share-menu').hidden) shareMenu(false); });
     box.querySelector('.ys-pause').addEventListener('click', () => { held.button = !held.button; setPlaying(); });
     // A card's bar has filled: on to the next (the last one just stays)
     box.querySelector('.ys-bars').addEventListener('animationend', e => { if (e.target.closest('.now')) go(1); });

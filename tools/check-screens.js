@@ -1795,7 +1795,7 @@ const routeTop = page => page.evaluate(() => {
       return { card: box.querySelector('.ys-count').textContent, bar: bar ? Math.round(bar.getBoundingClientRect().width * 10) / 10 : -1,
         paused: box.classList.contains('ys-paused'), pressed: box.querySelector('.ys-pause').getAttribute('aria-pressed'),
         slide: st.animationName, slideTime: st.animationDuration, hint: (box.querySelector('.ys-hint') || {}).textContent || '',
-        buttons: [...box.querySelectorAll('.ys-actions-bar button')].filter(b => !b.hidden).map(b => b.textContent.trim()) };
+        buttons: [...box.querySelectorAll('.ys-actions-bar > button')].filter(b => b.offsetWidth > 0).map(b => b.textContent.trim()) };   // (not the Share menu's)
     });
     page = await openPage(browser, base, 1440, 900);
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
@@ -1836,16 +1836,28 @@ const routeTop = page => page.evaluate(() => {
       return h1.paused && h1.bar === h2.bar && h1.card === h2.card && up.card === h1.card && !up.paused &&
         p1.pressed === 'true' && p1.paused && p2.card === p1.card && label === 'Play the story' && !p3.paused && p3.pressed === 'false';
     })(), JSON.stringify(ysLook));
-    check('on a computer: Save image (a picture of the card) and Copy image (to paste into an email or a chat), not Share', await (async () => {
+    check('on a computer: Share opens a menu with WhatsApp, Facebook, X and Bluesky (a few words and a link), and Save image and Copy image', await (async () => {
       await page.click('#year-story .ys-pause');                  // (paused, so the card stays the same meanwhile)
       const look = await ys(page);
+      await page.click('#year-story [data-ys="share"]');
+      const menu = await page.evaluate(() => { const m = document.querySelector('#year-story .ys-share-menu');
+        return { shown: !m.hidden, expanded: document.querySelector('#year-story [data-ys="share"]').getAttribute('aria-expanded'),
+          posts: [...m.querySelectorAll('a.ys-post')].map(a => a.textContent + ' ' + new URL(a.href).host + ' ' + a.target),
+          text: new URL(m.querySelector('a.ys-post').href).searchParams.get('text') }; });
       const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('#year-story [data-ys="save"]')]);
       const saved = dl.suggestedFilename();
+      if (await page.evaluate(() => document.querySelector('#year-story .ys-share-menu').hidden)) await page.click('#year-story [data-ys="share"]');
       await page.click('#year-story [data-ys="copy"]');
       const copied = await page.waitForFunction(() => /Copied/.test(document.querySelector('#year-story [data-ys="copy"]').textContent), null, { timeout: 10000 }).then(() => 1, () => 0);
       const types = await page.evaluate(async () => { try { return (await navigator.clipboard.read()).flatMap(i => i.types); } catch (e) { return ['error: ' + e.message]; } });
-      ysLook = { buttons: look.buttons, saved, copied, types };
-      return look.buttons.join('|') === 'Save image|Copy image' && /^life-list-\d{4}-open\.png$/.test(saved) && copied && types.includes('image/png');
+      // Escape closes the menu, not the story
+      await page.keyboard.press('Escape');
+      const after = await page.evaluate(() => ({ menu: !document.querySelector('#year-story .ys-share-menu').hidden, open: document.querySelector('#year-story').open }));
+      ysLook = { buttons: look.buttons, menu, saved, copied, types, after };
+      return look.buttons.join('|') === 'Share' && menu.shown && menu.expanded === 'true' &&
+        menu.posts.join('|') === 'WhatsApp wa.me _blank|Facebook www.facebook.com _blank|X x.com _blank|Bluesky bsky.app _blank' &&
+        /^My \d{4} in birds: [\d,]+ species/.test(menu.text) && /github\.io\/World-Bird-List\/$/.test(menu.text) &&
+        /^life-list-\d{4}-open\.png$/.test(saved) && copied && types.includes('image/png') && !after.menu && after.open;
     })(), JSON.stringify(ysLook));
     await a11y(page, 'the year story');
     check('no errors in the year story on a computer', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));

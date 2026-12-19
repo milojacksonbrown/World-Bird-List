@@ -244,7 +244,7 @@ Open question for Ben, who offered to help.
 |---|---|
 | Bars fill over time | **Done.** Each card plays for 6 seconds, its bar filling as it goes, then moves on. Touching and holding pauses it. Tapping the left or right side goes back or on. With less motion asked for, it doesn't play by itself. A pause button beside × does the same as holding, for keyboards (and plays it, for less motion). The bar's own animation is the clock: when it's full, the story moves on. |
 | Smoother changes | **Done.** Cards slide or fade between each other in about 200 ms. Each comes in from the side it's going (from the right going on); with less motion, a fade. |
-| Sharing | **Done.** On a phone: **Share**, as now, which opens the phone's own share menu (Instagram, WhatsApp and so on are in it). On a computer: **Save image** and **Copy image**. Changed from Copy link: the story is made from the list on your own device, so a link couldn't show your year to anyone else. Copy image pastes straight into an email or a chat. |
+| Sharing | **Done.** On a phone: **Share**, as now, which opens the phone's own share menu (Instagram, WhatsApp and so on are in it). On a computer: **Save image** and **Copy image**. Changed from Copy link: the story is made from the list on your own device, so a link couldn't show your year to anyone else. Copy image pastes straight into an email or a chat. **Changed on 19 December 2026:** on a computer, Save image and Copy image side by side looked weaker than one Share button. Now every device has just **Share**. On a phone it opens the phone's menu, as before. Anywhere else it opens a small menu: WhatsApp, Facebook, X and Bluesky (each posts a few words about your year and a link to Life List, because these sites don't let a website hand them a picture), then Save image and Copy image to add the picture yourself, and the computer's own share menu where it has one (Messages, Mail and AirDrop on a Mac). |
 
 ### Block 5: Plan a trip
 
@@ -298,7 +298,7 @@ Whether to shorten the Wikipedia text with AI is decided during the build. If AI
 | Changing the list as you hover over the map | Jumpy, and phones can't hover. Click to filter instead (block 3). |
 | Only the list scrolls, in its own box | A box scrolling inside a page is awkward on a phone. The search sticks instead (block 3). |
 | Identification tips from forums | Forum posts can be wrong, and Merlin's text is copyrighted. Wikipedia can be reused with credit (block 7). |
-| A row of social media buttons | Instagram and TikTok don't let websites post an image. The phone's Share menu already includes them (block 4). |
+| Instagram and TikTok buttons | Neither lets a website post anything. The phone's Share menu includes them, with the picture. (On a computer, the Share menu now has WhatsApp, Facebook, X and Bluesky, which do take a link: block 4.) |
 | Our own public transport routes (Citymapper) | Citymapper has no free API. A Google Maps link does the job (block 5). |
 | Plus codes | Few people use them. Place names, postcodes and coordinates cover nearly everyone. |
 | A design-system extractor website | We know the app's styles already. The system above is written from them. |

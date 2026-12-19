@@ -2119,6 +2119,26 @@ function wikiRecognise_(extract, maxWords) {
   return sentences.join(' ').split(' ').length >= 12 ? { text: out, heading: name(lines[at]) } : null;   // (too little in the whole section: nothing)
 }
 
+/**
+ * The year story's Share menu on a computer: a few words about the year and a link to Life List, ready to post on
+ * each social site. (A website can't hand a picture to these sites; the phone's own share menu can, so phones use
+ * that.) Only the year's totals go in the words, and only once you choose a site.
+ * @param {{year:number, species:number, lifers:number}} open  the story's first card
+ * @return {{text:string, posts:Array<{name:string, url:string}>}}
+ */
+function storyPosts_(open, site) {
+  const n = x => Number(x || 0).toLocaleString('en-GB');
+  const text = 'My ' + open.year + ' in birds: ' + n(open.species) + ' species' +
+    (open.lifers ? ', ' + n(open.lifers) + ' of them new to me' : '') + '. Made with Life List';
+  const t = encodeURIComponent(text), u = encodeURIComponent(site), both = encodeURIComponent(text + ' ' + site);
+  return { text, posts: [
+    { name: 'WhatsApp', url: 'https://wa.me/?text=' + both },
+    { name: 'Facebook', url: 'https://www.facebook.com/sharer/sharer.php?u=' + u },
+    { name: 'X', url: 'https://x.com/intent/post?text=' + t + '&url=' + u },
+    { name: 'Bluesky', url: 'https://bsky.app/intent/compose?text=' + both },
+  ] };
+}
+
 // ---------- Range maps: where a species has been recorded, by season (GBIF) ----------
 
 /**
