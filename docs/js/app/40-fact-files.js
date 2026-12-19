@@ -91,6 +91,14 @@
       }
       $('#ff-wiki').innerHTML = '<p>' + esc(w.text) + '</p><p class="ff-credit">From Wikipedia: <a href="' + esc(w.url) + '">' + esc(w.title) + '</a>, ' +
         '<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>';
+      // How to recognise it: the same article's Description or Identification section (none, and it isn't shown)
+      recogniseFor(sp, w).then(r => {
+        if (!r || !stillOpen() || !$('#ff-recognise-slot')) return;
+        const link = w.url.replace(/#.*$/, '') + '#' + encodeURIComponent(r.heading.replace(/ /g, '_'));
+        $('#ff-recognise-slot').outerHTML = '<section class="ff-block ff-recognise"><h3>How to recognise it</h3><p>' + esc(r.text) + '</p>' +
+          '<p class="ff-credit">Shortened from Wikipedia: <a href="' + esc(link) + '">' + esc(w.title) + ', “' + esc(r.heading) + '”</a>, ' +
+          '<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p></section>';
+      });
     });
     if (!soundsData) loadSounds().then(sounds => {
       if (stillOpen() && $('#ff-sounds-slot')) $('#ff-sounds-slot').innerHTML = soundsBlock(sounds[sp.sci] || []);
@@ -115,6 +123,19 @@
     const p = ask(sp.sci).then(page => wikiSummary_(sp, page) || ask(sp.common).then(page2 => wikiSummary_(sp, page2)));
     wikiCache.set(sp.sci, p);
     p.then(w => { if (!w) wikiCache.delete(sp.sci); });      // nothing found (or offline): try again next time
+    return p;
+  }
+
+  // The article's plain text, for How to recognise it: asked for by the title wikiFor found (so it's surely this bird),
+  // only once that's known. Its Description or Identification section is picked out by wikiRecognise_ (tested).
+  const recogniseCache = new Map();
+  function recogniseFor(sp, w) {
+    if (recogniseCache.has(sp.sci)) return recogniseCache.get(sp.sci);
+    const p = fetch('https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exsectionformat=wiki&redirects=1&format=json&formatversion=2&origin=*&titles=' +
+        encodeURIComponent(w.title)).then(r => (r.ok ? r.json() : null))
+      .then(j => { const page = j && j.query && j.query.pages && j.query.pages[0]; return page && page.extract ? wikiRecognise_(page.extract) : null; })
+      .catch(() => null);
+    recogniseCache.set(sp.sci, p);
     return p;
   }
 
@@ -378,7 +399,7 @@
           (f.tags.length ? '<p class="ff-tags">' + f.tags.map(t => '<span class="tag">' + esc(t) + '</span>').join('') + '</p>' : '') +
           (regions ? '<p class="ff-regions"><strong>Regions:</strong> ' + esc(regions) + '</p>' : '') +
         '</div></div>' +
-      aboutBlock(f) +
+      aboutBlock(f) + '<div id="ff-recognise-slot"></div>' +
       '<div id="ff-range-slot">' + rangeBlock(f.range) + '</div>' +
       '<section class="ff-block"><h3>Range map</h3><div id="ff-map" class="ff-map"><p class="working">Loading the map…</p></div>' +
         '<ul class="ff-legend"><li><span class="sw june"></span>Recorded in June–July</li><li><span class="sw december"></span>December–January</li>' +

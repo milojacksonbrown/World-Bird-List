@@ -2092,6 +2092,33 @@ function wikiSummary_(sp, page, otherNames) {
   return { text: text.trim(), title: String(page.title), url: /^https:\/\/en\.wikipedia\.org\//.test(url || '') ? url : 'https://en.wikipedia.org/wiki/' + encodeURIComponent(String(page.title).replace(/ /g, '_')) };
 }
 
+/**
+ * A fact file's "How to recognise it" (REDESIGN.md, block 7): the Description or Identification section of the
+ * bird's Wikipedia article (its plain text, sections marked "== Description =="), shortened by code to its first
+ * sentences, in Wikipedia's own words. Sentences crowded with figures (sizes and weights, which the fact file
+ * already shows) are left out. Null if the article has no such section, or too little in it.
+ * @return {{text:string, heading:string}|null}
+ */
+function wikiRecognise_(extract, maxWords) {
+  const lines = String(extract || '').split('\n'), max = maxWords || 90;
+  const level2 = l => /^==\s*[^=].*[^=]\s*==\s*$/.test(l.trim());
+  const name = l => l.trim().replace(/^=+\s*|\s*=+$/g, '');
+  const at = lines.findIndex(l => level2(l) && /^(description|identification|appearance|plumage)\b/i.test(name(l)));
+  if (at < 0) return null;
+  const body = [];
+  for (let k = at + 1; k < lines.length && !level2(lines[k]); k++) if (!/^\s*=/.test(lines[k])) body.push(lines[k]);   // (a subsection's heading left out, its text kept)
+  const text = body.join(' ').replace(/(\d)\+([13])⁄([24])/g, (m, d, a, b) => d + ({ '1/2': '½', '1/4': '¼', '3/4': '¾' }[a + '/' + b] || ' ' + a + '/' + b))
+    .replace(/\s+/g, ' ').trim();
+  const figures = s => (s.match(/\d+(?:[.,]\d+)?/g) || []).length;
+  const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z"“‘(])/).filter(s => figures(s) < 4);
+  let out = '';
+  for (const s of sentences) {
+    if (out && (out + ' ' + s).split(' ').length > max) break;
+    out += (out ? ' ' : '') + s;
+  }
+  return sentences.join(' ').split(' ').length >= 12 ? { text: out, heading: name(lines[at]) } : null;   // (too little in the whole section: nothing)
+}
+
 // ---------- Range maps: where a species has been recorded, by season (GBIF) ----------
 
 /**

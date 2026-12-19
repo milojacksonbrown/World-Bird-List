@@ -33,7 +33,7 @@ Seven blocks, each with its own branch, done in this order. Block 1 is fixes tha
 | 3. Find birds | Wider layout, search that stays visible, filter by borough, group by place | 2 sessions |
 | 4. Year story | Bars that fill over time, smoother changes, save and copy image | 1 session |
 | 5. Plan a trip | Set your location by hand, public transport | 1 session |
-| 6. Home numbers | Coverage of the bird families, range-restricted birds, friends | 1–2 sessions |
+| 6. Home numbers | Not doing: Home stays as it is (see below) | — |
 | 7. Fact files | How to recognise it | 1 session |
 
 A block is done when every "Done means" line below is true, the unit tests and screen checks pass, and it has been checked at phone size (375 px wide) and desktop size (1440 px).
@@ -260,9 +260,11 @@ How each kind of start is found:
 
 The Privacy text will say what's typed is sent to Photon or postcodes.io. Building our own public transport route planner, through Transitous for example, is left for later, if Google Maps' links aren't enough.
 
-### Block 6: Home numbers
+### Block 6: Home numbers (not doing)
 
-At most four numbers, shown in the full-width Your birds card, so Home stays uncluttered:
+**Decided on 19 December 2026 not to do this block.** A mockup with the sample list's real figures (44% of the families, 9 range-restricted and 15 threatened birds) showed four more tiles crowding the Your birds card. The big count, the latest lifer's sticker and the links to each section already do the job, so Home stays as it is. The mockup also showed a catch in the data: AVONET's range sizes seem to be breeding ranges, so a seabird like the Australasian Gannet came out as range-restricted.
+
+What had been planned: at most four numbers, shown in the full-width Your birds card, so Home stays uncluttered:
 
 | Number | How it's worked out |
 |---|---|
@@ -277,10 +279,12 @@ At most four numbers, shown in the full-width Your birds card, so Home stays unc
 
 | Change | Done means |
 |---|---|
-| How to recognise it | A "How to recognise it" section from the Description or Identification part of the bird's Wikipedia article, shortened, credited (CC BY-SA) and linked. If the article has no such part, the section isn't shown. |
+| How to recognise it | **Done.** A "How to recognise it" section from the Description or Identification part of the bird's Wikipedia article, shortened, credited (CC BY-SA) and linked. If the article has no such part, the section isn't shown. |
 | Clickable citations | Open question: Ben to say which citations he means. |
 
 Whether to shorten the Wikipedia text with AI is decided during the build. If AI is used, it's labelled as an AI summary, its source is linked, and it may only use that text.
+
+**Decided: no AI.** Code shortens it (`wikiRecognise_`): it takes the section's first sentences, up to about 90 words, in Wikipedia's own words, and leaves out sentences full of figures (sizes and weights), which the fact file already shows. Tried on a spread of birds, the first sentences of a Description are nearly always how the bird looks, so AI wasn't needed, and leaving Wikipedia's words as they are means nothing can be made up. The section sits under "About the bird", credited "Shortened from Wikipedia" and linked to that part of the article. The section's text is fetched only once Wikipedia's summary has found the article and checked it's this bird.
 
 ---
 

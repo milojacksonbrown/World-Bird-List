@@ -676,3 +676,27 @@ test('pictureWidth_: a bird beside a person, to scale: its length across, but ne
   assert.ok(tall(upright, w(600, upright, 'Strigidae')) <= 600.5);
   assert.ok(tall(upright, w(1600, upright, 'Struthionidae')) > 2000);
 });
+
+test('How to recognise it: Wikipedia\'s Description section, its first sentences, without the measurements', () => {
+  const article = [
+    'The common eider is a large sea duck.', '', '== Taxonomy ==', 'Named by Linnaeus in 1758.', '=== Subspecies ===', 'Six are recognised.',
+    '== Description ==', '',
+    'The common eider is the largest of the four eider species, measuring 50 to 71 cm (19+1⁄2 to 28 in) in length, weighs 0.81 to 3.04 kg.',
+    'It is distinguished by its bulky shape and large, wedge-shaped bill. The male is distinct, with its black and white plumage and green nape.',
+    '=== Plumage ===', 'The female is a brown bird, but can still be readily distinguished from all ducks, except other eider species, on the basis of size and head shape.',
+    '== Ecology ==', 'It eats mussels.'].join('\n');
+  const r = plain(run('wikiRecognise_(' + JSON.stringify(article) + ')'));
+  assert.equal(r.heading, 'Description');
+  assert.match(r.text, /^It is distinguished by its bulky shape/);           // the sizes left out: the fact file shows them
+  assert.match(r.text, /The female is a brown bird/);                           // a subsection's text kept, its heading not
+  assert.ok(!/Plumage|mussels|Linnaeus/.test(r.text));
+  // Shortened, at a sentence's end
+  const long = plain(run('wikiRecognise_(' + JSON.stringify(article) + ', 20)'));
+  assert.equal(long.text, 'It is distinguished by its bulky shape and large, wedge-shaped bill.');
+  // "Identification" counts too; no such section, or too little, is nothing
+  assert.equal(plain(run('wikiRecognise_("== Identification ==\\nA small brown bird with a pale eye-ring, a thin dark bill and a short notched tail.")')).heading, 'Identification');
+  assert.equal(run('wikiRecognise_("== Behaviour ==\\nIt sings at dawn from a high perch over the reeds and scrub.")'), null);
+  assert.equal(run('wikiRecognise_("== Description ==\\nSmall and brown.")'), null);
+  // Fractions as one character
+  assert.match(plain(run('wikiRecognise_("== Description ==\\nIts tail is long, about 4+3⁄4 in, and the bird is a slim, pale grey songbird of open woodland.")')).text, /4¾ in/);
+});

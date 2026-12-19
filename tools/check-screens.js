@@ -1948,6 +1948,59 @@ const routeTop = page => page.evaluate(() => {
     check('no errors in Plan a trip\'s block 5', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
 
+    // ---- Block 7: a fact file's "How to recognise it", from the Description part of the bird's Wikipedia article ----
+    console.log('Block 7: Fact files');
+    page = await openPage(browser, base, 390, 844, { context: { isMobile: true, hasTouch: true } });
+    const wikiAsked = [];
+    // A pretend Wikipedia: the eider's article has a Description part; the emu's (for this check) has none
+    await page.route('https://en.wikipedia.org/**', route => {
+      const url = route.request().url();
+      wikiAsked.push(url);
+      const eider = /Somateria|Common_eider|Common%20eider|Common eider/i.test(decodeURIComponent(url));
+      if (/rest_v1\/page\/summary/.test(url)) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ type: 'standard',
+        title: eider ? 'Common eider' : 'Emu', extract: eider ? 'The common eider is a large sea-duck.' : 'The emu is a large flightless bird.',
+        content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/' + (eider ? 'Common_eider' : 'Emu') } } }) });
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ query: { pages: [{ title: eider ? 'Common eider' : 'Emu', extract: eider
+        ? 'The common eider is a large sea-duck.\n== Description ==\nThe common eider measures 50 to 71 cm (19+1⁄2 to 28 in) and weighs 0.81 to 3.04 kg.\nIt is distinguished by its bulky shape and large, wedge-shaped bill. The male is distinct, with its black and white plumage and green nape.\n== Ecology ==\nIt eats mussels.'
+        : 'The emu is a large flightless bird.\n== Behaviour ==\nIt walks a long way every day across the plains and the scrub, looking for food.' }] } }) });
+    });
+    await loadSample(page);
+    const openFact = async name => {
+      await goTo(page, 'home-plate');
+      await page.fill('#bird-find-input', name);
+      await page.press('#bird-find-input', 'Enter');                  // (the first match: as the search at the top opens it)
+      await page.waitForSelector('#factfile[open] .ff-about', { timeout: 20000 });
+      await page.fill('#bird-find-input', '');
+      await page.waitForTimeout(1500);
+    };
+    let ffLook = {};
+    check('a fact file shows How to recognise it: Wikipedia\'s Description part, shortened (no sizes: the fact file has them), credited and linked to that part', await (async () => {
+      await openFact('Common Eider');
+      await page.waitForSelector('#factfile .ff-recognise', { timeout: 10000 }).catch(() => {});
+      ffLook = await page.evaluate(() => { const s = document.querySelector('#factfile .ff-recognise');
+        return s ? { text: s.querySelector('p').textContent, link: s.querySelector('.ff-credit a').href, credit: s.querySelector('.ff-credit').textContent,
+          after: (s.previousElementSibling || {}).className } : null; });
+      await page.click('#factfile .ff-close');
+      return !!ffLook && /^It is distinguished by its bulky shape/.test(ffLook.text) && !/71 cm/.test(ffLook.text) &&
+        ffLook.link === 'https://en.wikipedia.org/wiki/Common_eider#Description' && /CC BY-SA 4\.0/.test(ffLook.credit) && /ff-about/.test(ffLook.after) &&
+        wikiAsked.some(u => /action=query/.test(u) && /titles=Common%20eider/.test(u));
+    })(), JSON.stringify(ffLook));
+    check('a bird whose article has no Description or Identification part has no such section', await (async () => {
+      await openFact('Emu');
+      await page.waitForTimeout(1500);
+      const none = await page.evaluate(() => !document.querySelector('#factfile .ff-recognise') && !!document.querySelector('#factfile .ff-about'));
+      await page.screenshot({ path: path.join(SHOTS, '390-factfile-emu.png') });
+      await page.click('#factfile .ff-close');
+      return none;
+    })());
+    await openFact('Common Eider');
+    await page.waitForSelector('#factfile .ff-recognise', { timeout: 10000 }).catch(() => {});
+    await page.evaluate(() => document.querySelector('#factfile .ff-recognise').scrollIntoView({ block: 'start' }));
+    await page.screenshot({ path: path.join(SHOTS, '390-factfile-recognise.png') });
+    await a11y(page, 'a fact file with How to recognise it');
+    check('no errors in block 7\'s fact files', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
+    await page.context().close();
+
     // Friends once set up (a shared list and a friend): your code and Add a friend fold to one line, so the four boxes come first
     page = await openPage(browser, base, 375, 812, { init: () => {
       localStorage.setItem('lifelist.share', JSON.stringify({ code: 'ROBIN-TEST-0001', editKey: '0'.repeat(32), name: 'Me', species: 1, updated: Date.now() }));
