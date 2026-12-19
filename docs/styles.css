@@ -93,6 +93,9 @@
 .trail .halo * { fill: var(--paper); stroke: var(--paper); stroke-width: 3.6; }
 .masthead, main, .colophon { position: relative; z-index: 1; }   /* page content sits above the route */
 
+/* Nothing may make the page wider than the screen: a phone then lets the whole page slide sideways. Set on the page's
+   outermost element as well as the body, as phone browsers go by that one */
+html { overflow-x: hidden; overflow-x: clip; }
 body {
   margin: 0;
   position: relative;
@@ -727,13 +730,14 @@ body:not(.loaded) .change-file { display: none; }
 @media (prefers-reduced-motion: reduce) { .section-nav { transition: none; } }
 @keyframes nav-compact { from { opacity: 0.55; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .section-nav.stuck { animation: none; } }
-/* Phones: every section of the group in view at once, the picture above the name, four to a row (three on the narrowest);
+/* Phones: every section of the group in view at once, the picture above the name, three to a row (four from 480 px wide), each a third of the row so a long name fits;
    a group of two or three shares one row, the name beside the picture. (It was one row that scrolled sideways: the
    later sections were out of sight, and nothing said they were there) */
 @media (max-width: 759px) {
   .section-nav { margin-top: 16px; padding: 8px; gap: 8px; }
-  .section-nav a { flex: 0 1 max(calc(25% - 5px), 74px); min-width: 0; flex-direction: column; justify-content: flex-start; gap: 4px; padding: 8px 2px;
+  .section-nav a { flex: 0 1 calc((100% - 16px) / 3); min-width: 0; flex-direction: column; justify-content: flex-start; gap: 4px; padding: 8px 4px; border-radius: var(--radius-card);   /* a tile, not a pill: round ends cut into names on two lines */
     font-size: var(--text-tiny); font-weight: 600; line-height: 1.15; text-align: center; white-space: normal; }
+  @media (min-width: 480px) { .section-nav a { flex-basis: calc((100% - 24px) / 4); } }   /* four to a row where there's room */
   .section-nav.few a { flex: 1 1 0; flex-direction: row; justify-content: center; gap: 8px; padding: 8px 8px 8px 8px; font-size: var(--text-small); }
   .section-nav .nav-badge { width: 30px; height: 30px; }
   /* Scrolling down, they come with you: one slim row of pictures (a pair keeps its names), the page not moving as it shrinks */
@@ -1000,6 +1004,19 @@ html { scroll-behavior: smooth; }
 
 /* Explore: New for you or Rarities, and Around me */
 .explore-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 12px 0 4px; }
+/* The search and New for you / Rarities stay in view while the list scrolls: just under the bar, or at the top of the
+   window while the bar is away (--bar-space, set by app.js: 50-navigation). The page scrolls, not a box inside it. */
+.explore-bar { position: sticky; top: calc(8px + var(--bar-space, 0px)); z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+  margin: 0 -8px 12px; padding: 8px; border-radius: var(--radius-card); background: var(--card); transition: top 0.22s ease-out, box-shadow 0.2s ease; }
+.explore-bar.stuck { box-shadow: var(--shadow-floating); }
+.explore-bar .explore-search { flex: 1 1 280px; margin: 0; }
+.explore-bar .explore-search label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }   /* said by the box's placeholder; still read out */
+.explore-bar .explore-tools { margin: 0; }
+.explore-sub { gap: 8px; --accent: var(--birding-disc); background: var(--birding-wash); color: var(--birding-deep); font-size: var(--text-small); cursor: pointer; }
+.explore-sub[hidden], #explore-result li[hidden], #explore-result .explore-family[hidden] { display: none; }   /* (filtered to a borough) */
+@media (prefers-reduced-motion: reduce) { .explore-bar { transition: none; } }
+/* Phones: the switch and Around me share one row, so the bar that stays in view is two rows, not three */
+@media (max-width: 640px) { .explore-bar .explore-tools { flex-wrap: nowrap; gap: 8px; } .explore-bar .explore-mode { flex: none; } .explore-bar .explore-mode button { white-space: nowrap; } .explore-bar #explore-near { min-width: 0; padding-left: 8px; padding-right: 8px; white-space: nowrap; } }
 .explore-new { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: var(--radius-round); background: var(--gold-wash); color: var(--ink); font-size: var(--text-tiny); font-weight: 600; vertical-align: 2px; }
 .pin-popup .pin-personal { margin: 8px 0 0; font-size: var(--text-tiny); color: var(--ink-soft); }
 .explore-suggest .xs-spot { color: var(--green); font-size: var(--text-small); }
@@ -1008,8 +1025,11 @@ html { scroll-behavior: smooth; }
 @media (min-width: 900px) {
   .explore-split { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 24px; align-items: start; }
   .explore-split:has(> .explore-result:empty) { grid-template-columns: 1fr; }        /* nothing listed yet: the map takes the width */
-  .explore-split:not(:has(> .explore-result:empty)) .explore-mapcol { position: sticky; top: 76px; }
-  .explore-split:not(:has(> .explore-result:empty)) .explore-map { height: min(560px, calc(100vh - 130px)); }
+  .explore-split:not(:has(> .explore-result:empty)) .explore-mapcol { position: sticky; top: calc(var(--bar-space, 0px) + var(--explore-bar-h, 0px) + 16px); transition: top 0.22s ease-out; }   /* below the search */
+  .explore-split:not(:has(> .explore-result:empty)) .explore-map { height: min(560px, calc(100vh - 140px - var(--explore-bar-h, 0px))); }
+  /* On the wide page the map takes the larger share: at 1440 px it's over 700 px wide */
+  main.wide .explore-split { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+  main.wide .explore-split:not(:has(> .explore-result:empty)) .explore-map { height: min(680px, calc(100vh - 140px - var(--explore-bar-h, 0px))); }
   .day-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 16px; }
   .day-split .day-route { position: sticky; top: 76px; margin: 0; }
   .day-split .day-map { height: min(560px, calc(100vh - 190px)); }
@@ -1206,6 +1226,8 @@ main:not(.single) .section-pager { display: none; }
 
 /* ---------- wide screens: the open section a little wider, with room either side for the bird stickers ---------- */
 @media (min-width: 1280px) { main:not([hidden]) { max-width: 1100px; } }
+/* Map sections (Find birds, Plan a trip, Your trips) go wider still, for a big map beside the list (REDESIGN.md, Page width) */
+main.wide:not([hidden]) { max-width: 1280px; }   /* why: the widest the map sections go */
 
 /* ---------- fact file: About the bird (Wikipedia, and its habits from the trait data) ---------- */
 .ff-about .ff-wiki p:first-child { margin: 0; line-height: 1.55; }
@@ -1618,7 +1640,8 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 @keyframes you-pulse { from { transform: scale(0.5); opacity: 0.8; } to { transform: scale(1.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .you-dot::after { animation: none; } }
 .explore-nearsort { margin: 8px 0 12px; }
-#explore-result[data-nearsort="near"] .explore-byfamily, #explore-result[data-nearsort="family"] .explore-nearest { display: none; }
+/* One of the list's groupings at a time (all are drawn; the switch picks). With none chosen (one hotspot): by family */
+#explore-result:not([data-nearsort="near"]) .explore-nearest, #explore-result[data-nearsort]:not([data-nearsort="family"]) .explore-byfamily, #explore-result:not([data-nearsort="place"]) .explore-byplace { display: none; }
 /* Saved places in Explore */
 .explore-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 8px; margin: 8px 0 0; font-size: var(--text-small); }
 .explore-saved-label { color: var(--ink-soft); }
@@ -2240,7 +2263,7 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .home-lifer:focus-visible { outline: 2px solid var(--green-soft); }
 .home-lifer-name { font: 600 var(--text-body) var(--serif); color: var(--green); line-height: 1.2; }
 .home-door.has-lifer { grid-row: span 1; }
-.home-news { flex: none; padding: 2px 8px; border-radius: var(--radius-round); background: var(--gold); color: var(--ink); font: 600 var(--text-tiny) var(--sans); }
+.home-news { align-self: flex-start; max-width: calc(100% - 52px); margin: -4px 0 8px 52px; padding: 2px 8px; border-radius: var(--radius-small); background: var(--gold); color: var(--ink); font: 600 var(--text-tiny)/1.35 var(--sans); }   /* why: under the name, in line with it (the badge is 40 px, then a 12 px gap), wrapping if long */
 .home-chips .home-chip { white-space: nowrap; }
 /* Test yourself's tiles: today's tick on each daily game */
 .game-today { display: block; margin-top: 4px; font: 600 var(--text-tiny) var(--sans); color: var(--ink-soft); }

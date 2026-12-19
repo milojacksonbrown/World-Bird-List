@@ -100,6 +100,11 @@ function simplifyPolygon(rings, tol) {
 function simplify(geom, tol) {
   return polygonsOf(geom).map(rings => simplifyPolygon(rings, tol)).filter(Boolean);    // a MultiPolygon's coordinates
 }
+/** A geometry only rounded (to about 10 m), repeated points dropped: for outlines that must keep meeting their neighbours. */
+function unsimplified(geom) {
+  const r4 = n => Math.round(n * 10000) / 10000;
+  return polygonsOf(geom).map(rings => rings.map(ring => ring.map(([x, y]) => [r4(x), r4(y)]).filter((pt, i, a) => !i || pt[0] !== a[i - 1][0] || pt[1] !== a[i - 1][1])));
+}
 const polygonsOf = geom => geom.type === 'Polygon' ? [geom.coordinates] : geom.type === 'MultiPolygon' ? geom.coordinates : [];
 
 /** Width of a country in degrees of longitude, from its features (ignoring the antimeridian wrap). */
@@ -124,6 +129,7 @@ function build(file, fine) {
     const r = c[code] = c[code] || { name, polys: [], group: !!group, in: inGroup || '', pieces: 0, parts: new Set() };
     if (fine && part) r.parts.add(part); else r.polys.push(...polys);
     r.pieces++;
+    return r;
   };
   const groups = {};
   g.features.forEach(f => { const cc = f.properties.iso_a2; if (/^[A-Z]{2}$/.test(cc || '')) (groups[cc] = groups[cc] || []).push(f); });
@@ -141,8 +147,15 @@ function build(file, fine) {
       if (!n) return;
       const part = p.region === 'Greater London' ? 'GB-LND' : code;
       add(cc, n[0], n[1], polys, true, '', part);        // a group of counties
-      if (p.region === 'Greater London') add(cc, 'GB-LND', 'London', polys, false, n[0]);   // eBird's "London": all 33 boroughs
-      else if (code) add(cc, code, p.name, polys, false, n[0]);
+      if (p.region === 'Greater London') {
+        // eBird's "London": all 33 boroughs, as one county. Each borough is kept too, as a part of it (sub), for its name on the
+        // map and for filtering Find birds to it (eBird has no list for a borough). Not simplified, only rounded: neighbouring
+        // boroughs share their corners, so outlines simplified one at a time would open gaps and overlaps between them.
+        // (Natural Earth gives the City of London eBird's code for all of London, so it gets one of its own.)
+        const bcode = code === 'GB-LND' ? 'GB-CLN' : code, bname = bcode === 'GB-CLN' ? 'City of London' : p.name;
+        add(cc, 'GB-LND', 'London', polys, false, n[0], bcode);       // the finer file: London listed as its boroughs
+        add(cc, bcode, bname, unsimplified(f.geometry), false, 'GB-LND').sub = true;
+      } else if (code) add(cc, code, p.name, polys, false, n[0]);
       return;
     }
     const groupCode = (p.region_cod && /^[A-Z]{2}-/.test(p.region_cod) && p.region_cod !== code) ? p.region_cod
@@ -162,7 +175,7 @@ function build(file, fine) {
       const r = regions[code];
       if (fine) { out.regions[code] = Object.assign({}, r.parts.size ? { parts: [...r.parts] } : {}, r.polys.length ? { polys: r.polys } : {}); return; }
       out.regions[code] = r.group ? { name: r.name, group: true, polys: r.polys }
-        : r.in ? Object.assign({ name: r.name, in: r.in }, r.pieces > 1 ? { whole: true } : {}, { polys: r.polys })   // whole: built from pieces (London's boroughs)
+        : r.in ? Object.assign({ name: r.name, in: r.in }, r.pieces > 1 ? { whole: true } : {}, r.sub ? { sub: true } : {}, { polys: r.polys })   // whole: built from pieces (London's boroughs)
         : { name: r.name, polys: r.polys };
     });
     const text = JSON.stringify(out);

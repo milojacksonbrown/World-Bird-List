@@ -84,10 +84,14 @@ async function a11y(page, where) {
       // Map pins can sit on top of each other where places are close; WCAG 2.5.8 allows that when the same thing can be done
       // another way on the page, and every pin has a button in the list beside the map. Their size is still checked
       const nodes = v.nodes.filter(n => !(v.id === 'target-size' && n.element && n.element.closest('.leaflet-marker-icon') && /overlap|obscured|spacing/i.test(n.failureSummary || '') ) &&
-        // Nor is something part-way under the bar at the top too small: that's only where the page happens to be scrolled
+        // Nor is something part-way under a bar stuck at the top too small (the section buttons, or Find birds' search):
+        // that's only where the page happens to be scrolled
         !(v.id === 'target-size' && n.element && /obscured/i.test(n.failureSummary || '') && (() => {
-          const bar = document.querySelector('#section-nav.stuck'), b = bar && bar.getBoundingClientRect(), r = n.element.getBoundingClientRect();
-          return b && !bar.contains(n.element) && r.top < b.bottom && r.bottom > b.top && r.height >= 24;
+          const r = n.element.getBoundingClientRect();
+          return r.height >= 24 && [...document.querySelectorAll('#section-nav.stuck, .explore-bar.stuck')].some(bar => {
+            const b = bar.getBoundingClientRect();
+            return !bar.contains(n.element) && r.top < b.bottom && r.bottom > b.top;
+          });
         })()));
       return nodes.length ? v.id + ' (' + nodes.slice(0, 2).map(n => n.target.join(' ') + ': ' + (n.failureSummary || '').split('\n')[1]).join(', ') + ')' : '';
     }).filter(Boolean)));
@@ -1258,7 +1262,7 @@ const routeTop = page => page.evaluate(() => {
       await page.screenshot({ path: path.join(SHOTS, '375-' + id + '.png'), fullPage: false });
       await a11y(page, id);
     }
-    check('on a phone every section of a group is in view at once, names whole, nothing to scroll sideways', await (async () => {
+    check('on a phone every section of a group is in view at once, each name inside its tile, nothing to scroll sideways', await (async () => {
       const seen = [];
       for (const id of ['count-plate', 'explore-plate', 'quiz-plate']) {
         await goTo(page, id);
@@ -1266,7 +1270,7 @@ const routeTop = page => page.evaluate(() => {
         await page.waitForTimeout(400);
         seen.push(await page.evaluate(() => {
           const nav = document.querySelector('#section-nav'), links = [...nav.querySelectorAll('a')].filter(a => a.offsetParent);
-          return nav.scrollWidth <= nav.clientWidth && links.every(a => { const r = a.getBoundingClientRect(), l = a.querySelector('.nav-label'); return r.left >= 0 && r.right <= innerWidth && l.scrollWidth <= l.clientWidth + 1; }) ? links.length : 0;
+          return nav.scrollWidth <= nav.clientWidth && links.every(a => { const r = a.getBoundingClientRect(), l = a.querySelector('.nav-label'); return r.left >= 0 && r.right <= innerWidth && l.scrollWidth <= a.clientWidth - 8; }) ? links.length : 0;   // each name inside its own tile, with room either side (not just whole)
         }));
       }
       return seen.join() === '7,2,2';
@@ -1616,6 +1620,30 @@ const routeTop = page => page.evaluate(() => {
       return bad;
     };
     { const bad = await headingsClear(page); check('on a phone, opening a section leaves its heading in view below the buttons', !bad.length, bad.join(', ')); }
+    // Nothing makes the page wider than a phone, so it never slides sideways under your thumb: on Home (with a long
+    // "what's new" flag on Play & share, which once ran off the screen) and in every section
+    check('on a phone, the page never slides sideways: Home (with a long news flag, which wraps inside its door) and every section', await (async () => {
+      const wide = [];
+      for (const id of ['home-plate', 'count-plate', 'world-plate', 'years-plate', 'lifers-plate', 'day-plate', 'explore-plate', 'plan-plate', 'friends-plate', 'quiz-plate']) {
+        await page.evaluate(id => { location.hash = id; }, id); await page.waitForTimeout(600);
+        const r = await page.evaluate(id => {
+          let flag = true;
+          if (id === 'home-plate') {
+            const door = document.querySelector('[data-door="quiz-plate"]');
+            const s = document.createElement('span'); s.className = 'home-news'; s.textContent = '3 friends with new birds · 2 new trips · 1 quiz waiting for you';
+            door.querySelector('.home-door-go').after(s);
+            const b = s.getBoundingClientRect(), d = door.getBoundingClientRect();
+            flag = b.right <= d.right + 1 && b.height > 20;       // inside its door, on two lines
+            s.remove();
+          }
+          scrollTo(200, scrollY);                                   // try to slide it sideways
+          const slid = scrollX;
+          return { ok: flag && document.documentElement.scrollWidth <= innerWidth && slid === 0, id: id + ' ' + document.documentElement.scrollWidth + '/' + innerWidth + (flag ? '' : ' (flag)') };
+        }, id);
+        if (!r.ok) wide.push(r.id);
+      }
+      return wide.length ? (console.log('  wide:', wide.join(', ')), false) : true;
+    })());
     check('no errors in block 1\'s fixes on a phone', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
 
@@ -1677,6 +1705,79 @@ const routeTop = page => page.evaluate(() => {
     }));
     await page.screenshot({ path: path.join(SHOTS, '1440-explore-bird.png') });
     check('no errors in Find birds\' fixes', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
+    await page.context().close();
+
+    // ---- Block 3: Find birds, wider, its search in view, by family or by place, and London's boroughs ----
+    console.log('Block 3: Find birds');
+    page = await openPage(browser, base, 1440, 900);
+    // London's new birds: two at Camden Town (in the middle of Camden), one at Rainham Marshes (in Havering)
+    await page.route('https://lyrebird.lifelist.workers.dev/**', route => {
+      const ask = JSON.parse(route.request().postData() || '{}');
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify(ask.action === 'recent' && !ask.species ? { ok: true, days: 30, species: [
+        { code: 'hoopoe', loc: 'Camden Town', date: '2026-12-10', lat: 51.5390, lng: -0.1426, hotspot: 'L1' },
+        { code: 'eubeat1', loc: 'Camden Town', date: '2026-12-11', lat: 51.5390, lng: -0.1426, hotspot: 'L1' },
+        { code: 'ostric2', loc: 'Rainham Marshes', date: '2026-12-12', lat: 51.5100, lng: 0.2050, hotspot: 'L2' }] } : { ok: true, days: 30, species: [] }) });
+    });
+    await loadSample(page);
+    await goTo(page, 'explore-plate');
+    await page.waitForTimeout(800);
+    await page.selectOption('#explore-country', 'GB'); await page.waitForTimeout(1200);
+    await page.selectOption('#explore-state', 'GB-ENG'); await page.waitForTimeout(1200);
+    await page.selectOption('#explore-county', 'GB-ENG-LND');
+    await page.waitForSelector('#explore-result .explore-nearsort', { timeout: 15000 });
+    await page.waitForTimeout(1500);
+    const listed = () => page.evaluate(() => [...document.querySelectorAll('#explore-result .explore-byfamily li[data-sci]')].filter(li => li.offsetParent).length);
+    check('on a computer Find birds is up to 1280 px wide, the map over 700 px beside the list', await page.evaluate(() =>
+      Math.round(document.querySelector('main').getBoundingClientRect().width) === 1280 && document.querySelector('#explore-map').getBoundingClientRect().width >= 700 &&
+      document.querySelector('#explore-result').getBoundingClientRect().left > document.querySelector('#explore-map').getBoundingClientRect().right));
+    check('the search and New for you / Rarities stay in view as the page scrolls (the page scrolls, not a box in it)', await page.evaluate(async () => {
+      const bar = document.querySelector('.explore-bar'), top = bar.getBoundingClientRect().top + scrollY;
+      scrollTo({ top: top + 400, behavior: 'instant' }); await new Promise(r => setTimeout(r, 500));
+      const r = bar.getBoundingClientRect(), list = document.querySelector('#explore-result');
+      const ok = r.top >= 0 && r.top < 200 && bar.classList.contains('stuck') && getComputedStyle(list).overflowY !== 'auto' && getComputedStyle(list).overflowY !== 'scroll';
+      scrollTo({ top: 0, behavior: 'instant' }); return ok;
+    }));
+    check('the list by place: each place with its birds, busiest first', await (async () => {
+      await page.click('#explore-result [data-nearsort="place"]');
+      const heads = await page.$$eval('#explore-result .explore-byplace h3', hs => hs.filter(h => h.offsetParent).map(h => h.textContent));
+      await page.click('#explore-result [data-nearsort="family"]');
+      return heads.length === 2 && /Camden Town\s*2 birds/.test(heads[0]) && /Rainham Marshes\s*1 bird/.test(heads[1]) && (await listed()) === 3;
+    })());
+    let subLook = {};
+    check('London\'s boroughs: each named as you hover (the list doesn\'t change); a click shows only its birds, with a chip; Escape shows them all', await (async () => {
+      const paths = await page.locator('#explore-map .leaflet-xsubs-pane path').count();
+      // Camden Town's pin in the middle of the screen first (the sticky-bar check above scrolled the page, and the map
+      // is taller than this window)
+      await page.evaluate(() => { const m = [...document.querySelectorAll('#explore-map .leaflet-marker-icon')].sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)[0];
+        if (m) m.scrollIntoView({ block: 'center', behavior: 'instant' }); });
+      await page.waitForTimeout(600);
+      const camden = await page.evaluate(() => {
+        // The borough under Camden Town's pin (the one with two birds: the western of the two)
+        const pin = [...document.querySelectorAll('#explore-map .leaflet-marker-icon')].map(m => m.getBoundingClientRect()).sort((a, b) => a.left - b.left)[0];
+        document.querySelector('#explore-map .leaflet-xpins-pane').style.visibility = 'hidden';   // the pins out of the way: this is about the boroughs under them
+        return pin ? { x: pin.left + pin.width / 2, y: pin.bottom - 1 } : null;                  // where the pin's tip was
+      });
+      if (!camden) return false;
+      await page.mouse.move(camden.x, camden.y);
+      await page.waitForTimeout(400);
+      const tip = await page.evaluate(({ x, y }) => (document.querySelector('#explore-map .leaflet-tooltip') || {}).textContent ||
+        ('nothing at ' + Math.round(x) + ',' + Math.round(y) + ' of ' + innerWidth + 'x' + innerHeight + '; under it: ' + ((document.elementFromPoint(x, y) || {}).className || '').toString().slice(0, 60)), camden);
+      const before = await listed();
+      await page.mouse.click(camden.x, camden.y);
+      await page.waitForTimeout(400);
+      const chip = await page.evaluate(() => !document.querySelector('#explore-sub').hidden && document.querySelector('#explore-sub').textContent);
+      const after = await listed();
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(300);
+      const cleared = await page.evaluate(() => document.querySelector('#explore-sub').hidden);
+      await page.evaluate(() => { document.querySelector('#explore-map .leaflet-xpins-pane').style.visibility = ''; });
+      const end = await listed();
+      subLook = { paths, tip, before, chip, after, cleared, end };
+      return paths === 33 && /Camden/.test(tip) && before === 3 && /Showing: Camden · 2 birds/.test(chip || '') && after === 2 && cleared && end === 3;
+    })(), JSON.stringify(subLook));
+    await page.screenshot({ path: path.join(SHOTS, '1440-explore-london.png') });
+    await a11y(page, 'Find birds in London');
+    check('no errors in Find birds\' block 3', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
 
     // Friends once set up (a shared list and a friend): your code and Add a friend fold to one line, so the four boxes come first

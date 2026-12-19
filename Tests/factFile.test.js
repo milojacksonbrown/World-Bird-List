@@ -271,6 +271,24 @@ test('Explore: new birds become map pins, one per place, busiest first; birders\
   assert.deepEqual(plain(run('explorePins_(null)')), []);
 });
 
+test('Explore filtered to a borough: only the birds last reported inside it', () => {
+  // A small box round Minsmere: Dunwich Heath, a little to the north, is outside; the swan has no position at all
+  ctx.BOX = [[[[1.619, 52.246], [1.622, 52.246], [1.622, 52.249], [1.619, 52.249], [1.619, 52.246]]]];
+  const inside = plain(run('[...exploreInArea_(exploreList_(REPLY, CLX, new Set()).families, areaOf_(BOX))]'));
+  assert.deepEqual(inside.map(sci => plain(run('CLX.species[CLX.bySci.get("' + sci.toLowerCase() + '")].common'))).sort(), ['Bearded Reedling', 'Eurasian Bittern']);
+  assert.deepEqual(plain(run('[...exploreInArea_(null, areaOf_(BOX))]')), []);
+});
+
+test('Explore by place: each place with its birds, busiest first, and birds with no place last', () => {
+  const places = plain(run('explorePlaces_(exploreList_(REPLY, CLX, new Set()).families)'));
+  assert.deepEqual(places.map(p => [p.loc, p.birds.map(b => b.common).sort()]), [
+    ['Minsmere RSPB', ['Bearded Reedling', 'Eurasian Bittern']],
+    ['Dunwich Heath', ['Eurasian Bullfinch']],
+    ['', ['Tundra Swan']]]);                                  // eBird gave no position: under no place, at the end
+  assert.equal(places[0].birds[0].date !== undefined, true);   // the list's own bird, with everything it shows
+  assert.deepEqual(plain(run('explorePlaces_(null)')), []);
+});
+
 test('Explore search: names starting with the text first, then words, then anywhere; pins before places', () => {
   ctx.ITEMS = [
     { name: 'Suffolk', kind: 'county' }, { name: 'West Sussex', kind: 'county' }, { name: 'Sussex', kind: 'county' },

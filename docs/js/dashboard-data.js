@@ -2388,6 +2388,18 @@ function explorePins_(families) {
 }
 
 /**
+ * Explore's list grouped by place (REDESIGN.md, block 3): each place with the birds last reported there, busiest
+ * place first, as on the map (explorePins_). Each bird is the list's own (everything the list shows about it), in
+ * family order. Birds eBird gave no position for come last, under no place: { loc: '', birds }.
+ */
+function explorePlaces_(families) {
+  const all = (families || []).flatMap(f => f.birds), bySci = new Map(all.map(b => [b.sci, b]));
+  const places = explorePins_(families).map(p => ({ key: p.key, loc: p.loc, hotspot: p.hotspot, birds: p.birds.map(b => bySci.get(b.sci)) }));
+  const nowhere = all.filter(b => b.lat === undefined || b.lng === undefined);
+  return nowhere.length ? places.concat([{ key: '', loc: '', hotspot: '', birds: nowhere }]) : places;
+}
+
+/**
  * Explore's areas, for checking a sighting is really inside the place asked about. eBird sometimes
  * files a sighting under a neighbouring area (its "Edinburgh" includes Linlithgow and Torness), so
  * each pin's position is checked against the outline the map draws.
@@ -2417,6 +2429,16 @@ function inRing_(ring, x, y) {
 function inArea_(a, lat, lng) {
   if (!a || lng < a.minX || lng > a.maxX || lat < a.minY || lat > a.maxY) return false;
   return a.polys.some(p => inRing_(p[0], lng, lat) && !p.slice(1).some(h => inRing_(h, lng, lat)));
+}
+
+/**
+ * Find birds filtered to a smaller area eBird has no list for (a London borough): the birds whose last sighting is
+ * inside it, as a set of scientific names. A bird with no position isn't in any.
+ */
+function exploreInArea_(families, area) {
+  const inside = new Set();
+  (families || []).forEach(f => f.birds.forEach(b => { if (b.lat !== undefined && b.lng !== undefined && inArea_(area, b.lat, b.lng)) inside.add(b.sci); }));
+  return inside;
 }
 
 /** Roughly how far the point is from the area's edge, in km (Infinity if clearly further than max). */

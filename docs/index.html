@@ -288,7 +288,8 @@
         <button id="explore-reset" type="button" class="button small plate-reset"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M15.5 10a5.5 5.5 0 1 1-1.8-4.1"/><path d="M14.2 2.6v3.6h-3.6"/></svg>Reset</button></div>
       <p class="caption">Birds reported in the last 30 days that would be new for you.</p>
       <div id="explore-find">
-      <div class="explore-where">
+      <!-- The search and New for you / Rarities stay in view under the bar while the list scrolls (styles.css; REDESIGN.md, block 3) -->
+      <div class="explore-bar">
         <div class="explore-search">
           <label for="explore-search">Search</label>
           <input id="explore-search" type="search" autocomplete="off" spellcheck="false" maxlength="80"
@@ -303,7 +304,11 @@
           </div>
           <button id="explore-near" type="button" class="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>Around me</button>
           <label class="explore-with" hidden>With <select id="explore-with"><option value="">Just me</option></select></label>
+          <!-- Filtered to a smaller area clicked on the map (a London borough): says which, and clears it -->
+          <button id="explore-sub" type="button" class="chip explore-sub" hidden><span>Showing: <strong class="explore-sub-what"></strong></span><span aria-hidden="true">×</span><span class="visually-hidden">: show every bird again</span></button>
         </div>
+      </div>
+      <div class="explore-where">
         <p id="explore-loading" class="explore-loading" hidden>Asking eBird…</p>
         <nav id="explore-trail" class="explore-trail" aria-label="Where you're exploring"></nav>
         <!-- Your saved places: one press back to each, with what's new since you last looked (app.js: 70-explore) -->

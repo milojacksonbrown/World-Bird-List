@@ -71,10 +71,12 @@
   tabBar.innerHTML = '<div class="tab-row">' +
     '<button type="button" class="tab tab-home" data-tab-home style="' + esc(homeLink.getAttribute('style') || '') + '">' + homeLink.querySelector('.nav-badge').outerHTML + '<span class="tab-label">Home</span></button>' +
     tabGroups.map(g => {
-      // Its picture: the group's first section's, except Play & share, which has Test yourself's bulb, as on Home's door
+      // Its picture: the group's first section's, except Play & share, which has Test yourself's bulb, and Your birds,
+      // which has a bird of its own (The count's chart is its first section's), as on Home's doors
       const first = (g.links.find(a => a.getAttribute('href') === '#quiz-plate')) || g.links[0];
+      const pic = first.getAttribute('href') === '#count-plate' ? BIRDS_BADGE : first.querySelector('.nav-badge').outerHTML;
       return '<button type="button" class="tab" data-tab-group="' + navGroups.indexOf(g) + '" style="' + esc(first.getAttribute('style') || '') + '">' +
-        first.querySelector('.nav-badge').outerHTML + '<span class="tab-label">' + esc(g.name) + '</span></button>';
+        pic + '<span class="tab-label">' + esc(g.name) + '</span></button>';
     }).join('') + '</div>';
   document.body.append(tabBar);
   // ---------- Wider screens: the same row of Home and the groups, at the top of the section buttons ----------
@@ -115,6 +117,8 @@
     const changed = id !== openSection || !$('main').classList.contains('single');
     openSection = id;
     $('main').classList.add('single');
+    // Map sections go up to 1280 px wide on a big screen, reading sections stay at 980 (REDESIGN.md, Page width)
+    $('main').classList.toggle('wide', ['explore-plate', 'plan-plate', 'day-plate'].includes(id));
     document.querySelectorAll('main > .plate, main > .top-pair').forEach(el => el.classList.toggle('current', el === holderOf(id)));
     navLinks.forEach(a => { a.classList.toggle('here', a.getAttribute('href') === '#' + id); a.toggleAttribute('aria-current', a.classList.contains('here')); });
     miniLinks.forEach((a, n) => {
@@ -242,6 +246,7 @@
       const at = () => (next ? next.getBoundingClientRect().top + scrollY : 0);
       const full = on ? nav.offsetHeight : 0, before = at();
       nav.classList.toggle('stuck', on);
+      barSpace();                                        // (defined below; only ever called after it is)
       if (!on || full <= nav.offsetHeight) { nav.style.marginBottom = ''; return; }
       // Touching margins merge (the larger wins, even a margin of something inside the next section), so the space
       // isn't added up but measured: more than enough first, then less by however far that moved the section
@@ -258,7 +263,10 @@
     // straight back. It stays while a jump you asked for is scrolling (a section opened from the bar), while it has the
     // keyboard focus, and near the top of the page. (REDESIGN.md, Navigation)
     let lastY = scrollY, downBy = 0;
-    const setAway = on => nav.classList.toggle('away', on);
+    // How much of the top of the window the bar covers, for things that stick under it (Find birds' search): 0 while it's away
+    const barSpace = () => document.documentElement.style.setProperty('--bar-space',
+      nav.classList.contains('stuck') && !nav.classList.contains('away') ? Math.round(nav.getBoundingClientRect().height + 8) + 'px' : '0px');
+    const setAway = on => { if (nav.classList.contains('away') !== on) { nav.classList.toggle('away', on); barSpace(); } };
     addEventListener('scroll', () => {
       const y = scrollY, dy = y - lastY; lastY = y;
       if (!nav.classList.contains('stuck') || y < 200 || Date.now() < navQuietUntil || nav.contains(document.activeElement)) { downBy = 0; setAway(false); return; }

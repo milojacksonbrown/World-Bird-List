@@ -6,6 +6,9 @@
 (() => {
   // Lucide's map pin and map (ISC licence), for buttons: a drawing in the button's own colour, never an emoji (REDESIGN.md, Icons)
   const PIN_ICON = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>';
+  // Your birds' own picture, a perched bird with a gold wing (drawn for Life List, in icon style B; the beak is part of the outline, so it sits flush on the face): the group's tab and
+  // Home's door. Before, they borrowed The count's chart, so the group and its first section looked the same
+  const BIRDS_BADGE = '<span class="nav-badge" style="--disc:var(--birds-disc);--deep:var(--birds-deep);--wash:var(--birds-wash)"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="f" d="M4.2 14.8c0-3.5 2.9-6 6.6-6h1.3c.5-2.5 2.4-4.1 4.7-4.1 1.9 0 3.4 1.1 3.9 2.7L23 8.1l-2.5.9c0 4.3-3.6 8.1-9.1 8.1H8.8l-5.6 2.6 2.1-3.4c-.7-.4-1.1-1-1.1-1.5z"/><path d="M4.2 14.8c0-3.5 2.9-6 6.6-6h1.3c.5-2.5 2.4-4.1 4.7-4.1 1.9 0 3.4 1.1 3.9 2.7L23 8.1l-2.5.9c0 4.3-3.6 8.1-9.1 8.1H8.8l-5.6 2.6 2.1-3.4c-.7-.4-1.1-1-1.1-1.5z"/><path class="gk" d="M7.6 11.6c2.4-.6 5.2.1 6.8 2.2-1.8 1.8-5.1 2.2-7.7.9 0-1.2.3-2.2.9-3.1z"/><circle cx="16.9" cy="7.3" r=".45" stroke-width="1.3"/><path d="M10.6 17.9v2.5M13.4 17.6v2.8"/><path class="k" d="M7.5 20.6h9.5"/></svg></span>';
   const MAP_ICON = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.1 5.9 9.9 3.8a2 2 0 0 0-1.8 0L3.6 6A1 1 0 0 0 3 7v12.4a.6.6 0 0 0 .9.5l4.2-2.1a2 2 0 0 1 1.8 0l4.2 2.1a2 2 0 0 0 1.8 0l4.5-2.3a1 1 0 0 0 .6-.9V4.6a.6.6 0 0 0-.9-.5l-4.2 2.1a2 2 0 0 1-1.8 0z"/><path d="M15 6v15M9 3v15"/></svg>';
   const SEARCH_ICON = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>';
   // ===== Part: The basics every part uses (helpers, the checklist, loading a file), and drawing the dashboard. (docs/js/app/00-core.js) =====
@@ -314,8 +317,10 @@
     // and green for Go birding: a small bend (green is "species" in the key), for the outdoors
     const KIND = { 'count-plate': 'kind-lifer', 'explore-plate': 'kind-species', 'quiz-plate': 'kind-time' };
     const door = (first, name, news, body, cls) => '<div class="home-door ' + KIND[first] + (cls ? ' ' + cls : '') + '" data-door="' + first + '">' +
-      '<button type="button" class="home-door-go" data-door-group="' + first + '">' + badge('#' + first) + '<span class="home-door-name">' + esc(name) + '</span>' +
-        (news ? '<span class="home-news">' + esc(news) + '</span>' : '') + '<span class="home-door-arrow" aria-hidden="true">→</span></button>' +
+      '<button type="button" class="home-door-go" data-door-group="' + first + '">' + (first === 'count-plate' ? BIRDS_BADGE : badge('#' + first)) + '<span class="home-door-name">' + esc(name) + '</span>' +
+        '<span class="home-door-arrow" aria-hidden="true">→</span></button>' +
+      // What's new there: a small flag on its own line under the name (beside it, a long one ran off a phone's screen)
+      (news ? '<span class="home-news">' + esc(news) + '</span>' : '') +
       body + '</div>';
     let places = [];
     try { places = JSON.parse(localStorage.getItem('lifelist.places')) || []; } catch (e) { places = []; }
@@ -3013,10 +3018,12 @@
   tabBar.innerHTML = '<div class="tab-row">' +
     '<button type="button" class="tab tab-home" data-tab-home style="' + esc(homeLink.getAttribute('style') || '') + '">' + homeLink.querySelector('.nav-badge').outerHTML + '<span class="tab-label">Home</span></button>' +
     tabGroups.map(g => {
-      // Its picture: the group's first section's, except Play & share, which has Test yourself's bulb, as on Home's door
+      // Its picture: the group's first section's, except Play & share, which has Test yourself's bulb, and Your birds,
+      // which has a bird of its own (The count's chart is its first section's), as on Home's doors
       const first = (g.links.find(a => a.getAttribute('href') === '#quiz-plate')) || g.links[0];
+      const pic = first.getAttribute('href') === '#count-plate' ? BIRDS_BADGE : first.querySelector('.nav-badge').outerHTML;
       return '<button type="button" class="tab" data-tab-group="' + navGroups.indexOf(g) + '" style="' + esc(first.getAttribute('style') || '') + '">' +
-        first.querySelector('.nav-badge').outerHTML + '<span class="tab-label">' + esc(g.name) + '</span></button>';
+        pic + '<span class="tab-label">' + esc(g.name) + '</span></button>';
     }).join('') + '</div>';
   document.body.append(tabBar);
   // ---------- Wider screens: the same row of Home and the groups, at the top of the section buttons ----------
@@ -3057,6 +3064,8 @@
     const changed = id !== openSection || !$('main').classList.contains('single');
     openSection = id;
     $('main').classList.add('single');
+    // Map sections go up to 1280 px wide on a big screen, reading sections stay at 980 (REDESIGN.md, Page width)
+    $('main').classList.toggle('wide', ['explore-plate', 'plan-plate', 'day-plate'].includes(id));
     document.querySelectorAll('main > .plate, main > .top-pair').forEach(el => el.classList.toggle('current', el === holderOf(id)));
     navLinks.forEach(a => { a.classList.toggle('here', a.getAttribute('href') === '#' + id); a.toggleAttribute('aria-current', a.classList.contains('here')); });
     miniLinks.forEach((a, n) => {
@@ -3184,6 +3193,7 @@
       const at = () => (next ? next.getBoundingClientRect().top + scrollY : 0);
       const full = on ? nav.offsetHeight : 0, before = at();
       nav.classList.toggle('stuck', on);
+      barSpace();                                        // (defined below; only ever called after it is)
       if (!on || full <= nav.offsetHeight) { nav.style.marginBottom = ''; return; }
       // Touching margins merge (the larger wins, even a margin of something inside the next section), so the space
       // isn't added up but measured: more than enough first, then less by however far that moved the section
@@ -3200,7 +3210,10 @@
     // straight back. It stays while a jump you asked for is scrolling (a section opened from the bar), while it has the
     // keyboard focus, and near the top of the page. (REDESIGN.md, Navigation)
     let lastY = scrollY, downBy = 0;
-    const setAway = on => nav.classList.toggle('away', on);
+    // How much of the top of the window the bar covers, for things that stick under it (Find birds' search): 0 while it's away
+    const barSpace = () => document.documentElement.style.setProperty('--bar-space',
+      nav.classList.contains('stuck') && !nav.classList.contains('away') ? Math.round(nav.getBoundingClientRect().height + 8) + 'px' : '0px');
+    const setAway = on => { if (nav.classList.contains('away') !== on) { nav.classList.toggle('away', on); barSpace(); } };
     addEventListener('scroll', () => {
       const y = scrollY, dy = y - lastY; lastY = y;
       if (!nav.classList.contains('stuck') || y < 200 || Date.now() < navQuietUntil || nav.contains(document.activeElement)) { downBy = 0; setAway(false); return; }
@@ -5407,6 +5420,7 @@
   async function exploreMapWorld() {
     if (!(await ensureXMap())) return;
     if (xStates) { xStates.remove(); xStates = null; }
+    dropSubs();
     restyle(() => xWorld.setStyle(xLook().base));
     xMap.invalidateSize();
     xMap.fitBounds([[-55, -168], [78, 180]]);
@@ -5490,8 +5504,9 @@
   /** Draws a country's states, or one state's counties, with one picked (filled in colour). */
   function drawShapes(cc, file, parent, picked) {
     const all = Object.entries(file.regions);
-    const shapes = all.filter(([, r]) => (parent ? r.in === parent : !r.in) && r.polys && r.polys.length);
+    const shapes = all.filter(([, r]) => (parent ? r.in === parent : !r.in) && !r.sub && r.polys && r.polys.length);
     if (xStates) xStates.remove();
+    dropSubs();
     xStates = L.geoJSON({ type: 'FeatureCollection', features: shapes.map(([code, r]) =>
       ({ type: 'Feature', properties: { code, name: r.name }, geometry: { type: 'MultiPolygon', coordinates: r.polys } })) }, {
       style: f => (f.properties.code === picked ? xLook().picked : xLook().base),
@@ -5509,6 +5524,66 @@
     });
     return xStates;
   }
+
+  // ---------- Smaller areas eBird has no list for (London's 33 boroughs): named on the map, and a filter ----------
+  // Hovering one only highlights it (a list changing as the mouse passes over is jumpy, and phones can't hover);
+  // clicking it shows just the birds last reported inside it, with a chip to say so. Clicking it again, the chip,
+  // Escape or a new search shows them all again. (REDESIGN.md, block 3)
+  let xSubs = null, subFilter = null, listFamilies = [];
+  const subLook = () => {
+    const sat = xBase === 'satellite', line = sat ? 'rgba(255, 250, 235, 0.9)' : css('--birding-deep') || '#1b4332';
+    return {
+      base: { color: line, weight: 1, opacity: 0.55, dashArray: '3 3', fill: true, fillColor: css('--birding-disc') || '#3f8460', fillOpacity: 0 },
+      hover: { color: line, weight: 1.6, opacity: 0.9, dashArray: '', fill: true, fillColor: css('--birding-disc') || '#3f8460', fillOpacity: 0.12 },
+      picked: { color: line, weight: 2.4, opacity: 1, dashArray: '', fill: true, fillColor: css('--birding-disc') || '#3f8460', fillOpacity: 0.22 },
+    };
+  };
+  function dropSubs() {
+    if (xSubs) { xSubs.remove(); xSubs = null; }
+    clearSubFilter();
+  }
+  function drawSubs(file, parent) {
+    dropSubs();
+    const subs = Object.entries(file.regions).filter(([, r]) => r.sub && r.in === parent && (r.polys || []).length);
+    if (!subs.length || !xMap) return;
+    if (!xMap.getPane('xsubs')) xMap.createPane('xsubs').style.zIndex = 410;   // above the outlines (and never faded), under the pins
+    const look = l => (subFilter && subFilter.code === l.feature.properties.code ? subLook().picked : subLook().base);
+    xSubs = L.geoJSON({ type: 'FeatureCollection', features: subs.map(([code, r]) =>
+      ({ type: 'Feature', properties: { code, name: r.name }, geometry: { type: 'MultiPolygon', coordinates: r.polys } })) }, {
+      pane: 'xsubs',
+      style: () => subLook().base,
+      onEachFeature: (f, layer) => {
+        layer.bindTooltip(esc(f.properties.name), { sticky: true });
+        layer.on('mouseover', () => { if (!subFilter || subFilter.code !== f.properties.code) layer.setStyle(subLook().hover); });
+        layer.on('mouseout', () => layer.setStyle(look(layer)));
+        layer.on('click', () => setSubFilter(subFilter && subFilter.code === f.properties.code ? null : { code: f.properties.code, name: f.properties.name, area: areaOf_(f.geometry.coordinates) }));
+      },
+    }).addTo(xMap);
+    const subsNow = xSubs;
+    const prev = xRestyle;
+    restyle(() => { prev(); subsNow.eachLayer(l => l.setStyle(look(l))); });   // and again when the background changes
+  }
+  /** Shows only the birds last reported inside the area (null: all of them again). */
+  function setSubFilter(f) {
+    subFilter = f;
+    const out = $('#explore-result'), chip = $('#explore-sub');
+    const inside = f ? exploreInArea_(listFamilies, f.area) : null;
+    out.querySelectorAll('.explore-byfamily li[data-sci], .explore-byplace li[data-sci], .explore-nearest li[data-sci]').forEach(li => { li.hidden = !!inside && !inside.has(li.dataset.sci); });
+    out.querySelectorAll('.explore-byfamily .explore-family, .explore-byplace .explore-family, .explore-nearest').forEach(sec => { sec.hidden = !!inside && !sec.querySelector('li[data-sci]:not([hidden])'); });
+    chip.hidden = !f;
+    // None inside: say so where the list was, rather than leave it blank
+    let none = out.querySelector('.explore-sub-none');
+    if (f && !inside.size) {
+      if (!none) { none = document.createElement('p'); none.className = 'ai-note explore-sub-none'; (out.querySelector('.explore-nearsort') || out.lastElementChild || out).after(none); }
+      none.textContent = 'None of these birds were last reported in ' + f.name + '. Click it again, or the chip above, to see them all.';
+    } else if (none) none.remove();
+    if (f) chip.querySelector('.explore-sub-what').textContent = f.name + ' · ' + num(inside.size) + ' bird' + (inside.size === 1 ? '' : 's');
+    if (xSubs) xSubs.eachLayer(l => l.setStyle(f && f.code === l.feature.properties.code ? subLook().picked : subLook().base));
+    redrawTrail();
+  }
+  function clearSubFilter() { if (subFilter) setSubFilter(null); }
+  $('#explore-sub').addEventListener('click', () => setSubFilter(null));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && subFilter && !e.defaultPrevented && !document.querySelector('dialog[open]')) setSubFilter(null); });
 
   /**
    * Zoomed in far enough for the outlines' corners to show: the same shapes from the finer file (tools/build-regions.js),
@@ -5547,12 +5622,15 @@
     xMap.invalidateSize();
     if (!shape || !shape.file) {                           // no states file: just the country, outlined
       if (xStates) { xStates.remove(); xStates = null; }
+      dropSubs();
+    dropSubs();
       restyle(() => xWorld.setStyle(f => (countryCode_(f.properties) === cc ? xLook().picked : xLook().faded)));
       if (xPinList.length) fitPinsIfLost();                 // this search's pins came first: they're what to show
       else xWorld.eachLayer(l => { if (countryCode_(l.feature.properties) === cc) xMap.fitBounds(l.getBounds(), { maxZoom: 6 }); });
       return;
     }
     const layer = drawShapes(cc, shape.file, shape.parent, shape.picked);
+    if (shape.picked) drawSubs(shape.file, shape.picked);      // London: its boroughs, to name and to filter by
     const a = shape.area;
     const fit = code.length > 2 && a && isFinite(a.minX) ? L.latLngBounds([a.minY, a.minX], [a.maxY, a.maxX]) : layer.getBounds();
     // The place's outline; or, if this search's pins came first (a search clears the last one's before it asks), the pins,
@@ -6032,6 +6110,14 @@
     else if (e.key === 'Escape') hideSuggestions();
   });
   $('#explore-search').addEventListener('blur', () => setTimeout(hideSuggestions, 150));
+
+  // The search bar stays in view (styles.css: .explore-bar). Its height keeps the map below it; a shadow once it's stuck.
+  {
+    const bar = $('.explore-bar');
+    if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--explore-bar-h', Math.round(bar.offsetHeight) + 'px')).observe(bar);
+    const stuck = () => { if (!bar.offsetParent) return; bar.classList.toggle('stuck', bar.getBoundingClientRect().top <= parseFloat(getComputedStyle(bar).top) + 1 && scrollY > 0); };
+    addEventListener('scroll', stuck, { passive: true });
+  }
   $('#explore-suggest').addEventListener('mousedown', e => {      // mousedown: before the box loses focus
     const li = e.target.closest('[data-n]');
     if (!li) return;
@@ -6165,7 +6251,7 @@
   let lastNewHere = [];                  // the new-for-you birds in the list shown now (scientific names)
 
   let nearPoint = null;                  // Around me: where you are (rounded), so each bird says how far away it was reported
-  const NEAR_SORT_KEY = 'lifelist.nearSort';
+  const NEAR_SORT_KEY = 'lifelist.nearSort', SORT_KEY = 'lifelist.exploreSort';   // Around me's order; every other list's
   const kmFromYou = b => nearPoint && b.lat !== undefined && b.lat !== null ? kmBetween_(nearPoint, { lat: b.lat, lng: b.lng }) : null;
   const kmAway = km => (km < 10 ? (Math.round(km * 10) / 10).toFixed(1) : Math.round(km)) + ' km away';
   function exploreBirdLi(b, pinOf, rare, fr) {
@@ -6220,6 +6306,7 @@
     nearPoint = nearMe || null;
     exploreLast = nearMe ? { nearMe } : spot ? { spot, scope: other.scope } : { region, shapeP };
     const run = ++exploreRun, out = $('#explore-result'), rare = exploreMode === 'rare';
+    clearSubFilter();                                // a new search: every bird again
     const name = nearMe ? 'your area' : spot ? spot.name : inSentence(region);
     const where = nearMe ? 'within ' + nearMe.km + ' km of you' : (spot ? 'at ' : 'in ') + name;
     exploreBird = null;
@@ -6254,6 +6341,7 @@
       const fr = exploreFriend();
       const seen = new Set(current.d.lifers.map(l => l.i)), opts = { all: rare || !!fr };
       const r = exploreList_({ species: inside }, checklist, seen, opts), away = exploreList_({ species: outside }, checklist, seen, opts);
+      listFamilies = r.families;                    // for filtering to a borough
       let joint = null;
       if (fr) {
         const keep = l => { l.families.forEach(f => { f.birds = f.birds.filter(b => !b.seen || !fr.lifers.has(b.i) || rare); }); l.families = l.families.filter(f => f.birds.length); };
@@ -6291,19 +6379,25 @@
           '<a href="' + esc(mapsLink(spot)) + '" target="_blank" rel="noopener">Google Maps</a></p>' : '') +
         (rare && shown ? '<p class="ai-note">Birds eBird flags as unusual for the place or time of year. Many aren\'t confirmed yet.</p>' : '') +
         (exploreSource.near && !nearMe && !spot ? '<p class="ai-note">eBird files ' + esc(name) + '\'s sightings under a neighbouring area, so these are the ones within its boundary.</p>' : '') +
-        // Around me: nearest first (or by family), both drawn, the switch shows one
-        (nearMe && r.families.length ? '<div class="switch mode-switch explore-nearsort" role="radiogroup" aria-label="Order">' +
-          '<button type="button" role="radio" data-nearsort="near">Nearest first</button><button type="button" role="radio" data-nearsort="family">By family</button></div>' : '') +
+        // The list by family or by place (each place with its birds, busiest first); around you, nearest first too.
+        // All are drawn, and the switch shows one (REDESIGN.md, block 3)
+        (r.families.length > 0 && !spot ? '<div class="switch mode-switch explore-nearsort" role="radiogroup" aria-label="Group the list">' +
+          (nearMe ? '<button type="button" role="radio" data-nearsort="near">Nearest first</button>' : '') +
+          '<button type="button" role="radio" data-nearsort="family">By family</button><button type="button" role="radio" data-nearsort="place">By place</button></div>' : '') +
         (nearMe && r.families.length ? '<section class="explore-family explore-nearest kind-' + (rare ? 'species' : 'lifer') + '"><h3>Nearest first</h3><ul>' +
           r.families.flatMap(f => f.birds).map(b => ({ b, km: kmFromYou(b) })).sort((x, y) => (x.km === null ? 1e9 : x.km) - (y.km === null ? 1e9 : y.km))
             .map(x => exploreBirdLi(x.b, pinOf, rare, fr)).join('') + '</ul></section>' : '') +
         (r.families.length ? '<div class="explore-byfamily">' + r.families.map(f =>
           '<section class="explore-family kind-' + (rare ? 'species' : 'lifer') + '"><h3>' + esc(f.family) + ' <span class="sci">' + esc(f.familyLatin) + '</span></h3><ul>' +
-          f.birds.map(b => exploreBirdLi(b, pinOf, rare, fr)).join('') + '</ul></section>').join('') + '</div>'
+          f.birds.map(b => exploreBirdLi(b, pinOf, rare, fr)).join('') + '</ul></section>').join('') + '</div>' +
+          (!spot ? '<div class="explore-byplace">' + explorePlaces_(r.families).map(p =>
+            '<section class="explore-family kind-' + (rare ? 'species' : 'lifer') + '"><h3>' + (p.loc ? esc(p.loc) : 'Place not given') +
+            ' <span class="sci">' + num(p.birds.length) + ' bird' + (p.birds.length === 1 ? '' : 's') + '</span></h3><ul>' +
+            p.birds.map(b => exploreBirdLi(b, pinOf, rare, fr)).join('') + '</ul></section>').join('') + '</div>' : '')
           : '<p class="ai-note">' + (rare ? 'No rarities reported ' + esc(where) + ' lately.' : r.total ? 'You\'ve seen every species reported here lately.' : 'Nothing reported ' + esc(where) + ' in the last ' + reply.days + ' days.') + '</p>') +
         (awayBirds.length ? '<details class="explore-away"><summary>' + num(awayBirds.length) + ' more ' + (rare ? rarities(awayBirds.length) : 'new bird' + (awayBirds.length === 1 ? '' : 's')) +
             ' last reported just outside ' + esc(name) + '</summary><p class="ai-note">Their latest sighting was just over the boundary. "See other places" shows whether they\'ve been seen inside ' + esc(name) + ' too.</p><ul>' + awayBirds.map(b => exploreBirdLi(b, null, rare, fr)).join('') + '</ul></details>' : '');
-      setNearSort(nearMe ? readNearSort() : '');
+      setNearSort(spot ? '' : readNearSort(!!nearMe));
       refreshSaveButton();
       renderSaved();
       drawPins(pins, rare);
@@ -6318,20 +6412,24 @@
     }
   }
 
-  // Around me's order: nearest first (the default) or by family, remembered
-  const readNearSort = () => { try { return localStorage.getItem(NEAR_SORT_KEY) || 'near'; } catch (e) { return 'near'; } };
+  // The list's order, remembered: around you nearest first (the default), by family or by place; elsewhere by family
+  // (the default) or by place. (One hotspot is one place: always by family.)
+  const readNearSort = near => {
+    let v = '';
+    try { v = localStorage.getItem(near ? NEAR_SORT_KEY : SORT_KEY) || ''; } catch (e) { v = ''; }
+    return near ? (['near', 'family', 'place'].includes(v) ? v : 'near') : (v === 'place' ? 'place' : 'family');
+  };
   function setNearSort(v) {
     const out = $('#explore-result');
     if (v) out.dataset.nearsort = v; else delete out.dataset.nearsort;
     const sw = out.querySelector('.explore-nearsort');
-    if (sw) sw.dataset.mode = v === 'family' ? 'all' : 'near';          // the sliding pill sits under the chosen one
     out.querySelectorAll('button[data-nearsort]').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.nearsort === v)); b.tabIndex = b.dataset.nearsort === v ? 0 : -1; });
   }
   $('#explore-result').addEventListener('click', e => {
     const b = e.target.closest('button[data-nearsort]');
     if (!b) return;
     setNearSort(b.dataset.nearsort);
-    try { localStorage.setItem(NEAR_SORT_KEY, b.dataset.nearsort); } catch (err) { /* not remembered */ }
+    try { localStorage.setItem(exploreLast && exploreLast.nearMe ? NEAR_SORT_KEY : SORT_KEY, b.dataset.nearsort); } catch (err) { /* not remembered */ }
     redrawTrail();
   });
 
@@ -6387,6 +6485,7 @@
   async function showNearMe(near) {
     if (!(await ensureXMap())) return;
     if (xStates) { xStates.remove(); xStates = null; }
+    dropSubs();
     restyle(() => xWorld.setStyle(xLook().base));
     clearNearMe();
     xNearCircle = L.circle([near.lat, near.lng], { pane: 'xcircle', radius: near.km * 1000, color: css('--green') || '#2f5d46', weight: 1.5, fill: false, dashArray: '4 4', interactive: false }).addTo(xMap);
@@ -9581,7 +9680,7 @@
     const pageBottom = document.documentElement.scrollHeight;
     const left = main.left + 16, right = main.right - 16, width = document.documentElement.clientWidth;
     const gutter = Math.min(left, width - right) - 20;          // room either side of the page
-    const key = birds.map(b => b.sci).join() + '|' + Math.round(width) + '|' + Math.round(footTop);
+    const key = birds.map(b => b.sci).join() + '|' + Math.round(width) + '|' + Math.round(left) + '|' + Math.round(footTop);   // (left: a map section's wider page)
     if (key === scatterKey) return;                              // nothing has moved
     const fresh = !scatterKey;                                   // first time: let them pop in
     scatterKey = key;
@@ -9589,7 +9688,7 @@
     // screen and off the words); the ones down the sides need a margin wide enough to hold them.
     // So: none on phones, title and footer ones on anything wider, and the side ones where there's room.
     if (width < 760 || !birds.length) { clearScatter(); return; }
-    const margins = gutter >= 70;
+    const margins = gutter >= 120;                                 // 140 px of margin each side, or the page wins (REDESIGN.md, Page width)
     const size = Math.min(124, Math.max(0, gutter) * 0.9);     // never wider than the margin
 
     // What a sticker mustn't cover: the words (not their full-width blocks), buttons, the route's icons

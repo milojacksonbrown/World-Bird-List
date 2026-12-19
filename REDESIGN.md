@@ -231,12 +231,12 @@ Open question for Ben, who offered to help.
 
 | Change | Done means |
 |---|---|
-| Wider on a computer | Up to 1280 px. At 1440 px wide: the map on the left, the list on the right, and the map at least 700 px wide. Phone layout unchanged. |
-| Search stays visible | The search box and New for you / Rarities stick under the bar while the list scrolls. **No box scrolling inside the page:** that's awkward on a phone. |
-| Group by family or place | A switch above the list: **Family** (as now) or **Place** (each place, with the birds last seen there, busiest place first). |
-| Borough names | Hovering a London borough shows its own name. This means keeping the borough names in the outline files, as only "London" is kept today. |
-| Filter by subdivision | Where eBird has no list of its own for a smaller area (London's boroughs, for example), **clicking** it filters the list to sightings whose pins are inside it. A chip says "Showing: Camden ×". Clicking another area switches to it. Clicking it again, the ×, Escape or a new search clears it. **Hovering only highlights the area, and the list doesn't change.** A list changing as the mouse passes over it is jumpy, and phones can't hover. |
-| London outlines | Check them after the 15 Dec finer outlines: neighbouring boroughs meet with no gaps or overlaps at zoom 12. |
+| Wider on a computer | **Done.** Up to 1280 px. At 1440 px wide: the map on the left, the list on the right, and the map at least 700 px wide. Phone layout unchanged. |
+| Search stays visible | **Done.** The search box and New for you / Rarities stick under the bar while the list scrolls. **No box scrolling inside the page:** that's awkward on a phone. |
+| Group by family or place | **Done.** A switch above the list: **Family** (as now) or **Place** (each place, with the birds last seen there, busiest place first). |
+| Borough names | **Done.** Hovering a London borough shows its own name. This means keeping the borough names in the outline files, as only "London" is kept today. |
+| Filter by subdivision | **Done** (London's boroughs; the chip also says how many birds). Where eBird has no list of its own for a smaller area (London's boroughs, for example), **clicking** it filters the list to sightings whose pins are inside it. A chip says "Showing: Camden ×". Clicking another area switches to it. Clicking it again, the ×, Escape or a new search clears it. **Hovering only highlights the area, and the list doesn't change.** A list changing as the mouse passes over it is jumpy, and phones can't hover. |
+| London outlines | **Done.** The boroughs are kept unsimplified, so they share their corners; a unit test samples London every 60 m and finds no gaps or overlaps (simplified one at a time, there were over 100 of each). Check them after the 15 Dec finer outlines: neighbouring boroughs meet with no gaps or overlaps at zoom 12. |
 
 ### Block 4: Year story
 

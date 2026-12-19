@@ -78,8 +78,10 @@
     // and green for Go birding: a small bend (green is "species" in the key), for the outdoors
     const KIND = { 'count-plate': 'kind-lifer', 'explore-plate': 'kind-species', 'quiz-plate': 'kind-time' };
     const door = (first, name, news, body, cls) => '<div class="home-door ' + KIND[first] + (cls ? ' ' + cls : '') + '" data-door="' + first + '">' +
-      '<button type="button" class="home-door-go" data-door-group="' + first + '">' + badge('#' + first) + '<span class="home-door-name">' + esc(name) + '</span>' +
-        (news ? '<span class="home-news">' + esc(news) + '</span>' : '') + '<span class="home-door-arrow" aria-hidden="true">→</span></button>' +
+      '<button type="button" class="home-door-go" data-door-group="' + first + '">' + (first === 'count-plate' ? BIRDS_BADGE : badge('#' + first)) + '<span class="home-door-name">' + esc(name) + '</span>' +
+        '<span class="home-door-arrow" aria-hidden="true">→</span></button>' +
+      // What's new there: a small flag on its own line under the name (beside it, a long one ran off a phone's screen)
+      (news ? '<span class="home-news">' + esc(news) + '</span>' : '') +
       body + '</div>';
     let places = [];
     try { places = JSON.parse(localStorage.getItem('lifelist.places')) || []; } catch (e) { places = []; }

@@ -247,7 +247,7 @@
     const pageBottom = document.documentElement.scrollHeight;
     const left = main.left + 16, right = main.right - 16, width = document.documentElement.clientWidth;
     const gutter = Math.min(left, width - right) - 20;          // room either side of the page
-    const key = birds.map(b => b.sci).join() + '|' + Math.round(width) + '|' + Math.round(footTop);
+    const key = birds.map(b => b.sci).join() + '|' + Math.round(width) + '|' + Math.round(left) + '|' + Math.round(footTop);   // (left: a map section's wider page)
     if (key === scatterKey) return;                              // nothing has moved
     const fresh = !scatterKey;                                   // first time: let them pop in
     scatterKey = key;
@@ -255,7 +255,7 @@
     // screen and off the words); the ones down the sides need a margin wide enough to hold them.
     // So: none on phones, title and footer ones on anything wider, and the side ones where there's room.
     if (width < 760 || !birds.length) { clearScatter(); return; }
-    const margins = gutter >= 70;
+    const margins = gutter >= 120;                                 // 140 px of margin each side, or the page wins (REDESIGN.md, Page width)
     const size = Math.min(124, Math.max(0, gutter) * 0.9);     // never wider than the margin
 
     // What a sticker mustn't cover: the words (not their full-width blocks), buttons, the route's icons
