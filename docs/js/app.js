@@ -9029,8 +9029,24 @@
   // The cards and what's on them are chosen by yearStory_ (dashboard-data.js, tested); this draws them. A tap on the
   // right of a card (or a swipe left, the → key) goes on; the left, back; Escape or × closes. Opened from Home in
   // December and January, and from Through the years' Year in birds for any year.
+  //
+  // It plays by itself (REDESIGN.md, block 4): each card's bar fills over 6 seconds, then the next card comes. The bar's
+  // own CSS animation is the clock: when it ends, the story moves on, so what you see and when it moves can't drift
+  // apart, and pausing is just pausing the animation. Holding a card pauses it; so does the pause button (a hold can't
+  // be done from a keyboard), and the page being hidden. Asked for less motion, it starts paused.
 
   let story = null;                           // { year, cards, at }
+  // Why it isn't playing: the pause button (or less motion), a finger held down, the page hidden, a picture being made
+  const held = { button: false, hold: false, hidden: false, busy: false };
+  const lessMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Plays or pauses the current card's bar (and so the story), from what's holding it, and shows it on the button. */
+  function setPlaying() {
+    const box = $('#year-story'), paused = Object.values(held).some(Boolean);
+    box.classList.toggle('ys-paused', paused);
+    const b = box.querySelector('.ys-pause');
+    b.setAttribute('aria-pressed', String(held.button));
+    b.setAttribute('aria-label', held.button ? 'Play the story' : 'Pause the story');
+  }
   const YS_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
   /** The year whose story Home offers: this year in December, last year in January (or none the rest of the year). */
@@ -9052,17 +9068,29 @@
     story = Object.assign(s, { at: 0 });
     const box = $('#year-story');
     box.querySelector('.ys-bars').innerHTML = s.cards.map(() => '<span><i></i></span>').join('');
+    Object.assign(held, { button: lessMotion(), hold: false, hidden: document.hidden, busy: false });
+    setPlaying();
+    shareButtons();
     box.showModal();
     showCard(0);
   }
 
   function showCard(n) {
     if (!story) return;
+    const was = story.at;
     story.at = Math.max(0, Math.min(story.cards.length - 1, n));
     const box = $('#year-story'), card = story.cards[story.at];
-    box.querySelectorAll('.ys-bars span').forEach((b, k) => b.classList.toggle('done', k <= story.at));
+    // Bars before this card full, this card's filling (its animation restarts, as it's a fresh element each time)
+    box.querySelectorAll('.ys-bars span').forEach((b, k) => {
+      b.classList.toggle('done', k < story.at);
+      b.classList.remove('now');
+      if (k === story.at) { b.innerHTML = '<i></i>'; b.classList.add('now'); }
+    });
     const stage = box.querySelector('.ys-stage');
+    // In from the side it's going: from the right going on, the left going back (a fade alone, for less motion)
     stage.className = 'ys-stage ys-kind-' + card.kind;          // (ys-kind-: "close" alone clashed with the × button's own class)
+    void stage.offsetWidth;                                     // (so the slide plays again, though the class is the same)
+    stage.classList.add(story.at < was ? 'ys-from-left' : 'ys-from-right');
     stage.innerHTML = cardHtml(card);
     box.querySelector('.ys-count').textContent = 'Card ' + (story.at + 1) + ' of ' + story.cards.length;
     box.querySelector('[data-ys="back"]').disabled = story.at === 0;
@@ -9127,7 +9155,7 @@
       case 'open': return kick('Your year in birds') + '<h2 class="ys-big" id="ys-title">' + y + '</h2>' +
         '<p class="ys-lead"><strong>' + ysNum(c.species) + '</strong> species' + (c.lifers ? ', <strong>' + ysNum(c.lifers) + '</strong> of them new for you' : '') + '</p>' +
         '<p class="ys-sub">' + ysNum(c.days) + ' day' + (c.days === 1 ? '' : 's') + ' out' + (c.countries ? ' · ' + ysNum(c.countries) + ' countr' + (c.countries === 1 ? 'y' : 'ies') : '') + '</p>' +
-        '<p class="ys-hint">Tap to go on</p>';
+        '<p class="ys-hint">Tap to go on' + (held.button ? '' : ' · hold to pause') + '</p>';
       case 'first': case 'last': return kick(c.kind === 'first' ? 'Your first lifer of ' + y : now ? 'Your latest lifer' : 'Your last lifer of ' + y) + ysBird(c.i, 220) +
         '<h2 class="ys-name">' + ysName(c.i) + '</h2><p class="ys-sub">' + esc(ysDate(c.date)) + (c.place ? '<br>' + esc(placeLabel_(c.place)) : '') + '</p>';
       case 'bestDay': return kick('Your best day') + '<h2 class="ys-big">' + ysNum(c.species) + '</h2><p class="ys-lead">species in one day</p>' +
@@ -9292,30 +9320,79 @@
     if ('letterSpacing' in g) g.letterSpacing = '0px';
     return cv;
   }
-  /** Shares the card on screen as a picture (a phone's share sheet), or saves it (a computer, or where sharing a file isn't offered). */
-  async function shareStoryCard(button) {
+  // ---------- Sharing a card: what suits the device ----------
+  // A phone (a touch screen that can share files): Share, which opens the phone's own menu, with Instagram, WhatsApp
+  // and the rest in it (they don't let a website post a picture itself). A computer: Save image, and Copy image to
+  // paste into an email or a chat. (A link wouldn't do: the story is made from the list on this device.)
+  const ysFile = () => new File([new Blob()], 'x.png', { type: 'image/png' });
+  const phoneShare = () => matchMedia('(pointer: coarse)').matches && !!(navigator.canShare && navigator.canShare({ files: [ysFile()] }));
+  const canCopyImage = () => !!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem);
+  function shareButtons() {
+    const box = $('#year-story'), phone = phoneShare();
+    box.querySelector('[data-ys="share"]').hidden = !phone;
+    box.querySelector('[data-ys="save"]').hidden = phone;
+    box.querySelector('[data-ys="copy"]').hidden = phone || !canCopyImage();
+  }
+  const cardName = () => 'life-list-' + story.year + '-' + story.cards[story.at].kind + '.png';
+  /** Makes the card on screen into a picture and does something with it, the story paused meanwhile. */
+  async function withCardPicture(button, use) {
     if (!story) return;
-    const c = story.cards[story.at], name = 'life-list-' + story.year + '-' + c.kind + '.png';
-    button.disabled = true;
-    try {
-      const blob = await canvasBlob(await drawStoryCard(c));
-      const file = new File([blob], name, { type: 'image/png' });
+    const c = story.cards[story.at];
+    button.disabled = true; held.busy = true; setPlaying();
+    try { await use(drawStoryCard(c).then(cv => canvasBlob(cv)), c); }
+    finally { button.disabled = false; held.busy = false; setPlaying(); }
+  }
+  const say = t => { $('#year-story .ys-said').textContent = t; };
+  async function shareStoryCard(button) {
+    await withCardPicture(button, async blobP => {
+      const blob = await blobP, file = new File([blob], cardName(), { type: 'image/png' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try { await navigator.share({ files: [file], title: 'My ' + story.year + ' in birds' }); } catch (e) { /* closed the share sheet */ }
-      } else saveBlob(blob, name);
-    } finally { button.disabled = false; }
+      } else saveBlob(blob, cardName());
+    });
+  }
+  async function saveStoryCard(button) {
+    await withCardPicture(button, async blobP => { saveBlob(await blobP, cardName()); say('Picture saved'); });
+  }
+  async function copyStoryCard(button) {
+    const label = button.querySelector('span');
+    await withCardPicture(button, async blobP => {
+      // The picture is handed over as a promise, at once: Safari only allows copying straight from the click
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobP })]);
+        label.textContent = 'Copied'; say('Picture copied: paste it into an email or a chat');
+      } catch (e) { label.textContent = 'Couldn\'t copy'; say('The picture couldn\'t be copied. Try Save image'); }
+      setTimeout(() => { label.textContent = 'Copy image'; }, 2500);
+    });
   }
 
   // The story's controls: tap halves, swipes, keys, its buttons
   (() => {
     const box = $('#year-story'), stage = box.querySelector('.ys-stage');
-    const go = d => { if (story) showCard(story.at + d); };
+    const go = d => { if (story && story.cards[story.at + d]) showCard(story.at + d); };
     box.querySelector('.ys-close').addEventListener('click', () => box.close());
     box.addEventListener('close', () => { story = null; });
     box.querySelector('[data-ys="back"]').addEventListener('click', () => go(-1));
     box.querySelector('[data-ys="next"]').addEventListener('click', () => go(1));
     box.querySelector('[data-ys="share"]').addEventListener('click', e => shareStoryCard(e.currentTarget));
+    box.querySelector('[data-ys="save"]').addEventListener('click', e => saveStoryCard(e.currentTarget));
+    box.querySelector('[data-ys="copy"]').addEventListener('click', e => copyStoryCard(e.currentTarget));
+    box.querySelector('.ys-pause').addEventListener('click', () => { held.button = !held.button; setPlaying(); });
+    // A card's bar has filled: on to the next (the last one just stays)
+    box.querySelector('.ys-bars').addEventListener('animationend', e => { if (e.target.closest('.now')) go(1); });
+    document.addEventListener('visibilitychange', () => { held.hidden = document.hidden; setPlaying(); });
+    // Holding a card pauses it, as long as the finger (or mouse button) stays down; letting go isn't a tap
+    let holdTimer = 0, wasHold = false;
+    const letGo = () => { clearTimeout(holdTimer); if (held.hold) { held.hold = false; setPlaying(); } };
+    stage.addEventListener('pointerdown', e => {
+      if (e.button || e.target.closest('a, button')) return;
+      wasHold = false;
+      holdTimer = setTimeout(() => { wasHold = true; held.hold = true; setPlaying(); }, 250);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => stage.addEventListener(t, letGo));
+    stage.addEventListener('contextmenu', e => { if (held.hold) e.preventDefault(); });   // (a long press would open a menu)
     stage.addEventListener('click', e => {
+      if (wasHold) { wasHold = false; return; }
       const b = e.target.closest('[data-ys]');
       if (b && b.dataset.ys === 'again') { showCard(0); return; }
       if (b && b.dataset.ys === 'card') {

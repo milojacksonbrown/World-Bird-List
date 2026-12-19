@@ -1780,6 +1780,106 @@ const routeTop = page => page.evaluate(() => {
     check('no errors in Find birds\' block 3', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
 
+    // ---- Block 4: the year story plays by itself, slides between cards, and shares in the way that suits the device ----
+    console.log('Block 4: Year story');
+    // Opens the story from Through the years, with each card lasting a second (not 6) so the checks don't wait long
+    const openYearStory = async pg => {
+      await goTo(pg, 'years-plate');
+      await pg.click('#years-tab-year');
+      await pg.evaluate(() => document.querySelector('#year-story').style.setProperty('--ys-time', '1s'));
+      await pg.click('#year-in-birds [data-yib-story]');
+      await pg.waitForSelector('#year-story[open] .ys-stage', { timeout: 5000 });
+    };
+    const ys = pg => pg.evaluate(() => {
+      const box = document.querySelector('#year-story'), bar = box.querySelector('.ys-bars span.now i'), st = getComputedStyle(box.querySelector('.ys-stage'));
+      return { card: box.querySelector('.ys-count').textContent, bar: bar ? Math.round(bar.getBoundingClientRect().width * 10) / 10 : -1,
+        paused: box.classList.contains('ys-paused'), pressed: box.querySelector('.ys-pause').getAttribute('aria-pressed'),
+        slide: st.animationName, slideTime: st.animationDuration, hint: (box.querySelector('.ys-hint') || {}).textContent || '',
+        buttons: [...box.querySelectorAll('.ys-actions-bar button')].filter(b => !b.hidden).map(b => b.textContent.trim()) };
+    });
+    page = await openPage(browser, base, 1440, 900);
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+    await loadSample(page);
+    await openYearStory(page);
+    let ysLook = {};
+    check('the year story plays by itself: each card\'s bar fills, then the next card comes in from the right (in 200 ms); going back, from the left', await (async () => {
+      const a = await ys(page);
+      await page.waitForTimeout(400);
+      const b = await ys(page);
+      await page.waitForFunction(() => /^Card 2 /.test(document.querySelector('#year-story .ys-count').textContent), null, { timeout: 3000 }).catch(() => {});
+      const c = await ys(page);
+      await page.click('#year-story [data-ys="back"]');
+      const d = await ys(page);
+      ysLook = { a, b, c, d };
+      return /^Card 1 /.test(a.card) && b.bar > a.bar && !a.paused && /^Card 2 /.test(c.card) && c.slide === 'ys-from-right' && c.slideTime === '0.2s' &&
+        /^Card 1 /.test(d.card) && d.slide === 'ys-from-left' && /hold to pause/.test(a.hint);
+    })(), JSON.stringify(ysLook));
+    check('holding a card pauses it (letting go isn\'t a tap), and so does the pause button, which says which it will do', await (async () => {
+      const box = await page.locator('#year-story .ys-stage').boundingBox();
+      await page.mouse.move(box.x + box.width * 0.8, box.y + 120);
+      await page.mouse.down();
+      await page.waitForTimeout(400);
+      const h1 = await ys(page);
+      await page.waitForTimeout(800);
+      const h2 = await ys(page);
+      await page.mouse.up();
+      await page.waitForTimeout(100);
+      const up = await ys(page);
+      await page.click('#year-story .ys-pause');
+      const p1 = await ys(page);
+      await page.waitForTimeout(1500);
+      const p2 = await ys(page);
+      const label = await page.getAttribute('#year-story .ys-pause', 'aria-label');
+      await page.click('#year-story .ys-pause');
+      const p3 = await ys(page);
+      ysLook = { h1, h2, up, p1, p2, label, p3 };
+      return h1.paused && h1.bar === h2.bar && h1.card === h2.card && up.card === h1.card && !up.paused &&
+        p1.pressed === 'true' && p1.paused && p2.card === p1.card && label === 'Play the story' && !p3.paused && p3.pressed === 'false';
+    })(), JSON.stringify(ysLook));
+    check('on a computer: Save image (a picture of the card) and Copy image (to paste into an email or a chat), not Share', await (async () => {
+      await page.click('#year-story .ys-pause');                  // (paused, so the card stays the same meanwhile)
+      const look = await ys(page);
+      const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('#year-story [data-ys="save"]')]);
+      const saved = dl.suggestedFilename();
+      await page.click('#year-story [data-ys="copy"]');
+      const copied = await page.waitForFunction(() => /Copied/.test(document.querySelector('#year-story [data-ys="copy"]').textContent), null, { timeout: 10000 }).then(() => 1, () => 0);
+      const types = await page.evaluate(async () => { try { return (await navigator.clipboard.read()).flatMap(i => i.types); } catch (e) { return ['error: ' + e.message]; } });
+      ysLook = { buttons: look.buttons, saved, copied, types };
+      return look.buttons.join('|') === 'Save image|Copy image' && /^life-list-\d{4}-open\.png$/.test(saved) && copied && types.includes('image/png');
+    })(), JSON.stringify(ysLook));
+    await a11y(page, 'the year story');
+    check('no errors in the year story on a computer', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
+    await page.context().close();
+    // A phone that can share files: Share, which opens the phone's own menu (here a stand-in records what it was given)
+    page = await openPage(browser, base, 390, 844, { context: { isMobile: true, hasTouch: true },
+      init: () => { navigator.canShare = () => true; navigator.share = async d => { window.__shared = d.files.map(f => f.name + ' ' + f.type + ' ' + f.size); }; } });
+    await loadSample(page);
+    await openYearStory(page);
+    check('on a phone: Share, which hands the card\'s picture to the phone\'s own share menu (Instagram, WhatsApp…)', await (async () => {
+      await page.click('#year-story .ys-pause');
+      const look = await ys(page);
+      await page.click('#year-story [data-ys="share"]');
+      const shared = await page.waitForFunction(() => window.__shared, null, { timeout: 10000 }).then(h => h.jsonValue(), () => null);
+      ysLook = { buttons: look.buttons, shared };
+      return look.buttons.join('|') === 'Share' && !!shared && /^life-list-\d{4}-open\.png image\/png [1-9]\d+$/.test(shared[0]);
+    })(), JSON.stringify(ysLook));
+    await page.context().close();
+    // Asked for less motion: it waits for you (paused from the start, with a Play button), and cards fade rather than slide
+    page = await openPage(browser, base, 390, 844, { context: { reducedMotion: 'reduce' } });
+    await loadSample(page);
+    await openYearStory(page);
+    check('with less motion asked for, the story doesn\'t play by itself (it can be played), and cards fade in rather than slide', await (async () => {
+      const a = await ys(page);
+      await page.waitForTimeout(1600);
+      const b = await ys(page);
+      await page.click('#year-story [data-ys="next"]');
+      const c = await ys(page);
+      ysLook = { a, b, c };
+      return a.pressed === 'true' && a.paused && /^Card 1 /.test(b.card) && !/hold/.test(a.hint) && /^Card 2 /.test(c.card) && c.slide === 'ys-fade';
+    })(), JSON.stringify(ysLook));
+    check('no errors in the year story with less motion', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
+    await page.context().close();
+
     // Friends once set up (a shared list and a friend): your code and Add a friend fold to one line, so the four boxes come first
     page = await openPage(browser, base, 375, 812, { init: () => {
       localStorage.setItem('lifelist.share', JSON.stringify({ code: 'ROBIN-TEST-0001', editKey: '0'.repeat(32), name: 'Me', species: 1, updated: Date.now() }));

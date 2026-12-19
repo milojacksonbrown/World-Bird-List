@@ -2443,11 +2443,28 @@ body.map-full-on :is(.lifer-scatter, .trail) { display: none; }
 .ys-bars span { flex: 1; height: 4px; border-radius: var(--radius-small); background: color-mix(in srgb, var(--card) 25%, transparent); overflow: hidden; }
 .ys-bars span i { display: block; height: 100%; width: 0; background: var(--paper); transition: width 0.3s ease; }
 .ys-bars span.done i { width: 100%; }
+/* The card on screen: its bar fills over --ys-time, and when it's full the story moves on (92-year-story.js listens
+   for the end of this animation). Paused, the bar stops where it is, and so does the story */
+.year-story { --ys-time: 6s; }
+.ys-bars span.now i { animation: ys-fill var(--ys-time) linear forwards; }
+.year-story.ys-paused .ys-bars span.now i { animation-play-state: paused; }
+@keyframes ys-fill { from { width: 0; } to { width: 100%; } }
+.ys-pause { width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--paper); cursor: pointer; }
+.ys-pause svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.ys-pause .ys-play { display: none; fill: currentColor; stroke-width: 1.5; }
+.ys-pause[aria-pressed="true"] .ys-play { display: inline; }
+.ys-pause[aria-pressed="true"] .ys-pause-bars { display: none; }
 .ys-close { width: 44px; height: 44px; border: 0; background: none; color: var(--paper); font-size: var(--text-h1); line-height: 1; cursor: pointer; }
 .ys-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px; padding: 12px 24px; text-align: center; cursor: pointer;
-  overflow-y: auto; animation: ys-in 0.35s ease; -webkit-user-select: none; user-select: none; }
-@keyframes ys-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .ys-stage { animation: none; } .ys-bars span i { transition: none; } }
+  overflow-y: auto; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* Each card comes in from the side it's going, in 200 ms: from the right going on, from the left going back */
+.ys-stage.ys-from-right { animation: ys-from-right 0.2s ease-out; }
+.ys-stage.ys-from-left { animation: ys-from-left 0.2s ease-out; }
+@keyframes ys-from-right { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@keyframes ys-from-left { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+@keyframes ys-fade { from { opacity: 0; } to { opacity: 1; } }
+/* Less motion: a fade, nothing sliding (and the story starts paused: 92-year-story.js) */
+@media (prefers-reduced-motion: reduce) { .ys-stage.ys-from-right, .ys-stage.ys-from-left { animation-name: ys-fade; } .ys-bars span i { transition: none; } }
 .ys-kicker { margin: 0 0 8px; font: 600 var(--text-tiny) var(--sans); letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.85; }
 .ys-big { margin: 0; font: 600 clamp(4rem, 22vw, 6.5rem) var(--serif); line-height: 1; color: var(--gold); }
 .ys-big.ys-word { font-size: clamp(2.6rem, 13vw, 4rem); }   /* why: the story's full-screen words, sized to the screen */
@@ -2530,6 +2547,10 @@ body.map-full-on :is(.lifer-scatter, .trail) { display: none; }
 }
 .ys-share { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid color-mix(in srgb, var(--card) 50%, transparent); border-radius: var(--radius-round);
   background: color-mix(in srgb, var(--card) 12%, transparent); color: var(--paper); font: 600 var(--text-small) var(--sans); cursor: pointer; }
+.ys-actions-bar { display: flex; gap: 8px; }
+.ys-actions-bar .ys-share { white-space: nowrap; }
+@media (max-width: 400px) { .ys-actions-bar .ys-share { gap: 4px; padding: 0 12px; } }   /* (two side by side, on a narrow phone that can't share files) */
+.ys-share[hidden] { display: none; }
 .ys-share svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .ys-share:disabled { opacity: 0.6; cursor: progress; }
 

@@ -804,11 +804,19 @@
   <!-- Your year in birds, as a story: a card at a time (app.js: 92-year-story) -->
   <dialog id="year-story" class="year-story" aria-labelledby="ys-title">
     <div class="ys-top"><div class="ys-bars" aria-hidden="true"></div>
+      <!-- Plays by itself, 6 seconds a card; this (or holding a card) pauses it. Paused from the start for less motion -->
+      <button type="button" class="ys-pause" aria-pressed="false" aria-label="Pause the story"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ys-pause-bars" d="M8.5 5.5v13M15.5 5.5v13"/><path class="ys-play" d="M8 5.2v13.6L19 12z"/></svg></button>
       <button type="button" class="ys-close" aria-label="Close the story">×</button></div>
     <div class="ys-stage" aria-live="polite"></div>
     <div class="ys-nav"><button type="button" class="ys-step" data-ys="back" aria-label="Previous card">‹</button>
       <span class="ys-count visually-hidden" aria-live="polite"></span>
-      <button type="button" class="ys-share" data-ys="share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8"/><path d="M5 12v7.5h14V12"/></svg>Share</button>
+      <!-- A card as a picture: on a phone, Share (the phone's own menu, with Instagram, WhatsApp…); on a computer, Save image and Copy image -->
+      <span class="ys-actions-bar">
+        <button type="button" class="ys-share" data-ys="share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8"/><path d="M5 12v7.5h14V12"/></svg>Share</button>
+        <button type="button" class="ys-share" data-ys="save" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5V15M7.5 10.5 12 15l4.5-4.5"/><path d="M5 17v2.5h14V17"/></svg>Save image</button>
+        <button type="button" class="ys-share" data-ys="copy" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg><span>Copy image</span></button>
+      </span>
+      <span class="ys-said visually-hidden" aria-live="polite"></span>
       <button type="button" class="ys-step" data-ys="next" aria-label="Next card">›</button></div>
   </dialog>
   <!-- A place on a map, on a phone: along the foot of the screen, the map left free above it (app.js: 68-mapkit) -->

@@ -31,7 +31,7 @@ Seven blocks, each with its own branch, done in this order. Block 1 is fixes tha
 | 1. Fixes | Bugs and small changes Ben found | 1 session |
 | 2. Design system | The rules below, applied across the app | 2–3 sessions |
 | 3. Find birds | Wider layout, search that stays visible, filter by borough, group by place | 2 sessions |
-| 4. Year story | Bars that fill over time, smoother changes, save and copy link | 1 session |
+| 4. Year story | Bars that fill over time, smoother changes, save and copy image | 1 session |
 | 5. Plan a trip | Set your location by hand, public transport | 1 session |
 | 6. Home numbers | Coverage of the bird families, range-restricted birds, friends | 1–2 sessions |
 | 7. Fact files | How to recognise it | 1 session |
@@ -242,9 +242,9 @@ Open question for Ben, who offered to help.
 
 | Change | Done means |
 |---|---|
-| Bars fill over time | Each card plays for 6 seconds, its bar filling as it goes, then moves on. Touching and holding pauses it. Tapping the left or right side goes back or on. With less motion asked for, it doesn't play by itself. |
-| Smoother changes | Cards slide or fade between each other in about 200 ms. |
-| Sharing | On a phone: **Share**, as now, which opens the phone's own share menu (Instagram, WhatsApp and so on are in it). On a computer: **Save image** and **Copy link**. |
+| Bars fill over time | **Done.** Each card plays for 6 seconds, its bar filling as it goes, then moves on. Touching and holding pauses it. Tapping the left or right side goes back or on. With less motion asked for, it doesn't play by itself. A pause button beside × does the same as holding, for keyboards (and plays it, for less motion). The bar's own animation is the clock: when it's full, the story moves on. |
+| Smoother changes | **Done.** Cards slide or fade between each other in about 200 ms. Each comes in from the side it's going (from the right going on); with less motion, a fade. |
+| Sharing | **Done.** On a phone: **Share**, as now, which opens the phone's own share menu (Instagram, WhatsApp and so on are in it). On a computer: **Save image** and **Copy image**. Changed from Copy link: the story is made from the list on your own device, so a link couldn't show your year to anyone else. Copy image pastes straight into an email or a chat. |
 
 ### Block 5: Plan a trip
 
