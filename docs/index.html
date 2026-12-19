@@ -347,8 +347,23 @@
     <!-- Plan a trip: the AI suggests an order of nearby places for the most new birds; this page checks it (app.js: 72-plan) -->
     <section id="plan-plate" class="plate explore-plan" aria-labelledby="plan-title">
       <h2 id="plan-title">Plan a trip</h2>
-      <p class="caption">The best route for new birds, from where you are now.</p>
+      <p class="caption">The best route for new birds, from where you are or anywhere you choose.</p>
       <form id="plan-form" class="plan-form">
+        <!-- Where it starts: your position, a place, UK postcode or coordinates typed in, or a spot tapped on the map (app.js: 72-plan) -->
+        <fieldset class="plan-start"><legend>Start from</legend>
+          <div class="plan-start-row">
+            <button id="plan-here" type="button" class="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/></svg>Use my location</button>
+            <div class="plan-where-box">
+              <label for="plan-where" class="visually-hidden">Or a place, a UK postcode or coordinates</label>
+              <input id="plan-where" type="search" autocomplete="off" spellcheck="false" placeholder="Or a place, UK postcode or coordinates"
+                role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="plan-where-list">
+              <ul id="plan-where-list" class="plan-where-list" role="listbox" aria-label="Places that match" hidden></ul>
+            </div>
+            <button id="plan-pick" type="button" class="text-button" aria-expanded="false" aria-controls="plan-start-map">Pick on a map</button>
+          </div>
+          <p id="plan-start-note" class="plan-start-note" aria-live="polite">Starting from where you are (your browser will ask).</p>
+          <div id="plan-start-map" class="plan-start-map" role="region" aria-label="Map: tap it to start from there" hidden></div>
+        </fieldset>
         <fieldset class="quiz-choice"><legend>Time</legend>
           <label><input type="radio" name="plan-hours" value="2"> 2 hours</label>
           <label><input type="radio" name="plan-hours" value="4" checked> Half a day</label>
@@ -357,12 +372,13 @@
         <fieldset class="quiz-choice"><legend>Getting around</legend>
           <label><input type="radio" name="plan-travel" value="foot"> On foot (places within 5 km)</label>
           <label><input type="radio" name="plan-travel" value="car" checked> By car (within 25 km)</label>
+          <label><input type="radio" name="plan-travel" value="transit"> By public transport (within 15 km)</label>
         </fieldset>
         <button type="submit" class="button primary"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>Plan my trip from here</button>
       </form>
       <div id="plan-result" class="plan-result" aria-live="polite"></div>
       <details class="how-it-works"><summary>How it works</summary>
-      <p class="ai-note">eBird lists the birds near you that would be new, from your position rounded to about a kilometre. An AI suggests an order for the stops, from the places and their birds, never your position. The app checks its plan against eBird's sightings and your time; if it fails, the app plans the route itself.</p>
+      <p class="ai-note">eBird lists the birds near your start that would be new, from its position rounded to about a kilometre. A typed place goes to Photon (OpenStreetMap's place search), and a UK postcode to postcodes.io, to find where it is. An AI suggests an order for the stops, from the places and their birds, never your position. The app checks its plan against eBird's sightings and your time; if it fails, the app plans the route itself.</p>
       </details>
     </section>
 
@@ -763,7 +779,9 @@
           summary of a trip go to an AI model (OpenAI's GPT-OSS on Groq, or Google Gemini). Never your file. Answers are remembered for up to 6 hours.</p>
         <p><strong>Find birds, Around me and anything "near me":</strong> the place you pick, or your position rounded to about a kilometre, goes to eBird.
           Its answer is remembered for an hour; your position isn't kept.</p>
-        <p><strong>Plan a trip:</strong> as above, then the nearby places, how far apart they are and their birds go to the AI model. Never your position.</p>
+        <p><strong>Plan a trip:</strong> as above, then the nearby places, how far apart they are and their birds go to the AI model. Never your position.
+          If you type where to start instead, what you type goes to <a href="https://photon.komoot.io">Photon</a> (a place search run by Komoot, from OpenStreetMap), or
+          a UK postcode to <a href="https://postcodes.io">postcodes.io</a>, to find where it is. Coordinates, and a spot picked on the map, stay in your browser until the plan is made.</p>
         <p><strong>Fact files:</strong> these go straight to other sites, not through Lyrebird. The bird's name goes to Wikipedia, GBIF and xeno-canto, and your own photos and
           recordings load from the Macaulay Library by catalogue number.</p>
         <p><strong>Maps, fonts and code libraries</strong> load from Esri, Google Fonts, cdnjs and jsDelivr. Like any site, they see your internet address, and Esri sees which map area you open.</p>

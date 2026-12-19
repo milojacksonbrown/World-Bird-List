@@ -1209,8 +1209,9 @@ function calendarOf_(days, year) {
 }
 
 // ---------- Plan my trip: places near you with new birds, and a plan the AI proposes and this code checks ----------
-// Straight lines are about a third shorter than real paths and roads; a car also needs parking at each stop.
-const PLAN_SPEED_ = { foot: { kmh: 4, wiggle: 1.3, park: 0 }, car: { kmh: 40, wiggle: 1.3, park: 10 } };
+// Straight lines are about a third shorter than real paths and roads; a car also needs parking at each stop, and
+// public transport waiting for each bus or train ("park": minutes added to each leg). As Lyrebird tells the AI.
+const PLAN_SPEED_ = { foot: { kmh: 4, wiggle: 1.3, park: 0 }, car: { kmh: 40, wiggle: 1.3, park: 10 }, transit: { kmh: 20, wiggle: 1.3, park: 10 } };
 
 /**
  * The places to choose from: recent sightings of birds new for you, gathered by place (an eBird hotspot, or a
@@ -1234,7 +1235,48 @@ function planCandidates_(sightings, start, max) {
   return { places, between: places.map(a => places.map(b => one(kmBetween_(a, b)))) };
 }
 
-/** Minutes to cover a straight-line distance, on foot or by car (with parking at the end). */
+/**
+ * What a typed start is (Plan a trip's "Start from" box): coordinates, read here with nothing sent ("51.53, -0.14",
+ * "51.53N 0.14W"); a full UK postcode ("SW1A 1AA") or just its first half ("SW1A"), for postcodes.io; or a place
+ * name, for Photon. Null for nothing typed, or coordinates off the globe.
+ * @return {{kind:'coords', lat:number, lng:number}|{kind:'postcode'|'outcode', code:string}|{kind:'place', q:string}|null}
+ */
+function parseStart_(text) {
+  const t = String(text || '').trim().replace(/\s+/g, ' ');
+  if (!t) return null;
+  const c = t.match(/^(-?\d{1,2}(?:\.\d+)?)\s*°?\s*([NS])?\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)\s*°?\s*([EW])?$/i);
+  if (c) {
+    const lat = Number(c[1]) * (/s/i.test(c[2] || '') ? -1 : 1), lng = Number(c[3]) * (/w/i.test(c[4] || '') ? -1 : 1);
+    return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { kind: 'coords', lat, lng } : null;
+  }
+  const pc = t.toUpperCase().match(/^([A-Z]{1,2}\d[A-Z\d]?) ?(\d[A-Z]{2})$/);
+  if (pc) return { kind: 'postcode', code: pc[1] + ' ' + pc[2] };
+  if (/^[A-Z]{1,2}\d[A-Z\d]?$/i.test(t)) return { kind: 'outcode', code: t.toUpperCase() };
+  return { kind: 'place', q: t.slice(0, 100) };
+}
+
+/**
+ * Photon's answer (GeoJSON from OpenStreetMap) as a short list to pick from: each with a name and where it is
+ * ("Rainham Marshes, Havering, United Kingdom": the region only when there's no town or county), its position, and no two the same.
+ * @return {Array<{label:string, lat:number, lng:number}>}
+ */
+function photonPlaces_(json, max) {
+  const seen = new Set(), out = [];
+  ((json && json.features) || []).forEach(f => {
+    const p = f.properties || {}, xy = (f.geometry || {}).coordinates || [];
+    if (!isFinite(xy[0]) || !isFinite(xy[1]) || !p.name) return;
+    const town = p.city || p.district || p.county;
+    const parts = [p.name, town || p.state, p.country].filter(Boolean)
+      .filter((x, k, all) => all.indexOf(x) === k);                       // ("London, London": once)
+    const label = parts.join(', ');
+    if (seen.has(label)) return;
+    seen.add(label);
+    out.push({ label, lat: Number(xy[1]), lng: Number(xy[0]) });
+  });
+  return out.slice(0, max || 5);
+}
+
+/** Minutes to cover a straight-line distance, on foot, by car (with parking) or by public transport (with waiting). */
 function legMinutes_(km, travel) {
   const s = PLAN_SPEED_[travel] || PLAN_SPEED_.foot;
   return Math.round(km * s.wiggle / s.kmh * 60 + (km > 0.3 ? s.park : 0));

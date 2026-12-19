@@ -1713,6 +1713,21 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 /* Plan my trip */
 .plan-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; margin-bottom: 12px; }
 .plan-form .caption { flex: 1 1 100%; margin: 0; }
+/* Start from: Use my location, or a box for a place, UK postcode or coordinates (with a list of matches), or a map */
+.plan-start { flex: 1 1 100%; min-width: 0; margin: 0; padding: 0; border: 0; }
+.plan-start legend { padding: 0; margin-bottom: 8px; font-family: var(--serif); font-weight: 600; color: var(--green); }   /* (as the other choices: Time, Getting around) */
+.plan-start-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.plan-where-box { position: relative; flex: 1 1 240px; min-width: 0; }
+.plan-where-box input { width: 100%; box-sizing: border-box; min-height: 44px; padding: 8px 16px; border: 1px solid var(--rule); border-radius: var(--radius-small);
+  background: var(--white); color: var(--ink); font: var(--text-body) var(--sans); }
+.plan-where-list { position: absolute; z-index: 1001; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 8px; list-style: none;   /* why: above the maps (Leaflet's panes go up to 1000) */
+  background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius-card); box-shadow: var(--shadow-floating); }
+.plan-where-list li { display: flex; align-items: center; min-height: 44px; padding: 4px 8px; box-sizing: border-box; border-radius: var(--radius-small); cursor: pointer; }
+.plan-where-list li:hover, .plan-where-list li[aria-selected="true"] { background: var(--paper); }
+.plan-where-list .plan-where-none { color: var(--ink-soft); cursor: default; }
+.plan-where-list .plan-where-none:hover { background: none; }
+.plan-start-note { margin: 8px 0 0; font-size: var(--text-small); color: var(--ink-soft); }
+.plan-start-map { height: 260px; margin-top: 8px; border: 1px solid var(--rule); border-radius: var(--radius-card); cursor: crosshair; }
 .plan-badge { display: inline-block; margin: 4px 0 8px; padding: 3px 12px; border-radius: var(--radius-round); font: 600 var(--text-tiny) var(--sans); }
 .plan-badge.by-ai { background: var(--green); color: var(--paper); }
 .plan-badge.by-code { background: var(--paper); border: 1px solid var(--rule); color: var(--ink); }

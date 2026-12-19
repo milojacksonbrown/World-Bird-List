@@ -571,6 +571,35 @@ test('Plan my trip: places gathered from sightings, the AI\'s plan checked, and 
   assert.ok(g.minutes <= 120);
   assert.deepEqual(plain(run('greedyPlan_(C.places, C.between, { hours: 4, travel: "car" })')).stops.map(s => s.id), ['P1', 'P2']);
   assert.equal(run('greedyPlan_(C.places, C.between, { hours: 0.1, travel: "foot" })'), null);
+  // Public transport: 20 km/h (a third more than the straight line), and 10 minutes' waiting for each bus or train
+  assert.equal(run('legMinutes_(10, "transit")'), 49);                 // 10 × 1.3 / 20 × 60 = 39, + 10
+  assert.ok(run('legMinutes_(10, "transit")') < run('legMinutes_(10, "foot")') && run('legMinutes_(10, "transit")') > run('legMinutes_(10, "car")'));
+});
+
+test('Plan a trip\'s start: coordinates read here, UK postcodes (whole or half) for postcodes.io, anything else a place for Photon', () => {
+  const P = t => plain(run('parseStart_(' + JSON.stringify(t) + ')'));
+  assert.deepEqual(P('51.539, -0.1426'), { kind: 'coords', lat: 51.539, lng: -0.1426 });
+  assert.deepEqual(P('51.53N 0.14W'), { kind: 'coords', lat: 51.53, lng: -0.14 });
+  assert.deepEqual(P('-33.86 151.21'), { kind: 'coords', lat: -33.86, lng: 151.21 });
+  assert.equal(P('95, 10'), null);                                   // off the globe
+  assert.deepEqual(P('sw1a1aa'), { kind: 'postcode', code: 'SW1A 1AA' });
+  assert.deepEqual(P(' RM13  9AA '), { kind: 'postcode', code: 'RM13 9AA' });
+  assert.deepEqual(P('NW1'), { kind: 'outcode', code: 'NW1' });
+  assert.deepEqual(P('Rainham Marshes'), { kind: 'place', q: 'Rainham Marshes' });
+  assert.equal(P('   '), null);
+});
+
+test('Photon\'s places: a name and where it is, each once, at most five', () => {
+  const f = (name, extra, lng, lat) => ({ geometry: { coordinates: [lng, lat] }, properties: Object.assign({ name }, extra) });
+  const list = plain(run('photonPlaces_(' + JSON.stringify({ features: [
+    f('Rainham Marshes', { county: 'Havering', state: 'England', country: 'United Kingdom' }, 0.205, 51.51),
+    f('London', { city: 'London', state: 'England', country: 'United Kingdom' }, -0.12, 51.5),
+    f('London', { city: 'London', state: 'England', country: 'United Kingdom' }, -0.13, 51.51),
+    f('', { country: 'X' }, 1, 1), { properties: { name: 'No position' } }] }) + ')'));
+  assert.deepEqual(list, [{ label: 'Rainham Marshes, Havering, United Kingdom', lat: 51.51, lng: 0.205 },
+    { label: 'London, United Kingdom', lat: 51.5, lng: -0.12 }]);
+  assert.equal(plain(run('photonPlaces_({ features: [{ geometry: { coordinates: [-4.2, 57.1] }, properties: { name: "Cairngorms", state: "Scotland", country: "United Kingdom" } }] })'))[0].label,
+    'Cairngorms, Scotland, United Kingdom');                       // no town: the region instead
 });
 
 test('dailyPick_: ten birds, five by picture and five by ear taking turns, the same for the same day', () => {

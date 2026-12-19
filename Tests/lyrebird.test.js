@@ -55,7 +55,7 @@ function setup({ geminiReply = [200, { choice: 1, reason: 'Hooded Crow is part o
 test('opening the web address shows it is running, without revealing the key', () => {
   const { run } = setup();
   const text = run('doGet')().text;
-  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-11-29a (shared with the Worker)', actions: ['nameFix', 'query', 'recent', 'story', 'hotspots', 'share', 'plan', 'species'], usedToday: 0, dailyCap: 200 });
+  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-12-19a (shared with the Worker)', actions: ['nameFix', 'query', 'recent', 'story', 'hotspots', 'share', 'plan', 'species'], usedToday: 0, dailyCap: 200 });
   assert.ok(!text.includes(KEY));
 });
 
@@ -718,6 +718,15 @@ test('plan: places and distances checked, only they go to the AI, and the AI\'s 
   assert.equal(bad(Object.assign({}, trip, { travel: 'jet' })), 'bad-request');
   assert.equal(bad(Object.assign({}, trip, { places: [Object.assign({}, trip.places[0], { id: 'X' }), trip.places[1]] })), 'bad-request');
   assert.equal(bad(Object.assign({}, trip, { between: [[0, 1]] })), 'bad-request');
+});
+
+test('plan by public transport: accepted, and the AI is told buses and trains, their speed and the waiting', () => {
+  const trip = { travel: 'transit', hours: 4, places: [{ id: 'P1', name: 'Rainham Marshes', km: 6, birds: ['Bearded Reedling'] }], between: [[0]] };
+  const { post, calls } = setup({ geminiReply: [200, { stops: [{ id: 'P1', minutes: 60, why: 'Bearded Reedling in the reeds.' }], summary: 'A trip to the marshes.' }] });
+  const r = post(JSON.stringify({ action: 'plan', trip }));
+  assert.equal(r.status, 'plan');
+  const prompt = JSON.parse(calls[0].opts.payload).contents[0].parts[0].text;
+  assert.match(prompt, /travelling by public transport, buses and trains \(about 20 km\/h on average, with about 10 minutes waiting for each\)/);
 });
 
 test('quizzes: a mixed one (some by picture, some by ear) is kept with a recording for each bird by ear', () => {

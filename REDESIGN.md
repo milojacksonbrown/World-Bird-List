@@ -250,8 +250,8 @@ Open question for Ben, who offered to help.
 
 | Change | Done means |
 |---|---|
-| Set your location by hand | "Start from" offers **Use my location**, or a box that takes a place name, a UK postcode or coordinates. You can also tap the map to set the start. |
-| Public transport | A "By public transport" option that opens Google Maps directions by public transport. |
+| Set your location by hand | **Done.** "Start from" offers **Use my location**, or a box that takes a place name, a UK postcode or coordinates. You can also tap the map to set the start. The map is behind "Pick on a map" (so it isn't in the way), and opens on the country of your latest day out: your file's positions aren't kept, so it can't open nearer. |
+| Public transport | **Done.** A "By public transport" option that opens Google Maps directions by public transport. Within 15 km; planned at about 20 km/h with 10 minutes' waiting for each bus or train, and Lyrebird tells the AI the same (Lyrebird 2026-12-19a). |
 
 How each kind of start is found:
 - **Place names:** Photon, a free place search built on OpenStreetMap that allows search-as-you-type. Nominatim, the better-known OpenStreetMap search, forbids search-as-you-type in its usage policy.

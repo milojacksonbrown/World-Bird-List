@@ -1880,6 +1880,74 @@ const routeTop = page => page.evaluate(() => {
     check('no errors in the year story with less motion', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
 
+    // ---- Block 5: Plan a trip from anywhere (a typed place, a postcode, coordinates, a spot on a map), and by public transport ----
+    console.log('Block 5: Plan a trip');
+    page = await openPage(browser, base, 390, 844, { context: { isMobile: true, hasTouch: true } });
+    const planAsked = [], lookups = [];
+    await page.route('https://lyrebird.lifelist.workers.dev/**', route => {
+      const ask = JSON.parse(route.request().postData() || '{}');
+      planAsked.push(ask);
+      if (ask.action === 'recent' && ask.near) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, days: 30, species: [
+        { code: 'hoopoe', loc: 'A marsh', date: '2026-12-10', lat: 51.527, lng: 0.21 }, { code: 'eubeat1', loc: 'A park', date: '2026-12-11', lat: 51.56, lng: 0.25 }] }) });
+      if (ask.action === 'plan') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, status: 'plan',
+        stops: [{ id: 'P1', minutes: 60, why: 'Common Hoopoe on the marsh.' }], summary: 'A morning at the marsh.' }) });
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, species: [] }) });
+    });
+    // The place searches, as Photon (OpenStreetMap) and postcodes.io answer
+    await page.route('https://photon.komoot.io/**', route => { lookups.push(route.request().url()); route.fulfill({ contentType: 'application/json', body: JSON.stringify({ features: [
+      { geometry: { coordinates: [0.2106, 51.5094] }, properties: { name: 'Rainham Marshes', city: 'Purfleet-on-Thames', state: 'England', country: 'United Kingdom' } },
+      { geometry: { coordinates: [0.19, 51.52] }, properties: { name: 'Rainham', county: 'Havering', state: 'England', country: 'United Kingdom' } }] }) }); });
+    await page.route('https://api.postcodes.io/**', route => { lookups.push(route.request().url()); route.fulfill({ contentType: 'application/json', body: JSON.stringify({ status: 200,
+      result: { postcode: 'RM13 9AA', admin_district: 'Havering', latitude: 51.5146, longitude: 0.1884 } }) }); });
+    await loadSample(page);
+    await goTo(page, 'plan-plate');
+    const typeWhere = async text => { await page.fill('#plan-where', text); await page.waitForTimeout(700); return page.$$eval('#plan-where-list li', ls => ls.map(l => l.textContent)); };
+    const startNote = () => page.textContent('#plan-start-note');
+    let planLook = {};
+    check('Plan a trip starts from a typed place: matches from Photon as you type, the first taken with Enter', await (async () => {
+      const list = await typeWhere('Rainham');
+      await page.press('#plan-where', 'Enter');
+      const note = await startNote();
+      planLook = { list, note, sent: lookups.slice(-1)[0] };
+      return list[0] === 'Rainham Marshes, Purfleet-on-Thames, United Kingdom' && list.length === 2 && /Starting from Rainham Marshes/.test(note) && /q=Rainham/.test(lookups.slice(-1)[0] || '');
+    })(), JSON.stringify(planLook));
+    check('a UK postcode is found by postcodes.io; coordinates are read here, with nothing sent', await (async () => {
+      const pc = await typeWhere('rm13 9aa');
+      const before = lookups.length;
+      const xy = await typeWhere('51.539, -0.1426');
+      planLook = { pc, xy, sentForCoords: lookups.length - before };
+      return pc[0] === 'RM13 9AA, Havering' && /postcodes\/RM13%209AA/.test(lookups[before - 1]) && xy[0] === '51.54, -0.14' && lookups.length === before;
+    })(), JSON.stringify(planLook));
+    check('or a spot tapped on a map, which opens on the country of your latest day out', await (async () => {
+      await page.fill('#plan-where', '');
+      await page.click('#plan-pick');
+      await page.waitForSelector('#plan-start-map .leaflet-tile-loaded', { timeout: 15000 }).catch(() => {});
+      await page.waitForTimeout(1000);
+      const box = await page.locator('#plan-start-map').boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await page.waitForTimeout(400);
+      const note = await startNote(), pins = await page.locator('#plan-start-map .you-here').count();
+      planLook = { note, pins, expanded: await page.getAttribute('#plan-pick', 'aria-expanded') };
+      return /Starting from the spot you picked \(5\d\.\d+, -?\d/.test(note) && pins === 1 && planLook.expanded === 'true';
+    })(), JSON.stringify(planLook));
+    check('by public transport: within 15 km of the start (to about a kilometre), the AI told so, and directions by bus or train', await (async () => {
+      await page.fill('#plan-where', 'Rainham');
+      await page.waitForTimeout(700);
+      await page.press('#plan-where', 'Enter');
+      await page.check('input[name="plan-travel"][value="transit"]');
+      await page.click('#plan-form button[type="submit"]');
+      await page.waitForSelector('#plan-result .plan-stops li', { timeout: 15000 });
+      const near = planAsked.filter(a => a.action === 'recent' && a.near).slice(-1)[0], plan = planAsked.filter(a => a.action === 'plan').slice(-1)[0];
+      const text = await page.textContent('#plan-result'), dir = await page.getAttribute('#plan-result .plan-stops a', 'href');
+      planLook = { near: near && near.near, travel: plan && plan.trip.travel, dir, text: text.slice(0, 160) };
+      return near && near.near.lat === 51.51 && near.near.lng === 0.21 && near.near.km === 15 && plan.trip.travel === 'transit' &&
+        /travelmode=transit/.test(dir) && /by bus or train/.test(text) && !JSON.stringify(plan).includes('51.51');
+    })(), JSON.stringify(planLook));
+    await page.screenshot({ path: path.join(SHOTS, '390-plan-transit.png'), fullPage: false });
+    await a11y(page, 'Plan a trip');
+    check('no errors in Plan a trip\'s block 5', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
+    await page.context().close();
+
     // Friends once set up (a shared list and a friend): your code and Add a friend fold to one line, so the four boxes come first
     page = await openPage(browser, base, 375, 812, { init: () => {
       localStorage.setItem('lifelist.share', JSON.stringify({ code: 'ROBIN-TEST-0001', editKey: '0'.repeat(32), name: 'Me', species: 1, updated: Date.now() }));

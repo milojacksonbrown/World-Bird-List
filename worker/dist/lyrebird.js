@@ -1398,7 +1398,7 @@ function runQuery_(q, data) {
 const LYREBIRD = {
   // Shown when the web address is opened, so you can tell which code is live.
   // Change it whenever you publish a new version.
-  VERSION: '2026-11-29a (shared with the Worker)',
+  VERSION: '2026-12-19a (shared with the Worker)',
   DAILY_CAP: 200,          // Gemini calls per day, for everyone together
   MAX_TEXT: 120,           // longest name accepted, in characters
   MAX_SHORTLIST: 20,       // most candidates accepted
@@ -1476,7 +1476,7 @@ function doGet() {
  *
  * or a plan for an outing: places near the birder with the new-for-them birds reported at each, and how far
  * apart they are (never the birder's position); the AI chooses an order, and the page checks it (checkPlan_):
- *   { "action": "plan", "trip": { "travel": "car", "hours": 4, "places": [{ "id": "P1", "name": "Rainham Marshes", "km": 6,
+ *   { "action": "plan", "trip": { "travel": "car" (or "foot", "transit"), "hours": 4, "places": [{ "id": "P1", "name": "Rainham Marshes", "km": 6,
  *     "birds": ["Bearded Reedling", …] }, …], "between": [[0, 4.1, …], …] } }
  * Reply: { "ok": true, "status": "plan", "stops": [{ "id": "P1", "minutes": 60, "why": "…" }], "summary": "…" }
  *
@@ -1748,7 +1748,7 @@ function checkRequest_(b) {
     const str = (v, max) => typeof v === 'string' && v.trim() !== '' && v.length <= max;
     const km = v => typeof v === 'number' && isFinite(v) && v >= 0 && v <= 300;
     const places = Array.isArray(t.places) ? t.places : [];
-    if (!['foot', 'car'].includes(t.travel) || !(typeof t.hours === 'number' && t.hours >= 1 && t.hours <= 12) ||
+    if (!['foot', 'car', 'transit'].includes(t.travel) || !(typeof t.hours === 'number' && t.hours >= 1 && t.hours <= 12) ||
         !places.length || places.length > LYREBIRD.PLAN_PLACES ||
         !places.every((p, k) => p && p.id === 'P' + (k + 1) && str(p.name, 80) && km(p.km) && Array.isArray(p.birds) && p.birds.length >= 1 && p.birds.length <= 15 && p.birds.every(n => str(n, 60))) ||
         !Array.isArray(t.between) || t.between.length !== places.length || !t.between.every(r => Array.isArray(r) && r.length === places.length && r.every(km))) {
@@ -1898,10 +1898,16 @@ function memoTextOf_(req) {
  * The page checks the answer against the same places (checkPlan_ in dashboard-data.js): the time it takes, the birds,
  * and that every place is one of these.
  */
+// How each way of getting around is put to the AI (the same speeds as PLAN_SPEED_ in the website's dashboard-data.js)
+const PLAN_TRAVEL_WORDS_ = {
+  foot: 'on foot (about 4 km/h)',
+  car: 'by car (about 40 km/h on average, with parking)',
+  transit: 'by public transport, buses and trains (about 20 km/h on average, with about 10 minutes waiting for each)',
+};
 function buildPlanPrompt_(t) {
   return [
     'You plan a birdwatching outing for a birder who wants to see birds new to their life list (lifers).',
-    'They have ' + t.hours + ' hours, travelling ' + (t.travel === 'car' ? 'by car (about 40 km/h on average, with parking)' : 'on foot (about 4 km/h)') + '.',
+    'They have ' + t.hours + ' hours, travelling ' + PLAN_TRAVEL_WORDS_[t.travel] + '.',
     'Below are places near them, with the lifers reported at each in the last 30 days, and distances in km',
     '(straight lines: real routes are about a third longer).',
     '',
@@ -2505,7 +2511,7 @@ function json_(obj) {
 
 const WORKER = {
   // Shown when the address is opened, so you can tell which code is live
-  VERSION: '2026-12-15a (Cloudflare Worker)',
+  VERSION: '2026-12-19a (Cloudflare Worker)',
   // Web pages allowed to use it (a browser always says which page is asking). A request from no
   // page at all, such as a test from the command line, is allowed: the daily caps protect the quota.
   ORIGINS: ['https://milojacksonbrown.github.io', 'http://localhost:8765', 'http://127.0.0.1:8765'],
