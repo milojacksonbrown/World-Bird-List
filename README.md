@@ -2,18 +2,21 @@
 
 A bird-watching life list that matches your [eBird](https://ebird.org) sightings to [AviList](https://www.avilist.org/), the new global checklist of the world's birds, with two AI features built so that the AI can't get things quietly wrong.
 
-**[Try the dashboard →](https://milojacksonbrown.github.io/World-Bird-List/)**
-Upload your own eBird data, or press *Try with sample data* to see mine.
+**[Try it →](https://milojacksonbrown.github.io/World-Bird-List/)**
+Upload your own eBird data, or press *Try with sample data* to see mine. It's made for phones first, and installs as an app.
 
 It comes in two forms that share the same code:
 
-| | Google Sheets version | Web dashboard |
+| | Google Sheets version | Web app |
 |---|---|---|
 | For | Me: a permanent, editable life list | Anyone with an eBird account |
 | Data | Kept in my Google Drive, updated daily | Read in the visitor's browser, never uploaded |
 | AI | Name Fixes assistant | Name Fixes, plus *Ask your list* |
 
-![The Life List dashboard: field-guide styling with a dashed expedition route, upload and sample-data buttons, and headline counts of 640 species, 108 families, 26 orders and 9 countries](docs/screenshot.png)
+<p>
+  <img src="docs/screenshot.png" width="73%" alt="Life List's Home on a computer: the date, a button for the year in birds, and three doors. Your birds shows 649 species and the latest lifer; Go birding offers Find birds, Around me and Plan a trip; Play and share shows today's four games and friends.">
+  <img src="docs/screenshot-phone.png" width="24%" alt="The same Home on a phone: the doors one above another, and a tab bar along the bottom for Home, Your birds, Go birding and Play and share.">
+</p>
 
 ---
 
@@ -23,12 +26,26 @@ eBird and AviList don't always agree on what counts as a species. AviList might 
 
 Life lists are also full of questions that a spreadsheet makes awkward to answer: *Which families have I barely touched? What was my best year? What have I seen in Thailand?*
 
+## How it's laid out
+
+Once a list is loaded, **Home** has three doors, each showing what's new there today. They lead to the app's three groups:
+
+| Group | Sections |
+|---|---|
+| **Your birds** | The count, Where in the world, Through the years, Latest lifers, Conservation, Your trips, Ask your list |
+| **Go birding** | Find birds, Plan a trip |
+| **Play & share** | Friends, Test yourself (a quiz and four daily games) |
+
+On a phone, a tab bar along the bottom always has Home and the three groups. On a computer, the same row sits at the top, with the group's sections below it. It tucks away as you scroll down and comes back as you scroll up.
+
 ## What it does
 
 - **The count, the map and the years:** species, families, orders and countries seen as a share of the world's birds; a map shaded by how much of each country's (and state's, and county's) birds you've seen; lifers by year and month.
 - **Latest lifers and fact files:** an illustrated sticker of every bird, and a fact file with its range map, sounds, size beside a person, IUCN status and your own records.
 - **Your trips:** a day, a trip or a whole year put back together from eBird's separate checklists, with a route map, the birds as stickers, an AI write-up that's checked against the facts, and a shareable card or print-size poster. [More →](documentation/trip-generator.md)
-- **Find birds:** the birds reported in any place, any eBird hotspot, or around you in the last 30 days that you haven't seen, or the rarities there, with pins on a map. [More →](documentation/explore.md)
+- **Your year in birds:** each December and January, a story of your year, a card at a time: your first lifer, best day, rarest bird, busiest month. It plays by itself like a phone story (hold to pause). Each card can be shared on a phone, or saved or copied as a picture on a computer.
+- **Find birds:** the birds reported in any place, any eBird hotspot, or around you in the last 30 days that you haven't seen, or the rarities there, with pins on a map. Listed by family or by place; in London, borough by borough. [More →](documentation/explore.md)
+- **Plan a trip:** an outing from where you are for the time you have (two hours, half a day, a day), on foot or by car, to the places with the most birds you haven't seen.
 - **Friends:** share your list under a code and add friends by theirs: a leaderboard, what's new on their lists, the birds on their latest trips you haven't seen, and a side-by-side comparison. [More →](documentation/friends.md)
 - **Names to check:** every eBird name that doesn't match AviList, with an AI-assisted suggestion you accept or ignore.
 - **Ask your list:** questions in plain English, answered from your own data.
@@ -38,6 +55,16 @@ Life lists are also full of questions that a spreadsheet makes awkward to answer
 - **Bird names in 45 languages.**
 
 Every feature in detail: [documentation/features.md](documentation/features.md).
+
+## The design
+
+The look is "specimen labels": a field guide's cream paper, serif headings and small labelled discs. After Ben reviewed the site, I rewrote it as one small design system ([`REDESIGN.md`](REDESIGN.md)) that every part of the app now follows:
+
+- **Named values for everything:** colours, spacing on 4 px steps, corner sizes and text sizes. Counted the same way before and after, the styles went from 24 corner sizes to 10 and from 43 text sizes to 14.
+- **One of each control:** one switch, one button size, one chip, one kind of card, so things that do the same job look the same.
+- **One icon style:** pale discs with two-tone drawings, coloured by group (gold for Your birds, green for Go birding, purple for Play & share), and no emoji on buttons.
+- **Phones first:** every change is checked at 375 px wide as well as 1440 px, and the page never slides sideways.
+- **Kept that way by tests:** a style test fails if a raw colour or an off-step space creeps in without a written reason. About 175 screen checks, in a real browser, measure the layouts and run an accessibility scan (WCAG 2.2 AA) on every screen.
 
 ## The AI, kept honest
 
@@ -60,7 +87,7 @@ How it works, and what testing found: [documentation/ai.md](documentation/ai.md)
 
 ## How I built this
 
-I built this with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant, as a learning project. My role was the product and the decisions: what it should do and for whom, the design documents ([`DESIGN.md`](DESIGN.md), [`DASHBOARD-DESIGN.md`](DASHBOARD-DESIGN.md)) agreed before any code was written, the look, what counts as a correct answer, and testing everything in the real browser. Claude Code wrote most of the code and explained each change in plain English first. What I learned, the project layout, and how to run and deploy it: [documentation/building.md](documentation/building.md).
+I built this with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant, as a learning project. My role was the product and the decisions: what it should do and for whom, the design documents ([`DESIGN.md`](DESIGN.md), [`DASHBOARD-DESIGN.md`](DASHBOARD-DESIGN.md), and [`REDESIGN.md`](REDESIGN.md) after Ben's review) agreed before any code was written, the look, what counts as a correct answer, and testing everything in the real browser. Claude Code wrote most of the code and explained each change in plain English first. What I learned, the project layout, and how to run and deploy it: [documentation/building.md](documentation/building.md).
 
 ```bash
 node --test
@@ -72,7 +99,7 @@ npm install && npm run check:screens   # the screens, in a real browser
 
 | Page | What's in it |
 |---|---|
-| [Features](documentation/features.md) | Everything the dashboard does, in detail |
+| [Features](documentation/features.md) | Everything the app does, in detail |
 | [Your trips](documentation/trip-generator.md) | Stops, distance, the route, the AI write-up, the shareable card and poster |
 | [Find birds](documentation/explore.md) | Live sightings from eBird, rarities, Around me, and how places are matched |
 | [Friends](documentation/friends.md) | Sharing under a code, the leaderboard, what's new, friends' trips, and what's shared |
