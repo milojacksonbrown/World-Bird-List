@@ -2269,6 +2269,18 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 /* Home's Your birds door: the figures, with the latest lifer's sticker filling the space beside them */
 .home-birds { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; width: 100%; align-items: center; }
 .home-figures { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.home-stats { display: none; }
+/* On a computer, four figures fill the space between the count and the sticker (REDESIGN.md, Home's figures) */
+@media (min-width: 1000px) {
+  .home-birds { grid-template-columns: auto minmax(0, 1fr) auto; gap: 32px; }
+  .home-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; max-width: 560px; justify-self: center; width: 100%; }
+  .home-stat { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 8px 12px; border: 0; border-left: 2px solid var(--rule); border-radius: 0; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+  .home-stat:hover, .home-stat:focus-visible { border-left-color: var(--green-soft); background: var(--birds-wash); }
+  .home-stat:focus-visible { outline: 2px solid var(--green-soft); }
+  .home-stat-n { font: 600 var(--text-h1)/1.1 var(--serif); color: var(--green); }
+  .home-stat-label { font: 600 var(--text-small) var(--serif); color: var(--ink); }
+  .home-stat-sub { font-size: var(--text-tiny); color: var(--ink-soft); }
+}
 .home-lifer-col { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .home-more-lifers { margin-top: 0; font-size: var(--text-tiny); padding: 3px 12px; }
 .home-lifer { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 4px; border: 0; border-radius: var(--radius-card); background: none; font: inherit; color: var(--ink); cursor: pointer; text-align: center; max-width: 150px; }

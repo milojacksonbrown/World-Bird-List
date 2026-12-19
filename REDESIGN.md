@@ -33,7 +33,7 @@ Seven blocks, each with its own branch, done in this order. Block 1 is fixes tha
 | 3. Find birds | Wider layout, search that stays visible, filter by borough, group by place | 2 sessions |
 | 4. Year story | Bars that fill over time, smoother changes, save and copy image | 1 session |
 | 5. Plan a trip | Set your location by hand, public transport | 1 session |
-| 6. Home numbers | Not doing: Home stays as it is (see below) | — |
+| 6. Home numbers | On a computer only, in the card's empty middle (see below) | 1 session |
 | 7. Fact files | How to recognise it | 1 session |
 
 A block is done when every "Done means" line below is true, the unit tests and screen checks pass, and it has been checked at phone size (375 px wide) and desktop size (1440 px).
@@ -262,7 +262,9 @@ The Privacy text will say what's typed is sent to Photon or postcodes.io. Buildi
 
 ### Block 6: Home numbers (not doing)
 
-**Decided on 19 December 2026 not to do this block.** A mockup with the sample list's real figures (44% of the families, 9 range-restricted and 15 threatened birds) showed four more tiles crowding the Your birds card. The big count, the latest lifer's sticker and the links to each section already do the job, so Home stays as it is. The mockup also showed a catch in the data: AVONET's range sizes seem to be breeding ranges, so a seabird like the Australasian Gannet came out as range-restricted.
+**Done, on a computer only.** On a computer, the Your birds card had a wide empty space between the count and the latest lifer's sticker. Four figures now fill it, each a way to its section: share of the world's birds (with the species count), share of the bird families (with orders), threatened birds (to Conservation), and lifers this year (to Latest lifers). On a phone there's no room, so Home stays as it is there. All four come from figures the dashboard already worked out, so nothing new is fetched. Range-restricted birds and the friends ranking were left out (see the data catch below, and friends needs everyone's lists).
+
+**First decided on 19 December 2026 not to do this block, for phones.** A mockup with the sample list's real figures (44% of the families, 9 range-restricted and 15 threatened birds) showed four more tiles crowding the Your birds card. The big count, the latest lifer's sticker and the links to each section already do the job, so Home stays as it is. The mockup also showed a catch in the data: AVONET's range sizes seem to be breeding ranges, so a seabird like the Australasian Gannet came out as range-restricted.
 
 What had been planned: at most four numbers, shown in the full-width Your birds card, so Home stays uncluttered:
 

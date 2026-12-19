@@ -316,6 +316,21 @@
     // Its top edge follows the colour key: gold for Your birds (your lifers), purple for Play & share (today's games),
     // and green for Go birding: a small bend (green is "species" in the key), for the outdoors
     const KIND = { 'count-plate': 'kind-lifer', 'explore-plate': 'kind-species', 'quiz-plate': 'kind-time' };
+    // Four figures for the space between the count and the sticker, on a computer (on a phone there's no room, and
+    // Home stays short): each a way to the section it comes from. All from figures the dashboard already has.
+    const homeStats = dd => {
+      const tt = dd.totals, yr = new Date().getFullYear();
+      const yearLifers = dd.lifers.filter(l => new Date(l.date).getFullYear() === yr).length;
+      const pct = x => (x >= 0.1 ? Math.round(x * 100) : Math.round(x * 1000) / 10) + '%';
+      const stat = (go, big, label, sub) => '<button type="button" class="home-stat" data-door-go="' + go + '"><span class="home-stat-n">' + big + '</span>' +
+        '<span class="home-stat-label">' + label + '</span><span class="home-stat-sub">' + sub + '</span></button>';
+      return '<div class="home-stats">' +
+        stat('count-plate', pct(tt.worldPct), 'of the world\'s birds', num(tt.species) + ' of ' + num(tt.worldSpecies) + ' species') +
+        stat('count-plate', pct(tt.worldFamilies ? tt.families / tt.worldFamilies : 0), 'of bird families', num(tt.families) + ' of ' + num(tt.worldFamilies) + ' · ' + num(tt.orders) + ' of ' + num(tt.worldOrders) + ' orders') +
+        stat('status-plate', num(tt.threatened), 'threatened', 'Vulnerable or worse (IUCN)') +
+        stat('lifers-plate', num(yearLifers), yearLifers === 1 ? 'lifer in ' + yr : 'lifers in ' + yr, yearLifers ? 'new to your list this year' : 'none yet this year') +
+        '</div>';
+    };
     const door = (first, name, news, body, cls) => '<div class="home-door ' + KIND[first] + (cls ? ' ' + cls : '') + '" data-door="' + first + '">' +
       '<button type="button" class="home-door-go" data-door-group="' + first + '">' + (first === 'count-plate' ? BIRDS_BADGE : badge('#' + first)) + '<span class="home-door-name">' + esc(name) + '</span>' +
         '<span class="home-door-arrow" aria-hidden="true">→</span></button>' +
@@ -334,7 +349,7 @@
         '<div class="home-birds"><div class="home-figures"><span class="home-big">' + num(t.species) + '</span><span class="home-main">species</span>' +
           '<span class="home-sub">' + plural(t.families, 'family', 'families') + '<span class="home-countries"> · ' + plural(t.countries, 'country', 'countries') + '</span></span>' +
           (unmatched ? '<button type="button" class="home-chip home-names" data-door-go="unmatched-plate">' + badge('#unmatched-plate') + '<span>Check ' + plural(unmatched, 'name', 'names') + '</span></button>' : '') +
-        '</div>' +
+        '</div>' + homeStats(d) +
         (lifer ? '<div class="home-lifer-col"><button type="button" class="home-lifer" data-home-sci="' + esc(lifer.sci) + '">' + birdIcon(lifer.sci, lifer.familyLatin, lifer.order, 132) +
           '<span class="home-chip-label">Latest lifer</span><span class="home-lifer-name">' + esc(lifer.common) + '</span>' +
           '<span class="home-sub">' + esc(date(lifer.date)) + '</span></button>' +

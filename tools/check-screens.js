@@ -1948,6 +1948,26 @@ const routeTop = page => page.evaluate(() => {
     check('no errors in Plan a trip\'s block 5', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
 
+    // ---- Home's figures: on a computer, four between the count and the sticker; none on a phone ----
+    console.log('Home\'s figures');
+    page = await openPage(browser, base, 1440, 900);
+    await loadSample(page);
+    await goTo(page, 'home-plate');
+    const figs = await page.evaluate(() => [...document.querySelectorAll('.home-stat')].map(b => ({ text: b.innerText.replace(/\n/g, ' | '), go: b.dataset.doorGo, shown: b.offsetWidth > 0 })));
+    check('on a computer, Your birds shows four figures, each a way to its section', figs.length === 4 && figs.every(f => f.shown) &&
+      /^5\.9% \| of the world's birds/.test(figs[0].text) && /^44% \| of bird families \| 109 of 249/.test(figs[1].text) && /^15 \| threatened/.test(figs[2].text) &&
+      figs.map(f => f.go).join() === 'count-plate,count-plate,status-plate,lifers-plate', JSON.stringify(figs));
+    await page.click('.home-stat[data-door-go="status-plate"]');
+    check('tapping "threatened" opens Conservation', await page.waitForFunction(() => location.hash === '#status-plate', null, { timeout: 5000 }).then(() => true, () => false));
+    await goTo(page, 'home-plate');
+    await page.screenshot({ path: path.join(SHOTS, '1440-home-figures.png') });
+    await a11y(page, 'Home with its figures');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(300);
+    check('on a phone, Home has no figures (it stays short)', await page.evaluate(() => [...document.querySelectorAll('.home-stat')].every(b => b.offsetWidth === 0)));
+    check('no errors on Home with its figures', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
+    await page.context().close();
+
     // ---- Block 7: a fact file's "How to recognise it", from the Description part of the bird's Wikipedia article ----
     console.log('Block 7: Fact files');
     page = await openPage(browser, base, 390, 844, { context: { isMobile: true, hasTouch: true } });
