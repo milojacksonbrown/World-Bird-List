@@ -240,7 +240,7 @@ body:not(.loaded) .change-file { display: none; }
 }
 .stat { background: var(--card); padding: 16px 16px; }
 .stat .n {
-  display: block; font: 600 var(--text-display)/1.1 var(--sans); color: var(--green);
+  display: block; font: 600 var(--text-display)/1.1 var(--serif); color: var(--green);
   font-variant-numeric: tabular-nums;
 }
 .stat .label { display: block; font-family: var(--serif); font-size: var(--text-body); margin-top: 2px; }
@@ -856,7 +856,7 @@ html { scroll-behavior: smooth; }
 .quiz-about { flex-basis: 100%; display: flex; flex-direction: column; gap: 4px; }
 .quiz-about label { font-family: var(--serif); font-weight: 600; color: var(--green); }
 .quiz-optional { font-family: var(--sans); font-weight: 400; font-size: var(--text-small); color: var(--ink-soft); }
-.quiz-about input { padding: 8px 12px; font: var(--text-body) var(--sans); border: 1px solid var(--rule); background: var(--white); color: var(--ink); max-width: 34em; }
+.quiz-about input { padding: 8px 12px; font: var(--text-body) var(--sans); border: 1px solid var(--rule); border-radius: var(--radius-small); background: var(--white); color: var(--ink); max-width: 34em; }
 .quiz-scope { margin: 8px 0 0; font-size: var(--text-small); color: var(--ink-soft); font-style: italic; }
 
 /* ---------- Explore ---------- */
@@ -1632,6 +1632,8 @@ body.loaded .masthead .source-line { margin-top: 2px; }
 .quiz-daily > div { flex: 1 1 100%; }
 .quiz-daily-state { margin: 0; flex: 1 1 auto; font-size: var(--text-small); }
 .quiz-daily:empty { display: none; }
+/* A row each, so the round's options below stay together ("Name it by" used to slip in beside Today's quiz) */
+#quiz-setup > .quiz-daily { flex: 1 1 100%; margin-bottom: 0; }
 
 /* Around me: you are here, and nearest first or by family */
 .you-here { background: none; border: 0; }
