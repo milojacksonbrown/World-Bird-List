@@ -115,9 +115,9 @@
   root.HideWetland = {
     name: 'Wetland', id: 'wetland', HOME: 'a wetland', SCENES: [reedbed, lake, channel],
     // Where a visitor from another habitat would settle, for each kind of spot it uses at home
-    LIKE: { floor: ['mud', 'bank'], bush: ['stem'], stump: ['post'] },
+    LIKE: { floor: ['mud', 'bank'], bush: ['stem'], stump: ['post'], cliff: ['mud'] },
     // ...and those that wouldn't surprise anyone here
-    ORDINARY: ['robin', 'wren', 'blackbird', 'bluetit', 'longtailed', 'goldcrest', 'pheasant', 'woodcock', 'bullfinch', 'redstart', 'eurasianjay', 'chickadee', 'tawnyowl', 'goshawk'],
+    ORDINARY: ['robin', 'wren', 'blackbird', 'bluetit', 'longtailed', 'goldcrest', 'pheasant', 'woodcock', 'bullfinch', 'redstart', 'eurasianjay', 'chickadee', 'tawnyowl', 'goshawk', 'blackheadedgull', 'herringgull', 'cormorant', 'oystercatcher', 'curlew', 'ringedplover'],
   };
   if (typeof module === 'object') module.exports = root.HideWetland;
 })(typeof window === 'object' ? window : globalThis, typeof HideModels === 'object' ? HideModels : require('./models.js'));

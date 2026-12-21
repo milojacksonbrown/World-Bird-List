@@ -101,16 +101,25 @@
       look.yaw = clamp(look.yaw, -Math.max(0.05, place.EDGE - 0.12 - half), Math.max(0.05, place.EDGE - 0.12 - half));
       look.pitch = look.zoom === 1 ? restPitch() : clamp(look.pitch, restPitch() - H / 2 * 0.95, restPitch() + H / 2 * 0.9);
     }
-    const hill = a => 7 + 4 * Math.sin(a * 5.1 + 1) + 3 * Math.sin(a * 11.7) , copse = a => 2.5 + 2.2 * Math.abs(Math.sin(a * 23)) + 1.8 * Math.abs(Math.sin(a * 61 + 1));
+    // The skyline: hills and a line of trees, or at the coast the sea's flat horizon, with a headland at one end (HEADLAND: where its
+    // far end is, where it drops to the sea, and its lighthouse)
+    const [cape, drop, light] = place.HEADLAND || [], headland = a => Math.max(0, Math.min(1, (a - cape) / (drop - cape) * 1.6, (drop - a) / (drop - cape) * 9));
+    const hill = place.SEA ? a => headland(a) * (11 + 2 * Math.sin(a * 37) + Math.sin(a * 91)) : a => 7 + 4 * Math.sin(a * 5.1 + 1) + 3 * Math.sin(a * 11.7);
+    const copse = place.SEA ? a => (Math.abs(a - light) < 0.007 ? 9 + headland(a) * 11 : 0) : a => 2.5 + 2.2 * Math.abs(Math.sin(a * 23)) + 1.8 * Math.abs(Math.sin(a * 61 + 1));
     function backdrop(t) {
       const k = F * look.zoom, far = Math.round(onScreen(0, 0, 1e6)[1]), u = F / 230;
       const hills = new Float32Array(W), trees = new Float32Array(W);
       for (let x = 0; x < W; x++) { const a = look.yaw + (x - W / 2) / k; hills[x] = far - hill(a) * u * look.zoom; trees[x] = far - copse(a) * u * look.zoom; }
       const [c1, c2] = (place.FAR || [[168, 188, 182], [138, 164, 142]]).map(c => pack(...c)), sky = SKY.map(c => pack(...c));
+      const tower = [pack(236, 232, 222), pack(196, 64, 52)];
       for (let y = 0; y < H; y++) {
         const row = y * W, down = (y - H / 2) / look.zoom + look.pitch;      // in the eye's own pixels below the horizon
         if (down <= 0.5) {
           const part = clamp(1 + down / (H * 0.45), 0, 1) * 2;
+          if (place.SEA) {                                 // (the lighthouse stands above the headland, white and red; the rest down to the horizon is sea)
+            for (let x = 0; x < W; x++) pixels[row + x] = y >= far ? c2 : y >= hills[x] ? c1 : y >= trees[x] ? ((far - y) / (u * look.zoom * 2.4) | 0) % 2 ? tower[1] : tower[0] : sky[Math.min(2, Math.floor(part + BAYER[(y & 3) << 2 | x & 3] / 16))];
+            continue;
+          }
           for (let x = 0; x < W; x++) pixels[row + x] = y >= trees[x] ? c2 : y >= hills[x] ? c1 : sky[Math.min(2, Math.floor(part + BAYER[(y & 3) << 2 | x & 3] / 16))];
           continue;
         }

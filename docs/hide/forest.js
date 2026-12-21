@@ -109,7 +109,7 @@
   root.HideForest = {
     name: 'Forest', id: 'forest', SCENES: [glade, pinewood, birchwood],
     // Where a visitor from another habitat would settle, for each kind of spot it uses at home
-    LIKE: { mud: ['floor'], bank: ['floor'], shallow: ['floor'], edge: ['floor'], stem: ['bush'], post: ['stump'] },
+    LIKE: { mud: ['floor'], bank: ['floor'], shallow: ['floor'], edge: ['floor'], stem: ['bush'], post: ['stump'], cliff: ['floor'] },
     HOME: 'a forest',
     ORDINARY: ['heron', 'greenheron', 'kingfisher'],                                                                           // and those that wouldn't surprise anyone here
   };

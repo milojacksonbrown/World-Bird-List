@@ -7,7 +7,7 @@ const DOCS = path.join(__dirname, '..', 'docs'), read = f => fs.readFileSync(pat
 const { birdVolume } = require('../docs/hide/models.js');
 const BIRDS = require('../docs/hide/birds.js');
 const { WATCH, plan, whereIs, worth, straysOf, settles, habitatOn } = require('../docs/hide/day.js');
-const HABITATS = [require('../docs/hide/wetland.js'), require('../docs/hide/forest.js'), require('../docs/hide/jungle.js')];
+const HABITATS = [require('../docs/hide/wetland.js'), require('../docs/hide/forest.js'), require('../docs/hide/jungle.js'), require('../docs/hide/coast.js')];
 const poolOf = place => BIRDS.filter(b => (b.habitats || []).includes(place.id));
 // Each test below is run for every habitat
 const each = (name, fn) => HABITATS.forEach(place => test(place.id + ': ' + name, () => fn(place, poolOf(place), straysOf(place))));
@@ -71,7 +71,7 @@ each('two birds never share a spot, and none jumps from place to place while it 
 });
 
 each('the three layouts take turns, and in each every spot can be looked round to, with real cover to slip behind', place => {
-  const cover = { wetland: 'reeds', forest: 'fern', jungle: 'bigleaf' }[place.id];
+  const cover = { wetland: ['reeds'], forest: ['fern'], jungle: ['bigleaf'], coast: ['marram', 'wrack'] }[place.id];
   assert.equal(place.SCENES.length, 3);
   DAYS.slice(1).forEach((d, k) => assert.notEqual(plan(d, place).place, plan(DAYS[k], place).place));
   for (const c of place.SCENES) {
@@ -79,7 +79,7 @@ each('the three layouts take turns, and in each every spot can be looked round t
     assert.ok(fs.existsSync(path.join(DOCS, 'stickers', c.STAMP + '.webp')));
     for (const s of c.SPOTS) {
       if (s.kind !== 'air') assert.ok(Math.abs(s.x) + s.reach <= s.z * 0.98, c.scene + ': ' + s.id + ' is out of sight');
-      if (s.behind) assert.ok(c.PLANTS.some(p => p.kind === cover && p.x === s.behind[0] && p.z === s.behind[1]), c.scene + ': ' + s.id + ' has nothing to hide behind');
+      if (s.behind) assert.ok(c.PLANTS.some(p => cover.includes(p.kind) && p.x === s.behind[0] && p.z === s.behind[1]), c.scene + ': ' + s.id + ' has nothing to hide behind');
       if (['post', 'stem'].includes(s.kind)) assert.ok(c.PLANTS.some(p => p.kind === (s.kind === 'post' ? 'post' : 'reeds') && Math.abs(p.x - s.x) < 32 && Math.abs(p.z - s.z) < 5), c.scene + ': ' + s.id + ' is in mid-air');
       if (s.kind === 'trunk') assert.ok(c.PLANTS.some(p => ['oak', 'pine', 'birch', 'kapok'].includes(p.kind) && Math.abs(p.x - s.x) < 30 && Math.abs(p.z - 3 - s.z) < 1), c.scene + ': ' + s.id + ' is on no tree');
       if (['mud', 'bank', 'water'].includes(s.kind)) assert.equal(c.ground(s.x, s.z)[1], s.kind === 'water', c.scene + ': ' + s.id);
@@ -90,7 +90,7 @@ each('the three layouts take turns, and in each every spot can be looked round t
 test('the forest and the jungle have holes in their trees, on the side facing the hide, used only by birds that nest in them, and used', () => {
   const nesters = /Strigiformes|Piciformes|Psittaciformes|Trogoniformes|Paridae|Sittidae|Muscicapidae|Furnariidae/;
   for (const b of BIRDS) if (b.where.includes('hole')) assert.match(b.family, nesters, b.id);
-  for (const place of HABITATS.filter(h => h.id !== 'wetland')) {
+  for (const place of HABITATS.filter(h => h.id === 'forest' || h.id === 'jungle')) {
     assert.ok(BIRDS.filter(b => (b.habitats || []).includes(place.id) && b.where.includes('hole')).length >= 8, place.id);
     for (const c of place.SCENES) {
       const holes = c.SPOTS.filter(s => s.kind === 'hole');
@@ -104,6 +104,19 @@ test('the forest and the jungle have holes in their trees, on the side facing th
     const used = DAYS.map(d => Object.values(plan(d, place).visits).flat().filter(v => v.spot.kind === 'hole').length);
     assert.ok(used.filter(Boolean).length >= DAYS.length / 2, place.id + ': ' + used);
   }
+});
+
+test('the coast has a sea cliff in every layout, with seabirds on its ledges, and birds of the open sea out over the water', () => {
+  const coast = HABITATS.find(h => h.id === 'coast'), pool = BIRDS.filter(b => (b.habitats || []).includes('coast'));
+  for (const c of coast.SCENES) {
+    const ledges = c.SPOTS.filter(s => s.kind === 'cliff');
+    assert.ok(ledges.length >= 6, c.scene + ': ' + ledges.length);
+    for (const s of ledges) assert.ok(c.PLANTS.some(p => /cliff|stack/.test(p.kind) && Math.abs(Math.atan2(p.x, p.z) - Math.atan2(s.x, s.z)) < 0.4 && p.z > s.z), c.scene + ': ' + s.id + ' is on no cliff');
+    assert.ok(c.SEA && c.HEADLAND, c.scene + ': the sea runs out to the horizon');
+    assert.ok(c.SPOTS.some(s => s.kind === 'air' && s.z > 700 && s.y < 50), c.scene + ': somewhere low over the open sea');
+  }
+  assert.ok(pool.filter(b => b.where[0] === 'cliff').length >= 6);
+  assert.ok(pool.filter(b => /Procellariiformes|Sulidae|Fregatidae|Stercorariidae/.test(b.family)).length >= 5);                 // shearwaters, petrels, albatrosses, gannets...
 });
 
 each('each layout has a tree to perch in; ducks, waders and the like never use it, and it is not empty for long', place => {

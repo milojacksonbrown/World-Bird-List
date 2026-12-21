@@ -150,8 +150,28 @@
       v.fillBox(4, 8, 0, 4, 11, 1, c.legs).fillBox(8, 8, 0, 8, 11, 1, c.legs);
       egg(v, 6, 8, 8, 4.8, 5.4, 7.4, (x, y, z) => (y > 9 && z < 14 ? c.belly : c.back));
       egg(v, 6, 10, 17, 3.6, 4, 3.8, (x, y, z) => (z > 19 || y < 8 || Math.abs(x - 6) < 1 && y < 12 ? c.back : c.face));
-      for (let k = 0; k < 6; k++) v.fillBox(5, 13 + k, 15, 7, 13 + k, 19 - (k * 2 >> 2), k < 2 ? c.billBase : k === 2 ? [240, 208, 90] : c.bill);
+      for (let k = 0; k < 6; k++) v.fillBox(5, 13 + k, 15, 7, 13 + k, 19 - (k * 2 >> 2), k < 2 ? c.billBase : k === 2 ? c.stripe || [240, 208, 90] : c.bill);
       return v.set(2, 11, 18, EYE).set(10, 11, 18, EYE).set(3, 12, 18, EYE).set(9, 12, 18, EYE);
+    },
+    /** A gull or a tern: white below, grey or dark above (`back`), long wings crossed past the tail with dark tips (`tip`), on short
+     *  legs (`leg`). A tern has a black `cap`, a forked tail (`fork`) and a slimmer build; a fulmar a thick neck and a stubby bill. */
+    gull(c, feed) {
+      const L = c.leg || 5, slim = c.cap ? 0.82 : 1, v = P.createVolume(13, 32, L + 20);
+      v.fillBox(4, 13, 0, 4, 13, L, c.legs).fillBox(8, 13, 0, 8, 13, L, c.legs);
+      egg(v, 6, 14, L + 5, 4.2 * slim, 8, 4.4 * slim, (x, y, z) => (z > L + 6.5 && (Math.abs(x - 6) > 1.8 || z > L + 8.5) ? tint(c.back, x, y, z) : tint(c.belly, x, y, z)));
+      for (let k = 0; k < 10; k++) { const w = k < 4 ? 2 : 1; v.fillBox(6 - w, 10 - k, Math.round(L + 9 - k * 0.3), 6 + w, 10 - k, Math.round(L + 9.5 - k * 0.3), k > 4 ? tint(c.tip, k - 3) : tint(c.back, 6, 10 - k, L + 9)); }   // the folded wings, running back past the tail to dark tips
+      v.fillBox(5, 4, L + 5, 7, 7, L + 6, c.belly);                                                // the tail, under the wings
+      if (c.fork) for (let k = 0; k < 4; k++) v.set(5 - (k >> 1), 3 - k, L + 5, c.belly).set(7 + (k >> 1), 3 - k, L + 5, c.belly);
+      const hy = feed ? 23 : 21, hz = feed ? L + 5 : L + 11;
+      egg(v, 6, 19, L + 8, 2.6 * (c.thick || 1), 2.6, 3, c.neck || c.belly);
+      egg(v, 6, hy, hz, 2.9 * slim, 3.3, 3, (x, y, z) => (c.cap && z > hz - 0.5 && y < hy + 2 ? c.cap : tint(c.head || c.belly, x, y, z)));
+      for (let k = 0; k < (c.bill || 4); k++) {
+        const z = hz - (feed ? k >> 1 : 0);
+        v.set(6, hy + 3 + k, z, tint(c.billColour, k));
+        if (k < 2 || c.deep) v.set(6, hy + 3 + k, z - 1, tint(c.billColour, k));
+      }
+      if (c.plume) for (let k = 0; k < 6; k++) v.set(3, hy + 2 - (k >> 1), hz - 1 - k, c.plume).set(9, hy + 2 - (k >> 1), hz - 1 - k, c.plume);       // (an Inca tern's moustache)
+      return v.set(4, hy + 1, hz + 1, EYE).set(8, hy + 1, hz + 1, EYE);
     },
     /** An owl on a branch: a big round head on an upright body, its face a dish round two large eyes. */
     owl(c) {
@@ -223,6 +243,7 @@
   const birdVolume = (b, pose) => (pose === 'perch' ? SHAPES[b.perchShape || b.shape](b.perched || b.colours, false) : pose === 'stand' || pose === 'feed' ? SHAPES[b.shape](b.colours, pose === 'feed') : flying(b, { up: 1, level: 0.15, down: -0.7 }[pose])).build({ normals: true, name: b.id + pose });
 
   // ---------- Plants, and what else birds hide behind ----------
+  const LEDGES = [[-44, 24], [-14, 31], [22, 26], [46, 34], [-30, 50], [6, 57], [36, 49], [-12, 79], [22, 72]];     // a cliff's ledges, across from its middle and how high
   const PERCHES = [[-27, 52], [-12, 69], [13, 76], [28, 60]];                                             // across from the trunk, and how high, in the tree's own blocks
   const tones = (three, seed) => (x, y, z) => { const s = speck(x * 3 + z, y * 5 + seed); return s > 0.7 ? three[0] : s > 0.3 ? three[1] : three[2]; };
   function trunk(seed, r, high, bark) {
@@ -317,6 +338,45 @@
     },
     /** A hole in a trunk, where a bird nests: dark, in a rim of worn bark. It sits in front of the trunk's own model. */
     hole() { const v = P.createVolume(9, 3, 12); egg(v, 4, 1, 6, 4.4, 1.4, 5.8, [86, 66, 50]); return egg(v, 4, 1, 6, 3.5, 1.6, 4.9, [22, 16, 14]); },
+    // ---------- The coast's ----------
+    /** A sea cliff, face on: bands of rock, ledges where seabirds stand (LEDGES: across from its middle, and how high), streaked white
+     *  below them, and turf on top. Its ends fall away. `wide` for a narrow stack out at sea. */
+    cliff(seed, wide = 120) {
+      const H = 112, D = 24, v = P.createVolume(wide, D, H), m = wide / 2, ledges = LEDGES.filter(([dx]) => Math.abs(dx) < m - 12);
+      const rock = (x, z, y) => {                         // bands of rock, cracked from top to bottom, darker where it's wet near the sea
+        const s = speck(x + seed * 7, z + y), band = Math.floor((z + x * 0.35 + Math.sin(x / 9 + seed) * 4) / 6) % 4, crack = speck((x + (z >> 3)) >> 1, seed) > 0.92;
+        const c = crack || s > 0.9 ? [84, 80, 76] : band === 0 ? [140, 130, 114] : band === 1 ? [120, 112, 100] : band === 2 ? [132, 124, 110] : [154, 144, 126];
+        return z < 8 ? c.map(q => q * 0.7 | 0) : c;
+      };
+      for (let x = 0; x < wide; x++) {
+        const end = Math.min(x, wide - 1 - x), top = Math.round(H * Math.min(1, 0.45 + end / 22) - 4 * Math.abs(Math.sin(x / 11 + seed)) - 3 * speck(x >> 2, seed));
+        const streak = speck(x, seed + 1) > 0.72 ? 4 + speck(seed, x) * 12 : 0;               // the white of droppings, running down below a ledge
+        for (let z = 0; z < top; z++) {
+          const face = D - 4 - Math.round(2.5 * Math.sin(x / 13 + seed) + 2 * Math.sin(z / 11 + x / 23) + (speck(x >> 2, z >> 2) > 0.7 ? 1 : 0));
+          const white = streak && ledges.some(([dx, h]) => Math.abs(x - m - dx) < 8 && z < h - 2 && z > h - 2 - streak);
+          for (let y = Math.max(0, face - 5); y <= face; y++) v.set(x, y, z, z > top - 4 ? (speck(x, y + z) > 0.4 ? [104, 138, 70] : [130, 156, 84]) : white && y === face ? [232, 230, 218] : rock(x, z, y));
+        }
+      }
+      ledges.forEach(([dx, h], k) => { const w = 6 + (k * 5) % 4; v.fillBox(Math.round(m + dx - w), D - 7, h - 3, Math.round(m + dx + w), D - 1, h - 1, [150, 142, 126]); });
+      return v;
+    },
+    stack(seed) { return COVER.cliff(seed + 3, 48); },
+    /** Marram grass on the dunes: tough, pale, arching blades, in a clump a bird can slip behind. */
+    marram(seed) {
+      const v = P.createVolume(40, 18, 30);
+      for (let k = 0; k < 110; k++) {
+        const a = speck(k, seed) * 6.283, r = Math.sqrt(speck(seed, k + 7)), x0 = 19 + Math.cos(a) * r * 16, y = Math.round(8.5 + Math.sin(a) * r * 8), h = 10 + Math.floor(speck(k + 3, seed + 5) * 12);
+        const blade = speck(k, seed + 9) > 0.55 ? [184, 186, 124] : speck(k, seed + 2) > 0.45 ? [158, 166, 102] : [214, 200, 146], lean = (x0 - 19) / 16 * 0.5 + (speck(k, 1) - 0.5) * 0.4;
+        for (let z = 0; z < h; z++) v.set(Math.round(x0 + lean * z * z / h), y, z, blade);
+      }
+      return v;
+    },
+    /** A rock on the shore, dark and wet, with brown wrack round its foot. */
+    wrack(seed) {
+      const v = P.createVolume(35, 25, 16), stone = (x, y, z) => (z < 4 ? (speck(x, y + seed) > 0.4 ? [112, 84, 44] : [86, 68, 40]) : speck(x + z, y * 3 + seed) > 0.6 ? [96, 98, 92] : [76, 80, 76]);
+      egg(v, 18, 12, 1, 15, 11, 12 + seed % 3, stone);
+      return egg(v, 8, 13, 1, 8, 9, 7 + seed % 4, stone);
+    },
     post() { return P.createVolume(5, 5, 30).fillBox(1, 1, 0, 3, 3, 29, [122, 96, 68]).fillBox(1, 1, 27, 3, 3, 29, [150, 124, 92]); },
     /** A dead branch lying in the water. */
     branch(seed) {
@@ -426,6 +486,6 @@
   };
   const coverVolume = (kind, seed) => COVER[kind](seed).build({ normals: true, name: kind });
 
-  root.HideModels = { PERCHES, SHAPES, COVER, birdVolume, coverVolume, speck };
+  root.HideModels = { PERCHES, LEDGES, SHAPES, COVER, birdVolume, coverVolume, speck };
   if (typeof module === 'object') module.exports = root.HideModels;
 })(typeof window === 'object' ? window : globalThis, typeof Ply2d === 'object' ? Ply2d : require('./lib/ply2d.js'));
