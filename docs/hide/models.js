@@ -315,6 +315,8 @@
       }
       return v;
     },
+    /** A hole in a trunk, where a bird nests: dark, in a rim of worn bark. It sits in front of the trunk's own model. */
+    hole() { const v = P.createVolume(9, 3, 12); egg(v, 4, 1, 6, 4.4, 1.4, 5.8, [86, 66, 50]); return egg(v, 4, 1, 6, 3.5, 1.6, 4.9, [22, 16, 14]); },
     post() { return P.createVolume(5, 5, 30).fillBox(1, 1, 0, 3, 3, 29, [122, 96, 68]).fillBox(1, 1, 27, 3, 3, 29, [150, 124, 92]); },
     /** A dead branch lying in the water. */
     branch(seed) {

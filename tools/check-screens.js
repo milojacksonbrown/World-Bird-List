@@ -2313,8 +2313,8 @@ function choose(asked) {
     await page.waitForSelector('#shelf:not([hidden])', { timeout: 20000 });
     await page.click('[data-prop=glasses]');
     await page.waitForSelector('#back:not([hidden])', { timeout: 5000 });
-    await page.waitForTimeout(1500);
-    const about = await page.evaluate(() => hideNow().birds.filter(b => b.part > 0.4).length);
+    // (some bird shows itself within ten seconds: which moment that is depends on the day)
+    const about = await page.waitForFunction(() => hideNow().birds.filter(b => b.part > 0.4).length, null, { timeout: 10000 }).then(h => h.jsonValue(), () => 0);
     await page.screenshot({ path: path.join(SHOTS, '375-hide-jungle.png') });
     check('The Hide in the jungle: it says so, and birds are about as you look out', /this jungle/.test(said) && about >= 1, JSON.stringify({ said, about }));
     await a11y(page, 'The Hide, in the jungle');
@@ -2430,7 +2430,7 @@ function choose(asked) {
     // Every spot in every layout: is a small bird there in the clear at a good few of 15 places across it? (Hard to find is fair; impossible isn't)
     const blocked = await page.evaluate(() => {
       const who = { water: 'woodduck', mud: 'puffin', bank: 'hoopoe', shallow: 'egret', edge: 'bittern', post: 'malachite', stem: 'reedling', tree: 'littlebee',
-        trunk: 'nuthatch', bush: 'goldcrest', stump: 'wren', floor: 'robin' }, bad = [];
+        trunk: 'nuthatch', bush: 'goldcrest', stump: 'wren', floor: 'robin', hole: 'bluetit' }, bad = [];
       for (const place of [...HideWetland.SCENES, ...HideForest.SCENES, ...HideJungle.SCENES]) {
         const view = createHideView(place, []);
         view.resize(760, 226);

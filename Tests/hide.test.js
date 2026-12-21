@@ -87,6 +87,25 @@ each('the three layouts take turns, and in each every spot can be looked round t
   }
 });
 
+test('the forest and the jungle have holes in their trees, on the side facing the hide, used only by birds that nest in them, and used', () => {
+  const nesters = /Strigiformes|Piciformes|Psittaciformes|Trogoniformes|Paridae|Sittidae|Muscicapidae|Furnariidae/;
+  for (const b of BIRDS) if (b.where.includes('hole')) assert.match(b.family, nesters, b.id);
+  for (const place of HABITATS.filter(h => h.id !== 'wetland')) {
+    assert.ok(BIRDS.filter(b => (b.habitats || []).includes(place.id) && b.where.includes('hole')).length >= 8, place.id);
+    for (const c of place.SCENES) {
+      const holes = c.SPOTS.filter(s => s.kind === 'hole');
+      assert.equal(holes.length, 2, c.scene);
+      for (const s of holes) {
+        const hole = c.PLANTS.find(p => p.kind === 'hole' && Math.abs(p.z - 2 - s.z) < 0.01), tree = hole && c.PLANTS.find(p => ['oak', 'pine', 'birch', 'kapok'].includes(p.kind) && Math.abs(Math.atan2(p.x, p.z) - Math.atan2(hole.x, hole.z)) < 0.001);
+        assert.ok(tree && tree.z > hole.z, c.scene + ': ' + s.id + ' is in no tree');                                   // straight in front of a trunk, as seen from the hide
+        assert.equal(s.cover, s.x, s.id);                                                                                // (it slips back into it)
+      }
+    }
+    const used = DAYS.map(d => Object.values(plan(d, place).visits).flat().filter(v => v.spot.kind === 'hole').length);
+    assert.ok(used.filter(Boolean).length >= DAYS.length / 2, place.id + ': ' + used);
+  }
+});
+
 each('each layout has a tree to perch in; ducks, waders and the like never use it, and it is not empty for long', place => {
   const never = /Anseriformes|Podicipediformes|Phoenicopteriformes|Charadriiformes|Rallidae/;
   for (const b of BIRDS) if (b.perches) assert.ok(!never.test(b.family), b.id);

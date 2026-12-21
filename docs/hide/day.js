@@ -94,7 +94,7 @@
     if (!s.coverZ || s.cover === undefined) return s.z;
     return s.z + (s.coverZ - s.z) * Math.min(1, Math.max(0, 1 - Math.abs(x - s.cover) / Math.max(20, Math.abs(s.x - s.cover) - s.reach + 12)));
   }
-  const DUCK = 0.7;                                      // seconds to duck down into a fern, or come up out of one
+  const HOLE = 0.4, DUCK = 0.7;                                      // how far a big bird sits down in its hole; seconds to duck down into a fern, or come up out of one
   const ease = p => p * p * (3 - 2 * p);
   /** Where a bird is at a moment: { x, y, z, yaw, pose, spot }, or null while it's away (or under the water). */
   function whereIs(day, bird, t) {
@@ -117,9 +117,11 @@
       const from = v.from + FLY, p = Math.min(1, Math.max(0, (t - from) / Math.max(1, gone - from)));
       return Object.assign(at, { yaw: -heading * Math.PI / 2, y: height + Math.round(Math.min(p, 1 - p) * 12) * 2, pose: t % 4.5 > 3 && Math.floor(t * 6) % 2 ? 'feed' : 'stand' });
     }
-    if (s.low) {                                           // in low cover, it ducks down into it as it gets there, and comes up out of it
+    if (s.hole) at.yaw = v.away * 0.5;                     // (at a hole, it looks out, and a little to one side)
+    if (s.low || s.hole) {                                 // in low cover, it ducks down into it as it gets there, and comes up out of it (or into its hole)
       const out = v.enter === 'cover' ? 1 - (t - v.from) / DUCK : 0, back = v.leave === 'cover' ? 1 - (gone - t) / DUCK : 0;
       if (Math.max(out, back) > 0) at.sink = Math.min(1, Math.max(out, back));
+      if (s.hole && bird.size >= 0.9) at.sink = Math.max(at.sink || 0, HOLE);   // (a big bird looks out of its hole, head and shoulders; a small one sits at the way in)
     }
     if (!moving && last.feed && t > last.t + last.took + 0.6) {
       if (bird.dives) {                                    // under it goes, and up again before it moves on

@@ -30,6 +30,11 @@
     climbs.forEach(([kind, x, z, size, side, y], k) => {
       put(kind, x, z, size);
       SPOTS.push({ id: 'trunk-' + (k + 1), kind: 'trunk', x: x + side * THICK[kind] * size, z: z - 3, reach: 0, y, face: -side });
+      if (k % 2) {                                         // a hole in the trunk on the side facing the hide, lower down: a bird that nests in one looks out, and goes back in
+        const d = Math.hypot(x, z), out = (THICK[kind] * size + 1) / d, high = Math.round(y * 0.6), hx = x - x * out, hz = z - z * out;      // (towards the hide, not just nearer)
+        PLANTS.push({ kind: 'hole', x: hx, z: hz, size, y: high });
+        SPOTS.push({ id: 'hole-' + (k + 1), kind: 'hole', x: hx * (hz - 2) / hz, z: hz - 2, reach: 0, y: high + 3 * size, cover: hx * (hz - 2) / hz, hole: true });
+      }
     });
     tops.forEach(([kind, x, z, size, reach], k) => {
       put(kind, x, z, size);
