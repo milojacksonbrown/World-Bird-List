@@ -170,7 +170,7 @@ Three levels, each smaller than the one above:
 How the bar behaves:
 - **The title goes Home.** Clicking "Life List" opens Home.
 - **Nothing hides under the bar.** When a section opens, its heading lands just below the bar (CSS `scroll-margin-top`), with no jump.
-- **The bar gets out of the way.** Scrolling down slides it away; scrolling up a little brings it back. This works the same on a phone, where hovering isn't possible.
+- **The bar gets out of the way.** The full buttons scroll away with the page. After that the bar is a slim row that slides away while you scroll and comes back when you stop. (At first it came back on any scroll up, and on a phone it flickered in and out: changed 21 Dec 2026.) This works the same on a phone, where hovering isn't possible.
 - **Previous and Next.** On a computer, this becomes one line of small text links at the foot of a section. On a phone it stays a card, where it helps more. The browser's Back button already goes back a section.
 
 ### Page width

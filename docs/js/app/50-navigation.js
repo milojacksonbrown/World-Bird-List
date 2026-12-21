@@ -233,50 +233,76 @@
     showSection(a.getAttribute('href').slice(1), { push: true, scroll: true });
   });
 
-  if (window.IntersectionObserver) {
-    // Stuck: its top has reached the 8 px it sticks at (the CSS shrinks it to pictures then)
+  // ---------- The bar at the top as you scroll ----------
+  // At the top of a section the full buttons are part of the page, and scroll away with it. Once they're out of sight the
+  // bar sticks ("stuck": a slim row of pictures), out of the way ("away") while the page moves, and it slides in when you
+  // stop. So it never changes size where you can see it, and a small wobble of the thumb doesn't send it in and out.
+  // It stays put while a jump you asked for is scrolling (a section opened from the bar) and while the keyboard is in it.
+  // (REDESIGN.md, Navigation)
+  {
+    const REST = 220, WOBBLE = 8;                         // ms without scrolling that count as stopped; px that don't count as scrolling
     const nav = $('#section-nav');
+    let lastY = scrollY, moved = 0, touching = false, restTimer = 0, gap = 0;
+    const isStuck = () => nav.classList.contains('stuck');
+    const nextShown = () => { let n = nav.nextElementSibling; while (n && !n.offsetParent) n = n.nextElementSibling; return n; };
+    // How much of the top of the window the bar covers, for things that stick under it (Find birds' search): 0 while it's away
+    const barSpace = () => document.documentElement.style.setProperty('--bar-space',
+      isStuck() && !nav.classList.contains('away') ? nav.offsetHeight + 8 + 'px' : '0px');
+    const setAway = on => { if (nav.classList.contains('away') !== on) { nav.classList.toggle('away', on); barSpace(); } };
+    /** A change made at once, with no slide (it's out of sight, or swapped for the full buttons). */
+    const atOnce = change => { nav.style.transition = 'none'; change(); void nav.offsetWidth; nav.style.transition = ''; };
     // Shrinking to pictures must not move anything: the bar keeps its full height in the page (the
     // difference becomes space beneath it, up where it started), so the sections, the route and the
     // stickers stay exactly where they are, and nothing redraws as it sticks or unsticks.
-    const setStuck = on => {
-      if (nav.classList.contains('stuck') === on) return;
-      let next = nav.nextElementSibling;
-      while (next && !next.offsetParent) next = next.nextElementSibling;
-      const at = () => (next ? next.getBoundingClientRect().top + scrollY : 0);
-      const full = on ? nav.offsetHeight : 0, before = at();
-      nav.classList.toggle('stuck', on);
-      barSpace();                                        // (defined below; only ever called after it is)
-      if (!on || full <= nav.offsetHeight) { nav.style.marginBottom = ''; return; }
+    const setStuck = on => atOnce(() => {
+      const next = nextShown(), at = () => (next ? next.getBoundingClientRect().top + scrollY : 0);
+      if (!on) { nav.classList.remove('stuck', 'away'); nav.style.marginBottom = ''; barSpace(); return; }
+      const full = nav.offsetHeight, before = at();
+      gap = next ? next.getBoundingClientRect().top - nav.getBoundingClientRect().bottom : 0;
+      nav.classList.add('stuck', 'away');
+      barSpace();
+      if (full <= nav.offsetHeight) return;
       // Touching margins merge (the larger wins, even a margin of something inside the next section), so the space
       // isn't added up but measured: more than enough first, then less by however far that moved the section
       const trial = full - nav.offsetHeight + 200;
       nav.style.marginBottom = trial + 'px';
       nav.style.marginBottom = (trial - (at() - before)) + 'px';
+    });
+    /** Where the foot of the full buttons is in the window, or would be if they weren't stuck. */
+    const fullFoot = () => { const next = nextShown(); return isStuck() && next ? next.getBoundingClientRect().top - gap : nav.getBoundingClientRect().bottom; };
+    const stopped = () => {
+      if (touching) return;                               // a finger resting on the page is still scrolling it: wait for it to lift
+      const jumped = navQuietUntil > 0; navQuietUntil = 0; moved = 0;
+      if (!nav.offsetParent) return;
+      // A jump can end with only the feet of the full buttons in view: the slim row takes over
+      if (!isStuck() && jumped && nav.getBoundingClientRect().top < 0) setStuck(true);
+      if (isStuck()) setAway(false);
     };
-    new IntersectionObserver(([e]) => setStuck(e.intersectionRatio < 1 && e.boundingClientRect.top < 10),
-      { threshold: [1], rootMargin: '-9px 0px 0px 0px' }).observe(nav);
-    // A new window size changes its full height: measure the space beneath it again
-    restick = () => { if (nav.classList.contains('stuck')) { nav.classList.remove('stuck'); nav.style.marginBottom = ''; setStuck(true); } };
-    addEventListener('resize', restick);
-    // Out of the way while you read: scrolling down 24 px or more slides the stuck bar up; any scroll back up brings it
-    // straight back. It stays while a jump you asked for is scrolling (a section opened from the bar), while it has the
-    // keyboard focus, and near the top of the page. (REDESIGN.md, Navigation)
-    let lastY = scrollY, downBy = 0;
-    // How much of the top of the window the bar covers, for things that stick under it (Find birds' search): 0 while it's away
-    const barSpace = () => document.documentElement.style.setProperty('--bar-space',
-      nav.classList.contains('stuck') && !nav.classList.contains('away') ? Math.round(nav.getBoundingClientRect().height + 8) + 'px' : '0px');
-    const setAway = on => { if (nav.classList.contains('away') !== on) { nav.classList.toggle('away', on); barSpace(); } };
+    const waitForRest = () => { clearTimeout(restTimer); restTimer = setTimeout(stopped, REST); };
     addEventListener('scroll', () => {
       const y = scrollY, dy = y - lastY; lastY = y;
-      if (!nav.classList.contains('stuck') || y < 200 || Date.now() < navQuietUntil || nav.contains(document.activeElement)) { downBy = 0; setAway(false); return; }
-      if (dy < 0) { downBy = 0; setAway(false); return; }
-      downBy += dy;
-      if (downBy >= 24) setAway(true);
+      waitForRest();
+      if (!nav.offsetParent) return;                      // Home: no bar
+      const foot = fullFoot();
+      if (!isStuck()) { if (foot <= 0) setStuck(true); return; }
+      if (dy < 0 && foot > 0) { setStuck(false); return; }         // back up to where the full buttons are
+      if (Date.now() < navQuietUntil || nav.querySelector(':focus-visible')) return;
+      moved += Math.abs(dy);
+      if (moved >= WOBBLE) setAway(true);
     }, { passive: true });
-    nav.addEventListener('focusin', () => setAway(false));
-    // The strip shows once the full buttons are above the top of the window
-    new IntersectionObserver(([e]) => miniNav.classList.toggle('show', !e.isIntersecting && e.boundingClientRect.top < 0)).observe(nav);
+    addEventListener('touchstart', () => { touching = true; }, { passive: true });
+    const lifted = e => { if (!e.touches.length) { touching = false; waitForRest(); } };
+    addEventListener('touchend', lifted, { passive: true });
+    addEventListener('touchcancel', lifted, { passive: true });
+    nav.addEventListener('focusin', () => { if (nav.querySelector(':focus-visible')) setAway(false); });
+    // Another section, or a new window size, changes its full height: measure the space beneath it again
+    restick = () => {
+      if (!isStuck()) return;
+      const away = nav.classList.contains('away');
+      setStuck(false);
+      if (nav.offsetParent && nav.getBoundingClientRect().top < 0) { setStuck(true); if (!away) atOnce(() => setAway(false)); }
+    };
+    addEventListener('resize', restick);
   }
 
 

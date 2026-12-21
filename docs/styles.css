@@ -716,20 +716,18 @@ body:not(.loaded) .change-file { display: none; }
 /* On wider screens the buttons stay at the top of the window while you scroll; once they're
    stuck there, they shrink to their pictures (the name on hover) except the section you're reading */
 @media (min-width: 760px) {
-  .section-nav { position: sticky; top: 8px; z-index: 5; box-shadow: var(--shadow-raised); }
+  .section-nav { box-shadow: var(--shadow-raised); }
   .section-nav.stuck { padding: 8px 12px; gap: 8px; }
   .section-nav.stuck a { padding: 4px; }
   .section-nav.stuck a:not(.here) .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .section-nav.stuck a.here { padding-right: 12px; }
-  /* Its own change is a quick fade, not a resize, so it can't move the page */
-  .section-nav.stuck { animation: nav-compact 0.22s ease; }
 }
-/* Scrolling down, the stuck bar slides up out of the way; scrolling up a little brings it back (app.js: 50-navigation) */
-.section-nav { transition: transform 0.22s ease-out; }
-.section-nav.stuck.away { transform: translateY(calc(-100% - 16px)); }
+/* The full buttons scroll away with the page; out of sight, the bar sticks as a slim row. It slides up out of the way
+   while the page moves, and back in when it stops (app.js: 50-navigation) */
+.section-nav { position: relative; z-index: 5; transition: transform 0.25s ease-out, opacity 0.25s ease-out; }
+.section-nav.stuck { position: sticky; top: 8px; }
+.section-nav.stuck.away { transform: translateY(calc(-100% - 16px)); opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .section-nav { transition: none; } }
-@keyframes nav-compact { from { opacity: 0.55; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .section-nav.stuck { animation: none; } }
 /* Phones: every section of the group in view at once, the picture above the name, three to a row (four from 480 px wide), each a third of the row so a long name fits;
    a group of two or three shares one row, the name beside the picture. (It was one row that scrolled sideways: the
    later sections were out of sight, and nothing said they were there) */
@@ -741,15 +739,14 @@ body:not(.loaded) .change-file { display: none; }
   .section-nav.few a { flex: 1 1 0; flex-direction: row; justify-content: center; gap: 8px; padding: 8px 8px 8px 8px; font-size: var(--text-small); }
   .section-nav .nav-badge { width: 30px; height: 30px; }
   /* Scrolling down, they come with you: one slim row of pictures (a pair keeps its names), the page not moving as it shrinks */
-  .section-nav { position: sticky; top: 8px; z-index: 5; }
-  .section-nav.stuck { flex-wrap: nowrap; padding: 4px; gap: 4px; background: color-mix(in srgb, var(--paper) 98%, transparent); box-shadow: var(--shadow-raised); animation: nav-compact 0.22s ease; }
+  .section-nav.stuck { flex-wrap: nowrap; padding: 4px; gap: 4px; background: color-mix(in srgb, var(--paper) 98%, transparent); box-shadow: var(--shadow-raised); }
   .section-nav.stuck a { flex: 1 1 0; align-items: center; justify-content: center; padding: 4px 2px; }
   .section-nav.stuck.few a { padding: 3px 8px; font-size: var(--text-tiny); }
   .section-nav.stuck:not(.few) .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .section-nav .nav-group { display: none; }
   .section-nav .nav-home { display: none; }        /* the tab bar's Home does it */
 }
-@media (prefers-reduced-motion: reduce) { .section-nav a, .section-nav .nav-badge { transition: none; } .section-nav.stuck { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .section-nav a, .section-nav .nav-badge { transition: none; } }
 /* Wider screens: a row of Home and the groups (as the phone's tab bar), its own line at the top of the buttons; the
    group's sections beneath. It replaces the old "← Home | YOUR BIRDS" start of the row. */
 .nav-groups { flex-basis: 100%; display: flex; justify-content: center; gap: 4px; margin: 0 auto 2px; }
@@ -1007,7 +1004,7 @@ html { scroll-behavior: smooth; }
 /* The search and New for you / Rarities stay in view while the list scrolls: just under the bar, or at the top of the
    window while the bar is away (--bar-space, set by app.js: 50-navigation). The page scrolls, not a box inside it. */
 .explore-bar { position: sticky; top: calc(8px + var(--bar-space, 0px)); z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
-  margin: 0 -8px 12px; padding: 8px; border-radius: var(--radius-card); background: var(--card); transition: top 0.22s ease-out, box-shadow 0.2s ease; }
+  margin: 0 -8px 12px; padding: 8px; border-radius: var(--radius-card); background: var(--card); transition: top 0.25s ease-out, box-shadow 0.2s ease; }
 .explore-bar.stuck { box-shadow: var(--shadow-floating); }
 .explore-bar .explore-search { flex: 1 1 280px; margin: 0; }
 .explore-bar .explore-search label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }   /* said by the box's placeholder; still read out */
@@ -1025,7 +1022,7 @@ html { scroll-behavior: smooth; }
 @media (min-width: 900px) {
   .explore-split { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 24px; align-items: start; }
   .explore-split:has(> .explore-result:empty) { grid-template-columns: 1fr; }        /* nothing listed yet: the map takes the width */
-  .explore-split:not(:has(> .explore-result:empty)) .explore-mapcol { position: sticky; top: calc(var(--bar-space, 0px) + var(--explore-bar-h, 0px) + 16px); transition: top 0.22s ease-out; }   /* below the search */
+  .explore-split:not(:has(> .explore-result:empty)) .explore-mapcol { position: sticky; top: calc(var(--bar-space, 0px) + var(--explore-bar-h, 0px) + 16px); transition: top 0.25s ease-out; }   /* below the search */
   .explore-split:not(:has(> .explore-result:empty)) .explore-map { height: min(560px, calc(100vh - 140px - var(--explore-bar-h, 0px))); }
   /* On the wide page the map takes the larger share: at 1440 px it's over 700 px wide */
   main.wide .explore-split { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }

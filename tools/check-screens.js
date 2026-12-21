@@ -1183,7 +1183,7 @@ const routeTop = page => page.evaluate(() => {
     check('one switch size (36 px), one button size (44 px) and one chip size (32 px), in every section',
       controlSizes.switch.join() === '36' && controlSizes.button.join() === '44' && controlSizes.chip.join() === '32', JSON.stringify(controlSizes));
     // ---- Navigation (REDESIGN.md): three levels, each smaller than the one above; where you are, outlined in its colour;
-    // the bar out of the way while you scroll down, back as you scroll up; Home's doors in link rows of one size ----
+    // the bar out of the way while you scroll (either way), back when you stop; Home's doors in link rows of one size ----
     // (A fresh page: the check above visits every section, which leaves the bar where this one can't start from)
     await page.context().close();
     page = await openPage(browser, base, 1440, 900);
@@ -1197,13 +1197,18 @@ const routeTop = page => page.evaluate(() => {
       const group = document.querySelector('#section-nav .nav-group-tab.here'), sec = document.querySelector('#section-nav a.here');
       const outlined = el => { const c = getComputedStyle(el); return c.borderTopWidth === '1px' && /inset/.test(c.boxShadow) && c.borderTopColor !== getComputedStyle(document.querySelector('#section-nav a:not(.here)')).borderTopColor; };
       const sizes = { at: location.hash, group: group && h(group), section: sec && h(sec), outlined: !!(group && sec && outlined(group) && outlined(sec)) };   // measured here, before Home (where the bar isn't shown)
-      const nav = document.querySelector('#section-nav'), step = async dy => { scrollBy(0, dy); await new Promise(r => setTimeout(r, 400)); return nav.classList.contains('away'); };
-      await step(1200); const away = await step(200); const back = !(await step(-40));
+      const nav = document.querySelector('#section-nav'), wait = ms => new Promise(r => setTimeout(r, ms)), isAway = () => nav.classList.contains('away');
+      // Scrolls in small steps, as a hand does: was it away all the while, and back once the page had stopped?
+      const scrolled = async dy => { const seen = []; for (let k = 0; k < 10; k++) { scrollBy({ top: dy, behavior: 'instant' }); await wait(40); if (k > 1) seen.push(isAway()); } const moving = seen.every(Boolean); await wait(700); return { moving, back: !isAway() && nav.getBoundingClientRect().top === 8 }; };
+      scrollTo({ top: 500, behavior: 'instant' }); await wait(700);           // past the full buttons, with room to scroll below (the page is about 1,900 px)
+      const down = await scrolled(30), up = await scrolled(-20);
+      scrollBy({ top: -3, behavior: 'instant' }); await wait(60); const steady = !isAway();                   // a wobble of the thumb doesn't move it
+      const away = down.moving && up.moving, back = down.back && up.back && steady;
       location.hash = 'home-plate'; await new Promise(r => setTimeout(r, 900));
       const rows = [...new Set([...document.querySelectorAll('#home-doors .link-row')].filter(r => r.offsetParent).map(h))];
       return { ...sizes, away, back, rows };
     });
-    check('the bar: groups 44 px, sections 40 (views are the 36 px switch); the open group and section outlined in its colour; it slides away scrolling down and back scrolling up; Home\'s link rows all 44 px',
+    check('the bar: groups 44 px, sections 40 (views are the 36 px switch); the open group and section outlined in its colour; it slides away while you scroll and back when you stop, and a 3 px wobble doesn\'t move it; Home\'s link rows all 44 px',
       navLook.group === 44 && navLook.section === 40 && navLook.outlined && navLook.away && navLook.back && navLook.rows.join() === '44', JSON.stringify(navLook));
     await page.context().close();
 
