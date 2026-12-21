@@ -2231,6 +2231,39 @@ function choose(asked) {
     await page.context().close();
   });
 
+  part('Phone: Find birds\' buttons, with a friend added', {}, async () => {
+    // "With" only shows once a friend's list is here. It used to be squeezed onto the same line, crushing "Around me"
+    page = await openPage(browser, base, 373, 800);
+    await loadSample(page);
+    await goTo(page, 'explore-plate');
+    await page.evaluate(() => {
+      document.querySelector('#explore-with').add(new Option('Alexandrina Featherstonehaugh-Smythe', 'x'));
+      document.querySelector('.explore-with').hidden = false;
+    });
+    const bad = [];
+    for (const width of [320, 360, 373, 412, 640]) for (const who of ['', 'x']) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.selectOption('#explore-with', { value: who });
+      await page.waitForTimeout(150);
+      bad.push(...await page.evaluate(at => {
+        const row = document.querySelector('.explore-bar .explore-tools'), edge = row.parentElement.getBoundingClientRect().right;
+        const parts = ['.explore-mode', '#explore-near', '.explore-with'].map(q => [q, row.querySelector(q)]), out = [];
+        parts.forEach(([q, el], k) => {
+          const r = el.getBoundingClientRect();
+          if (el.scrollWidth > el.clientWidth + 1) out.push(at + ' ' + q + ' is narrower than its words');
+          if (r.right > edge + 0.5) out.push(at + ' ' + q + ' runs off the edge');
+          parts.slice(k + 1).forEach(([q2, el2]) => { const b = el2.getBoundingClientRect(); if (r.left < b.right - 0.5 && b.left < r.right - 0.5 && r.top < b.bottom - 0.5 && b.top < r.bottom - 0.5) out.push(at + ' ' + q + ' overlaps ' + q2); });
+        });
+        const first = parts.map(([, el]) => el.getBoundingClientRect());
+        if (parseInt(at, 10) >= 360 && Math.abs((first[0].top + first[0].bottom) - (first[1].top + first[1].bottom)) > 4) out.push(at + ' Around me is not beside New for you');
+        return out;
+      }, width + (who ? ' (long name)' : '')));
+      if (width === 373 && !who) await page.screenshot({ path: path.join(SHOTS, '373-find-birds-friend.png') });
+    }
+    check('Find birds on a phone, with a friend added: every button fits its words, none overlap or run off the edge', bad.length === 0, bad.slice(0, 6).join('; '));
+    await page.context().close();
+  });
+
   // ---- Run them ----
   const wanted = process.argv.slice(2);
   if (wanted.includes('--list')) { console.log(PARTS.map(p => p.name).join('\n')); return; }

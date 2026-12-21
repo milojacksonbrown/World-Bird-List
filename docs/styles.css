@@ -1013,7 +1013,9 @@ html { scroll-behavior: smooth; }
 .explore-sub[hidden], #explore-result li[hidden], #explore-result .explore-family[hidden] { display: none; }   /* (filtered to a borough) */
 @media (prefers-reduced-motion: reduce) { .explore-bar { transition: none; } }
 /* Phones: the switch and Around me share one row, so the bar that stays in view is two rows, not three */
-@media (max-width: 640px) { .explore-bar .explore-tools { flex-wrap: nowrap; gap: 8px; } .explore-bar .explore-mode { flex: none; } .explore-bar .explore-mode button { white-space: nowrap; } .explore-bar #explore-near { min-width: 0; padding-left: 8px; padding-right: 8px; white-space: nowrap; } }
+@media (max-width: 640px) { .explore-bar .explore-tools { width: 100%; min-width: 0; gap: 8px; } .explore-bar .explore-mode { flex: none; } .explore-bar .explore-mode button { padding: 0 12px; white-space: nowrap; } .explore-bar #explore-near { flex: none; padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+  .explore-bar .explore-with { max-width: 100%; } .explore-bar .explore-with select { flex: 1; min-width: 0; text-overflow: ellipsis; } }   /* "With" shows once you've a friend: it takes a line of its own when there's no room */
+@media (max-width: 370px) { .explore-bar .explore-mode button { padding: 0 8px; } }   /* so "Around me" still fits beside it */
 .explore-new { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: var(--radius-round); background: var(--gold-wash); color: var(--ink); font-size: var(--text-tiny); font-weight: 600; vertical-align: 2px; }
 .pin-popup .pin-personal { margin: 8px 0 0; font-size: var(--text-tiny); color: var(--ink-soft); }
 .explore-suggest .xs-spot { color: var(--green); font-size: var(--text-small); }
