@@ -8,6 +8,15 @@
 .hide-home:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; border-radius: var(--radius-small); }
 .hide-head h1 { margin: 0; font: 600 var(--text-h2) / 1.3 var(--serif); color: var(--green); }
 .hide-head p { margin: 0; }
+.hide-help { align-self: center; flex: none; width: 44px; height: 44px; margin: -2px -6px; padding: 0; border: 0; background: none; font: 600 var(--text-h2) / 1 var(--serif); color: var(--green); cursor: pointer; }
+.hide-help:hover { color: var(--green-deep, var(--green)); text-decoration: underline; }
+.hide-help:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; border-radius: var(--radius-small); }
+.hide-steps { margin: 0 0 12px; padding-left: 24px; text-align: left; }
+.hide-points caption { text-align: left; }
+.hide-steps li { margin-bottom: 8px; }
+.hide-points { width: 100%; margin: 0 0 16px; border-collapse: collapse; font-size: var(--text-small); }
+.hide-points td { padding: 4px 0; text-align: left; border-bottom: 1px dashed #b49a6e; vertical-align: top; }
+.hide-points td:last-child { padding-left: 12px; text-align: right; white-space: nowrap; font-weight: 600; }
 .hide-count { flex: 1; font-size: var(--text-small); color: var(--ink-soft); }
 .hide-count span + span::before { content: "· "; }
 /* A sun-and-moon dial, with the seconds in figures for the last half minute */

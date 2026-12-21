@@ -125,6 +125,13 @@ test('the habitats take turns by the day, and most vagrants are birds of the oth
   assert.ok(straysOf(HABITATS[1]).some(b => b.id === 'bittern') && straysOf(HABITATS[0]).some(b => b.id === 'crossbill'), 'a bittern can turn up in the forest, a crossbill at the wetland');
 });
 
+test('every bird of the day, the vagrant too, earns a bonus, shown on the last card and explained in How to play', () => {
+  const { POINTS } = require('../docs/hide/day.js'), game = read('hide/game.js');
+  assert.equal(POINTS.complete, 200);
+  assert.match(game, /all && found\.has\(day\.vagrant\.id\) \? POINTS\.complete : 0/);
+  assert.match(game, /All ten and the vagrant/);
+});
+
 test('a wrong name costs points but a bird is always worth something, and the vagrant is worth the most', () => {
   assert.deepEqual([0, 1, 2, 3].map(n => worth(false, n, true)), [100, 75, 50, 25]);
   assert.deepEqual([0, 1].map(n => worth(false, n, false)), [125, 75], 'more for naming it first time without the guidebook');

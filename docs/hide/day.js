@@ -7,7 +7,7 @@
   const LONGEST = WATCH + SNACKS.tea.seconds + SNACKS.sandwich.seconds;                       // so the birds' day is planned this far
   const FLY = 5;                                          // seconds to fly in or away
   const DIVE = 0.45;                                      // seconds to slip under the water, or come up
-  const POINTS = { first: 100, wrong: 25, least: 25, vagrant: 250, unaided: 25, second: 2 };   // each bird; less for each wrong name; the vagrant; more for naming it first time without the guidebook; each second left once all ten are found
+  const POINTS = { first: 100, wrong: 25, least: 25, vagrant: 250, unaided: 25, second: 2, complete: 200 };   // each bird; less for each wrong name; the vagrant; more for naming it first time without the guidebook; each second left once all ten are found
 
   /** Random numbers that come out the same for the same words. */
   function dice(words) {

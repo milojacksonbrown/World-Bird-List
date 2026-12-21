@@ -2240,18 +2240,29 @@ function choose(asked) {
     await page.locator('#hide-link').scrollIntoViewIfNeeded();
     const play = async () => { await page.click('#hide-link'); await page.frameLocator('#hide-dialog iframe').locator('#open').waitFor({ timeout: 20000 }); };
     await play();
+    // A first visit: How to play comes up before anything else, and Got it puts it away
+    const howTo = page.frameLocator('#hide-dialog iframe').locator('#card[open] [data-ok]');
+    await howTo.waitFor({ timeout: 5000 });
+    const rules = await page.frameLocator('#hide-dialog iframe').locator('#card').textContent();
+    await howTo.click();
+    // (on a busy computer the page can still be settling its scroll: wait until it has stopped)
+    const still = () => page.waitForFunction(() => new Promise(k => { const y = scrollY; setTimeout(() => k(scrollY === y), 250); }), null, { timeout: 5000 });
+    await still();
     const before = await at();                                 // (once open: clicking may scroll the link into view first)
     const fills = await page.evaluate(() => { const r = document.querySelector('#hide-dialog iframe').getBoundingClientRect(); return r.left === 0 && r.top === 0 && r.width === innerWidth && r.height === innerHeight; });
     await a11y(page, 'The Hide, over the app');
     await page.screenshot({ path: path.join(SHOTS, '375-hide-in-app.png') });
     await page.frameLocator('#hide-dialog iframe').locator('.hide-home').click();
     await page.waitForFunction(() => !document.querySelector('#hide-dialog').open, null, { timeout: 5000 });
+    await still();
     const crossed = await at();
     await play();
     await page.goBack();
     await page.waitForFunction(() => !document.querySelector('#hide-dialog').open, null, { timeout: 5000 });
+    await still();
     const backed = await at(), same = a => !a.frame && a.hash === before.hash && Math.abs(a.y - before.y) < 12;
-    check('The Hide opens over the app, filling the screen; its cross and the Back button both return to the same place', fills && same(crossed) && same(backed) && await page.evaluate(() => history.length) <= steps + 1, JSON.stringify({ fills, before, crossed, backed }));
+    check('The Hide: a first visit starts with How to play, with the points and the bonus for every bird', /binoculars/.test(rules) && /Points/.test(rules) && /All ten and the vagrant\+200/.test(rules), rules.slice(0, 120));
+    check('The Hide opens over the app, filling the screen; its cross and the Back button both return to the same place', fills && same(crossed) && same(backed) && await page.evaluate(() => history.length) <= steps + 1, JSON.stringify({ fills, before, crossed, backed, steps, now: await page.evaluate(() => history.length) }));
     a11yCheck('in The Hide, over the app');
     check('The Hide over the app: no errors', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
@@ -2268,6 +2279,15 @@ function choose(asked) {
     await page.waitForTimeout(1500);
     const about = await page.evaluate(() => hideNow().birds.filter(b => b.part > 0.4).length);
     await page.screenshot({ path: path.join(SHOTS, '375-hide-forest.png') });
+    // The ? opens How to play at any time, and the sun waits while it's read
+    const t0 = await page.evaluate(() => hideNow().clock);
+    await page.click('#help');
+    await page.waitForSelector('#card[open] [data-ok]', { timeout: 5000 });
+    await page.waitForTimeout(1500);
+    const t1 = await page.evaluate(() => hideNow().clock);
+    await page.click('#card [data-ok]');
+    await page.waitForFunction(() => !document.querySelector('#card').open, null, { timeout: 5000 });
+    check('The Hide: the ? opens How to play, and the clock waits while it is open', t1 - t0 < 0.3, JSON.stringify({ t0, t1 }));
     // Zoomed in, a tap on an empty bit of sky keeps the binoculars up; two quick taps put them down
     await page.click('#zoom');
     await page.waitForTimeout(400);

@@ -84,7 +84,7 @@
     const gap = Math.min(100, at - last), s = gap / 1000;   // (away from the page, the clock waits)
     last = at;
     if (!open) view.prepare(6);
-    if (open && !over) {
+    if (open && !over && !helping) {                       // (reading How to play, the sun waits)
       clock = Math.min(until, clock + s);
       tell();
       if (clock >= until) finish('The light has gone.'); else rare(s);
@@ -327,6 +327,33 @@
     return shot;
   }
 
+  // ---------- How to play: on the first visit, and from the ? at any time ----------
+  let helping = false;
+  function howTo() {
+    if (over || card.open) return;
+    const P = POINTS;
+    helping = true;
+    card.classList.remove('reading');
+    card.innerHTML = heading('How to play') + '<ol class="hide-steps">' +
+      '<li>You start inside the hide. Pick up the <b>binoculars</b> on the shelf to look out. Drag, or use the arrows, to look round.</li>' +
+      '<li>Tap a bird (or zoom in on it), get it in the circles, and press <b>Spot bird</b>. Zoomed in, a double tap puts the binoculars down.</li>' +
+      '<li><b>Name it</b> from four choices. Stuck? Go back inside for the <b>guidebook</b>, though naming without it scores more.</li>' +
+      '<li>Ten birds use this place today, and one <b>vagrant</b> that shouldn\'t be here, which turns up once. Name them all before the sun sets, in five minutes.</li></ol>' +
+      '<table class="hide-points"><caption class="note">Points</caption>' +
+      '<tr><td>A bird named first time</td><td>' + P.first + '</td></tr>' +
+      '<tr><td>…without the guidebook</td><td>+' + P.unaided + '</td></tr>' +
+      '<tr><td>Each wrong name</td><td>−' + P.wrong + '</td></tr>' +
+      '<tr><td>The vagrant (each wrong name costs ' + P.wrong * 2 + ')</td><td>' + P.vagrant + '</td></tr>' +
+      '<tr><td>All ten and the vagrant</td><td>+' + P.complete + '</td></tr>' +
+      '<tr><td>Each second left, once all ten are named</td><td>' + P.second + '</td></tr>' +
+      '<tr><td>Tea or a sandwich buys time, but costs points</td><td>−' + SNACKS.tea.cost + ' / −' + SNACKS.sandwich.cost + '</td></tr></table>' +
+      '<div class="hide-names"><button type="button" class="button primary" data-ok>' + (open ? 'Back to the hide' : 'Got it') + '</button></div>';
+    card.showModal();
+    card.onclick = e => { if (e.target.closest('[data-ok]')) card.close(); };
+    card.addEventListener('close', () => { helping = false; try { localStorage.setItem('lifelist.hide.howto', '1'); } catch (e) { /* no storage */ } }, { once: true });
+  }
+  $('#help').addEventListener('click', howTo);
+
   // ---------- The cards, on the hide's own paper ----------
   /** A card's heading: read out as words, drawn in the hide's lettering (dress() draws it). */
   const heading = t => '<h2 id="card-title" class="hide-letters" tabindex="-1" autofocus aria-label="' + esc(t) + '" data-words="' + esc(t.toUpperCase()) + '"></h2>';
@@ -461,10 +488,11 @@
     card.classList.remove('reading');
     if (!going) settle();
     const all = birdsFound() === day.birds.length, spare = all ? spareNow() : 0, first = day.birds.filter(b => found.has(b.id) && !found.get(b.id).wrong).length;
-    points += spare;
+    const complete = all && found.has(day.vagrant.id) ? POINTS.complete : 0;       // every bird of the day, the vagrant too
+    points += spare + complete;
     tally();
     const missed = day.birds.filter(b => !found.has(b.id)), v = day.vagrant;
-    card.innerHTML = heading(points + ' points') + '<p>' + esc(why) + ' You named ' + birdsFound() + ' of ' + day.birds.length + (first ? ', ' + first + ' first time' : '') + (spare ? ', with ' + spare + ' points for the time left' : '') + '.</p>' +
+    card.innerHTML = heading(points + ' points') + '<p>' + esc(why) + ' You named ' + birdsFound() + ' of ' + day.birds.length + (first ? ', ' + first + ' first time' : '') + (spare ? ', with ' + spare + ' points for the time left' : '') + '.</p>' + (complete ? '<p><b>Every bird of the day: +' + complete + ' points.</b></p>' : '') +
       '<div class="hide-row">' + day.birds.concat(v).map(b => '<img' + (found.has(b.id) ? '' : ' class="missed"') + ' src="' + small(b) + '" alt="' + esc(b.names[0]) + (found.has(b.id) ? '' : ', missed') + '" width="96" height="96">').join('') + '</div>' +
       (missed.length && missed.length < 10 ? '<p class="note">Missed: ' + missed.map(b => esc(b.names[0])).join(', ') + '.</p>' : '') +
       '<p class="note">' + (found.has(v.id) ? 'And you caught the vagrant, the ' + esc(v.names[0]) + '.' : 'The vagrant was the ' + esc(v.names[0]) + '.') + '</p>' +
@@ -506,5 +534,9 @@
     say(INSIDE);
     prop('glasses').focus({ preventScroll: true });
   }, { once: true });
+  // The first visit: how to play, before the shutter opens
+  let seen = null;
+  try { seen = localStorage.getItem('lifelist.hide.howto'); } catch (e) { seen = '1'; }
+  if (!seen && !asked.has('day')) howTo();                                                       // (not in tests that pick a day)
   requestAnimationFrame(t => { last = t; frame(t); });
 })();
