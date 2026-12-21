@@ -1,35 +1,37 @@
-// The Hide (docs/hide/), a test of one habitat: is each day fair, are its names and stickers real, and is it only linked as a test?
+// The Hide (docs/hide/), its habitats in turn: is each day fair, are its names and stickers real, and is it only linked as a test?
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const DOCS = path.join(__dirname, '..', 'docs'), read = f => fs.readFileSync(path.join(DOCS, f), 'utf8');
 const { birdVolume } = require('../docs/hide/models.js');
-const place = require('../docs/hide/wetland.js');
 const BIRDS = require('../docs/hide/birds.js');
-const POOL = BIRDS.filter(b => (b.habitats || []).includes(place.id)), STRAYS = BIRDS.filter(b => (b.strays || []).includes(place.id));
-const { WATCH, plan, whereIs, worth } = require('../docs/hide/day.js');
+const { WATCH, plan, whereIs, worth, straysOf, settles, habitatOn } = require('../docs/hide/day.js');
+const HABITATS = [require('../docs/hide/wetland.js'), require('../docs/hide/forest.js')];
+const poolOf = place => BIRDS.filter(b => (b.habitats || []).includes(place.id));
+// Each test below is run for every habitat
+const each = (name, fn) => HABITATS.forEach(place => test(place.id + ': ' + name, () => fn(place, poolOf(place), straysOf(place))));
 const DAYS = Array.from({ length: 60 }, (_, k) => new Date(Date.UTC(2026, 11, 1 + k)).toISOString().slice(0, 10));
 
-test('the same date gives everyone the same day, and another date another', () => {
+each('the same date gives everyone the same day, and another date another', place => {
   const steps = d => JSON.stringify(plan(d, place).visits);
   assert.equal(steps('2026-12-25'), steps('2026-12-25'));
   assert.notEqual(steps('2026-12-25'), steps('2026-12-26'));
 });
 
-test('coming back brings a different ten: the whole pool is dealt out before any bird is seen again, and each day has all sorts', () => {
-  const hands = Math.floor(POOL.length / 10), number = d => Date.parse(d + 'T00:00:00Z') / 864e5, rounds = {};
+each('coming back brings a different ten: the whole pool is dealt out before any bird is seen again, and each day has all sorts', (place, POOL) => {
+  const kinds = Math.min(6, new Set(POOL.map(b => b.where[0])).size), hands = Math.floor(POOL.length / 10), number = d => Date.parse(d + 'T00:00:00Z') / 864e5, rounds = {};
   for (const d of DAYS) {
     const birds = plan(d, place).birds;
     assert.equal(new Set(birds).size, 10, d);
-    assert.ok(new Set(birds.map(b => b.where[0])).size >= 6, d + ' has too few kinds of bird');
+    assert.ok(new Set(birds.map(b => b.where[0])).size >= kinds, d + ' has too few kinds of bird');
     (rounds[Math.floor(number(d) / hands)] = rounds[Math.floor(number(d) / hands)] || []).push(...birds.map(b => b.id));
   }
   for (const seen of Object.values(rounds)) assert.equal(new Set(seen).size, seen.length);
   assert.ok(new Set(DAYS.map(d => plan(d, place).birds.map(b => b.id).sort().join())).size > 50, 'the hands are shuffled, not the same few sets');
 });
 
-test('on each of 60 days every bird comes back several times, not always to the same spot, and there is always something to find', () => {
+each('on each of 60 days every bird comes back several times, not always to the same spot, and there is always something to find', place => {
   for (const d of DAYS) {
     const day = plan(d, place);
     for (const b of day.birds) {
@@ -43,7 +45,7 @@ test('on each of 60 days every bird comes back several times, not always to the 
   }
 });
 
-test('the vagrant comes once, for long enough, after the start and well before the end; and every one gets its day', () => {
+each('the vagrant comes once, for long enough, after the start and well before the end; and every one gets its day', (place, POOL, STRAYS) => {
   const seen = new Set();
   for (const d of DAYS) {
     const day = plan(d, place), visits = day.visits[day.vagrant.id];
@@ -55,7 +57,7 @@ test('the vagrant comes once, for long enough, after the start and well before t
   assert.equal(seen.size, STRAYS.length);
 });
 
-test('two birds never share a spot, and none jumps from place to place while it is in view', () => {
+each('two birds never share a spot, and none jumps from place to place while it is in view', place => {
   for (const d of DAYS.slice(0, 12)) {
     const day = plan(d, place), all = Object.values(day.visits).flat();
     all.forEach((v, i) => all.slice(i + 1).forEach(w => assert.ok(v.spot !== w.spot || v.to <= w.from || w.to <= v.from, d + ': ' + v.spot.id)));
@@ -67,7 +69,8 @@ test('two birds never share a spot, and none jumps from place to place while it 
   }
 });
 
-test('the three layouts take turns, and in each every spot can be looked round to, with real reeds to slip behind', () => {
+each('the three layouts take turns, and in each every spot can be looked round to, with real cover to slip behind', place => {
+  const cover = place.id === 'wetland' ? 'reeds' : 'fern';
   assert.equal(place.SCENES.length, 3);
   DAYS.slice(1).forEach((d, k) => assert.notEqual(plan(d, place).place, plan(DAYS[k], place).place));
   for (const c of place.SCENES) {
@@ -75,17 +78,18 @@ test('the three layouts take turns, and in each every spot can be looked round t
     assert.ok(fs.existsSync(path.join(DOCS, 'stickers', c.STAMP + '.webp')));
     for (const s of c.SPOTS) {
       if (s.kind !== 'air') assert.ok(Math.abs(s.x) + s.reach <= s.z * 0.98, c.scene + ': ' + s.id + ' is out of sight');
-      if (s.behind) assert.ok(c.PLANTS.some(p => p.kind === 'reeds' && p.x === s.behind[0] && p.z === s.behind[1]), c.scene + ': ' + s.id + ' has nothing to hide behind');
+      if (s.behind) assert.ok(c.PLANTS.some(p => p.kind === cover && p.x === s.behind[0] && p.z === s.behind[1]), c.scene + ': ' + s.id + ' has nothing to hide behind');
       if (['post', 'stem'].includes(s.kind)) assert.ok(c.PLANTS.some(p => p.kind === (s.kind === 'post' ? 'post' : 'reeds') && Math.abs(p.x - s.x) < 32 && Math.abs(p.z - s.z) < 5), c.scene + ': ' + s.id + ' is in mid-air');
+      if (s.kind === 'trunk') assert.ok(c.PLANTS.some(p => ['oak', 'pine', 'birch'].includes(p.kind) && Math.abs(p.x - s.x) < 30 && Math.abs(p.z - 3 - s.z) < 1), c.scene + ': ' + s.id + ' is on no tree');
       if (['mud', 'bank', 'water'].includes(s.kind)) assert.equal(c.ground(s.x, s.z)[1], s.kind === 'water', c.scene + ': ' + s.id);
     }
   }
 });
 
-test('each layout has a tree to perch in; ducks, waders and the like never use it, and it is not empty for long', () => {
+each('each layout has a tree to perch in; ducks, waders and the like never use it, and it is not empty for long', place => {
   const never = /Anseriformes|Podicipediformes|Phoenicopteriformes|Charadriiformes|Rallidae/;
   for (const b of BIRDS) if (b.perches) assert.ok(!never.test(b.family), b.id);
-  place.SCENES.forEach(c => assert.equal(c.SPOTS.filter(s => s.kind === 'tree').length, 4));
+  place.SCENES.forEach(c => { const n = c.SPOTS.filter(s => s.kind === 'tree').length; assert.ok(n >= 4 && n % 4 === 0, c.scene + ': ' + n); });           // four places on each tree
   const used = DAYS.map(d => Object.values(plan(d, place).visits).flat().filter(v => v.spot.kind === 'tree').length);
   assert.ok(Math.min(...used) >= 1, 'some day nobody perches');
 });
@@ -93,8 +97,11 @@ test('each layout has a tree to perch in; ducks, waders and the like never use i
 test('the birds and vagrants: names and families as AviList has them, four different choices each, a sticker, and a model', () => {
   const list = JSON.parse(read('data/avilist.json')), stickers = JSON.parse(read('data/stickers.json')), common = new Map(list.species.map(s => [s[1], s]));
   assert.equal(new Set(BIRDS.map(b => b.id)).size, BIRDS.length, 'each is there once');
-  assert.ok(POOL.length >= 30);
-  STRAYS.forEach(v => assert.ok(!(v.habitats || []).includes(place.id) && !POOL.some(b => b.names.includes(v.names[0])), v.id + ' would be no surprise here'));
+  for (const place of HABITATS) {
+    const POOL = poolOf(place);
+    assert.ok(POOL.length >= 30, place.id);
+    straysOf(place).forEach(v => assert.ok(!(v.habitats || []).includes(place.id) && !POOL.some(b => b.names.includes(v.names[0])) && settles(v, place).length, place.id + ': ' + v.id + ' would be no surprise here, or has nowhere to go'));
+  }
   for (const b of BIRDS) {
     assert.equal(new Set(b.names).size, 4);
     b.names.forEach(n => assert.ok(common.has(n), n + ' is in AviList'));
@@ -103,9 +110,19 @@ test('the birds and vagrants: names and families as AviList has them, four diffe
     assert.equal(b.family, list.orders[fam[2]] + '/' + fam[0]);
     assert.ok(!(stickers.none || []).includes(b.sci) && fs.existsSync(path.join(DOCS, 'stickers', b.sci.replace(' ', '_') + '.webp')), b.sci);
     for (const pose of [...(b.shape ? ['stand', 'feed'] : []), ...(b.perches ? ['perch'] : []), 'up', 'level', 'down']) assert.ok(birdVolume(b, pose).h > 0);
-    assert.ok(place.SCENES.every(c => c.SPOTS.some(s => b.where.includes(s.kind))), b.id + ' has somewhere to go');
+    for (const place of HABITATS.filter(h => (b.habitats || []).includes(h.id))) assert.ok(place.SCENES.every(c => c.SPOTS.some(s => b.where.includes(s.kind))), b.id + ' has somewhere to go');
   }
   assert.ok(read('hide/game.js').includes("'" + stickers.cdn + "stickers/'"), 'the stickers come from the same place as the app\'s');
+});
+
+test('the habitats take turns by the day, and most vagrants are birds of the other habitat', () => {
+  const ids = HABITATS.map(h => h.id), days = Array.from({ length: 6 }, (_, k) => habitatOn('2026-12-2' + k, HABITATS).habitat.id);
+  days.slice(1).forEach((h, k) => assert.notEqual(h, days[k]));
+  for (const place of HABITATS) {
+    const strays = straysOf(place), home = strays.filter(b => (b.habitats || []).some(h => h !== place.id && ids.includes(h)));
+    assert.ok(home.length >= strays.length / 2, place.id + ': ' + home.length + ' of ' + strays.length);
+  }
+  assert.ok(straysOf(HABITATS[1]).some(b => b.id === 'bittern') && straysOf(HABITATS[0]).some(b => b.id === 'crossbill'), 'a bittern can turn up in the forest, a crossbill at the wetland');
 });
 
 test('a wrong name costs points but a bird is always worth something, and the vagrant is worth the most', () => {
@@ -114,7 +131,7 @@ test('a wrong name costs points but a bird is always worth something, and the va
   assert.ok(worth(true, 0) > 200 && worth(true, 3) >= 100);
 });
 
-test('snacks: extra time costs points, the birds keep coming for all of it, and it can never earn more than it costs', () => {
+each('snacks: extra time costs points, the birds keep coming for all of it, and it can never earn more than it costs', place => {
   const { SNACKS, LONGEST } = require('../docs/hide/day.js');
   assert.equal(LONGEST, WATCH + Object.values(SNACKS).reduce((n, s) => n + s.seconds, 0));
   for (const s of Object.values(SNACKS)) assert.ok(s.cost > 0 && s.seconds > 0);
@@ -122,7 +139,7 @@ test('snacks: extra time costs points, the birds keep coming for all of it, and 
   assert.match(read('hide/game.js'), /Math\.max\(0, Math\.floor\(WATCH - clock\)\) \* POINTS\.second/, 'the points for time left leave out bought time');
 });
 
-test('the vagrant: still to come, here, then gone; and you are only asked to stay for it when it can still be seen', () => {
+each('the vagrant: still to come, here, then gone; and you are only asked to stay for it when it can still be seen', place => {
   const { vagrantAt, offer } = require('../docs/hide/day.js');
   for (const d of DAYS.slice(0, 30)) {
     const day = plan(d, place), v = day.visits[day.vagrant.id][0], seen = t => !!whereIs(day, day.vagrant, t);

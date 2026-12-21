@@ -43,7 +43,7 @@
   /** Puts the hide over `el`; `picture` draws a block model (view.js). Returns fit(cell), to draw it at a size of pixel;
    *  open(), which swings the shutter up; out() and back(), which lean out through the slot to the scene and come in again; use(),
    *  for when a snack's had; and `props`, where each thing on the shelf is. */
-  window.hideShutter = function (el, picture) {
+  window.hideShutter = function (el, picture, habitat) {
     el.setAttribute('role', 'img');
     el.setAttribute('aria-label', 'The inside of a wooden bird hide, its shutter closed. A guidebook, binoculars, a packed lunch and a flask are on the shelf, and a poster of birds is pinned to the wall');
     const flap = document.createElement('canvas'), still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -55,7 +55,7 @@
       const c = sheet(w, h, 3), pen = c.getContext('2d'), cols = Math.floor((w - 6) / 10), rows = Math.max(2, Math.floor((h - 8) / 10)), wide = (w - 6) / cols, tall = (h - 8) / rows;
       pen.fillStyle = 'rgb(' + INK + ')';
       pen.fillRect(Math.round(w * 0.28), 3, Math.round(w * 0.44), 2);                                                             // its title
-      const flock = HideBirds.filter(b => b.shape);
+      const flock = HideBirds.filter(b => b.shape && (b.habitats || []).includes(habitat));
       for (let k = 0; k < cols * rows; k++) {
         const bird = flock[k * 7 % flock.length], shot = size => picture('poster-' + bird.id, () => HideModels.birdVolume(bird, 'stand'), size, speck(k, 8) > 0.5 ? 1.2 : -1.2, 0, true);
         const first = extent(shot(0.3)), p = extent(shot(Math.min(0.5, 0.3 * Math.min((wide - 1) / first.w, (tall - 2) / first.h))));

@@ -106,7 +106,7 @@
       const k = F * look.zoom, far = Math.round(onScreen(0, 0, 1e6)[1]), u = F / 230;
       const hills = new Float32Array(W), trees = new Float32Array(W);
       for (let x = 0; x < W; x++) { const a = look.yaw + (x - W / 2) / k; hills[x] = far - hill(a) * u * look.zoom; trees[x] = far - copse(a) * u * look.zoom; }
-      const c1 = pack(168, 188, 182), c2 = pack(138, 164, 142), sky = SKY.map(c => pack(...c));
+      const [c1, c2] = (place.FAR || [[168, 188, 182], [138, 164, 142]]).map(c => pack(...c)), sky = SKY.map(c => pack(...c));
       for (let y = 0; y < H; y++) {
         const row = y * W, down = (y - H / 2) / look.zoom + look.pitch;      // in the eye's own pixels below the horizon
         if (down <= 0.5) {

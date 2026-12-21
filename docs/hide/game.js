@@ -1,10 +1,10 @@
 // The Hide, a test of one habitat: from inside the hide, pick up the binoculars to look out, spot a bird while it's in
 // the clear, and name it. Come back in for the guidebook, or a snack. Ten birds and a vagrant, five minutes, the same for everyone each day.
-// Nothing is sent or kept. For testing: ?day=2026-12-25 plays another day, ?at=200 starts
+// Nothing is sent or kept. For testing: ?day=2026-12-25 plays another day, ?place=forest a habitat, ?at=200 starts
 // that many seconds in, ?fps shows how smooth it is.
 (function () {
   'use strict';
-  const { WATCH, SNACKS, POINTS, plan, whereIs, worth, vagrantAt, offer } = HideDay, $ = s => document.querySelector(s);
+  const { WATCH, SNACKS, POINTS, plan, habitatOn, whereIs, worth, vagrantAt, offer } = HideDay, $ = s => document.querySelector(s);
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // The full-size stickers' home, as in ../data/stickers.json (a test keeps them the same)
   const CDN = 'https://cdn.jsdelivr.net/gh/alchaincyf/huashu-bird-sticker@3b42ef839501b93166e578075c4ea97adb4c4fa5/stickers/';
@@ -12,7 +12,9 @@
   const box = $('#view'), canvas = $('#scene'), pen = canvas.getContext('2d'), card = $('#card'), still = matchMedia('(prefers-reduced-motion: reduce)');
   const asked = new URLSearchParams(location.search), now = new Date(), two = n => String(n).padStart(2, '0');
   const today = /^\d{4}-\d\d-\d\d$/.test(asked.get('day') || '') ? asked.get('day') : now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate());
-  const day = plan(today, HideWetland), everyone = day.birds.concat(day.vagrant), view = createHideView(day.place, everyone), look = view.look;
+  // The habitats take turns by the day (?place=forest to choose one, for testing)
+  const HABITATS = [HideWetland, HideForest], picked = HABITATS.find(h => h.id === asked.get('place')), { habitat, turn } = picked ? { habitat: picked } : habitatOn(today, HABITATS);
+  const day = plan(today, habitat, turn), everyone = day.birds.concat(day.vagrant), view = createHideView(day.place, everyone), look = view.look;
 
   // `inside`: in the hide, with the scene beyond the slot; `until`: when the watch ends, later if you've had a snack; `pending`: the
   // bird you've spotted and not yet named, with its close-up
@@ -115,10 +117,10 @@
     if (up) { if (look.zoom === 1) look.zoom = 1.01; if (to) { look.yaw = to.yaw; look.pitch = to.pitch; } }
     $('#zoom-label').textContent = up ? 'Zoom out' : 'Zoom in';
     $('#zoom').classList.toggle('out', up);
-    if (!inside) say(up ? 'Get a bird in the corners, then press Spot bird.' : HINT);
+    if (!inside) say(up ? 'Get a bird in the corners, then press Spot bird. Double tap to put the binoculars down.' : HINT);
   }
   const HINT = 'Look along the slot. Tap a bird, or point at it and zoom in, to raise your binoculars to it.';
-  let from = null, push = 0;
+  let from = null, push = 0, tapped = null;
   const keys = new Set();
   canvas.addEventListener('pointerdown', e => {
     if (!playing()) return;
@@ -144,7 +146,11 @@
     from = null; held = 0;
     if (!tap) return;
     const r = canvas.getBoundingClientRect(), x = (e.clientX - r.left) / cell, y = (e.clientY - r.top) / cell;
-    if (glasses) spot(x, y); else raise(true, view.aim(x, y));
+    // Zoomed in, a second tap soon after the first, in about the same place, puts the binoculars down (the first tap, if it found
+    // no bird, has only said so; if it found one, the card is open and this tap never reaches the view)
+    const again = glasses && tapped && e.timeStamp - tapped.t < 350 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 40;
+    tapped = glasses && !again ? { t: e.timeStamp, x: e.clientX, y: e.clientY } : null;
+    if (again) raise(false); else if (glasses) spot(x, y); else raise(true, view.aim(x, y));
   };
   canvas.addEventListener('pointerup', letGo);
   canvas.addEventListener('pointercancel', letGo);
@@ -366,7 +372,7 @@
       if (b.dataset.name === bird.names[0]) { named(bird, tries.wrong.size, tries.read); return; }
       tries.wrong.add(b.dataset.name);
       b.disabled = true;
-      card.querySelector('.note').textContent = 'Not that one. ' + bird.clue;
+      card.querySelector('.note').textContent = 'Not that one. ' + clue(bird);
       card.querySelector('[data-name]:not([disabled])').focus();
     };
   }
@@ -422,6 +428,8 @@
     big.onload = () => { img.src = big.src; };
     big.src = CDN + bird.family + '/' + file(bird);
   }
+  // (a vagrant from another of the habitats says where it should have been)
+  const clue = b => b.clue + (isVagrant(b) && b.habitats ? ' It belongs in ' + HABITATS.find(h => b.habitats.includes(h.id)).HOME + '.' : '');
   const isVagrant = b => b === day.vagrant, birdsFound = () => day.birds.filter(b => found.has(b.id)).length;
   function tally() {
     $('#found').textContent = birdsFound() + ' of ' + day.birds.length;
@@ -438,7 +446,7 @@
     tally();
     const all = birdsFound() === day.birds.length, caught = found.has(day.vagrant.id), done = all && (caught || state === 'gone');
     card.innerHTML = '<img class="sticker-big" src="' + small(bird) + '" alt="" width="96" height="96"><h2 id="card-title">' + esc(name) + '</h2><p><i>' + esc(bird.sci) + '</i></p><p>' +
-      (isVagrant(bird) ? '<b>A vagrant!</b> ' : '') + esc(bird.clue) + '</p><p><b>+' + got + ' points</b>' + (wrong || read ? '' : ', with ' + POINTS.unaided + ' for not needing the guidebook') + '</p>' + (all && !caught ? '<p class="note hide-offer">' + offer(state, spareNow()) + '</p>' : '') +
+      (isVagrant(bird) ? '<b>A vagrant!</b> ' : '') + esc(clue(bird)) + '</p><p><b>+' + got + ' points</b>' + (wrong || read ? '' : ', with ' + POINTS.unaided + ' for not needing the guidebook') + '</p>' + (all && !caught ? '<p class="note hide-offer">' + offer(state, spareNow()) + '</p>' : '') +
       '<div class="hide-names">' + (all ? '<button type="button" class="button primary" data-done>Finish</button>' : '') + (done ? '' : '<button type="button" class="button' + (all ? '' : ' primary') + '" data-on>' + (all ? 'Keep looking' : 'Keep watching') + '</button>') + '</div>';
     sharpen(card.querySelector('.sticker-big'), bird);
     card.querySelector('.button').focus();
@@ -483,12 +491,12 @@
   tell();
   tally();
   HideBook.stamp(day.place.STAMP);
-  hide = hideShutter($('#shutter'), view.picture);
+  hide = hideShutter($('#shutter'), view.picture, day.place.id);
   fit();
   new ResizeObserver(fit).observe(box);
   raise(false);
   settle();
-  say('Ten birds use this wetland today, and one that shouldn\'t be here. You have until the sun sets, in five minutes.');
+  say('Ten birds use this ' + habitat.name.toLowerCase() + ' today, and one that shouldn\'t be here. You have until the sun sets, in five minutes.');
   $('#open').addEventListener('click', async () => {
     $('#open').remove();
     while (!view.prepare(12) || (ready.some(i => !i.complete) && performance.now() < 6000)) await new Promise(requestAnimationFrame);                    // (anything not drawn yet)

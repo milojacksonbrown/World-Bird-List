@@ -112,6 +112,12 @@
     ],
   });
 
-  root.HideWetland = { name: 'Wetland', id: 'wetland', SCENES: [reedbed, lake, channel] };
+  root.HideWetland = {
+    name: 'Wetland', id: 'wetland', HOME: 'a wetland', SCENES: [reedbed, lake, channel],
+    // Where a visitor from another habitat would settle, for each kind of spot it uses at home
+    LIKE: { floor: ['mud', 'bank'], bush: ['stem'], stump: ['post'] },
+    // ...and those that wouldn't surprise anyone here
+    ORDINARY: ['robin', 'wren', 'blackbird', 'bluetit', 'longtailed', 'goldcrest', 'pheasant', 'woodcock', 'bullfinch', 'redstart', 'eurasianjay', 'chickadee', 'tawnyowl', 'goshawk'],
+  };
   if (typeof module === 'object') module.exports = root.HideWetland;
 })(typeof window === 'object' ? window : globalThis, typeof HideModels === 'object' ? HideModels : require('./models.js'));

@@ -19,7 +19,7 @@
   /** One visit: where, from when to when, how it comes and goes, and its wandering: [time, x] at each turn. */
   function visit(bird, spot, from, to, roll) {
     const v = { spot, from, to, side: roll() < 0.5 ? -1 : 1, away: roll() < 0.5 ? -1 : 1, steps: [] };
-    const covered = spot.cover !== undefined;
+    const covered = spot.cover !== undefined && (!spot.low || bird.shape === 'songbird' || bird.shape === 'kingfisher');         // (a fern hides a robin, not a turkey)
     v.enter = covered && roll() < 0.5 ? 'cover' : 'fly';
     v.leave = covered && roll() < 0.5 ? 'cover' : 'fly';
     let x = v.enter === 'cover' ? spot.cover : spot.x + (roll() * 2 - 1) * spot.reach, t = v.enter === 'fly' ? from + FLY : from;
@@ -39,24 +39,39 @@
 
   const dayNumber = date => Math.round(Date.parse(date + 'T00:00:00Z') / 864e5);
   const shuffled = (list, roll) => list.map(b => [roll(), b]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-  /** The ten birds a place has on a date: its whole pool, shuffled and dealt out like cards, so none comes back until every hand
+  const poolOf = place => BIRDS.filter(b => (b.habitats || []).includes(place.id));
+  /** The kinds of spot a bird would use in a place: its own, or the nearest thing to them if it's a long way from home. */
+  function settles(bird, place) {
+    const here = new Set(place.SCENES[0].SPOTS.map(s => s.kind));
+    return bird.where.flatMap(k => (here.has(k) ? [k] : (place.LIKE || {})[k] || []));
+  }
+  /** The birds that could be a place's vagrant: those of the other habitats, if they'd find somewhere to settle, would be a
+   *  surprise there, and aren't one of the wrong names it already uses. */
+  function straysOf(place) {
+    const said = new Set(poolOf(place).flatMap(b => b.names));
+    return BIRDS.filter(b => ((b.strays || []).includes(place.id) || b.habitats && !b.habitats.includes(place.id) && !(place.ORDINARY || []).includes(b.id)) && !said.has(b.names[0]) && settles(b, place).length);
+  }
+  /** Which habitat a date is for: they take turns. `turn` counts that habitat's own days. */
+  const habitatOn = (date, habitats) => ({ habitat: habitats[dayNumber(date) % habitats.length], turn: Math.floor(dayNumber(date) / habitats.length) });
+  /** The ten birds a place has on one of its turns: its whole pool, shuffled and dealt out like cards, so none comes back until every hand
    *  has been played; then shuffled again. Dealt by the kind of spot they use, so each day has some of every sort. */
-  function deal(date, place) {
-    const pool = BIRDS.filter(b => (b.habitats || []).includes(place.id)), hands = Math.floor(pool.length / 10), number = dayNumber(date);
+  function deal(number, place) {
+    const pool = poolOf(place), hands = Math.floor(pool.length / 10);
     const cards = shuffled(pool, dice('the hide deals ' + place.id + ' ' + Math.floor(number / hands))).slice(0, hands * 10).sort((a, b) => (a.where[0] < b.where[0] ? -1 : a.where[0] > b.where[0] ? 1 : 0));
     return cards.filter((_, k) => k % hands === number % hands);
   }
   /** The whole day in a habitat: { date, place (which of its layouts, taking turns), birds, vagrant, visits: { a bird's id: its visits } } */
-  function plan(date, habitat) {
-    const place = habitat.SCENES[dayNumber(date) % habitat.SCENES.length];
-    const roll = dice('the hide ' + place.name + ' ' + date), birds = deal(date, place), strays = BIRDS.filter(b => (b.strays || []).includes(place.id)), vagrant = strays[Math.floor(roll() * strays.length)], visits = {}, taken = [];
+  function plan(date, habitat, turn = dayNumber(date)) {
+    const place = habitat.SCENES[turn % habitat.SCENES.length], strays = straysOf(habitat);
+    const roll = dice('the hide ' + place.name + ' ' + date), birds = deal(turn, place),
+      vagrant = shuffled(strays, dice('the hide strays ' + place.id + ' ' + Math.floor(turn / strays.length)))[turn % strays.length], visits = {}, taken = [];
     const free = (bird, from, to) => {
       const empty = place.SPOTS.filter(s => !taken.some(k => k.spot === s && k.from < to + 1 && k.to > from - 1));
-      const up = bird.perches && roll() < bird.perches ? empty.filter(s => s.kind === 'tree') : [], open = up.length ? up : empty.filter(s => bird.where.includes(s.kind));
+      const where = settles(bird, habitat), up = bird.perches && roll() < bird.perches ? empty.filter(s => s.kind === 'tree') : [], open = up.length ? up : empty.filter(s => where.includes(s.kind));
       return open[Math.floor(roll() * open.length)];
     };
     const add = (bird, from) => {
-      const stay = 3 + bird.stay[0] + roll() * (bird.stay[1] - bird.stay[0]), spot = free(bird, from, from + stay + 2);
+      const [least, most] = bird === vagrant ? [24, 28] : bird.stay, stay = 3 + least + roll() * (most - least), spot = free(bird, from, from + stay + 2);
       if (!spot) return null;
       const v = visit(bird, spot, from, from + stay, roll);
       taken.push(v);
@@ -79,6 +94,7 @@
     if (!s.coverZ || s.cover === undefined) return s.z;
     return s.z + (s.coverZ - s.z) * Math.min(1, Math.max(0, 1 - Math.abs(x - s.cover) / Math.max(20, Math.abs(s.x - s.cover) - s.reach + 12)));
   }
+  const DUCK = 0.7;                                      // seconds to duck down into a fern, or come up out of one
   const ease = p => p * p * (3 - 2 * p);
   /** Where a bird is at a moment: { x, y, z, yaw, pose, spot }, or null while it's away (or under the water). */
   function whereIs(day, bird, t) {
@@ -94,9 +110,17 @@
     const last = v.steps.filter(k => k.t <= t).pop() || v.steps[0], gone = v.leave === 'fly' ? v.to - FLY : v.to;
     const p = last.took ? Math.min(1, Math.max(0, (t - last.t) / last.took)) : 1, x = last.x + (last.nx - last.x) * p, moving = p < 1;
     if (v.leave === 'fly' && t >= gone) { const end = v.steps[v.steps.length - 1].nx; return Object.assign(air(1 - (t - gone) / FLY, v.away, end), { yaw: -v.away * Math.PI / 2 }); }
-    const heading = last.nx === last.x ? v.away : Math.sign(last.nx - last.x);
+    const heading = s.face || (last.nx === last.x ? v.away : Math.sign(last.nx - last.x));
     const at = { x, y: height, z: depth(s, x), yaw: -heading * Math.PI / 2 * (moving ? 1 : 0.8), pose: s.kind === 'tree' ? 'perch' : 'stand', spot: s, flying: false };
     if (s.kind === 'air') return Object.assign(at, { y: height + Math.sin(t * 0.7) * 16, pose: Math.floor(t / 2.6) % 3 ? 'up' : flap, flying: true });
+    if (s.kind === 'trunk') {                              // hopping up the trunk and back down, stopping to peck
+      const from = v.from + FLY, p = Math.min(1, Math.max(0, (t - from) / Math.max(1, gone - from)));
+      return Object.assign(at, { yaw: -heading * Math.PI / 2, y: height + Math.round(Math.min(p, 1 - p) * 12) * 2, pose: t % 4.5 > 3 && Math.floor(t * 6) % 2 ? 'feed' : 'stand' });
+    }
+    if (s.low) {                                           // in low cover, it ducks down into it as it gets there, and comes up out of it
+      const out = v.enter === 'cover' ? 1 - (t - v.from) / DUCK : 0, back = v.leave === 'cover' ? 1 - (gone - t) / DUCK : 0;
+      if (Math.max(out, back) > 0) at.sink = Math.min(1, Math.max(out, back));
+    }
     if (!moving && last.feed && t > last.t + last.took + 0.6) {
       if (bird.dives) {                                    // under it goes, and up again before it moves on
         const next = v.steps[v.steps.indexOf(last) + 1], up = next ? next.t : gone;
@@ -122,6 +146,6 @@
   }
   const worth = (vagrant, wrong, read) => (vagrant ? Math.max(POINTS.vagrant - wrong * POINTS.wrong * 2, 100) : Math.max(POINTS.first - wrong * POINTS.wrong, POINTS.least)) + (wrong || read ? 0 : POINTS.unaided);
 
-  root.HideDay = { vagrantAt, offer, WATCH, LONGEST, SNACKS, POINTS, plan, whereIs, worth, dice };
+  root.HideDay = { habitatOn, straysOf, settles, vagrantAt, offer, WATCH, LONGEST, SNACKS, POINTS, plan, whereIs, worth, dice };
   if (typeof module === 'object') module.exports = root.HideDay;
 })(typeof window === 'object' ? window : globalThis, typeof HideBirds === 'object' ? HideBirds : require('./birds.js'));

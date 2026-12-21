@@ -77,7 +77,7 @@
       const v = P.createVolume(11, 20, 17);
       egg(v, 5, 6, 5.5, 3.6, 4.2, 5.4, (x, y, z) => (y > 6 ? tint(c.front, x, y, z) : tint(c.back, x, y, z)));
       v.fillBox(4, 0, 0, 6, 3, 2, c.tail || c.back);
-      egg(v, 5, 8.5, 12, 3.6, 4, 3.4, (x, y, z) => (z < 10.5 && y > (c.collar ? 3 : 9) ? c.throat : c.head));
+      egg(v, 5, 8.5, 12, 3.6, 4, 3.4, (x, y, z) => (z < 10.5 && y > (c.collar ? 3 : 9) ? c.throat : tint(c.head, x, y, z)));
       if (c.crest) for (let k = 0; k < 5; k++) v.fillBox(4, 4 + k, 14, 6, 4 + k, 16 - (k & 1), c.crest);
       v.fillBox(1, 7, 11, 1, 10, 11, c.cheek || c.front).fillBox(9, 7, 11, 9, 10, 11, c.cheek || c.front);
       v.fillBox(5, 12, 11, 5, 18, 11, c.bill).fillBox(5, 12, 12, 5, 15, 12, c.bill);
@@ -87,9 +87,9 @@
     songbird(c, feed) {
       const T = c.tail, v = P.createVolume(11, T + 26, 22), y0 = T + 5, dip = feed ? 3 : 0;
       v.fillBox(4, y0, 0, 4, y0, 3, c.legs).fillBox(6, y0, 0, 6, y0, 3, c.legs);
-      egg(v, 5, y0, 7, 3.6, 5.2, 3.9, (x, y, z) => (z > 7 && Math.abs(x - 5) > 1 && c.wing && y < y0 + 2 ? c.wing(x, y - y0, z) : z > 7.5 ? c.back : c.belly));
-      for (let k = 0; k < T; k++) v.fillBox(4, y0 - 4 - k, 6 - (k >> 3), 6, y0 - 4 - k, 7 - (k >> 3), c.tailColour(k));
-      egg(v, 5, y0 + 5, 12 - dip, 3, 3.2, 3, (x, y, z) => (z < 10.6 - dip && y > y0 + 4 ? c.throat : c.head));
+      egg(v, 5, y0, 7, 3.6, 5.2, 3.9, (x, y, z) => (z > 7 && Math.abs(x - 5) > 1 && c.wing && y < y0 + 2 ? c.wing(x, y - y0, z) : z > 7.5 ? tint(c.back, x, y, z) : tint(c.belly, x, y, z)));
+      for (let k = 0; k < T; k++) { const back = c.cocked ? 4 + (k >> 2) : 4 + k, up = c.cocked ? 8 + k : 6 - (k >> 3); v.fillBox(4, y0 - back, up, 6, y0 - back, up + 1, c.tailColour(k)); }       // (`cocked`: held straight up)
+      egg(v, 5, y0 + 5, 12 - dip, 3, 3.2, 3, (x, y, z) => (z < 10.6 - dip && y > y0 + 4 ? c.throat : tint(c.head, x, y, z + dip)));
       for (let k = 0; k < c.bill; k++) v.set(5, y0 + 8 + k, 12 - dip - Math.round(k * k * (c.curve || 0)), c.billColour);
       if (c.moustache) v.fillBox(2, y0 + 6, 8 - dip, 2, y0 + 7, 12 - dip, c.moustache).fillBox(8, y0 + 6, 8 - dip, 8, y0 + 7, 12 - dip, c.moustache);
       if (c.crest) for (let k = 0; k < 6; k++) v.fillBox(5, y0 + 5 - k, 14 - dip, 5, y0 + 5 - k, 19 - dip - (k >> 1), c.crest).set(5, y0 + 5 - k, 19 - dip - (k >> 1), c.plainCrest ? c.crest : EYE);
@@ -127,6 +127,51 @@
       for (let k = 0; k < 6; k++) v.fillBox(5, 13 + k, 15, 7, 13 + k, 19 - (k * 2 >> 2), k < 2 ? c.billBase : k === 2 ? [240, 208, 90] : c.bill);
       return v.set(2, 11, 18, EYE).set(10, 11, 18, EYE).set(3, 12, 18, EYE).set(9, 12, 18, EYE);
     },
+    /** An owl on a branch: a big round head on an upright body, its face a dish round two large eyes. */
+    owl(c) {
+      const v = P.createVolume(17, 18, 29);
+      v.fillBox(5, 9, 0, 6, 12, 1, [200, 180, 130]).fillBox(10, 9, 0, 11, 12, 1, [200, 180, 130]).fillBox(6, 2, 0, 10, 4, 5, (typeof c.back === 'function' ? c.back(8, 3, 3) : c.back));
+      egg(v, 8, 8, 9, 5.6, 5, 9, (x, y, z) => (y > 9 && Math.abs(x - 8) < 4.6 ? tint(c.belly, x, y, z) : tint(c.back, x, y, z)));
+      egg(v, 8, 9, 20, 6, 5.4, 5.4, (x, y, z) => (y > 11 ? (Math.hypot(Math.abs(x - 8) - 2.6, z - 20) < 3.4 ? c.face : tint(c.back, x, y, z)) : tint(c.back, x, y, z)));
+      if (c.bow) v.fillBox(5, 13, 15, 7, 14, 16, c.bow).fillBox(9, 13, 15, 11, 14, 16, c.bow);
+      if (c.tufts) for (const x of [3, 12]) v.fillBox(x, 9, 24, x + 1, 10, 28, c.tufts);
+      for (const x of [5, 10]) { v.fillBox(x, 14, 20, x + 1, 14, c.small ? 20 : 21, c.eyes); if (c.eyes[0] > 100) v.set(x + (x > 8 ? 0 : 1), 14, 20, EYE); }
+      for (const x of [2, 14]) v.fillBox(x, 12, 20, x, 12, 21, c.eyes);
+      return v.fillBox(8, 14, 17, 8, 15, 19, c.bill);
+    },
+    /** A bird that climbs: upright against a trunk in front of it, propped on its tail (unless it's `short`). `feed`: pecking. */
+    climber(c, feed) {
+      const v = P.createVolume(11, 26, 27), dip = feed ? 3 : 0;
+      if (!c.short) for (let k = 0; k < 8; k++) v.fillBox(4, 4 + (k >> 2), 7 - k, 6, 5 + (k >> 2), 7 - k, c.tail);
+      else v.fillBox(4, 4, 2, 6, 5, 4, c.tail);
+      egg(v, 5, 6, 10, 3.6, 3.8, 6.4, (x, y, z) => (y > 7 ? tint(c.belly, x, y, z) : tint(c.back, x, y, z)));
+      v.fillBox(3, 9, 6, 3, 11, 6, [110, 104, 96]).fillBox(7, 9, 7, 7, 11, 7, [110, 104, 96]);
+      egg(v, 5, 7 + dip, 18, 2.9, 3.4, 3, (x, y, z) => tint(c.head, x, y - dip, z));
+      if (c.crest) for (let k = 0; k < 5; k++) v.fillBox(5, 7 + dip - k, 20, 5, 7 + dip - k, 23 - (k > 2 ? 1 : 0), c.crest);
+      for (let k = 0; k < c.bill; k++) v.set(5, 10 + dip + k, 18, c.billColour);
+      v.fillBox(5, 10 + dip, 17, 5, 11 + dip, 17, c.billColour);
+      return v.set(2, 9 + dip, 19, EYE).set(8, 9 + dip, 19, EYE);
+    },
+    /** A bird of the forest floor: plump on strong legs, with a long tail, a fan (`fan`: its colour from the middle, 0, to the
+     *  edge, 1), or a lyre. Feeding, it pecks at the ground. */
+    gamebird(c, feed) {
+      const L = c.leg, T = c.tail, y0 = T + 9, v = P.createVolume(35, T + 34, L + 34), m = 17;
+      v.fillBox(m - 2, y0, 0, m - 2, y0, L, c.legs).fillBox(m + 2, y0 + 1, 0, m + 2, y0 + 1, L, c.legs);
+      egg(v, m, y0, L + 5, 5, 9, 5.2, (x, y, z) => (z > L + 4 ? tint(c.back, x, y, z - L) : tint(c.belly, x, y, z - L)));
+      for (let k = 0; k < T; k++) v.fillBox(m - 1, y0 - 8 - k, L + 6 - (k >> 3), m + 1, y0 - 8 - k, L + 7 - (k >> 3), c.tailColour(k));
+      if (c.fan) for (let x = -15; x <= 15; x++) for (let z = 0; z <= 16; z++) { const r = Math.hypot(x, z) / 16; if (r <= 1 && r > 0.15) v.fillBox(m + x, y0 - 8 - (r > 0.6 ? 1 : 0), L + 5 + z, m + x, y0 - 8, L + 5 + z, c.fan(r)); }
+      if (c.lyre) for (let k = 0; k < 22; k++) {                                                                               // two broad outer feathers that curl at the ends, and lace between
+        const z = L + 6 + k, w = 3 + Math.sin(k / 21 * Math.PI * 0.8) * 9 + (k > 17 ? (k - 17) * 1.2 : 0);
+        for (const s of [-1, 1]) { v.fillBox(m + Math.round(s * w) - (s < 0 ? 1 : 0), y0 - 8 - (k >> 2), z, m + Math.round(s * w) + (s > 0 ? 1 : 0), y0 - 7 - (k >> 2), z, k % 5 === 0 ? [120, 74, 52] : [206, 170, 136]); }
+        for (let x = -8; x <= 8; x += 2) if (Math.abs(x) < w - 1 && (x + k) % 3) v.set(m + x, y0 - 8 - (k >> 2), z, [222, 220, 216]);
+      }
+      const hy = feed ? y0 + 14 : y0 + 9, hz = feed ? 4 : L + 16;
+      for (let k = 0; k <= 9; k++) { const p = k / 9; egg(v, m, y0 + 6 + (hy - y0 - 6) * p, L + 7 + (hz - L - 7) * p, 2.4 - p * 0.7, 2.4 - p * 0.6, 1.8, (x, y, z) => (k < 3 ? tint(c.neck, x, y, z - L) : k < 5 ? c.collar : tint(c.neck, x, y, z - L))); }
+      egg(v, m, hy + 1, hz + 1, 2.3, 3, 2.3, (x, y, z) => (Math.abs(x - m) > 1 && y > hy && (c.brow ? z > hz + 1.6 : z < hz + 2.4) ? c.cheek : c.head));
+      if (c.crest) for (let k = 0; k < 6; k++) v.fillBox(m - 1, Math.round(hy) - 1 - k, Math.round(hz) + 3 - (k >> 1), m + 1, Math.round(hy) - k, Math.round(hz) + 3 - (k >> 1), c.crest);
+      if (c.wattle) v.fillBox(m, Math.round(hy) + 3, Math.round(hz) - 3, m, Math.round(hy) + 4, Math.round(hz) - 1, c.wattle);
+      return v.fillBox(m, Math.round(hy) + 4, Math.round(hz) + 1, m, Math.round(hy) + 5, Math.round(hz) + 1, c.billColour).set(m - 2, Math.round(hy) + 2, Math.round(hz) + 2, EYE).set(m + 2, Math.round(hy) + 2, Math.round(hz) + 2, EYE);
+    },
   };
 
   /** The bird on the wing: `beat` is how high its wings are, from 1 (up) to -1 (down). */
@@ -153,6 +198,36 @@
 
   // ---------- Plants, and what else birds hide behind ----------
   const PERCHES = [[-27, 52], [-12, 69], [13, 76], [28, 60]];                                             // across from the trunk, and how high, in the tree's own blocks
+  const tones = (three, seed) => (x, y, z) => { const s = speck(x * 3 + z, y * 5 + seed); return s > 0.7 ? three[0] : s > 0.3 ? three[1] : three[2]; };
+  function trunk(seed, r, high, bark) {
+    const wide = r * 2 + 13, m = wide >> 1, v = P.createVolume(wide, wide, high);
+    for (let z = 0; z < high; z++) for (let y = 0; y < wide; y++) for (let x = 0; x < wide; x++) {
+      const a = Math.atan2(y - m, x - m), root = Math.max(0, 9 - z) * (0.25 + 0.35 * Math.max(0, Math.cos(a * 4 + seed))), d = Math.hypot(x - m, y - m), R = r + root + Math.sin(a * 5 + seed) * 0.5 - z / high;
+      if (d <= R && d > R - 3) v.set(x, y, z, bark(x, y, z));
+    }
+    return v;
+  }
+  function crown(seed, three) {
+    const v = P.createVolume(59, 41, 62).fillCylinder(29, 20, 0, 26, 2.6, [104, 80, 56]), leaf = tones(three, seed);
+    for (let k = 0; k < 8; k++) egg(v, 14 + speck(k, seed) * 30, 13 + speck(seed, k) * 14, 22 + speck(k, seed + 3) * 24, 9 + speck(k, 5) * 5, 9, 9 + speck(k, 6) * 5, leaf);
+    return egg(v, 29, 20, 40, 17, 14, 16, leaf);
+  }
+  function shrub(seed, three, berry) {
+    const v = P.createVolume(46, 26, 32), leaf = tones(three, seed);
+    for (let k = 0; k < 7; k++) egg(v, 9 + speck(k, seed) * 27, 9 + speck(seed, k) * 8, 6 + speck(k, 3) * 10, 8, 7, 7 + speck(k, 6) * 3, leaf);
+    egg(v, 22, 13, 17, 12, 9, 12, leaf);
+    for (let k = 0; k < 26; k++) { const x = 6 + Math.floor(speck(k, seed + 2) * 34), z = 5 + Math.floor(speck(seed + 2, k) * 20); for (let y = 0; y < 13; y++) if (v.get ? v.get(x, y, z) : false) { v.set(x, y, z, berry); break; } }
+    return v;
+  }
+  function leafy(seed, three) {
+    const v = COVER.snag(seed, 118), leaf = tones(three, seed), foot = 37;
+    // The trunk carries on up into the crown, with two boughs, clear of the limbs birds sit on
+    const bark = (x, y, z) => (speck(x + y * 3, z) > 0.6 ? [124, 104, 84] : [102, 84, 68]);
+    for (let z = 60; z < 104; z++) egg(v, foot + Math.sin(z / 15 + seed) * 2 * Math.min(1, z / 70), 12, z, 2.4, 2.4, 1, bark);
+    for (const side of [-1, 1]) for (let k = 0; k <= 30; k++) egg(v, foot + side * k * 0.6, 12, 80 + k * 0.6, 1.4, 1.4, 1.4, bark);
+    for (let k = 0; k < 9; k++) egg(v, foot - 24 + speck(k, seed) * 48, 12, 92 + speck(seed, k) * 14, 11, 9, 9, leaf);
+    return egg(v, foot, 12, 101, 24, 11, 14, leaf);
+  }
   const COVER = {
     /** A clump of reeds: thin stems of different heights, some with brown seed heads. */
     reeds(seed) {
@@ -184,8 +259,8 @@
       return egg(v, 29, 20, 40, 17, 14, 16, leaf);
     },
     /** An old, mostly bare tree, for perching in: its limbs end level at PERCHES, with a few leaves between. */
-    snag(seed) {
-      const v = P.createVolume(75, 25, 82), bark = (x, y, z) => (speck(x + y * 3, z) > 0.6 ? [124, 104, 84] : speck(z, x) > 0.85 ? [146, 128, 106] : [102, 84, 68]), foot = 37;
+    snag(seed, high = 82) {
+      const v = P.createVolume(75, 25, high), bark = (x, y, z) => (speck(x + y * 3, z) > 0.6 ? [124, 104, 84] : speck(z, x) > 0.85 ? [146, 128, 106] : [102, 84, 68]), foot = 37;
       for (let z = 0; z < 70; z++) egg(v, foot + Math.sin(z / 15 + seed) * 2 * (z / 70), 12, z, 3.6 - z / 30, 3.4 - z / 30, 1, bark);
       PERCHES.forEach(([dx, h], n) => {                    // out and up from the trunk, then level where a bird sits
         const from = h - 6 - Math.abs(dx) * 0.55, end = dx + Math.sign(dx) * 7;
@@ -222,6 +297,50 @@
       for (let k = 0; k < 9; k++) v.set(38 + k, 7 - (k >> 1), 11 + k, [112, 92, 72]).set(39 + k, 7 - (k >> 1), 11 + k, [98, 80, 62]);
       return v;
     },
+    // ---------- The forest's ----------
+    /** The foot of a great tree, going up out of sight. Oak, pine and birch differ in their bark. */
+    oak(seed) { return trunk(seed, 9, 176, (x, y, z) => (speck((x + y) >> 1, z >> 3) > 0.62 ? [78, 66, 52] : speck(x, z + seed) > 0.8 ? [128, 134, 84] : [116, 98, 76])); },
+    pine(seed) { return trunk(seed, 7, 176, (x, y, z) => (speck((x * 2 + y) >> 2, z >> 2) > 0.55 ? [110, 66, 46] : z > 50 ? [196, 120, 74] : [152, 96, 66])); },
+    birch(seed) { return trunk(seed, 5, 176, (x, y, z) => (z < 7 ? [84, 76, 70] : speck((x + y) >> 2, z >> 1) > 0.84 ? [66, 62, 60] : speck(x, z) > 0.8 ? [212, 206, 196] : [234, 230, 222])); },
+    /** A fir: tiers of dark needles down to the ground. */
+    fir(seed) {
+      const v = P.createVolume(47, 47, 84).fillCylinder(23, 23, 0, 12, 2.6, [98, 70, 50]);
+      for (let z = 7; z < 83; z++) { const tier = (z - 7) % 13, r = (1 - (z - 7) / 78) * 21 * (1 - tier / 26) + 1; for (let y = -23; y <= 23; y++) for (let x = -23; x <= 23; x++) { const d = Math.hypot(x, y); if (d < r + speck(x + seed, y) * 1.6 && d > r - 6) { const s = speck(x * 3 + z, y * 5 + seed); v.set(23 + x, 23 + y, z, tier < 2 ? [44, 74, 56] : s > 0.72 ? [104, 138, 92] : s > 0.3 ? [72, 110, 76] : [56, 90, 66]); } } }
+      return v;
+    },
+    /** Broad crowns for the distance: green, or gold. */
+    beech(seed) { return crown(seed, [[132, 166, 84], [98, 140, 66], [74, 112, 56]]); },
+    gold(seed) { return crown(seed, [[244, 200, 88], [224, 164, 58], [190, 124, 48]]); },
+    /** A bush, with berries. */
+    bush(seed) { return shrub(seed, [[124, 158, 84], [92, 130, 68], [70, 104, 58]], [206, 58, 52]); },
+    goldbush(seed) { return shrub(seed, [[236, 188, 84], [208, 146, 60], [170, 108, 50]], [178, 50, 46]); },
+    /** Ferns, arching out from the middle. */
+    fern(seed) {
+      const v = P.createVolume(40, 24, 24), tones = [[116, 154, 72], [92, 132, 62], [140, 170, 86]];
+      for (let k = 0; k < 18; k++) {
+        const a = speck(k, seed) * 6.283, long = 11 + speck(seed, k) * 7, q = tones[k % 3];
+        for (let n = 0; n < 22; n++) { const p = n / 21, r = p * long, x = 19.5 + Math.cos(a) * r, y = 11.5 + Math.sin(a) * r * 0.55, z = Math.sin(p * 2.3) * (13 + speck(k, 5) * 8), w = Math.round(Math.sin(p * 3) * 2); for (let s = -w; s <= w; s++) v.set(Math.round(x - Math.sin(a) * s), Math.round(y + Math.cos(a) * s * 0.55), Math.max(0, Math.round(z - Math.abs(s) * 0.5)), s ? q : [70, 100, 52]); }
+      }
+      return v;
+    },
+    /** A sawn stump, its rings showing, with moss on one side. */
+    stump(seed) {
+      const v = P.createVolume(21, 21, 17);
+      for (let z = 0; z < 16; z++) for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) { const d = Math.hypot(x - 10, y - 10), r = 6.4 + Math.max(0, 4 - z) * 0.8 + speck(Math.round(Math.atan2(y - 10, x - 10) * 2), seed) * 1.2; if (d <= r) v.set(x, y, z, z === 15 ? (Math.round(d) % 2 ? [206, 168, 116] : [178, 138, 90]) : x < 7 && speck(y, z) > 0.4 ? [110, 134, 70] : speck(x + y, z >> 2) > 0.6 ? [84, 66, 50] : [112, 88, 66]); }
+      return v;
+    },
+    /** A fallen trunk, mossy on top. */
+    log(seed) {
+      const v = P.createVolume(76, 18, 17);
+      for (let x = 2; x < 74; x++) for (let y = 0; y < 18; y++) for (let z = 0; z < 17; z++) { const d = Math.hypot(y - 8.5, z - 6.5); if (d <= 6.6 + Math.sin(x / 9 + seed) * 0.5) v.set(x, y, z, x < 3 || x > 72 ? (Math.round(d) % 2 ? [206, 168, 116] : [178, 138, 90]) : z > 9 && speck(x, y + seed) > 0.25 ? [118, 142, 74] : speck(x >> 2, y + z) > 0.6 ? [84, 66, 50] : [108, 86, 64]); }
+      return v.fillBox(54, 7, 12, 56, 9, 16, [96, 76, 58]);
+    },
+    /** Bluebells, or toadstools. */
+    bluebells(seed) { const v = P.createVolume(40, 18, 10); for (let k = 0; k < 80; k++) { const x = 2 + Math.floor(speck(k, seed) * 36), y = 1 + Math.floor(speck(seed, k) * 16), h = 4 + Math.floor(speck(k, 2) * 4); v.fillBox(x, y, 0, x, y, h - 1, [104, 146, 78]).fillBox(x, y, h - 1, Math.min(39, x + (k & 1)), y, h, k % 3 ? [112, 116, 206] : [146, 138, 224]); } return v; },
+    toadstools(seed) { const v = P.createVolume(24, 14, 9); for (let k = 0; k < 6; k++) { const x = 4 + Math.floor(speck(k, seed) * 16), y = 3 + Math.floor(speck(seed, k) * 8), h = 2 + Math.floor(speck(k, 3) * 4); v.fillBox(x, y, 0, x, y, h, [238, 230, 214]); egg(v, x, y, h + 1, 2.4, 2.4, 1.5, (a, b) => (speck(a, b + k) > 0.8 ? [250, 244, 232] : [206, 54, 42])); } return v; },
+    /** The tree to perch in, in leaf: the same limbs as the wetland's, under a full crown. */
+    perch(seed) { return leafy(seed, [[140, 168, 92], [106, 144, 74], [80, 116, 60]]); },
+    goldperch(seed) { return leafy(seed, [[244, 200, 88], [224, 164, 58], [190, 124, 48]]); },
   };
   const coverVolume = (kind, seed) => COVER[kind](seed).build({ normals: true, name: kind });
 
