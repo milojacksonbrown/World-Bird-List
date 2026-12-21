@@ -111,7 +111,7 @@
     const p = last.took ? Math.min(1, Math.max(0, (t - last.t) / last.took)) : 1, x = last.x + (last.nx - last.x) * p, moving = p < 1;
     if (v.leave === 'fly' && t >= gone) { const end = v.steps[v.steps.length - 1].nx; return Object.assign(air(1 - (t - gone) / FLY, v.away, end), { yaw: -v.away * Math.PI / 2 }); }
     const heading = s.face || (last.nx === last.x ? v.away : Math.sign(last.nx - last.x));
-    const at = { x, y: height, z: depth(s, x), yaw: -heading * Math.PI / 2 * (moving ? 1 : 0.8), pose: s.kind === 'tree' ? 'perch' : 'stand', spot: s, flying: false };
+    const at = { x, y: height, z: depth(s, x), yaw: -heading * Math.PI / 2 * (moving ? 1 : 0.8), pose: s.kind === 'tree' || !bird.shape ? 'perch' : 'stand', spot: s, flying: false };     // (a parrot or an owl always perches)
     if (s.kind === 'air') return Object.assign(at, { y: height + Math.sin(t * 0.7) * 16, pose: Math.floor(t / 2.6) % 3 ? 'up' : flap, flying: true });
     if (s.kind === 'trunk') {                              // hopping up the trunk and back down, stopping to peck
       const from = v.from + FLY, p = Math.min(1, Math.max(0, (t - from) / Math.max(1, gone - from)));
@@ -127,7 +127,7 @@
         at.sink = Math.min(1, Math.max(0, Math.min(t - last.t - last.took - 0.6, up - t) / DIVE));
         return at.sink < 1 ? at : null;
       }
-      if (bird.shape !== 'kingfisher' && bird.shape !== 'auk') at.pose = 'feed'; }
+      if (bird.shape && bird.shape !== 'kingfisher' && bird.shape !== 'auk') at.pose = 'feed'; }
     if (!moving && s.kind === 'stem') at.y += Math.sin(t * 2) * 0.8;                                        // the stem sways
     return at;
   }

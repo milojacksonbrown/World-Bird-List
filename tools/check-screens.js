@@ -2305,6 +2305,23 @@ function choose(asked) {
     await page.context().close();
   });
 
+  part('The Hide, in the jungle', {}, async () => {
+    // The third habitat, on a phone: its own words, birds about as you look out, a parrot drawn perched wherever it is, nothing broken
+    page = await openPage(browser, base, 375, 812, { at: '/hide/?day=2026-12-22&place=jungle&at=60', ready: () => !!document.querySelector('#open') });
+    const said = await page.textContent('#say');
+    await page.click('#open');
+    await page.waitForSelector('#shelf:not([hidden])', { timeout: 20000 });
+    await page.click('[data-prop=glasses]');
+    await page.waitForSelector('#back:not([hidden])', { timeout: 5000 });
+    await page.waitForTimeout(1500);
+    const about = await page.evaluate(() => hideNow().birds.filter(b => b.part > 0.4).length);
+    await page.screenshot({ path: path.join(SHOTS, '375-hide-jungle.png') });
+    check('The Hide in the jungle: it says so, and birds are about as you look out', /this jungle/.test(said) && about >= 1, JSON.stringify({ said, about }));
+    await a11y(page, 'The Hide, in the jungle');
+    check('The Hide in the jungle: no errors, and nothing scrolls sideways', page.errors.length === 0 && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), page.errors.slice(0, 2).join(' | '));
+    await page.context().close();
+  });
+
   part('The Hide (the test page)', {}, async () => {
     // Its own page, linked from Test yourself while friends try it. Played with real drags and taps on a phone: from inside the hide, look out, raise the
     // binoculars at a bird, spot it and name it, one of them wrongly first. Then its last seconds, on a computer
@@ -2395,7 +2412,7 @@ function choose(asked) {
     // A whole day of every bird in the pool (three or four days deal them all), in each habitat with all of it in view: a bird comes and goes only out of sight (behind reeds or ferns, under water, far off)
     const blinks = await page.evaluate(() => {
       const bad = [];
-      for (const [habitat, date] of [HideWetland, HideForest].flatMap(h => ['2026-12-21', '2026-12-22', '2026-12-23', ...(h === HideForest ? ['2026-12-24'] : [])].map(d => [h, d]))) {
+      for (const [habitat, date] of [HideWetland, HideForest, HideJungle].flatMap(h => ['2026-12-21', '2026-12-22', '2026-12-23', ...(h === HideWetland ? [] : ['2026-12-24'])].map(d => [h, d]))) {
       const day = HideDay.plan(date, habitat), all = day.birds.concat(day.vagrant), view = createHideView(day.place, all), is = (b, t) => HideDay.whereIs(day, b, t);
       view.resize(760, 226);
       for (const bird of all) for (let t = 0.05, was = !!is(bird, 0); t < 298; t += 0.05) {
@@ -2414,7 +2431,7 @@ function choose(asked) {
     const blocked = await page.evaluate(() => {
       const who = { water: 'woodduck', mud: 'puffin', bank: 'hoopoe', shallow: 'egret', edge: 'bittern', post: 'malachite', stem: 'reedling', tree: 'littlebee',
         trunk: 'nuthatch', bush: 'goldcrest', stump: 'wren', floor: 'robin' }, bad = [];
-      for (const place of [...HideWetland.SCENES, ...HideForest.SCENES]) {
+      for (const place of [...HideWetland.SCENES, ...HideForest.SCENES, ...HideJungle.SCENES]) {
         const view = createHideView(place, []);
         view.resize(760, 226);
         for (const spot of place.SPOTS.filter(s => who[s.kind])) {
@@ -2432,7 +2449,7 @@ function choose(asked) {
       return bad;
     });
     check('The Hide: a bird can be clearly seen at every spot of every layout', blocked.length === 0, blocked.join(', '));
-    check('The Hide: no bird appears or vanishes in plain view, over whole days in the wetland and the forest', blinks.length === 0, blinks.length + ': ' + blinks.slice(0, 4).join('; '));
+    check('The Hide: no bird appears or vanishes in plain view, over whole days in every habitat', blinks.length === 0, blinks.length + ': ' + blinks.slice(0, 4).join('; '));
     check('The Hide: a bird can be spotted through binoculars and named; a wrong name gives a clue and costs points, and doing without the guidebook earns some', named.length === 2 && /Not that one/.test(wrongSaid) && score === '200 points', named.join(', ') + '; ' + wrongSaid + '; ' + score);
     check('The Hide: the shutter is down until you open it', shut);
     check('The Hide: a thing on the shelf shows its tag only when pointed at', tags);

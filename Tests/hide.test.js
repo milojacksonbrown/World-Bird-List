@@ -7,7 +7,7 @@ const DOCS = path.join(__dirname, '..', 'docs'), read = f => fs.readFileSync(pat
 const { birdVolume } = require('../docs/hide/models.js');
 const BIRDS = require('../docs/hide/birds.js');
 const { WATCH, plan, whereIs, worth, straysOf, settles, habitatOn } = require('../docs/hide/day.js');
-const HABITATS = [require('../docs/hide/wetland.js'), require('../docs/hide/forest.js')];
+const HABITATS = [require('../docs/hide/wetland.js'), require('../docs/hide/forest.js'), require('../docs/hide/jungle.js')];
 const poolOf = place => BIRDS.filter(b => (b.habitats || []).includes(place.id));
 // Each test below is run for every habitat
 const each = (name, fn) => HABITATS.forEach(place => test(place.id + ': ' + name, () => fn(place, poolOf(place), straysOf(place))));
@@ -46,8 +46,9 @@ each('on each of 60 days every bird comes back several times, not always to the 
 });
 
 each('the vagrant comes once, for long enough, after the start and well before the end; and every one gets its day', (place, POOL, STRAYS) => {
-  const seen = new Set();
-  for (const d of DAYS) {
+  // (vagrants are dealt like the birds, a whole round of them in turn: twice that many days always holds one whole round)
+  const seen = new Set(), days = Array.from({ length: Math.max(60, STRAYS.length * 2) }, (_, k) => new Date(Date.UTC(2026, 11, 1 + k)).toISOString().slice(0, 10));
+  for (const d of days) {
     const day = plan(d, place), visits = day.visits[day.vagrant.id];
     seen.add(day.vagrant.id);
     assert.equal(visits.length, 1, d);
@@ -70,7 +71,7 @@ each('two birds never share a spot, and none jumps from place to place while it 
 });
 
 each('the three layouts take turns, and in each every spot can be looked round to, with real cover to slip behind', place => {
-  const cover = place.id === 'wetland' ? 'reeds' : 'fern';
+  const cover = { wetland: 'reeds', forest: 'fern', jungle: 'bigleaf' }[place.id];
   assert.equal(place.SCENES.length, 3);
   DAYS.slice(1).forEach((d, k) => assert.notEqual(plan(d, place).place, plan(DAYS[k], place).place));
   for (const c of place.SCENES) {
@@ -80,7 +81,7 @@ each('the three layouts take turns, and in each every spot can be looked round t
       if (s.kind !== 'air') assert.ok(Math.abs(s.x) + s.reach <= s.z * 0.98, c.scene + ': ' + s.id + ' is out of sight');
       if (s.behind) assert.ok(c.PLANTS.some(p => p.kind === cover && p.x === s.behind[0] && p.z === s.behind[1]), c.scene + ': ' + s.id + ' has nothing to hide behind');
       if (['post', 'stem'].includes(s.kind)) assert.ok(c.PLANTS.some(p => p.kind === (s.kind === 'post' ? 'post' : 'reeds') && Math.abs(p.x - s.x) < 32 && Math.abs(p.z - s.z) < 5), c.scene + ': ' + s.id + ' is in mid-air');
-      if (s.kind === 'trunk') assert.ok(c.PLANTS.some(p => ['oak', 'pine', 'birch'].includes(p.kind) && Math.abs(p.x - s.x) < 30 && Math.abs(p.z - 3 - s.z) < 1), c.scene + ': ' + s.id + ' is on no tree');
+      if (s.kind === 'trunk') assert.ok(c.PLANTS.some(p => ['oak', 'pine', 'birch', 'kapok'].includes(p.kind) && Math.abs(p.x - s.x) < 30 && Math.abs(p.z - 3 - s.z) < 1), c.scene + ': ' + s.id + ' is on no tree');
       if (['mud', 'bank', 'water'].includes(s.kind)) assert.equal(c.ground(s.x, s.z)[1], s.kind === 'water', c.scene + ': ' + s.id);
     }
   }

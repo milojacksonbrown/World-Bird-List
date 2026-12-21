@@ -107,6 +107,32 @@
       v.fillBox(7, 19, 20, 7, 20, 21, c.billColour).set(7, 21, 20, c.billColour).set(7, 21, 19, BLACK);
       return v.set(4, 17, 21, EYE).set(10, 17, 21, EYE);
     },
+    /** A parrot on a branch: upright and stocky, with a big head, a hooked bill and a tail that hangs straight down (`tail` long,
+     *  for a macaw). `face`: a bare patch round the eye. */
+    parrot(c) {
+      const T = c.tail, lift = Math.max(0, Math.round(T * 0.75) - 5), v = P.createVolume(13, 20, lift + 26);
+      v.fillBox(4, 12, lift, 4, 13, lift + 2, c.legs).fillBox(8, 12, lift, 8, 13, lift + 2, c.legs);
+      for (let k = 0; k < T; k++) v.fillBox(5 + (k > T * 0.7 ? 1 : 0), 7 - (k >> 3), Math.max(0, lift + 5 - Math.round(k * 0.78)), 7 - (k > T * 0.7 ? 1 : 0), 8 - (k >> 3), Math.max(0, lift + 5 - Math.round(k * 0.78)), c.tailColour(k / Math.max(1, T - 1)));
+      egg(v, 6, 10, lift + 9, 4, 4, 6, (x, y, z) => (Math.abs(x - 6) > 2.4 && y < 12 ? tint(c.wing, x, y, z - lift) : y > 10 ? tint(c.belly, x, y, z - lift) : tint(c.back, x, y, z - lift)));
+      egg(v, 6, 11.5, lift + 17, 3.4, 3.6, 3.4, (x, y, z) => (c.face && y > 12 && Math.abs(x - 6) > 1.4 && z > lift + 15.6 && z < lift + 18.6 ? c.face : tint(c.head, x, y, z - lift)));
+      v.fillBox(5, 15, lift + 15, 7, 16, lift + 18, c.bill).fillBox(6, 17, lift + 14, 6, 17, lift + 17, c.bill).set(6, 16, lift + 14, c.bill);
+      return v.set(3, 13, lift + 18, EYE).set(9, 13, lift + 18, EYE);
+    },
+    /** A toucan or hornbill on a branch: a long, deep bill as big as its head (`bill` long; `billColour(k)`, from the face, 0, to
+     *  the tip, 1), a short tail, and for a hornbill a `casque` on top of the bill. */
+    bigbill(c) {
+      const B = c.bill, T = c.tail || 6, v = P.createVolume(13, B + 22, 30);
+      v.fillBox(4, 10, 0, 4, 11, 3, c.legs).fillBox(8, 10, 0, 8, 11, 3, c.legs);
+      for (let k = 0; k < T; k++) v.fillBox(5, 6 - (k >> 1), Math.max(0, 7 - k), 7, 7 - (k >> 1), Math.max(0, 8 - k), c.tailColour);
+      egg(v, 6, 9, 10, 4, 4.4, 6.4, (x, y, z) => (Math.abs(x - 6) > 2.6 && y < 11 ? tint(c.wing, x, y, z) : y > 9 ? tint(c.belly, x, y, z) : tint(c.back, x, y, z)));
+      egg(v, 6, 11, 18, 3.2, 3.4, 3.2, (x, y, z) => (c.face && y > 11 && Math.abs(x - 6) > 1.4 && z > 17 && z < 20 ? c.face : tint(c.head, x, y, z)));
+      for (let k = 0; k < B; k++) {
+        const p = k / Math.max(1, B - 1), top = 20 - Math.round(p * 1.6), low = Math.round(15 + p * 3.4 + p * p * 0.6), w = p < 0.5 ? 1 : 0;
+        v.fillBox(6 - w, 14 + k, Math.min(low, top), 6 + w, 14 + k, top, c.billColour(p));
+        if (c.casque && p < 0.65) v.fillBox(6 - w, 14 + k, top + 1, 6 + w, 14 + k, top + 3 - Math.round(p * 3), tint(c.casque, p));
+      }
+      return v.set(3, 12, 19, EYE).set(9, 12, 19, EYE);
+    },
     /** An anhinga on a perch: upright, its wings held out to dry. */
     drying(c) {
       const v = P.createVolume(43, 26, 34);
@@ -338,6 +364,60 @@
     /** Bluebells, or toadstools. */
     bluebells(seed) { const v = P.createVolume(40, 18, 10); for (let k = 0; k < 80; k++) { const x = 2 + Math.floor(speck(k, seed) * 36), y = 1 + Math.floor(speck(seed, k) * 16), h = 4 + Math.floor(speck(k, 2) * 4); v.fillBox(x, y, 0, x, y, h - 1, [104, 146, 78]).fillBox(x, y, h - 1, Math.min(39, x + (k & 1)), y, h, k % 3 ? [112, 116, 206] : [146, 138, 224]); } return v; },
     toadstools(seed) { const v = P.createVolume(24, 14, 9); for (let k = 0; k < 6; k++) { const x = 4 + Math.floor(speck(k, seed) * 16), y = 3 + Math.floor(speck(seed, k) * 8), h = 2 + Math.floor(speck(k, 3) * 4); v.fillBox(x, y, 0, x, y, h, [238, 230, 214]); egg(v, x, y, h + 1, 2.4, 2.4, 1.5, (a, b) => (speck(a, b + k) > 0.8 ? [250, 244, 232] : [206, 54, 42])); } return v; },
+    // ---------- The jungle's ----------
+    /** A rainforest giant: pale bark, and buttress roots like fins running out across the ground. */
+    kapok(seed) {
+      const r = 8, high = 176, wide = r * 2 + 25, m = wide >> 1, v = P.createVolume(wide, wide, high);
+      const bark = (x, y, z) => (speck((x + y) >> 1, z >> 2) > 0.7 ? [150, 146, 128] : speck(x, z + seed) > 0.86 ? [120, 140, 90] : [190, 184, 166]);
+      for (let z = 0; z < high; z++) for (let y = 0; y < wide; y++) for (let x = 0; x < wide; x++) {
+        const d = Math.hypot(x - m, y - m), a = Math.atan2(y - m, x - m), R = r + Math.sin(a * 5 + seed) * 0.6 - z / high;
+        if (d <= R && d > R - 3) { v.set(x, y, z, bark(x, y, z)); continue; }
+        if (z < 18) for (let f = 0; f < 5; f++) {                        // five fins, highest at the trunk, running out to nothing
+          const fa = f * 1.2566 + seed, along = (x - m) * Math.cos(fa) + (y - m) * Math.sin(fa), off = Math.abs(-(x - m) * Math.sin(fa) + (y - m) * Math.cos(fa));
+          if (off < 1.2 && along > r - 2 && along < r + 11 && z < 18 * (1 - (along - r + 2) / 13)) v.set(x, y, z, bark(x, y, z));
+        }
+      }
+      return v;
+    },
+    /** A palm: a slim ringed trunk, leaning a little, and a crown of drooping fronds. */
+    palm(seed) {
+      const v = P.createVolume(61, 61, 112), lean = (speck(seed, 2) - 0.5) * 0.25, top = 96;
+      for (let z = 0; z < top; z++) egg(v, 30 + z * lean, 30, z, 2.2, 2.2, 1, z % 6 === 0 ? [120, 104, 80] : [150, 132, 100]);
+      const cx = 30 + top * lean;
+      for (let k = 0; k < 11; k++) {
+        const a = k / 11 * 6.283 + speck(k, seed), long = 20 + speck(seed, k) * 8, q = k % 2 ? [70, 130, 60] : [96, 150, 70];
+        for (let n = 0; n < 30; n++) { const p = n / 29, r = p * long, x = cx + Math.cos(a) * r, y = 30 + Math.sin(a) * r, z = top + 4 + Math.sin(p * 2) * 7 - p * p * 16, w = Math.round(Math.sin(p * 3) * 2.4);
+          for (let s2 = -w; s2 <= w; s2++) v.set(Math.round(x - Math.sin(a) * s2), Math.round(y + Math.cos(a) * s2), Math.round(z - Math.abs(s2) * 0.6), q); }
+      }
+      return v;
+    },
+    /** Big broad leaves, as solid as an umbrella: a bird on the floor can slip right behind them. */
+    bigleaf(seed) {
+      const v = P.createVolume(44, 24, 34);
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8 - 0.5) * 2.6 + (speck(k, seed) - 0.5) * 0.4, tall = 18 + speck(seed, k) * 12, cx = 22 + Math.sin(a) * tall * 0.55, cz = tall, q = k % 2 ? [56, 120, 60] : [74, 146, 70];
+        for (let z = 0; z < cz - 6; z++) v.set(Math.round(22 + Math.sin(a) * z * 0.5), 12, z, [90, 140, 70]);          // its stalk
+        egg(v, cx, 12 + (k % 3 - 1) * 3, cz, 7, 2, 8, (x, y, z) => (Math.abs(x - cx) < 0.6 ? [140, 190, 110] : q));
+      }
+      return v;
+    },
+    /** A heliconia: tall paddle leaves and hanging red and yellow flowers, for small birds to sit in. */
+    heliconia(seed) {
+      const v = shrub(seed, [[96, 160, 80], [70, 136, 64], [54, 110, 56]], [226, 50, 40]);
+      for (let k = 0; k < 5; k++) { const x = 8 + Math.floor(speck(k, seed + 7) * 30), z = 14 + Math.floor(speck(seed + 7, k) * 12);
+        for (let n = 0; n < 6; n++) v.fillBox(x + (n % 2), 6, z - n * 2, x + (n % 2) + 1, 7, z - n * 2, n % 2 ? [250, 210, 50] : [226, 50, 40]); }
+      return v;
+    },
+    /** Rainforest crowns for the distance. */
+    canopy(seed) { return crown(seed, [[84, 150, 74], [56, 120, 60], [40, 92, 50]]); },
+    /** The tree to perch in, in the rainforest: dark glossy leaves, and lianas hanging from it. */
+    jungleperch(seed) {
+      const v = leafy(seed, [[96, 156, 76], [62, 124, 60], [44, 96, 50]]);
+      for (let k = 0; k < 7; k++) { const x = 8 + Math.floor(speck(k, seed + 3) * 58), long = 20 + Math.floor(speck(seed + 3, k) * 40);
+        if (PERCHES.some(([dx]) => Math.abs(37 + dx - x) < 6)) continue;                     // (never in front of where a bird sits)
+        for (let z = 0; z < long; z++) v.set(x + Math.round(Math.sin(z / 9 + k) * 1.2), 11 + (k % 3), 96 - z, z % 5 ? [90, 110, 60] : [70, 140, 60]); }
+      return v;
+    },
     /** The tree to perch in, in leaf: the same limbs as the wetland's, under a full crown. */
     perch(seed) { return leafy(seed, [[140, 168, 92], [106, 144, 74], [80, 116, 60]]); },
     goldperch(seed) { return leafy(seed, [[244, 200, 88], [224, 164, 58], [190, 124, 48]]); },
