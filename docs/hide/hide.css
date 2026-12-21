@@ -1,0 +1,128 @@
+/* The Hide, a test of one habitat. The colours, text sizes and corners are the site's own (../styles.css). */
+.hide-page { margin: 0; min-height: 100dvh; padding: 0; }
+.hide-main { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 1080px; height: 100dvh; min-height: 560px; margin: 0 auto;
+  padding: max(8px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }
+.hide-head { display: flex; align-items: baseline; gap: 12px; }
+.hide-head h1 { margin: 0; font: 600 var(--text-h2) / 1.3 var(--serif); color: var(--green); }
+.hide-head p { margin: 0; }
+.hide-count { flex: 1; font-size: var(--text-small); color: var(--ink-soft); }
+.hide-count span + span::before { content: "· "; }
+/* A sun-and-moon dial, with the seconds in figures for the last half minute */
+.hide-clock { display: flex; align-self: center; align-items: center; gap: 8px; height: 40px; font: 600 var(--text-h2) / 1 var(--serif); font-variant-numeric: tabular-nums; color: var(--rust); }
+.hide-clock canvas { display: block; width: 72px; height: 40px; image-rendering: pixelated; }
+
+/* The slot, in its wooden frame */
+.hide-view { position: relative; flex: 1 1 0; min-height: 240px; max-height: 125vw; overflow: hidden; border: 8px solid var(--notes-bark); border-radius: var(--radius-card); background: var(--sea); }
+.hide-view canvas { position: absolute; top: 0; left: 0; image-rendering: pixelated; touch-action: none; cursor: grab; }
+.hide-view canvas:active { cursor: grabbing; }
+.hide-view canvas:focus-visible { outline: 3px solid var(--focus); outline-offset: -4px; }
+
+/* The inside of the hide, over the scene until its shutter is up; then you lean in, and it's gone (shutter.js) */
+.hide-shutter { position: absolute; inset: 0; overflow: hidden; }
+.hide-view .hide-layer.glides { image-rendering: auto; will-change: translate; }
+.hide-view .hide-layer { cursor: default; pointer-events: none; }
+/* The things on the shelf are buttons, each with a paper tag that shows when it's pointed at, reached with the keyboard, or
+   (a snack, on a touch screen) tapped once */
+.hide-shelf { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.hide-prop { position: absolute; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; transform: translateX(-50%); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.hide-view .hide-prop canvas { top: auto; bottom: 0; visibility: hidden; cursor: inherit; }
+.hide-prop:focus-visible canvas, .hide-prop.picked canvas { visibility: visible; }
+@media (hover: hover) { .hide-prop:hover canvas { visibility: visible; } }
+.hide-prop:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-small); }
+.hide-prop[aria-disabled] { cursor: default; }
+.hide-view .hide-back { position: absolute; top: 8px; left: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.hide-view .hide-back[hidden] { display: none; }
+.hide-back svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.hide-controls.idle, .hide-keys.idle { visibility: hidden; }
+.hide-open { position: absolute; z-index: 3; left: 50%; bottom: 24px; transform: translateX(-50%); }
+.hide-meter { position: absolute; bottom: 8px; left: 8px; margin: 0; padding: 4px 8px; border-radius: var(--radius-small); background: var(--card); font-size: var(--text-tiny); }
+
+.hide-say { min-height: 40px; display: flex; align-items: center; justify-content: center; margin: 0; font-size: var(--text-small); line-height: 1.4; text-align: center; }
+.hide-controls { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.hide-controls .button { height: 52px; margin: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.hide-controls #left, .hide-controls #right { flex: none; width: 52px; padding: 0; }
+.hide-controls #zoom, .hide-controls #spot { flex: 1 1 0; max-width: 200px; min-width: 0; padding: 0 8px; white-space: nowrap; }
+.hide-controls #zoom.out .plus { display: none; }
+.hide-controls svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Keys, for a mouse or trackpad: not on a touch screen */
+.hide-keys { display: none; margin: 0; text-align: center; font-size: var(--text-tiny); color: var(--ink-soft); }
+.hide-keys kbd { padding: 0 4px; border: 1px solid var(--rule); border-radius: var(--radius-small); background: var(--card); font: inherit; }
+@media (hover: hover) and (pointer: fine) { .hide-keys { display: block; } }
+#finish { margin: 0 auto; }
+
+.hide-birds { display: grid; grid-template-columns: repeat(11, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.hide-birds li { display: flex; align-items: center; justify-content: center; height: 52px; min-width: 0; border: 1px dashed var(--rule); border-radius: var(--radius-small); color: var(--ink-soft); font-size: var(--text-small); }
+.hide-birds li.found { border-style: solid; background: var(--card); }
+.hide-birds li.vagrant { border-color: var(--rust); color: var(--rust); }
+.hide-birds img { width: 100%; max-width: 48px; height: auto; max-height: 48px; object-fit: contain; }
+@media (max-width: 640px) { .hide-birds { grid-template-columns: repeat(6, 1fr); } .hide-birds li { height: 44px; } .hide-birds img { max-width: 40px; max-height: 40px; } }
+
+.hide-card { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 32px 28px 28px; border: 0; border-radius: 0; background: none; background-size: 100% 100%; image-rendering: pixelated; color: var(--ink); text-align: center; filter: drop-shadow(0 6px 0 rgba(30, 18, 8, 0.35)); }
+.hide-card .note { color: #59422c; }
+.hide-card.reading { filter: none; }        /* (its cover swings out past the card, which a filter would trap) */
+.hide-card img { image-rendering: auto; }
+.hide-letters canvas { display: block; margin: 4px auto 12px; image-rendering: pixelated; }
+/* Buttons in the hide: chunky, with a pixel's worth of corner missing */
+.hide-card .button, .hide-view .button { --edge: #5a3c26; margin: 3px; border: 0; border-radius: 0; background: #f2e6c6; color: #3b2718; box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge), inset 0 -4px 0 #d3b985; }
+.hide-card .button:hover:not(:disabled), .hide-view .button:hover { background: #fbf3dc; }
+.hide-card .button:active:not(:disabled), .hide-view .button:active { box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge), inset 0 4px 0 #d3b985; }
+.hide-card .button.primary, .hide-view .button.primary { --edge: #12301f; background: #2f6b4c; color: #fffaf0; box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge), inset 0 -4px 0 #1f4b35; }
+.hide-card .button.primary:hover, .hide-view .button.primary:hover { background: #38795a; }
+.hide-card .button:focus-visible, .hide-view .button:focus-visible { outline: 3px solid var(--focus); outline-offset: 5px; }
+.hide-card .button:disabled { background: #e2d1a6; color: #6b543c; opacity: 1; }
+.hide-card::backdrop { background: color-mix(in srgb, var(--ink) 45%, transparent); }
+.hide-card h2 { margin: 0 0 8px; font: 600 var(--text-h2) / 1.3 var(--serif); color: var(--green); }
+.hide-card h2:focus { outline: none; }   /* focused only so a screen reader starts there */
+.hide-card p { margin: 8px 0; font-size: var(--text-body); line-height: 1.5; }
+.hide-card .hide-close { display: block; width: 200px; height: 200px; margin: 0 auto 12px; border: 8px solid #2c1f16; border-radius: 50%; image-rendering: pixelated; }
+.hide-card .sticker-big { display: block; width: 200px; height: 200px; margin: 0 auto; object-fit: contain; animation: hide-pop 0.35s ease-out; }
+.hide-names { display: grid; gap: 10px; margin: 16px 0 0; }
+.hide-names .button { width: auto; min-height: 44px; }
+.hide-key { display: none; margin-right: 8px; color: inherit; font-weight: 400; }
+@media (hover: hover) and (pointer: fine) { .hide-key { display: inline; } }
+.hide-names .button:disabled { cursor: default; text-decoration: line-through; }
+.hide-names[hidden], .hide-guide[hidden] { display: none; }
+.hide-book { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.hide-book svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+/* The guidebook: a ring binder (book.js draws its paper and its cover). Today's birds are shapes, the one in front of you
+   large and in colour. One page on a phone, two on a computer */
+.hide-card.reading { padding: 0; background: none; box-shadow: none; }
+.hide-card.reading .hide-close { width: 104px; height: 104px; margin: 0 auto 8px; }
+.hide-guide { position: relative; display: flex; flex-direction: column; padding: 24px 20px 24px 32px; }
+.hide-guide { background-color: var(--paper); }
+.hide-guide, .hide-page-left, .hide-page-right { background-size: 100% 100%; image-rendering: pixelated; }
+.hide-page-left { display: contents; }
+.hide-guide .button { order: 1; width: auto; min-height: 44px; margin: 15px 3px 3px; }
+.hide-guide p { margin: 0 0 8px; }
+.hide-cover { position: fixed; z-index: 2; max-width: none; image-rendering: pixelated; pointer-events: none; }
+.hide-guide ul { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.hide-guide li { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; min-width: 0; }
+.hide-guide li.now { grid-area: span 2 / span 2; }
+.hide-guide img { width: 88%; height: 88%; object-fit: contain; image-rendering: auto; }
+.hide-guide .unknown img { filter: brightness(0) sepia(1); opacity: 0.72; }
+/* The vagrant: not in the book */
+.hide-guide li.mystery { font: 600 var(--text-h2) / 1 var(--serif); color: var(--ink); }
+.hide-guide li.mystery.now { font-size: var(--text-display); }
+@media (min-width: 800px) {
+  .hide-card.reading { width: 760px; }
+  .hide-guide { display: grid; grid-template-columns: 1fr 1fr; padding: 0; background: none; }
+  .hide-page-left, .hide-page-right { background-color: var(--paper); }
+  .hide-page-left { display: flex; flex-direction: column; justify-content: center; padding: 32px 36px 32px 32px; }
+  .hide-page-right { padding: 32px 28px 32px 36px; }
+  .hide-page-left .hide-close { width: 200px; height: 200px; }
+  .hide-guide.turning .hide-page-left { visibility: hidden; }
+}
+.hide-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 12px 0; }
+.hide-row img { width: 100%; height: auto; }
+.hide-row .missed { filter: grayscale(1); opacity: 0.35; }
+.hide-card .note { font-size: var(--text-small); color: var(--ink-soft); }
+@keyframes hide-pop { from { transform: scale(0.6) rotate(-8deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hide-card .sticker-big { animation: none; } .hide-shutter.through { transition: none; } }
+
+/* The rare bird alert: a tag that pops up over the scene, while the vagrant's star lights up for as long as it's here */
+.hide-alert { position: absolute; bottom: 8px; left: 0; right: 0; z-index: 3; display: flex; justify-content: center; pointer-events: none; }
+.hide-alert[hidden] { display: none; }
+.hide-view .hide-alert canvas { position: static; animation: hide-alert 0.4s steps(6); }
+@keyframes hide-alert { from { transform: translateY(120%); } }
+@media (prefers-reduced-motion: reduce) { .hide-view .hide-alert canvas { animation: none; } }
+.hide-birds.alert .vagrant:not(.found) { border-style: solid; background: var(--rust); color: var(--card); }

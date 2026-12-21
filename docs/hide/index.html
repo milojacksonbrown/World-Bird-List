@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="only light">
+  <!-- A test of one habitat, to find out if it's fun and smooth. Nothing in the app links here, and search engines are asked not to list it -->
+  <meta name="robots" content="noindex">
+  <title>The Hide (a test): Life List</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="hide.css">
+  <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+</head>
+<body class="hide-page">
+  <main class="hide-main">
+    <header class="hide-head">
+      <h1>The Hide</h1>
+      <p class="hide-count"><span id="found"></span> <span id="points"></span></p>
+      <p id="clock" class="hide-clock" role="timer" aria-label="Time left"></p>
+    </header>
+    <div class="hide-view" id="view">
+      <canvas id="scene" tabindex="0" role="img" aria-label="A wetland seen from a bird hide. Look round with the arrow keys, press Space to zoom in and out with your binoculars, and Enter to spot a bird."></canvas>
+      <div id="shutter" class="hide-shutter"></div>
+      <div id="shelf" class="hide-shelf" hidden>
+        <button type="button" class="hide-prop" data-prop="book" aria-label="Open the guidebook"></button>
+        <button type="button" class="hide-prop" data-prop="glasses" aria-label="Look out with the binoculars"></button>
+        <button type="button" class="hide-prop" data-prop="sandwich"></button>
+        <button type="button" class="hide-prop" data-prop="tea"></button>
+      </div>
+      <button type="button" class="button hide-back" id="back" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg>Back inside</button>
+      <button type="button" class="button primary hide-open" id="open">Open the shutter</button>
+      <div id="alert" class="hide-alert" aria-hidden="true" hidden></div>
+      <p class="hide-meter" id="meter" hidden></p>
+    </div>
+    <p id="say" class="hide-say" role="status"></p>
+    <div class="hide-controls" id="controls">
+      <button type="button" class="button" id="left" aria-label="Look left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button type="button" class="button" id="zoom"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21M7.500 10.500h6"/><path class="plus" d="M10.500 7.500v6"/></svg><span id="zoom-label">Zoom in</span></button>
+      <button type="button" class="button primary" id="spot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Spot bird</button>
+      <button type="button" class="button" id="right" aria-label="Look right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <p class="hide-keys"><kbd>←</kbd> <kbd>→</kbd> or two fingers to look, <kbd>Space</kbd> to zoom, <kbd>Enter</kbd> to spot, <kbd>1</kbd> to <kbd>4</kbd> to name, <kbd>Esc</kbd> to go back inside</p>
+    <ol class="hide-birds" id="birds" aria-label="Birds named"></ol>
+    <button type="button" class="button" id="finish" hidden>Finish the watch</button>
+  </main>
+  <dialog id="card" class="hide-card" aria-labelledby="card-title"></dialog>
+  <script src="lib/ply2d.js"></script>
+  <script src="models.js"></script>
+  <script src="pixels.js"></script>
+  <script src="light.js"></script>
+  <script src="birds.js"></script>
+  <script src="wetland.js"></script>
+  <script src="day.js"></script>
+  <script src="view.js"></script>
+  <script src="shutter.js"></script>
+  <script src="book.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

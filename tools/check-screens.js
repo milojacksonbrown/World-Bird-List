@@ -56,8 +56,9 @@ async function openPage(browser, base, width, height, extra) {
   });
   // (Not waiting for "load", which waits for every web font from Google: when Google answers slowly the page timed out,
   // though the site was there. The page's own controls appearing is what the checks need.)
-  await page.goto(base + '/', { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await page.waitForFunction(() => !document.querySelector('#controls').hidden, null, { timeout: 30000 });
+  // (extra.at and extra.ready: another page than the app, and how to tell it's there)
+  await page.goto(base + ((extra && extra.at) || '/'), { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.waitForFunction((extra && extra.ready) || (() => !document.querySelector('#controls').hidden), null, { timeout: 30000 });
   return page;
 }
 
@@ -2228,6 +2229,175 @@ function choose(asked) {
       await page.screenshot({ path: path.join(SHOTS, '375-friends-set-up.png') });
       return folded && opens;
     })());
+    await page.context().close();
+  });
+
+  part('The Hide (the test page)', {}, async () => {
+    // Its own page, which the app doesn't link to. Played with real drags and taps on a phone: from inside the hide, look out, raise the
+    // binoculars at a bird, spot it and name it, one of them wrongly first. Then its last seconds, on a computer
+    let tags = false;
+    const lookOut = async () => { await page.click('[data-prop=glasses]'); await page.waitForSelector('#back:not([hidden])', { timeout: 5000 }); };
+    const start = async (width, height, query, look) => {
+      page = await openPage(browser, base, width, height, { at: '/hide/?day=2026-12-22' + query, ready: () => !!document.querySelector('#open') });
+      await page.click('#open');
+      await page.waitForSelector('#shelf:not([hidden])', { timeout: 20000 });                 // you start inside, with things on the shelf
+      if (look) await look();
+      await lookOut();
+    };
+    const now = () => page.evaluate(() => hideNow());
+    await start(375, 812, '&at=30', async () => {
+      const shows = name => page.evaluate(n => getComputedStyle(document.querySelector('[data-prop=' + n + '] canvas')).visibility === 'visible', name);
+      await page.mouse.move(180, 700);
+      const idle = await shows('sandwich');
+      await page.hover('[data-prop=sandwich]');
+      tags = !idle && await shows('sandwich') && !await shows('tea');
+      await a11y(page, 'The Hide, inside'); await page.screenshot({ path: path.join(SHOTS, '375-hide-inside.png') }); });
+    const named = [];
+    let wrongSaid = '', looks = 0, book = {}, out = '', filled = false;
+    for (let n = 0; n < 60 && named.length < 2; n++) {
+      const bird = (await now()).birds.filter(b => !named.includes(b.id) && b.part > 0.6 && !b.flying)[0];
+      if (!bird) {                                            // none: look further along, back again after a while
+        const at = await page.locator(looks++ % 10 < 5 ? '#right' : '#left').boundingBox();
+        await page.mouse.move(at.x + 20, at.y + 20); await page.mouse.down(); await page.waitForTimeout(450); await page.mouse.up();
+        continue;
+      }
+      await page.mouse.click(bird.x, bird.y);
+      await page.waitForTimeout(900);
+      for (let k = 0; k < 3 && !(await page.$('#card[open]')); k++) {
+        const it = (await now()).birds.find(b => b.id === bird.id);
+        if (!it) break;
+        const box = await page.locator('#scene').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+        if (it.inside) await page.mouse.click(it.x, it.y);
+        else { await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx - (it.x - cx) * 0.8, cy - (it.y - cy) * 0.8, { steps: 5 }); await page.mouse.up(); }
+        await page.waitForTimeout(300);
+      }
+      if (await page.$('#card[open] [data-name="' + bird.name + '"]')) {
+        if (!named.length) {
+          await a11y(page, 'The Hide, naming a bird');
+          filled = await page.evaluate(() => { const c = document.querySelector('.hide-close'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i] !== 255) return false; return true; });
+          await page.screenshot({ path: path.join(SHOTS, '375-hide-naming.png') });
+          await page.locator('#card [data-name]:not([data-name="' + bird.name + '"])').first().click();
+          wrongSaid = await page.textContent('#card .note');
+          // The guidebook: today's birds as shapes, this one in colour, and no name given away
+          // It's on the shelf inside: a trip, with the close-up kept
+          await page.click('#card [data-lookup]');
+          await page.waitForSelector('#shelf:not([hidden])', { timeout: 5000 });
+          await page.click('[data-prop=book]');
+          const swung = await page.locator('.hide-cover').count() === 1;              // the cover's there, swings open, and is gone
+          await page.waitForFunction(() => !document.querySelector('.hide-cover'), null, { timeout: 5000 });
+          book = await page.evaluate(() => { const g = document.querySelector('.hide-guide'), d = document.querySelector('#card'); return { shapes: g.querySelectorAll('.unknown img').length, now: g.querySelectorAll('.now img').length, reading: d.classList.contains('reading'), shot: !!g.querySelector('.hide-close'), text: g.innerHTML.replace(/src="[^"]*"/g, ''), mystery: g.querySelector('.mystery').textContent === '?' && !g.querySelector('.mystery img'), wide: d.scrollWidth <= d.clientWidth }; });
+          book.ok = swung && book.reading && book.mystery && book.shot && book.shapes === 9 && book.now === 1 && book.wide && !book.text.includes(bird.name);
+          await a11y(page, 'The Hide, the guidebook');
+          await page.screenshot({ path: path.join(SHOTS, '375-hide-guidebook.png') });
+          await page.click('#card [data-shut]');
+          await page.waitForSelector('#card[open] [data-name]', { timeout: 5000 });
+        }
+        await page.click('#card [data-name="' + bird.name + '"]');
+        named.push(bird.id);
+        await page.click('#card [data-on]');
+        if ((await now()).inside && named.length < 2) await lookOut();
+      }
+      if (named.length < 2 && await page.evaluate(() => document.querySelector('#zoom').textContent.trim() === 'Zoom out')) await page.click('#zoom');
+    }
+    if (await page.evaluate(() => document.querySelector('#zoom').textContent.trim() === 'Zoom out')) { await a11y(page, 'The Hide, through binoculars'); await page.screenshot({ path: path.join(SHOTS, '375-hide-glasses.png') }); await page.click('#zoom'); }
+    else { await page.click('#zoom'); await page.waitForTimeout(600); await page.click('#zoom'); }
+    await page.waitForTimeout(700);
+    out = await page.textContent('#zoom') + (await now()).glasses;
+    await page.screenshot({ path: path.join(SHOTS, '375-hide.png') });
+    const score = await page.textContent('#points');
+    // The book opened with nothing to look up, then shut with Escape: it's still a book, not a card
+    if (!(await now()).inside) await page.click('#back');
+    await page.waitForSelector('#shelf:not([hidden])', { timeout: 5000 });
+    await page.click('[data-prop=book]');
+    await page.waitForFunction(() => !document.querySelector('.hide-cover'), null, { timeout: 5000 });
+    const plain = await page.evaluate(() => { const c = document.querySelector('#card'); return c.classList.contains('reading') && !c.querySelector('.now') && c.querySelectorAll('.unknown').length === 8 && !!c.querySelector('.hide-letters canvas'); });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('#card').open, null, { timeout: 5000 });
+    // Back in for a cup of tea: 30 seconds more, for 50 points, once
+    const before = (await now()).left;
+    await page.click('[data-prop=tea]');
+    const tea = { more: Math.round((await now()).left - before), points: await page.textContent('#points'), gone: await page.getAttribute('[data-prop=tea]', 'aria-disabled') === 'true' };
+    // A whole day of every bird in the pool (three days deal them all), all of the wetland in view: a bird comes and goes only out of sight (behind reeds, under water, far off)
+    const blinks = await page.evaluate(() => {
+      const bad = [];
+      for (const date of ['2026-12-21', '2026-12-22', '2026-12-23']) {
+      const day = HideDay.plan(date, HideWetland), all = day.birds.concat(day.vagrant), view = createHideView(day.place, all), is = (b, t) => HideDay.whereIs(day, b, t);
+      view.resize(760, 226);
+      for (const bird of all) for (let t = 0.05, was = !!is(bird, 0); t < 298; t += 0.05) {
+        const on = !!is(bird, t), when = on ? t : t - 0.05;
+        if (on !== was) {
+          view.draw(when, all.map(b => ({ bird: b, at: is(b, when) })).filter(b => b.at));
+          const s = view.seen().find(k => k.bird.id === bird.id), part = s ? s.part * (s.at.fade === undefined ? 1 : s.at.fade) * (1 - (s.at.sink || 0)) : 0;
+          if (part > 0.12) bad.push(date + ' ' + bird.id + (on ? ' appears' : ' vanishes') + ' at ' + when.toFixed(1) + ', ' + Math.round(part * 100) + '% showing');
+        }
+        was = on;
+      }
+      }
+      return bad;
+    });
+    // Every spot in every layout: is a small bird there in the clear at a good few of 15 places across it? (Hard to find is fair; impossible isn't)
+    const blocked = await page.evaluate(() => {
+      const who = { water: 'woodduck', mud: 'puffin', bank: 'hoopoe', shallow: 'egret', edge: 'bittern', post: 'malachite', stem: 'reedling', tree: 'littlebee' }, bad = [];
+      for (const place of HideWetland.SCENES) {
+        const view = createHideView(place, []);
+        view.resize(760, 226);
+        for (const spot of place.SPOTS.filter(s => who[s.kind])) {
+          const bird = Object.assign({}, HideBirds.find(b => b.id === who[spot.kind]));
+          let clear = 0;
+          for (let k = 0; k < 15; k++) {
+            const x = spot.x + (k / 7 - 1) * spot.reach, stay = { from: -9, to: 99, enter: 'cover', leave: 'cover', side: 1, away: 1, spot, steps: [{ t: 0, x, nx: x, took: 0 }] };
+            view.draw(5, [{ bird, at: HideDay.whereIs({ visits: { [bird.id]: [stay] } }, bird, 5) }]);
+            const seen = view.seen()[0];
+            if (seen && seen.part >= 0.4) clear++;
+          }
+          if (clear < 6) bad.push(place.scene + ' ' + spot.id + ' ' + clear + ' of 15');
+        }
+      }
+      return bad;
+    });
+    check('The Hide: a bird can be clearly seen at every spot of every layout', blocked.length === 0, blocked.join(', '));
+    check('The Hide: no bird appears or vanishes in plain view, over three whole days', blinks.length === 0, blinks.length + ': ' + blinks.slice(0, 4).join('; '));
+    check('The Hide: a bird can be spotted through binoculars and named; a wrong name gives a clue and costs points, and doing without the guidebook earns some', named.length === 2 && /Not that one/.test(wrongSaid) && score === '200 points', named.join(', ') + '; ' + wrongSaid + '; ' + score);
+    check('The Hide: a thing on the shelf shows its tag only when pointed at', tags);
+    check('The Hide: the guidebook opens on its own too, and Escape shuts it', plain);
+    check('The Hide: tea buys 30 seconds for 50 points, once', tea.more >= 29 && tea.more <= 30 && tea.points === '150 points' && tea.gone, JSON.stringify(tea));
+    check('The Hide: the close-up on the card is scene from edge to edge', filled);
+    check('The Hide: Zoom in turns into Zoom out, which puts the binoculars down', /^\s*Zoom in\s*false$/.test(out), out);
+    check('The Hide: the guidebook, back inside, swings open on today\'s birds as shapes, the one spotted in colour without its name, and the vagrant as a question mark', book.ok, JSON.stringify(book).slice(0, 200));
+    check('The Hide: each bird named shows its sticker', await page.evaluate(() => [...document.querySelectorAll('#birds li.found img')].filter(i => i.naturalWidth > 0).length === 2));
+    check('The Hide: nothing scrolls sideways, and no errors', page.errors.length === 0 && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), page.errors.slice(0, 2).join(' | '));
+    await page.context().close();
+
+    // The vagrant's arrival, then all ten named with it here and with it gone (named from inside the page, to be quick)
+    const visit = await (async () => { await start(375, 812, '&at=0'); const v = await page.evaluate(() => { const d = HideDay.plan(new URLSearchParams(location.search).get('day'), HideWetland), k = d.visits[d.vagrant.id][0]; return { from: k.from }; }); await page.context().close(); return v; })();
+    await start(375, 812, '&at=' + Math.floor(visit.from - 6));
+    const alert = () => page.evaluate(() => ({ tag: !document.querySelector('#alert').hidden, star: document.querySelector('#birds').classList.contains('alert') }));
+    const quiet = await alert();
+    await page.waitForSelector('#alert:not([hidden])', { timeout: 12000 });
+    const rung = Object.assign(await alert(), { said: await page.textContent('#say') });
+    await page.screenshot({ path: path.join(SHOTS, '375-hide-alert.png') });
+    check('The Hide: a rare bird alert when the vagrant arrives, which doesn\'t say what or where', !quiet.tag && !quiet.star && rung.tag && rung.star && /Rare bird alert/.test(rung.said) && !/puffin|hoopoe|bee-eater|cardinal/i.test(rung.said), JSON.stringify([quiet, rung]));
+    await page.context().close();
+
+    await start(1280, 760, '&at=30');
+    const dial = () => page.evaluate(() => ({ figures: document.querySelector('#clock').textContent, drawn: !!document.querySelector('#clock canvas'), top: Math.round(document.querySelector('#view').getBoundingClientRect().top), dim: getComputedStyle(document.querySelector('#shutter')).filter }));
+    const noon = await dial();
+    await page.context().close();
+    await start(1280, 760, '&at=290');
+    const dusk = await dial();
+    check('The Hide: the time is a sun-and-moon dial, with seconds only in the last half minute; dusk dims the hide, and nothing moves', noon.drawn && dusk.drawn && noon.figures === '' && /^\d+$/.test(dusk.figures) && noon.dim === 'none' && /brightness\(0\.[78]/.test(dusk.dim) && noon.top === dusk.top, JSON.stringify([noon, dusk]));
+    await page.keyboard.down('ArrowRight'); await page.waitForTimeout(300); await page.keyboard.up('ArrowRight');
+    await page.keyboard.press('Enter');                       // not zoomed in: it says so, and nothing else
+    const early = await page.textContent('#say');
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(500);
+    const up = await page.evaluate(() => document.querySelector('#zoom').textContent.trim() === 'Zoom out');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#card[open] [data-again]', { timeout: 20000 });
+    const end = await page.textContent('#card');
+    check('The Hide: the keyboard zooms in and out, and spots only when zoomed in; the watch ends when the clock runs out, naming the vagrant', up && /Zoom in first/.test(early) && /The light has gone/.test(end) && /The vagrant was the Atlantic Puffin/.test(end), end.slice(0, 200));
+    await a11y(page, 'The Hide, finished');
+    await page.screenshot({ path: path.join(SHOTS, '1280-hide-end.png') });
     await page.context().close();
   });
 

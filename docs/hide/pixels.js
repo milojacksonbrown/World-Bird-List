@@ -1,0 +1,71 @@
+// The Hide's paintbox, for things drawn flat in pixels: the inside of the hide (shutter.js) and the guidebook (book.js).
+(function () {
+  'use strict';
+  // Random-looking numbers, worked out once: a picture needs a million of them, and must be there as soon as it's asked for
+  const SPECKS = Float32Array.from({ length: 65536 }, (_, k) => HideModels.speck(k & 255, k >> 8)), speck = (a, b) => SPECKS[(b & 255) << 8 | a & 255];
+  const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
+  /** Smooth, cloudy randomness from 0 to 1: patches about `size` across. */
+  function cloud(x, y, size, seed) {
+    const X = Math.floor(x / size), Y = Math.floor(y / size), ease = t => t * t * (3 - 2 * t), fx = ease(x / size - X), fy = ease(y / size - Y), at = (a, b) => speck(a + seed * 17, b + seed * 5);
+    return (at(X, Y) * (1 - fx) + at(X + 1, Y) * fx) * (1 - fy) + (at(X, Y + 1) * (1 - fx) + at(X + 1, Y + 1) * fx) * fy;
+  }
+  /** A picture W by H, each pixel's colour from colour(x, y), or none. */
+  function paint(W, H, colour) {
+    const c = document.createElement('canvas'), pen = c.getContext('2d');
+    c.width = W; c.height = H;
+    const d = pen.createImageData(W, H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const q = colour(x, y); if (q) { const i = (y * W + x) * 4; d.data[i] = clamp(q[0]); d.data[i + 1] = clamp(q[1]); d.data[i + 2] = clamp(q[2]); d.data[i + 3] = 255; } }
+    pen.putImageData(d, 0, 0);
+    return c;
+  }
+  const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), times = (a, k) => a.map(v => v * k);
+  // Lettering, five pixels by five: capitals, figures and a few signs
+  const LETTERS = { 'F': '1111110000111101000010000', 'J': '0011100010000101001001100', 'M': '1000111011101011000110001', 'Q': '0111010001101011001001101', 'R': '1111010001111101001010001', 'V': '1000110001100010101000100', 'X': '1000101010001000101010001', 'Y': '1000101010001000010000100', 'Z': '1111100010001000100011111', '2': '1111000001011101000011111', '4': '1001010010111110001000010', '7': '1111100010001000100001000', '8': '0111010001011101000101110', '9': '0111010001011110000101110', '?': '0111010001001100000000100', 'A': '0111010001111111000110001', 'B': '1111010001111101000111110', 'C': '0111110000100001000001111', 'D': '1111010001100011000111110', 'E': '1111110000111101000011111', 'G': '0111110000100111000101111', 'H': '1000110001111111000110001', 'I': '1111100100001000010011111', 'K': '1000110010111001001010001', 'L': '1000010000100001000011111', 'N': '1000111001101011001110001', 'O': '0111010001100011000101110', 'P': '1111010001111101000010000', 'S': '0111110000011100000111110', 'T': '1111100100001000010000100', 'U': '1000110001100011000101110', 'W': '1000110001101011101110001', '0': '0111010011101011100101110', '1': '0010001100001000010001110', '3': '1111000001011100000111110', '5': '1111110000111100000111110', '6': '0111010000111101000101110', '+': '0000000100011100010000000', '-': '0000000000011100000000000' };
+  /** Writes `words` in a colour, from x, y, each pixel `big` across; a few specks have worn off. */
+  function write(pen, words, x, y, big, colour) {
+    pen.fillStyle = 'rgb(' + colour + ')';
+    [...words].forEach((l, n) => [...(LETTERS[l] || '')].forEach((on, k) => { if (on === '1' && (big === 1 || speck(n * 9 + k, 5) > 0.04)) pen.fillRect(x + n * 6 * big + (k % 5) * big, y + Math.floor(k / 5) * big, big, big); }));
+  }
+  const PAPER = [226, 208, 166], INK = [70, 48, 34];
+  /** Old paper: yellowed at the edges, creased where it was folded, a corner gone. */
+  const sheet = (w, h, seed) => paint(w, h, (x, y) => {
+    const edge = Math.min(x, y, w - 1 - x, h - 1 - y);
+    if (x + (h - 1 - y) < 4 || edge < 1 && speck(x, y + seed) > 0.72) return null;
+    const q = mix(PAPER, [190, 158, 108], Math.round(cloud(x, y, 9, seed) * 4) / 4 * 0.45 + (edge < 2 ? 0.3 : 0));
+    return x === w >> 1 || y === h >> 1 ? times(q, 0.9) : q;
+  });
+  /** A paper luggage tag on a loop of string, with a line or two of lettering. */
+  function tag(lines, seed) {
+    const w = Math.max(...lines.map(l => l.length)) * 6 + 13, h = lines.length * 8 + 7, up = 7, c = paint(w, h + up, (x, Y) => {
+      const y = Y - up, mid = w >> 1;
+      if (y < 3 && Math.abs(Math.hypot((x - mid) / 2.4, (Y - 4.5) / 4.6) - 1) < 0.3) return [206, 190, 150];                      // the string
+      if (y < 0) return null;
+      if (Math.min(x, w - 1 - x) + y < 4) return null;                                                                          // its two cut corners
+      const edge = Math.min(x, w - 1 - x, y, h - 1 - y, Math.min(x, w - 1 - x) + y - 4);
+      if (edge < 1) return [120, 88, 56];
+      return mix(PAPER, [190, 158, 108], Math.round(cloud(x, y, 8, seed) * 4) / 4 * 0.4 + (edge < 2 && speck(x, y) > 0.4 ? 0.35 : 0));
+    }), pen = c.getContext('2d');
+    lines.forEach((l, k) => write(pen, l, Math.round((w - l.length * 6 + 1) / 2), up + 5 + k * 8, 1, k ? [150, 58, 40] : INK));
+    return c;
+  }
+  /** A line of lettering on its own, as a picture. */
+  function words(line, big, colour) {
+    const c = document.createElement('canvas');
+    c.width = line.length * 6 * big - big; c.height = 5 * big;
+    write(c.getContext('2d'), line, 0, 0, big, colour);
+    return c;
+  }
+  /** A sheet of the same paper to put a card on: torn all round, and pinned at the top. */
+  function card(w, h, seed) {
+    const c = paint(w, h, (x, y) => {
+      const edge = Math.min(x, y, w - 1 - x, h - 1 - y), torn = Math.floor(cloud(x + y, x - y, 4, seed) * 2.8), cut = x + (h - 1 - y);
+      if (edge < torn || cut < 9) return null;
+      if (edge < torn + 1 || cut < 10) return [150, 112, 70];
+      const q = mix([234, 219, 182], [198, 166, 114], Math.round(cloud(x, y, 24, seed) * 5) / 5 * 0.3 + (edge < 6 + cloud(x, y, 9, seed + 1) * 6 ? 0.28 : 0));
+      return speck(x, y * 3) > 0.985 ? times(q, 0.88) : q;
+    }), pen = c.getContext('2d');
+    for (const x of [7, w - 11]) { pen.fillStyle = 'rgb(110, 34, 26)'; pen.fillRect(x + 1, 7, 4, 4); pen.fillStyle = 'rgb(178, 64, 48)'; pen.fillRect(x, 6, 4, 4); pen.fillStyle = 'rgb(236, 150, 128)'; pen.fillRect(x + 1, 7, 1, 1); }
+    return c;
+  }
+  window.HidePixels = { words, card, speck, cloud, paint, mix, times, write, sheet, tag };
+})();
