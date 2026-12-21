@@ -77,6 +77,14 @@ The screen checks need the browser driver once (`npm install`, which uses the Go
 npm run check:screens
 ```
 
+That runs everything, which takes about 15 minutes on an older Mac, so it's for just before a commit. While working on one thing, run just the parts with a word in their name (and whatever they build on: the friends' Flyway board needs a finished Flyway game, so that's played first):
+
+```bash
+npm run check:screens -- flyway
+```
+
+`npm run check:screens -- --list` gives the parts' names, and commas ask for several (`-- the bar, quiz`).
+
 ### Deploying Lyrebird
 
 Lyrebird runs in two places, and a change to the shared rules needs both redeployed:

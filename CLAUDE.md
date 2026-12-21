@@ -13,7 +13,8 @@ A birding life list: a website (plain files in `docs/`, served by GitHub Pages),
 ## Test
 
 - `npm test`: the unit tests, about 15 seconds. Run after every change.
-- `npm run check:screens`: the page in real Chrome, about 15 minutes. Run just before a commit that changes the site. Needs `npm install` once.
+- `npm run check:screens -- flyway`: the page in real Chrome, just the parts with "flyway" in their name (several: `-- the bar, quiz`; the names: `-- --list`). Run the parts a change touches as you work.
+- `npm run check:screens`: every part, about 15 minutes. Run just before a commit that changes the site. Needs `npm install` once.
 - To see the site: the `dashboard` server in `.claude/launch.json` (http://localhost:8765).
 
 ## Build

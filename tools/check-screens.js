@@ -6,7 +6,12 @@
  * open, a card that didn't draw. The unit tests (node --test) check the data; this checks the page.
  *
  *   npm install            (once: the browser driver, playwright-core)
- *   npm run check:screens
+ *   npm run check:screens                       (everything: about 15 minutes, so just before a commit)
+ *   npm run check:screens -- flyway             (only the parts with "flyway" in their name)
+ *   npm run check:screens -- the bar, quiz      (several, with commas between)
+ *   npm run check:screens -- --list             (the parts' names)
+ *
+ * A part that builds on others (friends' Flyway board needs today's Flyway finished) runs those first.
  *
  * It serves docs/ itself, uses the sample data, and blocks every outside service (Lyrebird, eBird,
  * GBIF, Wikipedia, map tiles), so it checks the page, not their answers, and gives the same result
@@ -68,7 +73,7 @@ async function loadSample(page) {
 // Accessibility: axe (an open-source checker) looks at what's on screen against WCAG 2.2 A and AA.
 // Problems it rates serious or critical are collected, and each screen size fails if there are any.
 const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
-let axeProblems = [];
+let axeProblems = [], axeLooked = false;                               // (axeLooked: something has been looked at since the last a11yCheck)
 /** Opens a section by its address, as a link or a door would (only the open group's buttons are on screen). */
 async function goTo(page, id) {
   await page.evaluate(sid => { if (location.hash !== '#' + sid) location.hash = sid; }, id);
@@ -95,9 +100,10 @@ async function a11y(page, where) {
         })()));
       return nodes.length ? v.id + ' (' + nodes.slice(0, 2).map(n => n.target.join(' ') + ': ' + (n.failureSummary || '').split('\n')[1]).join(', ') + ')' : '';
     }).filter(Boolean)));
+  axeLooked = true;
   found.forEach(f => axeProblems.push(where + ': ' + f));
 }
-const a11yCheck = name => { check('no serious accessibility problems (axe, WCAG 2.2 AA) ' + name, axeProblems.length === 0, axeProblems.slice(0, 40).join(' | ')); axeProblems = []; };
+const a11yCheck = name => { check('no serious accessibility problems (axe, WCAG 2.2 AA) ' + name, axeProblems.length === 0, axeProblems.slice(0, 40).join(' | ')); axeProblems = []; axeLooked = false; };
 
 // The close button's gaps to the pop-up's border (top and right, in px), before and after scrolling its contents: never
 // touching. The last number is how far the contents scrolled, to show they do
@@ -123,16 +129,76 @@ const routeTop = page => page.evaluate(() => {
   return [Math.min(...ys), Math.max(...ys), Math.min(...xs), Math.max(...xs)].map(Math.round);
 });
 
+// ---- The parts: each a few checks on one thing, with a name, so one can be run without the rest ----
+//   wide: it uses the big page (1440 × 900) the wide parts share, with the sample data loaded. In a full run they follow
+//         one another on it; on its own, a part gets a fresh one. (The others open and close a page of their own.)
+//   needs: the parts whose results it uses, by name: they run first
+//   last: it closes the wide page, so it runs whenever a wide part does
+const PARTS = [];
+const part = (name, options, run) => PARTS.push(Object.assign({ name, needs: [], run }, options));
+
+/** The parts to run, in order: those whose names have the words asked for (any of them, commas between), and what they need. */
+function choose(asked) {
+  const plain = t => t.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const words = asked.join(' ').split(',').map(plain).filter(Boolean);
+  if (!words.length) return PARTS;
+  const chosen = new Set();
+  const add = p => { chosen.add(p); p.needs.forEach(n => add(PARTS.find(q => q.name === n))); };
+  for (const w of words) {
+    const found = PARTS.filter(p => plain(p.name).includes(w));
+    if (!found.length) { console.error('No part has "' + w + '" in its name. The parts are:\n  ' + PARTS.map(p => p.name).join('\n  ')); process.exit(1); }
+    found.forEach(add);
+  }
+  if ([...chosen].some(p => p.wide)) PARTS.filter(p => p.last).forEach(add);
+  return PARTS.filter(p => chosen.has(p));
+}
+
 (async () => {
-  const server = await serve();
-  const base = 'http://127.0.0.1:' + server.address().port;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  // (No proxy: a Mac set to find one by itself can make Chrome wait 12 seconds or more before each page, and the checks time out)
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-proxy-server'] });
-  try {
+  let browser, base, page;
+
+  // ---- Shared by several parts ----
+  let practice = '0', practised = '';                                  // the quiz's birds to practise, and what practising them says
+  let flyBoard = '', flyWhy = '';                                      // today's flyway word, for the friends leaderboard check further on
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+  const FRIEND = { code: 'SWIFT-K7Q4-M2XD', updated: Date.now() - 3 * 86400000, since: { updated: Date.now() - 40 * 86400000, added: ['Merops apiaster'] },
+    summary: { v: 1, name: 'A test friend', birds: [['Erithacus rubecula', '2024-05-01', 'GB'], ['Upupa epops', '2025-04-10', 'ES'], ['Merops apiaster', '2025-04-11', 'ES'],
+      ['Luscinia megarhynchos', '2025-04-12', 'ES']],          // a chat-family bird the sample hasn't: a family with a bird only each of you has
+      states: { 'GB-ENG': [0], 'ES-AN': [1, 2, 3] },             // they share the states each bird was seen in
+      trip: { from: '2026-10-20', to: '2026-10-25', countries: ['ES'], birds: ['Upupa epops', 'Merops apiaster', 'Otis tarda'] } } };
+  const asked = [];
+  let flySent = null, manyCount = 0, otherGames = null, keptSent = null;
+  const gameSent = {};
+  let planFails = false;
+  // A section's heading isn't hidden under the stuck buttons, however it's opened (a door, the buttons, the pager),
+  // on a phone and a computer, even from far down the page
+  const headingsClear = async pg => {
+    const bad = [];
+    // Measured once the page has stopped scrolling (a section with a map can take a moment to start its smooth scroll)
+    const settle = () => pg.evaluate(async () => { let last = -1, still = 0;
+      for (let i = 0; i < 40 && still < 3; i++) { await new Promise(r => setTimeout(r, 100)); still = scrollY === last ? still + 1 : 0; last = scrollY; } });
+    const measure = async () => { await settle(); return pg.evaluate(() => {
+      const sec = document.querySelector('main > .current'), h = sec && sec.querySelector('h2');
+      const bars = [...document.querySelectorAll('#section-nav, .mini-nav')].filter(e => { const s = getComputedStyle(e); return (s.position === 'sticky' || s.position === 'fixed') && e.offsetHeight && s.display !== 'none' && e.getBoundingClientRect().top < 200; });
+      const under = Math.max(0, ...bars.map(e => e.getBoundingClientRect().bottom));
+      return { id: (sec.id || 'count') + ': heading at ' + Math.round(h ? h.getBoundingClientRect().top : -1) + ' px, buttons to ' + Math.round(under) + ' px', ok: !!h && h.getBoundingClientRect().top >= under - 1 && h.getBoundingClientRect().top < innerHeight / 2 };
+    }); };
+    for (const id of ['count-plate', 'world-plate', 'lifers-plate', 'day-plate', 'explore-plate', 'plan-plate', 'friends-plate', 'quiz-plate']) {
+      await pg.evaluate(() => scrollTo(0, document.body.scrollHeight)); await pg.waitForTimeout(150);
+      await pg.evaluate(id => { location.hash = id; }, id); await pg.waitForTimeout(500);
+      const m = await measure(); if (!m.ok) bad.push(m.id);
+    }
+    for (let k = 0; k < 2; k++) {
+      await pg.evaluate(() => scrollTo(0, document.body.scrollHeight)); await pg.waitForTimeout(150);
+      const next = await pg.$('#section-pager .pager-next'); if (!next) break;
+      await next.click(); await pg.waitForTimeout(500);
+      const m = await measure(); if (!m.ok) bad.push(m.id + ' (pager)');
+    }
+    return bad;
+  };
+
+  // ---- The parts, in the order a full run does them (the code of each is unchanged by which others run) ----
+  part('First screen', { wide: true }, async () => {
     // ---- Wide screen: the first screen, then the sample data, section by section ----
-    console.log('Wide screen (1440 × 900)');
-    let page = await openPage(browser, base, 1440, 900);
     check('the first screen shows a tile per section', (await page.locator('[data-preview]').count()) === 11);
     check('the dotted route is drawn', (await page.evaluate(() => (document.querySelector('#trail path.route') || {}).getTotalLength?.() || 0)) > 1000);
     await page.screenshot({ path: path.join(SHOTS, '1440-first-screen.png') });
@@ -165,6 +231,9 @@ const routeTop = page => page.evaluate(() => {
       return r.every((a, i) => r.every((b, j) => j <= i || a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t));
     }));
     check('nothing makes the page scroll sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  });
+
+  part('Home', { wide: true }, async () => {
     check('a loaded list opens on Home', await page.evaluate(() => location.hash === '#home-plate' && !!document.querySelector('#home-plate').offsetParent && !document.querySelector('#count-plate').offsetParent));
     check('Home has no section buttons: its doors are the way on', await page.evaluate(() => !document.querySelector('#section-nav').offsetParent));
     // Speed: a list opens on Home without drawing Through the years (its charts and calendar took half a second on a phone)
@@ -173,16 +242,28 @@ const routeTop = page => page.evaluate(() => {
     await page.screenshot({ path: path.join(SHOTS, '1440-home.png') });
     await goTo(page, 'count-plate');
     await page.waitForTimeout(500);
+    let sharpWhy = '';
     check('Home\'s latest lifer is drawn sharp (the full-size sticker), with the others from that month a click away', await (async () => {
       await goTo(page, 'home-plate');
-      const sharp = await page.waitForFunction(() => { const im = document.querySelector('#home-doors .home-lifer img'); return im && /cdn\.jsdelivr/.test(im.currentSrc || im.src); }, null, { timeout: 8000 }).then(() => true).catch(() => false);
+      // Up to a minute, as the big picture comes from the internet (it's usually there in a second or two). It has to be
+      // drawn, with more pixels than the 96 px thumbnail: not just asked for.
+      const full = await page.getAttribute('#home-doors .home-lifer img', 'data-full').catch(() => null);
+      sharpWhy = !full ? 'no sticker there' : await page.waitForFunction(url => {
+        const im = document.querySelector('#home-doors .home-lifer img');
+        return im && im.src === url && im.complete && im.naturalWidth > 96;
+      }, full, { timeout: 60000 }).then(() => '', () => 'the full-size picture was not drawn within a minute');
+      const sharp = !sharpWhy;
       const more = await page.textContent('#home-doors .home-more-lifers').catch(() => '');
       if (!/^\+\d+ more that month$/.test(more.trim())) return false;
       await page.click('#home-doors .home-more-lifers');
       const lifers = await page.isVisible('#lifers-plate');
       await goTo(page, 'count-plate');                                   // back where the next checks start
       return sharp && lifers;
-    })());
+    })(), sharpWhy);
+  });
+
+  part('The bar: a section\'s buttons', { wide: true }, async () => {
+    await goTo(page, 'count-plate');
     check('a section\'s buttons are a row of Home and the groups (as the phone\'s tab bar, its group marked), then its own group\'s sections', await page.evaluate(() =>
       [...document.querySelectorAll('#section-nav .nav-group-tab')].filter(b => b.offsetParent).map(b => b.textContent.trim()).join() === 'Home,Your birds,Go birding,Play & share' &&
       document.querySelector('#section-nav .nav-group-tab.here').textContent.trim() === 'Your birds' &&
@@ -196,6 +277,10 @@ const routeTop = page => page.evaluate(() => {
       await page.waitForTimeout(500);
       return there && await page.evaluate(() => location.hash === '#count-plate');
     })());
+  });
+
+  part('The count', { wide: true }, async () => {
+    await goTo(page, 'count-plate');
     check('milestones are listed', (await page.locator('.milestone').count()) >= 1);
     check('the next lifer and family milestones are shown, with a goal for the year', (await page.locator('.milestone-next-card:not(.goal-card)').count()) === 2 && (await page.locator('.goal-card').count()) === 1);
     check('milestones show every kind, in date order, at first', await page.evaluate(() =>
@@ -247,6 +332,9 @@ const routeTop = page => page.evaluate(() => {
       return slices > 250 && zoomed && atTop === 0 && stickers >= 1 && /Falcons/.test(falcons) && /parrots/.test(falcons) && /Closest relatives/.test(falcons) && /Surprising relatives/.test(falcons) && !cut;
     })());
     check('the year card says what its numbers are', /species seen this year/.test(await page.textContent('#glance')));
+  });
+
+  part('Home: its doors', { wide: true }, async () => {
     check('Home: three doors (Your birds, Go birding, Play & share) with the headline numbers and today\'s four games, each opening its game', await (async () => {
       await goTo(page, 'home-plate');
       await page.waitForTimeout(500);
@@ -265,6 +353,10 @@ const routeTop = page => page.evaluate(() => {
       return doors.join() === 'Your birds,Go birding,Play & share' && /\d+species/.test(birds.replace(/\s|,/g, '')) && /famil/.test(birds) && /countr/.test(birds) &&
         games.length === 4 && games.every(g => /:(|gave up|\d+\/\d+ ✓|\d+:\d\d ✓)$/.test(g)) && opened && door;
     })());
+  });
+
+  part('The count: a goal for the year', { wide: true }, async () => {
+    await goTo(page, 'count-plate');
     check('a goal for the year: set it, and see how far there is to go', await (async () => {
       await page.fill('#milestones [data-goal-form] input', '700');
       await page.click('#milestones [data-goal-form] button[type="submit"]');
@@ -272,6 +364,9 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#milestones [data-goal-clear]');
       return /Your \d{4} goal/.test(t) && /to go/.test(t) && /an even pace/.test(t);
     })());
+  });
+
+  part('Through the years: the calendar and year story', { wide: true }, async () => {
     check('the calendar, and your year in birds: its highlights, and a card from Your trips', await (async () => {
       await goTo(page, 'years-plate');
       await page.click('#years-tab-calendar');
@@ -287,8 +382,6 @@ const routeTop = page => page.evaluate(() => {
       await goTo(page, 'count-plate');
       return days >= 50 && /Your year in birds/.test(t) && /Best day/.test(t) && /Rarest lifer/.test(t) && there === '#day-plate';
     })());
-    let byEar = 0, practice = '0', practised = '';
-    let earWrong = 0, earCompared = 0;                     // wrong answers by ear, and those shown as two birds each with a recording
     check('your year in birds as a story: a card at a time (the year, its first lifer, best day, rarest lifer…), on with a tap, back with ‹, closed with Escape', await (async () => {
       await goTo(page, 'years-plate');
       await page.click('#years-tab-year');
@@ -304,6 +397,9 @@ const routeTop = page => page.evaluate(() => {
       const closed = await page.evaluate(() => !document.querySelector('#year-story').open);
       return cards >= 5 && /ys-kind-open/.test(first) && /ys-kind-first/.test(second) && back === 'Card 1 of ' + cards && closed;
     })());
+  });
+
+  part('Conservation', { wide: true }, async () => {
     check('How your birds are doing: your lifers by Red List category beside the world\'s, your threatened birds most at risk first, your families most at risk', await (async () => {
       await goTo(page, 'status-plate');
       return page.evaluate(() => /of your [\d,]+ lifers (is|are) threatened/.test(document.querySelector('.status-lead').textContent) &&
@@ -318,6 +414,11 @@ const routeTop = page => page.evaluate(() => {
           return near.length >= 1 && near.every(b => b === 'NT') && badges().every(b => b !== 'NT');
         })());
     })());
+  });
+
+  part('Quiz', { wide: true }, async () => {
+    let byEar = 0;
+    let earWrong = 0, earCompared = 0;                     // wrong answers by ear, and those shown as two birds each with a recording
     check('Today\'s quiz: ten birds, five by picture and five by ear, then a streak; a wrong answer by ear puts each bird\'s recording under its picture', await (async () => {
       await goTo(page, 'quiz-plate');
       await page.click('#quiz-daily-start');
@@ -353,7 +454,9 @@ const routeTop = page => page.evaluate(() => {
       await goTo(page, 'count-plate');
       return fallback === byEar && byEar === 5 && earCompared === earWrong && /out of 10/.test(result) && /1 day in a row/.test(result) && /Done today/.test(state) && /1 day in a row/.test(state);
     })(), earCompared + ' of ' + earWrong + ' wrong by ear shown with both recordings');
-    let flyBoard = '', flyWhy = '';                                      // today's flyway word, for the friends leaderboard check further on
+  });
+
+  part('Flyway', { wide: true }, async () => {
     check('Flyway: today\'s board can be played to the end (the first word dragged, the rest tapped), with a streak and a result to send', await (async () => {
       await goTo(page, 'quiz-plate');
       await page.click('#games-tab-flyway');
@@ -377,6 +480,23 @@ const routeTop = page => page.evaluate(() => {
         return out;
       };
       const centre = async ([r, c]) => { const b = await page.locator('#flyway-game .fly-cell[data-r="' + r + '"][data-c="' + c + '"]').boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+      // One tap, as a finger does it: on the letter once it's in view with nothing over it, then wait to see it picked. (The
+      // board is drawn again at every tap, so on a busy Mac page.click could wait for a letter that had just been replaced.
+      // It's never tapped twice: a tap that gets lost still fails.)
+      const tapLetter = async (r, c, picked) => {
+        const spot = await page.waitForFunction(at => {
+          const el = document.querySelector('#flyway-game .fly-cell' + at), b = el && el.getBoundingClientRect();
+          if (!b) return false;
+          const x = b.x + b.width / 2, y = b.y + b.height / 2;
+          if (el.contains(document.elementFromPoint(x, y))) return { x, y };
+          el.scrollIntoView({ block: 'center', behavior: 'instant' });
+          return false;
+        }, '[data-r="' + r + '"][data-c="' + c + '"]', { timeout: 60000 }).then(h => h.jsonValue(), () => null);
+        if (!spot) throw new Error('Flyway: nothing to tap at row ' + r + ', column ' + c + ' (hidden, or covered) for a minute');
+        await page.mouse.click(spot.x, spot.y);
+        await page.waitForFunction(n => document.querySelectorAll('#flyway-game .fly-cell.picked').length === n, picked, { timeout: 60000 })
+          .catch(() => { throw new Error('Flyway: the letter at row ' + r + ', column ' + c + ' was tapped, but not picked within a minute'); });
+      };
       let first = true, backwards = false, locked = false;
       for (let n = 0; n < 12 && !(await page.locator('#flyway-game .fly-done').count()); n++) {
         // A first hint rings a word's first letter; a second, the whole word. (Letters already ringed, of a word hinted
@@ -404,7 +524,7 @@ const routeTop = page => page.evaluate(() => {
             for (const cell of path.slice(1)) { const [x, y] = await centre(cell); await page.mouse.move(x, y, { steps: 4 }); }
             await page.mouse.up();
           } else {                                           // tap each letter, then Check
-            for (const [r, c] of path) await page.click('#flyway-game .fly-cell[data-r="' + r + '"][data-c="' + c + '"]');
+            for (const [k, [r, c]] of path.entries()) await tapLetter(r, c, k + 1);
             await page.click('#flyway-game [data-fly="check"]');
           }
           const said = await page.evaluate(() => (document.querySelector('#flyway-game .fly-say') || {}).textContent || '') +
@@ -439,6 +559,9 @@ const routeTop = page => page.evaluate(() => {
       flyWhy = Object.entries({ covered, paused, ok, backwards, locked, unlocked, complete: /Flyway complete/.test(done), streak: /1 day in a row/.test(done), hatched: hatched === 1, pattern: /^[🟩🟨⭐🟡]+$/u.test(pattern.trim()), apart }).filter(([, v]) => !v).map(([k]) => k).join(', ');
       return covered && paused && ok && backwards && locked && unlocked && /Flyway complete/.test(done) && /1 day in a row/.test(done) && /Copy your result/.test(done) && hatched === 1 && /^[🟩🟨⭐🟡]+$/u.test(pattern.trim()) && apart;
     })(), flyWhy && 'not: ' + flyWhy);
+  });
+
+  part('Field notes: earlier birds', { wide: true }, async () => {
     check('Field notes\' earlier birds: a past day\'s bird plays apart from today\'s, is named once finished, and never counts for the streak or friends', await (async () => {
       const real = await page.evaluate(() => Date.now());
       await page.clock.setFixedTime(new Date(new Date(await page.evaluate(() => NOTES_FIRST) + 'T12:00:00').getTime() + 3 * 86400000));
@@ -463,6 +586,9 @@ const routeTop = page => page.evaluate(() => {
       await page.clock.setFixedTime(new Date(real));
       return hidden && named && same && back;
     })());
+  });
+
+  part('Flyway: earlier boards', { wide: true }, async () => {
     check('Flyway\'s archive: an earlier board plays, apart from today\'s; Undo takes back a letter; I give up shows the answers; Reset starts it again', await (async () => {
       // Three days after launch, so there are earlier boards (today's own board, finished above, is then one of them)
       await page.clock.setFixedTime(new Date(new Date(await page.evaluate(() => FLYWAY_FIRST) + 'T12:00:00').getTime() + 3 * 86400000));
@@ -499,6 +625,9 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#games-tab-quiz');
       return past && n0 === 1 && n1 === 0 && gaveUp && reset && back === 1;
     })());
+  });
+
+  part('Field notes', { wide: true }, async () => {
     let notesBird = '', notesSecs = 0;                      // today's Field notes bird, for the friends check further on (and its time)
     check('Field notes: a wrong guess lands on the tree and fewer birds fit; a hint costs a try; naming it ends the day with a streak; its time counts only while it was on screen', await (async () => {
       await goTo(page, 'quiz-plate');
@@ -581,6 +710,10 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#games-tab-quiz');
       return fresh && shape && once && mine && again && daily && mineBird.length > 0;
     })());
+  });
+
+  part('Pecking Order', { wide: true }, async () => {
+    await goTo(page, 'quiz-plate');
     check('Pecking Order: two birds, their sizes shown once you pick, a streak until a wrong answer, and your best kept', await (async () => {
       await page.click('#games-tab-sizes');
       await page.waitForSelector('#sizes-game .sizes-card', { timeout: 15000 });
@@ -600,6 +733,10 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#games-tab-quiz');
       return hidden && shown && /streak ends at/.test(verdict) && best === right && fresh;
     })());
+  });
+
+  part('GISS', { wide: true }, async () => {
+    await goTo(page, 'quiz-plate');
     check('GISS: a black shape, then blurry, then clear; today\'s ten, points for each, a score and a streak; practice alongside, today\'s result kept', await (async () => {
       await page.click('#games-tab-shapes');
       await page.waitForSelector('#shapes-game .shapes-picture', { timeout: 15000 });
@@ -622,6 +759,9 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#games-tab-quiz');
       return black && blurry && /points out of 30/.test(end) && daily && practice && kept;
     })());
+  });
+
+  part('Today\'s games, once played', { wide: true, needs: ['Quiz', 'Flyway', 'GISS'] }, async () => {
     check('Home\'s game buttons once played: the quiz and GISS scores and Flyway\'s time, each with a tick and shaded; a game not played yet shows nothing', await (async () => {
       await goTo(page, 'home-plate');
       await page.waitForTimeout(400);
@@ -630,8 +770,13 @@ const routeTop = page => page.evaluate(() => {
       const plain = Object.values(g).every(x => x.state ? x.played || x.state === 'gave up' : !x.played);
       return /^\d+\/10 ✓$/.test(g.quiz.state) && g.quiz.played && /^\d+\/30 ✓$/.test(g.shapes.state) && g.shapes.played && /^\d+:\d\d ✓$/.test(g.flyway.state) && g.flyway.played && plain;
     })());
-    check('the birds got wrong wait in Practise your mistakes, and it quizzes just them', Number(practice) >= 1 && /Practising the birds you've got wrong/.test(practised), practice + ' to practise');
+  });
 
+  part('Quiz: practise your mistakes', { wide: true, needs: ['Quiz'] }, async () => {
+    check('the birds got wrong wait in Practise your mistakes, and it quizzes just them', Number(practice) >= 1 && /Practising the birds you've got wrong/.test(practised), practice + ' to practise');
+  });
+
+  part('Every section opens', { wide: true }, async () => {
     const sections = await page.evaluate(() => [...document.querySelectorAll('#section-nav a')].filter(a => !a.hidden).map(a => a.getAttribute('href').slice(1)));
     for (const id of sections) {
       await goTo(page, id);
@@ -644,7 +789,9 @@ const routeTop = page => page.evaluate(() => {
     await page.goBack();
     await page.waitForTimeout(600);
     check('Back goes to the section before', (await page.evaluate(() => location.hash)) === '#' + sections[sections.length - 2]);
+  });
 
+  part('Load another file, and Find a bird', { wide: true }, async () => {
     // ---- Load another file: the title area opens again, then folds once a file is loaded ----
     await page.click('#change-file');
     await page.waitForTimeout(400);
@@ -690,7 +837,9 @@ const routeTop = page => page.evaluate(() => {
       return /^Emu/.test(first.trim()) && /On your list: first seen/.test(first) && title === 'Emu';
     })());
     check('and loading one folds it again', await page.evaluate(() => !document.querySelector('#controls').offsetParent));
+  });
 
+  part('Explore\'s map', { wide: true }, async () => {
     // ---- Explore's map: a map or satellite background under the outlines (the pictures themselves are blocked here) ----
     await goTo(page, 'explore-plate');
     await page.waitForTimeout(1500);
@@ -741,7 +890,9 @@ const routeTop = page => page.evaluate(() => {
       await page.click('#explore-reset').catch(() => {});
       return before === 0 && few > 0 && fine === 1 && shown === '0';
     })());
+  });
 
+  part('Trip generator and share card', { wide: true }, async () => {
     // ---- The trip generator and its share card ----
     await goTo(page, 'day-plate');
     await page.waitForTimeout(500);
@@ -768,7 +919,9 @@ const routeTop = page => page.evaluate(() => {
     check('the share editor\'s tabs switch', await page.evaluate(() => !document.querySelector('#share-panel-birds').hidden && document.querySelector('#share-panel-layout').hidden));
     await page.screenshot({ path: path.join(SHOTS, '1440-share-card.png') });
     await page.click('#share-close');
+  });
 
+  part('Fact file', { wide: true }, async () => {
     // ---- A fact file ----
     await goTo(page, 'lifers-plate');
     await page.waitForTimeout(500);
@@ -780,7 +933,10 @@ const routeTop = page => page.evaluate(() => {
     await a11y(page, 'fact file');
     await page.screenshot({ path: path.join(SHOTS, '1440-fact-file.png') });
     await page.click('#factfile .ff-close');
+  });
 
+  part('A long page', { wide: true }, async () => {
+    await goTo(page, 'lifers-plate');
     // ---- A long page: the route stays the same round the title, and the page shrinks back afterwards ----
     const shortTop = await routeTop(page);
     await page.locator('#lifers-more button').last().click();
@@ -791,16 +947,10 @@ const routeTop = page => page.evaluate(() => {
     await page.waitForTimeout(1500);
     const fit = await page.evaluate(() => [document.documentElement.scrollHeight, Math.round(document.querySelector('.colophon').getBoundingClientRect().bottom + scrollY)]);
     check('the page shrinks back after a long list', fit[0] - fit[1] < 60, 'page ' + fit[0] + ' px, footer ends at ' + fit[1]);
+  });
+
+  part('Friends: add one, and compare', { wide: true }, async () => {
     // ---- Friends: a friend added by code, compared, on the leaderboard, with their latest trip (Lyrebird is stood in for, so nothing is sent) ----
-    const FRIEND = { code: 'SWIFT-K7Q4-M2XD', updated: Date.now() - 3 * 86400000, since: { updated: Date.now() - 40 * 86400000, added: ['Merops apiaster'] },
-      summary: { v: 1, name: 'A test friend', birds: [['Erithacus rubecula', '2024-05-01', 'GB'], ['Upupa epops', '2025-04-10', 'ES'], ['Merops apiaster', '2025-04-11', 'ES'],
-        ['Luscinia megarhynchos', '2025-04-12', 'ES']],          // a chat-family bird the sample hasn't: a family with a bird only each of you has
-        states: { 'GB-ENG': [0], 'ES-AN': [1, 2, 3] },             // they share the states each bird was seen in
-        trip: { from: '2026-10-20', to: '2026-10-25', countries: ['ES'], birds: ['Upupa epops', 'Merops apiaster', 'Otis tarda'] } } };
-    const asked = [];
-    let flySent = null, manyCount = 0, otherGames = null, keptSent = null;
-    const gameSent = {};
-    let planFails = false;
     await page.route('https://lyrebird.lifelist.workers.dev/**', route => {
       const ask = JSON.parse(route.request().postData() || '{}');
       if (ask.op === 'many') manyCount++;
@@ -901,6 +1051,9 @@ const routeTop = page => page.evaluate(() => {
       return heads.length === 2 && /^Seen by A test friend, not by you/.test(heads[0]) && /^Seen by you, not by A test friend/.test(heads[1]) && closed &&
         /^Your countries:[1-6]$/.test(menu[0]) && first === 'United Kingdom' && start === first && /A test friend/.test(row) && walls >= 2 && /\b0$/.test(there.trim()) && /\b2$/.test(anywhere.trim());
     })());
+  });
+
+  part('Friends: the games\' boards', { wide: true, needs: ['Quiz', 'Field notes', 'Pecking Order', 'GISS', 'Friends: add one, and compare'] }, async () => {
     check('Field notes and Pecking Order with friends: your results are sent; fewest clues and longest streaks come first; the Leaderboard shows each game\'s board on its own tab', await (async () => {
       await page.evaluate(() => localStorage.setItem('lifelist.share', JSON.stringify({ code: 'ROBIN-TEST-0001', editKey: '0'.repeat(32), name: 'Me', species: 1, updated: Date.now() })));
       await goTo(page, 'quiz-plate');
@@ -936,6 +1089,9 @@ const routeTop = page => page.evaluate(() => {
         sizesBoards.length === 2 && /Today/.test(sizesBoards[0][0]) && /ever/.test(sizesBoards[1][0]) && /^1.*A test friend.*30 in a row/.test(sizesBoards[1][1][0]) &&
         (!s.best || (s.today >= 1 && s.day && sizesBoards[0][1].some(r => /You/.test(r)) && sizesBoards[1][1].some(r => /You/.test(r)) && sizesRows.length === 4));
     })(), JSON.stringify(gameSent));
+  });
+
+  part('Friends: Flyway\'s board', { wide: true, needs: ['Flyway', 'Friends: add one, and compare'] }, async () => {
     check('today\'s Flyway with friends: your finish is sent, and fewer hints rank above a quicker time with more', await (async () => {
       await page.evaluate(() => localStorage.setItem('lifelist.share', JSON.stringify({ code: 'ROBIN-TEST-0001', editKey: '0'.repeat(32), name: 'Me', species: 1, updated: Date.now() })));
       await goTo(page, 'quiz-plate');
@@ -950,6 +1106,10 @@ const routeTop = page => page.evaluate(() => {
       // The test friend took 15 minutes with no hints; the checks' own finish used hints, so the friend comes first
       return flySent && flySent.board === flyBoard && flySent.hints >= 1 && rows.length === 2 && /^1.*A test friend.*no hints.*15:00/.test(rows[0]) && /^2.*You/.test(rows[1]);
     })(), flyBoard + ' ' + flyWhy);
+  });
+
+  part('Friends: leaderboard, trips, near you, Ask your list, Plan a trip', { wide: true, needs: ['Friends: add one, and compare'] }, async () => {
+    await goTo(page, 'friends-plate');
     check('the birds only one of you has seen show as sticker walls', await page.evaluate(() =>
       document.querySelectorAll('#friend-compare .friend-walls [data-fw-list="theirs"] .friend-wall li').length >= 1 &&
       document.querySelectorAll('#friend-compare .friend-walls [data-fw-list="mine"] .friend-wall li').length >= 1));
@@ -1152,6 +1312,9 @@ const routeTop = page => page.evaluate(() => {
     check('nothing in Friends makes the page scroll sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: path.join(SHOTS, '1440-friends.png'), fullPage: false });
     await page.evaluate(() => { localStorage.removeItem('lifelist.friends'); });
+  });
+
+  part('Privacy and accessibility', { wide: true }, async () => {
     check('the footer\'s Privacy and Accessibility open from their buttons, one at a time', await (async () => {
       await page.click('footer [data-fold="privacy"]');
       const privacy = await page.evaluate(() => document.querySelector('#privacy').open && !document.querySelector('#about').open);
@@ -1160,10 +1323,15 @@ const routeTop = page => page.evaluate(() => {
       await a11y(page, 'Accessibility');
       return privacy && await page.evaluate(() => document.querySelector('#accessibility').open && !document.querySelector('#privacy').open);
     })());
+  });
+
+  part('Wide screen: no errors', { wide: true, last: true }, async () => {
     a11yCheck('on the wide screen');
     check('no errors on the wide screen', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
+  });
 
+  part('Controls: one size of each', {}, async () => {
     // ---- One of each control (REDESIGN.md, Controls): every section's switches, buttons and chips are each one height ----
     // (In a page of its own: visiting every section draws them all, which the checks above mustn't see)
     page = await openPage(browser, base, 1440, 900);
@@ -1182,6 +1350,9 @@ const routeTop = page => page.evaluate(() => {
     });
     check('one switch size (36 px), one button size (44 px) and one chip size (32 px), in every section',
       controlSizes.switch.join() === '36' && controlSizes.button.join() === '44' && controlSizes.chip.join() === '32', JSON.stringify(controlSizes));
+  });
+
+  part('The bar: its sizes, and sliding away', {}, async () => {
     // ---- Navigation (REDESIGN.md): three levels, each smaller than the one above; where you are, outlined in its colour;
     // the bar out of the way while you scroll (either way), back when you stop; Home's doors in link rows of one size ----
     // (A fresh page: the check above visits every section, which leaves the bar where this one can't start from)
@@ -1211,9 +1382,10 @@ const routeTop = page => page.evaluate(() => {
     check('the bar: groups 44 px, sections 40 (views are the 36 px switch); the open group and section outlined in its colour; it slides away while you scroll and back when you stop, and a 3 px wobble doesn\'t move it; Home\'s link rows all 44 px',
       navLook.group === 44 && navLook.section === 40 && navLook.outlined && navLook.away && navLook.back && navLook.rows.join() === '44', JSON.stringify(navLook));
     await page.context().close();
+  });
 
+  part('Laptop: a bird\'s link, the bar and the stickers', {}, async () => {
     // ---- Laptop: the bar at the top shrinks to pictures without moving the page ----
-    console.log('Laptop (1100 × 800)');
     page = await openPage(browser, base, 1100, 800);
     // A link to a bird's fact file: it says what it is, and opens once a list is loaded (after Names to check)
     await page.goto(base + '/?bird=Emu');
@@ -1255,9 +1427,10 @@ const routeTop = page => page.evaluate(() => {
     check('stickers show at laptop width too', (await page.locator('#lifer-scatter .scatter-sticker:not([hidden])').count()) >= 4);
     check('no errors at laptop width', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
+  });
 
+  part('Phone: sections, the bar and a fact file', {}, async () => {
     // ---- Phone ----
-    console.log('Phone (375 × 812)');
     page = await openPage(browser, base, 375, 812);
     await loadSample(page);
     for (const id of ['home-plate', 'count-plate', 'explore-plate', 'day-plate']) {
@@ -1363,11 +1536,12 @@ const routeTop = page => page.evaluate(() => {
     a11yCheck('on a phone');
     check('no errors on a phone', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
+  });
 
+  part('Explore\'s map on a phone', {}, async () => {
     // ---- Explore's map on a phone: fingers, a small screen, many places ----
     // (Tested before the change: a pop-up ran off the top of a 260 px map and covered its zoom buttons, a tap on the land
     // changed the country, and a country's 26 pins made 193 overlapping pairs)
-    console.log('Explore\'s map on a phone');
     page = await openPage(browser, base, 390, 844, { context: { isMobile: true, hasTouch: true } });
     {
       const avi = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'avilist.json'), 'utf8')), codes = avi.species.filter(x => x[5]).map(x => x[5]);
@@ -1457,16 +1631,19 @@ const routeTop = page => page.evaluate(() => {
     await a11y(page, 'Explore on a phone, with the sheet');
     check('no errors in Explore on a phone', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
+  });
 
+  part('Installing the app: an iPhone', {}, async () => {
     // ---- Installing the app ----
-    console.log('Installing the app');
-    const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
     page = await openPage(browser, base, 390, 844, { context: { userAgent: IPHONE, isMobile: true, hasTouch: true } });
     check('an iPhone gets an Install the app button', await page.isVisible('#install-button'));
     await page.click('#install-button');
     check('on an iPhone it shows the Add to Home Screen steps', await page.isVisible('#install-ios'));
     await page.screenshot({ path: path.join(SHOTS, '390-install-iphone.png') });
     await page.context().close();
+  });
+
+  part('Friend and device links', {}, async () => {
     // A friend's link opened in Safari on an iPhone: the code can be copied into the app (links never open home-screen apps there)
     page = await openPage(browser, base, 390, 844, { context: { userAgent: IPHONE, isMobile: true, hasTouch: true } });
     await page.route('https://lyrebird.lifelist.workers.dev/**', route => route.fulfill({ contentType: 'application/json',
@@ -1490,6 +1667,9 @@ const routeTop = page => page.evaluate(() => {
       return mine.code === 'OWL-0000-0000' && mine.editKey.length === 32 && mine.colour === 'plum' && friends.length === 1 && !location.href.includes('device');
     }));
     await page.context().close();
+  });
+
+  part('A list kept on this device', {}, async () => {
     check('a list kept on this device opens by itself next time, with your latest lifer\'s sticker on Home and countries named in Milestones', await (async () => {
       page = await openPage(browser, base, 1100, 800);
       await page.check('#keep-list');
@@ -1512,6 +1692,9 @@ const routeTop = page => page.evaluate(() => {
       await page.context().close();
       return opened && sticker && places.length > 0 && places.every(p => p.length > 2);
     })());
+  });
+
+  part('On all my devices', {}, async () => {
     let syncWhy = '';
     // Your list on all your devices: one device sends its file, locked; another with your code fetches it, unlocks it and opens it
     check('On all my devices: a file loaded on one device is sent locked, and another device with your code opens it by itself', await (async () => {
@@ -1551,6 +1734,9 @@ const routeTop = page => page.evaluate(() => {
       syncWhy = 'box shown, sent locked, opened, followed: ' + [boxShown, sent, opened, followed].join(', ') + (opened ? '' : ' (' + seen + ')');
       return boxShown && sent && opened && followed;
     })(), syncWhy);
+  });
+
+  part('Installing the app: once installed, and other devices', {}, async () => {
     // Once installed (opened from the home screen), there's nothing to offer
     page = await openPage(browser, base, 390, 844, { context: { userAgent: IPHONE, isMobile: true, hasTouch: true },
       init: () => Object.defineProperty(navigator, 'standalone', { get: () => true }) });
@@ -1571,8 +1757,10 @@ const routeTop = page => page.evaluate(() => {
     check('the button opens the browser\'s install prompt, then goes', await page.evaluate(() => window.__prompted === true) && !(await page.isVisible('#install-button')));
     check('no errors while installing', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
+  });
+
+  part('Phone: the title, doors and headings', {}, async () => {
     // ---- Block 1 of the redesign: the fixes ----
-    console.log('Block 1: the fixes');
     // No first-visit tour (it was taken out), and its old setting is tidied away
     page = await openPage(browser, base, 375, 812, { init: () => { localStorage.setItem('lifelist.toured', '1'); } });
     await loadSample(page);
@@ -1598,32 +1786,6 @@ const routeTop = page => page.evaluate(() => {
       await page.waitForTimeout(500);
       return page.evaluate(() => location.hash === '#years-plate');
     })());
-    // A section's heading isn't hidden under the stuck buttons, however it's opened (a door, the buttons, the pager),
-    // on a phone and a computer, even from far down the page
-    const headingsClear = async pg => {
-      const bad = [];
-      // Measured once the page has stopped scrolling (a section with a map can take a moment to start its smooth scroll)
-      const settle = () => pg.evaluate(async () => { let last = -1, still = 0;
-        for (let i = 0; i < 40 && still < 3; i++) { await new Promise(r => setTimeout(r, 100)); still = scrollY === last ? still + 1 : 0; last = scrollY; } });
-      const measure = async () => { await settle(); return pg.evaluate(() => {
-        const sec = document.querySelector('main > .current'), h = sec && sec.querySelector('h2');
-        const bars = [...document.querySelectorAll('#section-nav, .mini-nav')].filter(e => { const s = getComputedStyle(e); return (s.position === 'sticky' || s.position === 'fixed') && e.offsetHeight && s.display !== 'none' && e.getBoundingClientRect().top < 200; });
-        const under = Math.max(0, ...bars.map(e => e.getBoundingClientRect().bottom));
-        return { id: (sec.id || 'count') + ': heading at ' + Math.round(h ? h.getBoundingClientRect().top : -1) + ' px, buttons to ' + Math.round(under) + ' px', ok: !!h && h.getBoundingClientRect().top >= under - 1 && h.getBoundingClientRect().top < innerHeight / 2 };
-      }); };
-      for (const id of ['count-plate', 'world-plate', 'lifers-plate', 'day-plate', 'explore-plate', 'plan-plate', 'friends-plate', 'quiz-plate']) {
-        await pg.evaluate(() => scrollTo(0, document.body.scrollHeight)); await pg.waitForTimeout(150);
-        await pg.evaluate(id => { location.hash = id; }, id); await pg.waitForTimeout(500);
-        const m = await measure(); if (!m.ok) bad.push(m.id);
-      }
-      for (let k = 0; k < 2; k++) {
-        await pg.evaluate(() => scrollTo(0, document.body.scrollHeight)); await pg.waitForTimeout(150);
-        const next = await pg.$('#section-pager .pager-next'); if (!next) break;
-        await next.click(); await pg.waitForTimeout(500);
-        const m = await measure(); if (!m.ok) bad.push(m.id + ' (pager)');
-      }
-      return bad;
-    };
     { const bad = await headingsClear(page); check('on a phone, opening a section leaves its heading in view below the buttons', !bad.length, bad.join(', ')); }
     // Nothing makes the page wider than a phone, so it never slides sideways under your thumb: on Home (with a long
     // "what's new" flag on Play & share, which once ran off the screen) and in every section
@@ -1651,7 +1813,9 @@ const routeTop = page => page.evaluate(() => {
     })());
     check('no errors in block 1\'s fixes on a phone', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
+  });
 
+  part('Find birds: headings, a bird looked for, the map\'s key', {}, async () => {
     // Find birds on a computer: headings clear of the buttons; a bird searched for follows the place trail (after
     // London then World, a flamingo is looked for across the world, not in London); one bird in a card; the map's key
     {
@@ -1711,9 +1875,10 @@ const routeTop = page => page.evaluate(() => {
     await page.screenshot({ path: path.join(SHOTS, '1440-explore-bird.png') });
     check('no errors in Find birds\' fixes', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
+  });
 
+  part('Find birds: by family or place, and London', {}, async () => {
     // ---- Block 3: Find birds, wider, its search in view, by family or by place, and London's boroughs ----
-    console.log('Block 3: Find birds');
     page = await openPage(browser, base, 1440, 900);
     // London's new birds: two at Camden Town (in the middle of Camden), one at Rainham Marshes (in Havering)
     await page.route('https://lyrebird.lifelist.workers.dev/**', route => {
@@ -1784,9 +1949,10 @@ const routeTop = page => page.evaluate(() => {
     await a11y(page, 'Find birds in London');
     check('no errors in Find birds\' block 3', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
+  });
 
+  part('Year story', {}, async () => {
     // ---- Block 4: the year story plays by itself, slides between cards, and shares in the way that suits the device ----
-    console.log('Block 4: Year story');
     // Opens the story from Through the years, with each card lasting a second (not 6) so the checks don't wait long
     const openYearStory = async pg => {
       await goTo(pg, 'years-plate');
@@ -1896,9 +2062,10 @@ const routeTop = page => page.evaluate(() => {
     })(), JSON.stringify(ysLook));
     check('no errors in the year story with less motion', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
+  });
 
+  part('Plan a trip', {}, async () => {
     // ---- Block 5: Plan a trip from anywhere (a typed place, a postcode, coordinates, a spot on a map), and by public transport ----
-    console.log('Block 5: Plan a trip');
     page = await openPage(browser, base, 390, 844, { context: { isMobile: true, hasTouch: true } });
     const planAsked = [], lookups = [];
     await page.route('https://lyrebird.lifelist.workers.dev/**', route => {
@@ -1964,9 +2131,10 @@ const routeTop = page => page.evaluate(() => {
     await a11y(page, 'Plan a trip');
     check('no errors in Plan a trip\'s block 5', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
+  });
 
+  part('Home\'s figures', {}, async () => {
     // ---- Home's figures: on a computer, four between the count and the sticker; none on a phone ----
-    console.log('Home\'s figures');
     page = await openPage(browser, base, 1440, 900);
     await loadSample(page);
     await goTo(page, 'home-plate');
@@ -1984,9 +2152,10 @@ const routeTop = page => page.evaluate(() => {
     check('on a phone, Home has no figures (it stays short)', await page.evaluate(() => [...document.querySelectorAll('.home-stat')].every(b => b.offsetWidth === 0)));
     check('no errors on Home with its figures', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
+  });
 
+  part('Fact file: how to recognise a bird', {}, async () => {
     // ---- Block 7: a fact file's "How to recognise it", from the Description part of the bird's Wikipedia article ----
-    console.log('Block 7: Fact files');
     page = await openPage(browser, base, 390, 844, { context: { isMobile: true, hasTouch: true } });
     const wikiAsked = [];
     // A pretend Wikipedia: the eider's article has a Description part; the emu's (for this check) has none
@@ -2037,7 +2206,9 @@ const routeTop = page => page.evaluate(() => {
     await a11y(page, 'a fact file with How to recognise it');
     check('no errors in block 7\'s fact files', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
+  });
 
+  part('Friends, once set up', {}, async () => {
     // Friends once set up (a shared list and a friend): your code and Add a friend fold to one line, so the four boxes come first
     page = await openPage(browser, base, 375, 812, { init: () => {
       localStorage.setItem('lifelist.share', JSON.stringify({ code: 'ROBIN-TEST-0001', editKey: '0'.repeat(32), name: 'Me', species: 1, updated: Date.now() }));
@@ -2058,6 +2229,25 @@ const routeTop = page => page.evaluate(() => {
       return folded && opens;
     })());
     await page.context().close();
+  });
+
+  // ---- Run them ----
+  const wanted = process.argv.slice(2);
+  if (wanted.includes('--list')) { console.log(PARTS.map(p => p.name).join('\n')); return; }
+  const chosen = choose(wanted), started = Date.now();
+  if (chosen.length < PARTS.length) console.log('Just ' + chosen.length + ' of the ' + PARTS.length + ' parts');
+  const server = await serve();
+  base = 'http://127.0.0.1:' + server.address().port;
+  fs.mkdirSync(SHOTS, { recursive: true });
+  // (No proxy: a Mac set to find one by itself can make Chrome wait 12 seconds or more before each page, and the checks time out)
+  browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-proxy-server'] });
+  try {
+    for (const p of chosen) {
+      console.log(p.name);
+      if (p.wide && !page) { page = await openPage(browser, base, 1440, 900); if (p.name !== 'First screen') await loadSample(page); }
+      await p.run();
+      if (!p.wide && axeLooked) a11yCheck('in ' + p.name);
+    }
   } catch (err) {
     check('the checks ran to the end', false, err.message.split('\n')[0] + (err.stack ? ' @ ' + (err.stack.split('\n').find(l => /check-screens\.js:\d+/.test(l)) || '').trim() : ''));
     // What stood in the way of a click that timed out (Playwright's log names what "intercepts pointer events", or why it waited)
@@ -2068,6 +2258,7 @@ const routeTop = page => page.evaluate(() => {
     server.close();
   }
   const failed = results.filter(r => !r.ok);
-  console.log('\n' + (results.length - failed.length) + ' of ' + results.length + ' screen checks passed. Screenshots: Tests/screenshots/');
+  console.log('\n' + (results.length - failed.length) + ' of ' + results.length + ' screen checks passed' + (chosen.length < PARTS.length ? ', in ' + chosen.length + ' of ' + PARTS.length + ' parts (run them all before a commit)' : '') +
+    ', in ' + Math.round((Date.now() - started) / 1000) + ' s. Screenshots: Tests/screenshots/');
   process.exit(failed.length ? 1 : 0);
 })();
