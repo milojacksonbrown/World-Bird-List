@@ -4947,6 +4947,7 @@
     if (e.detail === 'shapes') { renderShapes(); gissFriends(); }
     if (e.detail === 'board') restoreSubTab($('#board-tabs'));                // the board you looked at last
     $('#quiz-reset').hidden = e.detail === 'board';                           // nothing there to start again
+    flyClockTick(); gameClocksTick();                                         // the clocks stop or start at once, not at their next tick (up to 2 s of another game was counted)
   });
   $('#quiz-reset').addEventListener('click', () => {
     const on = name => $('#games-tab-' + name).getAttribute('aria-selected') === 'true';
