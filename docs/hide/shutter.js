@@ -47,7 +47,7 @@
     el.setAttribute('role', 'img');
     el.setAttribute('aria-label', 'The inside of a wooden bird hide, its shutter closed. A guidebook, binoculars, a packed lunch and a flask are on the shelf, and a poster of birds is pinned to the wall');
     const flap = document.createElement('canvas'), still = matchMedia('(prefers-reduced-motion: reduce)');
-    let layers = [], W = 0, H = 0, slot = null, face = null, busy = false, up = 0, size = 1, props = [];
+    let layers = [], W = 0, H = 0, slot = null, face = null, busy = false, raised = 0, size = 1, props = [];
     const eaten = {};
 
     /** A wall poster, crowded with birds: rough little shapes in their own colours, in rows. */
@@ -154,7 +154,7 @@
       layers = [flap, wall, near].map(blown);
       layers.forEach((c, k) => { c.className = 'hide-layer' + (glides ? ' glides' : ''); c.style.cssText = 'width:' + W * cell + 'px;height:' + H * cell + 'px;transform-origin:' + (cx / W * 100) + '% ' + ((y0 + y1) / 2 / H * 100) + '%;z-index:' + k; });
       el.replaceChildren(...layers);
-      swing(up);
+      swing(raised);
       lean(at[0], at[1]);
     }
     // With a mouse, the layers glide as it moves, by less than a screen pixel at a time. Enlarged by the browser they could only
@@ -221,7 +221,7 @@
     };
     /** Does something that moves, with no resizing or parallax meanwhile. */
     const moving = async (took, steps, step) => { busy = true; if (still.matches) step(1); else await play(took, steps, step); busy = false; };
-    const open = async () => { up = 1; await moving(800, 16, p => swing(p * p * (3 - 2 * p))); el.setAttribute('aria-label', 'The inside of a wooden bird hide, looking out through the slot'); };
+    const open = async () => { raised = 1; await moving(800, 16, p => swing(p * p * (3 - 2 * p))); el.setAttribute('aria-label', 'The inside of a wooden bird hide, looking out through the slot'); };
     const out = () => moving(550, 18, leanTo), back = () => moving(420, 14, p => leanTo(1 - p));
     /** Uses up a snack: it's gone from the shelf. */
     const use = name => { eaten[name] = true; fit(size); };

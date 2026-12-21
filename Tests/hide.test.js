@@ -1,4 +1,4 @@
-// The Hide (docs/hide/), a test of one habitat: is each day fair, are its names and stickers real, and does it stay out of the app?
+// The Hide (docs/hide/), a test of one habitat: is each day fair, are its names and stickers real, and is it only linked as a test?
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -149,8 +149,13 @@ test('the light goes as the watch does: plain at first, darker by the end, never
   assert.ok(sum(tint(t / (WATCH + SNACKS.tea.seconds))) > sum(tint(t / WATCH)), 'tea puts the sun back up');
 });
 
-test('it stays out of the live app: nothing links to it or saves it, and search engines are asked not to list it', () => {
-  for (const f of ['index.html', 'js/app.js', 'sw.js', 'manifest.webmanifest']) assert.ok(!/hide\//.test(read(f)), f);
+test('while it is being tested: one link, in Test yourself, that says so, and a way back; the app does not save it for offline, and search engines are asked not to list it', () => {
+  const page = read('index.html'), at = page.indexOf('href="hide/"');
+  assert.equal(page.split('href="hide/"').length, 2);
+  assert.ok(at > page.indexOf('id="quiz-plate"') && at < page.indexOf('id="games-quiz"'));
+  assert.match(page.slice(at, at + 700), /still being tested/);
+  assert.match(read('hide/index.html'), /href="\.\.\/#quiz-plate"/);
+  for (const f of ['sw.js', 'manifest.webmanifest']) assert.ok(!/hide\//.test(read(f)), f);
   assert.match(read('hide/index.html'), /<meta name="robots" content="noindex">/);
 });
 

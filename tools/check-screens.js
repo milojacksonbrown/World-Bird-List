@@ -2232,13 +2232,40 @@ function choose(asked) {
     await page.context().close();
   });
 
+  part('The Hide, opened from the app', {}, async () => {
+    page = await openPage(browser, base, 375, 812, {});
+    await loadSample(page);
+    await goTo(page, 'quiz-plate');
+    const steps = await page.evaluate(() => history.length), at = () => page.evaluate(() => ({ open: document.querySelector('#hide-dialog').open, frame: !!document.querySelector('#hide-dialog iframe'), hash: location.hash, y: Math.round(scrollY) }));
+    await page.locator('#hide-link').scrollIntoViewIfNeeded();
+    const play = async () => { await page.click('#hide-link'); await page.frameLocator('#hide-dialog iframe').locator('#open').waitFor({ timeout: 20000 }); };
+    await play();
+    const before = await at();                                 // (once open: clicking may scroll the link into view first)
+    const fills = await page.evaluate(() => { const r = document.querySelector('#hide-dialog iframe').getBoundingClientRect(); return r.left === 0 && r.top === 0 && r.width === innerWidth && r.height === innerHeight; });
+    await a11y(page, 'The Hide, over the app');
+    await page.screenshot({ path: path.join(SHOTS, '375-hide-in-app.png') });
+    await page.frameLocator('#hide-dialog iframe').locator('.hide-home').click();
+    await page.waitForFunction(() => !document.querySelector('#hide-dialog').open, null, { timeout: 5000 });
+    const crossed = await at();
+    await play();
+    await page.goBack();
+    await page.waitForFunction(() => !document.querySelector('#hide-dialog').open, null, { timeout: 5000 });
+    const backed = await at(), same = a => !a.frame && a.hash === before.hash && Math.abs(a.y - before.y) < 12;
+    check('The Hide opens over the app, filling the screen; its cross and the Back button both return to the same place', fills && same(crossed) && same(backed) && await page.evaluate(() => history.length) <= steps + 1, JSON.stringify({ fills, before, crossed, backed }));
+    a11yCheck('in The Hide, over the app');
+    check('The Hide over the app: no errors', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
+    await page.context().close();
+  });
+
   part('The Hide (the test page)', {}, async () => {
-    // Its own page, which the app doesn't link to. Played with real drags and taps on a phone: from inside the hide, look out, raise the
+    // Its own page, linked from Test yourself while friends try it. Played with real drags and taps on a phone: from inside the hide, look out, raise the
     // binoculars at a bird, spot it and name it, one of them wrongly first. Then its last seconds, on a computer
-    let tags = false;
+    let tags = false, shut = true;
     const lookOut = async () => { await page.click('[data-prop=glasses]'); await page.waitForSelector('#back:not([hidden])', { timeout: 5000 }); };
     const start = async (width, height, query, look) => {
       page = await openPage(browser, base, width, height, { at: '/hide/?day=2026-12-22' + query, ready: () => !!document.querySelector('#open') });
+      // The shutter's down until you open it: the slot is wood, not daylight
+      shut = shut && await page.evaluate(() => { const c = document.querySelector('.hide-layer'), d = c.getContext('2d').getImageData(c.width >> 1, 0, 1, c.height).data; let n = 0; for (let k = 3; k < d.length; k += 4) if (d[k] > 200) n++; return n > c.height * 0.15; });
       await page.click('#open');
       await page.waitForSelector('#shelf:not([hidden])', { timeout: 20000 });                 // you start inside, with things on the shelf
       if (look) await look();
@@ -2358,6 +2385,7 @@ function choose(asked) {
     check('The Hide: a bird can be clearly seen at every spot of every layout', blocked.length === 0, blocked.join(', '));
     check('The Hide: no bird appears or vanishes in plain view, over three whole days', blinks.length === 0, blinks.length + ': ' + blinks.slice(0, 4).join('; '));
     check('The Hide: a bird can be spotted through binoculars and named; a wrong name gives a clue and costs points, and doing without the guidebook earns some', named.length === 2 && /Not that one/.test(wrongSaid) && score === '200 points', named.join(', ') + '; ' + wrongSaid + '; ' + score);
+    check('The Hide: the shutter is down until you open it', shut);
     check('The Hide: a thing on the shelf shows its tag only when pointed at', tags);
     check('The Hide: the guidebook opens on its own too, and Escape shuts it', plain);
     check('The Hide: tea buys 30 seconds for 50 points, once', tea.more >= 29 && tea.more <= 30 && tea.points === '150 points' && tea.gone, JSON.stringify(tea));

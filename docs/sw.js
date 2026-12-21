@@ -45,6 +45,6 @@ self.addEventListener('fetch', e => {
       if (res.ok && (core || keep)) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: url.origin === location.origin }).then(hit => hit ||
-      (req.mode === 'navigate' ? caches.match('index.html') : Response.error())))
+      (req.mode === 'navigate' && req.destination !== 'iframe' ? caches.match('index.html') : Response.error())))
   );
 });

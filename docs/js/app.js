@@ -3729,7 +3729,7 @@
     fly.runFrom = now;
   }
   /** Whether the board is in front of you: Test yourself open on the Flyway tab, the page showing. */
-  const flyOnScreen = () => !document.hidden && !!$('#games-flyway') && !$('#games-flyway').hidden && !!$('#quiz-plate').offsetParent;
+  const flyOnScreen = () => !document.hidden && !hideIsOpen() && !!$('#games-flyway') && !$('#games-flyway').hidden && !!$('#quiz-plate').offsetParent;
   /** Starts or pauses the clock to match what's on screen. */
   function flyClockTick() {
     if (!fly) return;
@@ -4302,7 +4302,7 @@
   /** The seconds a game has been played for, now (at least one). */
   const clockSeconds = g => { clockBank(g); return Math.max(1, Math.round(g.active || 0)); };
   /** Whether a game's panel is in front of you: Test yourself open on its tab, the page showing. */
-  const gameOnScreen = id => !document.hidden && !!$(id) && !$(id).hidden && !!$('#quiz-plate').offsetParent;
+  const gameOnScreen = id => !document.hidden && !hideIsOpen() && !!$(id) && !$(id).hidden && !!$('#quiz-plate').offsetParent;
   function gameClocksTick() {
     if (notes) clockMatch(notes, gameOnScreen('#games-notes'), notesSave);
     if (shapes && shapes.daily) clockMatch(shapes, gameOnScreen('#games-shapes'), gissSave);
@@ -5341,6 +5341,38 @@
     const focus = row.querySelector('button, a');
     if (focus) focus.focus({ preventScroll: true });
   });
+  // ===== Part: The Hide, a game on a page of its own (docs/hide/), opened over the app. (docs/js/app/69-hide.js) =====
+  // It fills the screen, as dragging to look round would fight with the page's scrolling. It's in a frame, so its keys, styles
+  // and drawing can't get mixed up with the app's, and it's only loaded when it's opened. The link still works on its own (in a
+  // new tab, say): it's the same page.
+  const hideBox = $('#hide-dialog'), hideIsOpen = () => hideBox.open;
+  $('#hide-link').addEventListener('click', e => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;               // asked for in a new tab or window
+    e.preventDefault();
+    if (hideBox.open) return;
+    const frame = document.createElement('iframe');
+    frame.title = 'The Hide';
+    frame.src = 'hide/';
+    frame.addEventListener('load', () => frame.focus());
+    hideBox.replaceChildren(frame);
+    hideBox.showModal();
+    flyClockTick(); gameClocksTick();                               // another game's clock waits meanwhile
+    // A step in the history that is the game, so the phone's Back leaves it and not the app
+    history.pushState({ hide: true }, '', location.href);
+  });
+  function shutHide() {
+    if (!hideBox.open) return;
+    hideBox.close();
+    hideBox.replaceChildren();
+    flyClockTick(); gameClocksTick();
+    $('#hide-link').focus({ preventScroll: true });
+  }
+  window.addEventListener('popstate', shutHide);
+  // Its cross, and Escape or Back on some phones, step back too, so the history never keeps a game that isn't there
+  const leaveHide = () => { if (hideBox.open) history.back(); };
+  window.addEventListener('message', e => { if (e.origin === location.origin && e.data === 'leave the hide') leaveHide(); });
+  hideBox.addEventListener('cancel', e => { e.preventDefault(); leaveHide(); });
+
   // ===== Part: Explore: its map, pins, search, rarities, hotspots and Around me. (docs/js/app/70-explore.js) =====
   // ---------- Explore: birds reported in a place lately that aren't on your list ----------
   // Pick a country, then a state and county if you like; Lyrebird asks eBird which species have

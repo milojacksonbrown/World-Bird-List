@@ -45,7 +45,7 @@
     fly.runFrom = now;
   }
   /** Whether the board is in front of you: Test yourself open on the Flyway tab, the page showing. */
-  const flyOnScreen = () => !document.hidden && !!$('#games-flyway') && !$('#games-flyway').hidden && !!$('#quiz-plate').offsetParent;
+  const flyOnScreen = () => !document.hidden && !hideIsOpen() && !!$('#games-flyway') && !$('#games-flyway').hidden && !!$('#quiz-plate').offsetParent;
   /** Starts or pauses the clock to match what's on screen. */
   function flyClockTick() {
     if (!fly) return;

@@ -121,7 +121,7 @@
   /** The seconds a game has been played for, now (at least one). */
   const clockSeconds = g => { clockBank(g); return Math.max(1, Math.round(g.active || 0)); };
   /** Whether a game's panel is in front of you: Test yourself open on its tab, the page showing. */
-  const gameOnScreen = id => !document.hidden && !!$(id) && !$(id).hidden && !!$('#quiz-plate').offsetParent;
+  const gameOnScreen = id => !document.hidden && !hideIsOpen() && !!$(id) && !$(id).hidden && !!$('#quiz-plate').offsetParent;
   function gameClocksTick() {
     if (notes) clockMatch(notes, gameOnScreen('#games-notes'), notesSave);
     if (shapes && shapes.daily) clockMatch(shapes, gameOnScreen('#games-shapes'), gissSave);

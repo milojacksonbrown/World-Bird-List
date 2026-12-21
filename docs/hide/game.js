@@ -474,6 +474,9 @@
   /** For the screen checks, which play it as a person would: the clock, and each bird about now, with where to look for it. */
   window.hideNow = () => ({ clock, inside: inside || going, left: until - clock, glasses: look.zoom === view.ZOOM, found: [...found.keys()], vagrant: day.vagrant.id, birds: view.seen().map(s => { const r = canvas.getBoundingClientRect(); return { id: s.bird.id, name: s.bird.names[0], part: s.part, flying: s.at.flying, x: r.left + s.x * cell, y: r.top + s.y * cell, inside: inEyepiece(s.x, s.y, 0.8) }; }) });
 
+  // Opened over the app, its cross asks the app to shut it; on a page of its own, it's a link to the app
+  if (window.parent !== window) document.querySelector('.hide-home').addEventListener('click', e => { e.preventDefault(); window.parent.postMessage('leave the hide', location.origin); });
+
   // ---------- Start ----------
   const ready = everyone.map(b => { const i = new Image(); i.src = small(b); return i; });     // the stickers, here before they're wanted
   $('#meter').hidden = !asked.has('fps');
