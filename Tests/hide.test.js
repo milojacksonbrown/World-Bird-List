@@ -6,7 +6,7 @@ const path = require('node:path');
 const DOCS = path.join(__dirname, '..', 'docs'), read = f => fs.readFileSync(path.join(DOCS, f), 'utf8');
 const { birdVolume } = require('../docs/hide/models.js');
 const BIRDS = require('../docs/hide/birds.js');
-const { WATCH, plan, whereIs, worth, straysOf, settles, habitatOn } = require('../docs/hide/day.js');
+const { WATCH, plan, whereIs, worth, straysOf, settles, habitatOn, sceneOn } = require('../docs/hide/day.js');
 const HABITATS = [require('../docs/hide/wetland.js'), require('../docs/hide/forest.js'), require('../docs/hide/jungle.js'), require('../docs/hide/coast.js'), require('../docs/hide/grassland.js')];
 const poolOf = place => BIRDS.filter(b => (b.habitats || []).includes(place.id));
 // Each test below is run for every habitat
@@ -260,20 +260,46 @@ test('the notebook tallies each bird: how often, the first day, and where', () =
   NOTEBOOK.jot(book, '2026-12-21', 'grassland', ['stonechat'], 120);
   NOTEBOOK.jot(book, '2026-12-22', 'grassland', ['stonechat', 'skylark'], 500);
   const t = NOTEBOOK.tally(book);
-  assert.deepEqual(t.get('stonechat'), { times: 3, first: '2026-12-21', places: ['grassland', 'coast'] });
-  assert.deepEqual(t.get('puffin'), { times: 1, first: '2026-12-23', places: ['coast'] });
+  assert.deepEqual(t.get('stonechat'), { times: 3, first: '2026-12-21', places: ['grassland', 'coast'], best: null });
+  assert.deepEqual(t.get('puffin'), { times: 1, first: '2026-12-23', places: ['coast'], best: null });
   assert.deepEqual(NOTEBOOK.summary(book), { watches: 3, best: 500 });
 });
 
-test('the notebook has a page for each habitat and the rarities, every bird on exactly one, and copes with a broken store', () => {
+test('the notebook keeps each bird\'s best try, and gives it a medal: gold first time, silver, bronze, then wood', () => {
   const book = { days: {} };
-  NOTEBOOK.jot(book, '2026-12-22', 'grassland', ['skylark', 'hoopoe'], 200);
-  const pages = NOTEBOOK.pages(book, BIRDS, HABITATS);
-  assert.deepEqual(pages.map(p => p.id), HABITATS.map(h => h.id).concat('rarities'));
-  assert.equal(pages.reduce((n, p) => n + p.seen.length + p.left, 0), BIRDS.length);
-  assert.deepEqual(pages.flatMap(p => p.seen.map(e => e.bird.id)).sort(), ['hoopoe', 'skylark']);
-  assert.equal(pages.find(p => p.id === 'rarities').seen[0].bird.id, 'hoopoe');
+  NOTEBOOK.jot(book, '2026-12-20', 'wetland', ['heron', 'mallard'], 0, { heron: 3, mallard: 5 });
+  NOTEBOOK.jot(book, '2026-12-21', 'wetland', ['heron'], 0, { heron: 1 });
+  NOTEBOOK.jot(book, '2026-12-22', 'wetland', ['heron'], 0, { heron: 2 });
+  const t = NOTEBOOK.tally(book);
+  assert.equal(t.get('heron').best, 1, 'a later day can only improve a medal, never lose it');
+  assert.equal(t.get('mallard').best, 5);
+  assert.deepEqual([1, 2, 3, 4, 9, 0].map(NOTEBOOK.medal), ['gold', 'silver', 'bronze', 'wood', 'wood', null]);
+});
+
+test('the book has a tab for each habitat with all its birds, seen or not, and a Vagrants tab for birds seen away from home; it copes with a broken store', () => {
+  const book = { days: {} };
+  NOTEBOOK.jot(book, '2026-12-22', 'grassland', ['skylark', 'hoopoe'], 200, { skylark: 1, hoopoe: 2 });
+  NOTEBOOK.jot(book, '2026-12-23', 'coast', ['heron'], 0, { heron: 1 });
+  const tabs = NOTEBOOK.tabs(book, BIRDS, HABITATS);
+  assert.deepEqual(tabs.map(t => t.id), HABITATS.map(h => h.id).concat('vagrants'));
+  for (const h of HABITATS) assert.equal(tabs.find(t => t.id === h.id).birds.length, poolOf(h).length, h.id);
+  assert.equal(tabs.find(t => t.id === 'grassland').birds.find(e => e.bird.id === 'skylark').seen.best, 1);
+  assert.equal(tabs.find(t => t.id === 'wetland').birds.find(e => e.bird.id === 'mallard').seen, null);
+  assert.deepEqual(tabs.find(t => t.id === 'vagrants').birds.map(e => e.bird.id), ['hoopoe', 'heron'], 'a bird with no home, and a heron at the coast');
   assert.deepEqual(NOTEBOOK.load({ getItem: () => '{nonsense' }), { days: {} });
   assert.deepEqual(NOTEBOOK.load({ getItem: () => { throw new Error('no storage'); } }), { days: {} });
   assert.equal(NOTEBOOK.save({ setItem: () => { throw new Error('full'); } }, book), false);
+});
+
+test('the notebook can tell which scene any past day had, for its postcards: the one that day\'s watch was in', () => {
+  for (const d of DAYS) {
+    const { habitat, turn } = habitatOn(d, HABITATS);
+    assert.equal(sceneOn(d, habitat, HABITATS), plan(d, habitat, turn).place, d);                    // a habitat's own day
+    const other = HABITATS.find(h => h !== habitat);
+    assert.equal(sceneOn(d, other, HABITATS), plan(d, other).place, d);                              // a day picked for another, as the test page can
+  }
+  // and each habitat's three scenes all come round
+  HABITATS.forEach(h => assert.equal(new Set(DAYS.filter(d => habitatOn(d, HABITATS).habitat === h).map(d => sceneOn(d, h, HABITATS))).size, 3, h.id));
+  // and there's a postcard for every scene
+  HABITATS.forEach(h => h.SCENES.forEach(sc => assert.ok(fs.existsSync(path.join(DOCS, 'hide', 'postcards', h.id + '-' + sc.scene + '.png')), h.id + '-' + sc.scene)));
 });

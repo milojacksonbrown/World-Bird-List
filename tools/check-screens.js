@@ -43,6 +43,12 @@ function serve() {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
+// The Hide's notebook shows nine birds a page: this gathers what `pick` finds on every page of the open tab, turning them in the page
+const HIDE_PAGES = `(pick => { const card = document.querySelector('#card'), out = []; let n = 0;
+  for (;;) { out.push(...pick(card)); const next = card.querySelector('[data-leaf="1"]'); if (!next || next.disabled || ++n > 30) break; next.click(); }
+  while (card.querySelector('[data-leaf="-1"]') && !card.querySelector('[data-leaf="-1"]').disabled) card.querySelector('[data-leaf="-1"]').click();
+  return out; })`;
+
 /** A page at a window size, with outside services blocked and its errors collected. */
 async function openPage(browser, base, width, height, extra) {
   const context = await browser.newContext(Object.assign({ viewport: { width, height }, serviceWorkers: 'block' }, extra && extra.context));
@@ -2355,25 +2361,32 @@ function choose(asked) {
   });
 
   part('The Hide, its notebook', {}, async () => {
-    // On a phone: a bird named on an earlier day is in the notebook on the wall; the day's first watch is written down as it
-    // starts, so coming back the same day is practice, and says so
+    // On a phone: the notebook on the shelf opens on today's habitat; another tab has a bird named first time on an earlier day,
+    // pencilled in with a gold frame, and a tap tells how often and when it was first seen; the Vagrants tab has the one seen away
+    // from home. The day's first watch is written down as it starts, so coming back the same day is practice, and says so
     page = await openPage(browser, base, 375, 812, { at: '/hide/?day=2026-12-22&place=grassland&at=60', ready: () => !!document.querySelector('#open') });
-    await page.evaluate(() => { localStorage.setItem('lifelist.hide.notebook', JSON.stringify({ days: { '2026-12-20': { place: 'wetland', birds: ['heron'], points: 125 } } })); location.reload(); });
+    await page.evaluate(() => { localStorage.setItem('lifelist.hide.notebook', JSON.stringify({ days: { '2026-12-20': { place: 'wetland', birds: ['heron'], points: 125, tries: { heron: 1 } }, '2026-12-21': { place: 'coast', birds: ['mallard'], points: 100, tries: { mallard: 4 } } } })); location.reload(); });
     await page.waitForSelector('#open');
     const first = await page.textContent('#open');
     await page.click('#open');
     await page.waitForSelector('#shelf:not([hidden])', { timeout: 20000 });
-    const hung = await page.isVisible('[data-prop=notebook]');
-    await page.click('[data-prop=notebook]');
-    await page.waitForSelector('#card .hide-notebook');
-    const book = await page.evaluate(() => { const b = document.querySelector('#card .hide-sketch'); return { text: document.querySelector('#card').textContent, said: b && b.getAttribute('aria-label'), names: document.querySelectorAll('#card .hide-name canvas').length, sketches: document.querySelectorAll('#card .hide-sketch').length }; });
-    await page.click('#card .hide-sketch');
+    await page.click('[data-prop=book]');
+    await page.waitForSelector('#card .hide-tabs');
+    const opened = await page.evaluate(() => document.querySelector('#card [aria-selected="true"]').dataset.tab);
+    await page.click('#card [data-tab=wetland]');
+    const book = await page.evaluate(HIDE_PAGES => { const every = eval(HIDE_PAGES), framed = every(c => [...c.querySelectorAll('.hide-tile.gold, .hide-tile.wood')].map(t => ({ label: t.getAttribute('aria-label'), names: t.querySelectorAll('.hide-name canvas').length })));
+      const g = framed.find(f => /gold/.test(f.label)), w = framed.find(f => /wood/.test(f.label)), heights = every(c => [c.querySelector('.hide-guide').offsetHeight]);
+      return { gold: g && g.label, wood: w && w.label, names: g ? g.names : 0, said: document.querySelector('#card .hide-page-left p').textContent, steady: new Set(heights).size === 1, pages: heights.length, cards: document.querySelectorAll('#card .hide-postcard').length, unvisited: document.querySelectorAll('#card .hide-unvisited').length }; }, HIDE_PAGES);
+    while (!(await page.locator('#card .hide-tile.gold').count())) await page.click('#card [data-leaf="1"]');
+    await page.click('#card .hide-tile.gold');
     book.tag = await page.evaluate(() => { const t = document.querySelector('#card .hide-tip'); return !t.hidden && !!t.querySelector('canvas'); });
     await page.screenshot({ path: path.join(SHOTS, '375-hide-notebook.png') });
     await a11y(page, 'The Hide, its notebook');
-    check('The Hide\'s notebook: it hangs on the wall, and has the bird from an earlier day, named in pixels, and a tap tells how often and when it was first seen',
-      hung && book.sketches === 1 && book.names === 2 && book.tag && book.said === 'Grey Heron: seen once, first on 20 Dec 2026, in the wetland' && /1 of \d+ birds, over 2 watches/.test(book.text), JSON.stringify(Object.assign({ hung }, book, { text: book.text.slice(0, 120) })));
-    await page.click('[data-shut]');
+    await page.click('#card [data-tab=vagrants]');
+    book.vagrants = await page.evaluate(() => [...document.querySelectorAll('#card .hide-tile')].map(t => t.getAttribute('aria-label').split(',')[0]));
+    check('The Hide\'s notebook: it opens on today\'s habitat, a bird named first time is framed in gold and named in pixels, a tap tells how often and when it was first seen, every page is the same size, and the Vagrants tab has a bird seen away from home',
+      opened === 'grassland' && book.gold === 'Grey Heron, gold, named first time, seen once, first on 20 Dec 2026, in the wetland' && book.names === 2 && book.steady && book.pages > 1 && book.cards === 3 && book.unvisited === 2 && book.tag && /^2 of \d+ found/.test(book.said) && /^Mallard, wood/.test(book.wood || '') && book.vagrants.join() === 'Mallard', JSON.stringify(Object.assign({ opened }, book)));
+    await page.click('#card [data-shut]');
     await page.reload();
     await page.waitForSelector('#open');
     const again = { open: await page.textContent('#open'), points: await page.textContent('#points'), said: await page.textContent('#say') };
@@ -2431,17 +2444,20 @@ function choose(asked) {
           await page.screenshot({ path: path.join(SHOTS, '375-hide-naming.png') });
           await page.locator('#card [data-name]:not([data-name="' + bird.name + '"])').first().click();
           wrongSaid = await page.textContent('#card .note');
-          // The guidebook: today's birds as shapes, this one in colour, and no name given away
+          // The notebook: open on today's habitat, its birds as shapes, today's pinned, this one in colour, and no name given away
           // It's on the shelf inside: a trip, with the close-up kept
           await page.click('#card [data-lookup]');
           await page.waitForSelector('#shelf:not([hidden])', { timeout: 5000 });
           await page.click('[data-prop=book]');
           const swung = await page.locator('.hide-cover').count() === 1;              // the cover's there, swings open, and is gone
           await page.waitForFunction(() => !document.querySelector('.hide-cover'), null, { timeout: 5000 });
-          book = await page.evaluate(() => { const g = document.querySelector('.hide-guide'), d = document.querySelector('#card'); return { shapes: g.querySelectorAll('.unknown img').length, now: g.querySelectorAll('.now img').length, reading: d.classList.contains('reading'), shot: !!g.querySelector('.hide-close'), text: g.innerHTML.replace(/src="[^"]*"/g, ''), mystery: g.querySelector('.mystery').textContent === '?' && !g.querySelector('.mystery img'), wide: d.scrollWidth <= d.clientWidth }; });
-          book.ok = swung && book.reading && book.mystery && book.shot && book.shapes === 9 && book.now === 1 && book.wide && !book.text.includes(bird.name);
-          await a11y(page, 'The Hide, the guidebook');
-          await page.screenshot({ path: path.join(SHOTS, '375-hide-guidebook.png') });
+          book = await page.evaluate(HIDE_PAGES => { const g = document.querySelector('.hide-guide'), d = document.querySelector('#card'), every = eval(HIDE_PAGES);
+            const first = [...g.querySelectorAll('.hide-page-right li')], all = every(c => [...c.querySelectorAll('.hide-page-right li')].map(li => ({ k: li.className + ' ' + (li.firstElementChild ? li.firstElementChild.className : ''), q: li.textContent, img: !!li.querySelector('img') })));
+            return { pool: HideBirds.filter(b => (b.habitats || []).includes('wetland')).length, page: first.length, firstNow: first[0].classList.contains('now'), shapes: all.filter(e => /unknown/.test(e.k)).length, pins: all.filter(e => /pinned/.test(e.k)).length, blank: all.filter(e => /hide-blank/.test(e.k)).length, mystery: all.filter(e => /hide-mystery/.test(e.k) && e.q === '?' && !e.img).length,
+              tabs: g.querySelectorAll('.hide-tab').length, open: g.querySelector('[aria-selected="true"]').dataset.tab, now: g.querySelectorAll('.now img').length, reading: d.classList.contains('reading'), shot: !!g.querySelector('.hide-close'), cards: g.querySelectorAll('.hide-postcard').length, text: g.innerHTML.replace(/src="[^"]*"/g, ''), wide: d.scrollWidth <= d.clientWidth }; }, HIDE_PAGES);
+          book.ok = swung && book.reading && book.mystery === 1 && book.shot && book.cards === 0 && book.page === 9 && book.firstNow && book.shapes === book.pool - 1 && book.pins === 9 && book.tabs === 6 && book.open === 'wetland' && book.now === 1 && book.wide && !book.text.includes(bird.name);
+          await a11y(page, 'The Hide, the notebook');
+          await page.screenshot({ path: path.join(SHOTS, '375-hide-book.png') });
           await page.click('#card [data-shut]');
           await page.waitForSelector('#card[open] [data-name]', { timeout: 5000 });
         }
@@ -2463,7 +2479,9 @@ function choose(asked) {
     await page.waitForSelector('#shelf:not([hidden])', { timeout: 5000 });
     await page.click('[data-prop=book]');
     await page.waitForFunction(() => !document.querySelector('.hide-cover'), null, { timeout: 5000 });
-    const plain = await page.evaluate(() => { const c = document.querySelector('#card'); return c.classList.contains('reading') && !c.querySelector('.now') && c.querySelectorAll('.unknown').length === 8 && !!c.querySelector('.hide-letters canvas'); });
+    const plain = await page.evaluate(HIDE_PAGES => { const c = document.querySelector('#card'), every = eval(HIDE_PAGES), pins = every(k => [...k.querySelectorAll('.hide-tile.pinned')]).length, today = every(k => [...k.querySelectorAll('.hide-tile.today img')].filter(i => i.naturalWidth > 0)).length;
+      const cards = [...c.querySelectorAll('.hide-postcard img')];
+      return { ok: c.classList.contains('reading') && !c.querySelector('.now') && pins === 8 && !!c.querySelector('.hide-letters canvas') && cards.length === 1 && c.querySelectorAll('.hide-postcard.today').length === 1 && c.querySelectorAll('.hide-unvisited').length === 2, today, pins, cards: cards.map(i => i.naturalWidth) }; }, HIDE_PAGES);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('#card').open, null, { timeout: 5000 });
     // Back in for a cup of tea: 30 seconds more, for 50 points, once
@@ -2511,27 +2529,27 @@ function choose(asked) {
     });
     check('The Hide: a bird can be clearly seen at every spot of every layout', blocked.length === 0, blocked.join(', '));
     check('The Hide: no bird appears or vanishes in plain view, over whole days in every habitat', blinks.length === 0, blinks.length + ': ' + blinks.slice(0, 4).join('; '));
-    check('The Hide: a bird can be spotted through binoculars and named; a wrong name gives a clue and costs points, and doing without the guidebook earns some', named.length === 2 && /Not that one/.test(wrongSaid) && score === '200 points', named.join(', ') + '; ' + wrongSaid + '; ' + score);
+    check('The Hide: a bird can be spotted through binoculars and named; a wrong name gives a clue and costs points, and doing without the notebook earns some', named.length === 2 && /Not that one/.test(wrongSaid) && score === '200 points', named.join(', ') + '; ' + wrongSaid + '; ' + score);
     check('The Hide: the shutter is down until you open it', shut);
     check('The Hide: a thing on the shelf shows its tag only when pointed at', tags);
-    check('The Hide: the guidebook opens on its own too, and Escape shuts it', plain);
+    check('The Hide: the notebook opens on its own too, with a postcard of only where you\'ve watched (today, pinned in red) and outlines for the other two, and Escape shuts it', plain.ok && plain.cards.every(w => w === 120), JSON.stringify(plain));
     check('The Hide: tea buys 30 seconds for 50 points, once', tea.more >= 29 && tea.more <= 30 && tea.points === '150 points' && tea.gone, JSON.stringify(tea));
     check('The Hide: the close-up on the card is scene from edge to edge', filled);
     check('The Hide: Zoom in turns into Zoom out, which puts the binoculars down', /^\s*Zoom in\s*false$/.test(out), out);
-    check('The Hide: the guidebook, back inside, swings open on today\'s birds as shapes, the one spotted in colour without its name, and the vagrant as a question mark', book.ok, JSON.stringify(book).slice(0, 200));
-    check('The Hide: each bird named shows its sticker', await page.evaluate(() => [...document.querySelectorAll('#birds li.found img')].filter(i => i.naturalWidth > 0).length === 2));
+    check('The Hide: the notebook, back inside, swings open on today\'s habitat: its birds as shapes, today\'s pinned, the one spotted in colour without its name and first, nine to a page, the vagrant as a question mark, and a tab for each place', book.ok, JSON.stringify(Object.assign({}, book, { text: undefined })).slice(0, 300));
+    check('The Hide: each bird named shows in the notebook in colour', plain.today === 2, JSON.stringify(plain));
     check('The Hide: nothing scrolls sideways, and no errors', page.errors.length === 0 && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), page.errors.slice(0, 2).join(' | '));
     await page.context().close();
 
     // The vagrant's arrival, then all ten named with it here and with it gone (named from inside the page, to be quick)
     const visit = await (async () => { await start(375, 812, '&at=0'); const v = await page.evaluate(() => { const d = HideDay.plan(new URLSearchParams(location.search).get('day'), HideWetland), k = d.visits[d.vagrant.id][0]; return { from: k.from }; }); await page.context().close(); return v; })();
     await start(375, 812, '&at=' + Math.floor(visit.from - 6));
-    const alert = () => page.evaluate(() => ({ tag: !document.querySelector('#alert').hidden, star: document.querySelector('#birds').classList.contains('alert') }));
+    const alert = () => page.evaluate(() => ({ tag: !document.querySelector('#alert').hidden }));
     const quiet = await alert();
     await page.waitForSelector('#alert:not([hidden])', { timeout: 12000 });
     const rung = Object.assign(await alert(), { said: await page.textContent('#say') }), stray = await page.evaluate(() => HideDay.plan(new URLSearchParams(location.search).get('day'), HideWetland).vagrant);
     await page.screenshot({ path: path.join(SHOTS, '375-hide-alert.png') });
-    check('The Hide: a rare bird alert when the vagrant arrives, which doesn\'t say what or where', !quiet.tag && !quiet.star && rung.tag && rung.star && /Rare bird alert/.test(rung.said) && !stray.names.some(n => rung.said.includes(n.split(' ').pop())), JSON.stringify([quiet, rung]));
+    check('The Hide: a rare bird alert when the vagrant arrives, which doesn\'t say what or where', !quiet.tag && rung.tag && /Rare bird alert/.test(rung.said) && !stray.names.some(n => rung.said.includes(n.split(' ').pop())), JSON.stringify([quiet, rung]));
     await page.context().close();
 
     await start(1280, 760, '&at=30');

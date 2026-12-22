@@ -7,7 +7,7 @@
   const LONGEST = WATCH + SNACKS.tea.seconds + SNACKS.sandwich.seconds;                       // so the birds' day is planned this far
   const FLY = 5;                                          // seconds to fly in or away
   const DIVE = 0.45;                                      // seconds to slip under the water, or come up
-  const POINTS = { first: 100, wrong: 25, least: 25, vagrant: 250, unaided: 25, second: 2, complete: 200 };   // each bird; less for each wrong name; the vagrant; more for naming it first time without the guidebook; each second left once all ten are found
+  const POINTS = { first: 100, wrong: 25, least: 25, vagrant: 250, unaided: 25, second: 2, complete: 200 };   // each bird; less for each wrong name; the vagrant; more for naming it first time without the notebook; each second left once all ten are found
 
   /** Random numbers that come out the same for the same words. */
   function dice(words) {
@@ -54,6 +54,9 @@
   }
   /** Which habitat a date is for: they take turns. `turn` counts that habitat's own days. */
   const habitatOn = (date, habitats) => ({ habitat: habitats[dayNumber(date) % habitats.length], turn: Math.floor(dayNumber(date) / habitats.length) });
+  /** Which of a habitat's scenes a day had there: by the habitats' taking turns, or, on a day picked for a habitat whose turn it
+   *  wasn't (as the test page can), by the date alone, as plan() does. */
+  const sceneOn = (date, habitat, habitats) => { const o = habitatOn(date, habitats); return habitat.SCENES[(o.habitat === habitat ? o.turn : dayNumber(date)) % habitat.SCENES.length]; };
   /** The ten birds a place has on one of its turns: its whole pool, shuffled and dealt out like cards, so none comes back until every hand
    *  has been played; then shuffled again. Dealt by the kind of spot they use, so each day has some of every sort. */
   function deal(number, place) {
@@ -135,7 +138,7 @@
     return at;
   }
 
-  /** What naming a bird is worth after so many wrong names, and whether you looked in the guidebook. */
+  /** What naming a bird is worth after so many wrong names, and whether you looked it up in the notebook. */
   /** Is the day's vagrant still 'coming', 'here' (until it takes off), or 'gone'? */
   function vagrantAt(day, t) {
     const v = (day.visits[day.vagrant.id] || [])[0];
@@ -149,6 +152,6 @@
   }
   const worth = (vagrant, wrong, read) => (vagrant ? Math.max(POINTS.vagrant - wrong * POINTS.wrong * 2, 100) : Math.max(POINTS.first - wrong * POINTS.wrong, POINTS.least)) + (wrong || read ? 0 : POINTS.unaided);
 
-  root.HideDay = { habitatOn, straysOf, settles, vagrantAt, offer, WATCH, LONGEST, SNACKS, POINTS, plan, whereIs, worth, dice };
+  root.HideDay = { habitatOn, sceneOn, straysOf, settles, vagrantAt, offer, WATCH, LONGEST, SNACKS, POINTS, plan, whereIs, worth, dice };
   if (typeof module === 'object') module.exports = root.HideDay;
 })(typeof window === 'object' ? window : globalThis, typeof HideBirds === 'object' ? HideBirds : require('./birds.js'));

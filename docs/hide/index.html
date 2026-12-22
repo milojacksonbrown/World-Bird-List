@@ -27,11 +27,10 @@
       <canvas id="scene" tabindex="0" role="img" aria-label="The view from a bird hide. Look round with the arrow keys, press Space to zoom in and out with your binoculars, and Enter to spot a bird."></canvas>
       <div id="shutter" class="hide-shutter"></div>
       <div id="shelf" class="hide-shelf" hidden>
-        <button type="button" class="hide-prop" data-prop="book" aria-label="Open the guidebook"></button>
+        <button type="button" class="hide-prop" data-prop="book" aria-label="Open your notebook"></button>
         <button type="button" class="hide-prop" data-prop="glasses" aria-label="Look out with the binoculars"></button>
         <button type="button" class="hide-prop" data-prop="sandwich"></button>
         <button type="button" class="hide-prop" data-prop="tea"></button>
-        <button type="button" class="hide-prop" data-prop="notebook" aria-label="Open your notebook" hidden></button>
       </div>
       <button type="button" class="button hide-back" id="back" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg>Back inside</button>
       <button type="button" class="button primary hide-open" id="open">Open the shutter</button>
@@ -46,7 +45,6 @@
       <button type="button" class="button" id="right" aria-label="Look right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
     </div>
     <p class="hide-keys"><kbd>←</kbd> <kbd>→</kbd> or two fingers to look, <kbd>Space</kbd> to zoom, <kbd>Enter</kbd> to spot, <kbd>1</kbd> to <kbd>4</kbd> to name, <kbd>Esc</kbd> to go back inside</p>
-    <ol class="hide-birds" id="birds" aria-label="Birds named"></ol>
     <button type="button" class="button" id="finish" hidden>Finish the watch</button>
   </main>
   <dialog id="card" class="hide-card" aria-labelledby="card-title"></dialog>

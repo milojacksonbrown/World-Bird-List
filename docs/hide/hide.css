@@ -65,13 +65,6 @@
 @media (hover: hover) and (pointer: fine) { .hide-keys { display: block; } }
 #finish { margin: 0 auto; }
 
-.hide-birds { display: grid; grid-template-columns: repeat(11, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
-.hide-birds li { display: flex; align-items: center; justify-content: center; height: 52px; min-width: 0; border: 1px dashed var(--rule); border-radius: var(--radius-small); color: var(--ink-soft); font-size: var(--text-small); }
-.hide-birds li.found { border-style: solid; background: var(--card); }
-.hide-birds li.vagrant { border-color: var(--rust); color: var(--rust); }
-.hide-birds img { width: 100%; max-width: 48px; height: auto; max-height: 48px; object-fit: contain; }
-@media (max-width: 640px) { .hide-birds { grid-template-columns: repeat(6, 1fr); } .hide-birds li { height: 44px; } .hide-birds img { max-width: 40px; max-height: 40px; } }
-
 .hide-card { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 32px 28px 28px; border: 0; border-radius: 0; background: none; background-size: 100% 100%; image-rendering: pixelated; color: var(--ink); text-align: center; filter: drop-shadow(0 6px 0 rgba(30, 18, 8, 0.35)); }
 .hide-card .note { color: #59422c; }
 .hide-card.reading { filter: none; }        /* (its cover swings out past the card, which a filter would trap) */
@@ -99,8 +92,7 @@
 .hide-names[hidden], .hide-guide[hidden] { display: none; }
 .hide-book { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .hide-book svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
-/* The guidebook: a ring binder (book.js draws its paper and its cover). Today's birds are shapes, the one in front of you
-   large and in colour. One page on a phone, two on a computer */
+/* The notebook: a ring binder (book.js draws its paper and its cover). One page on a phone, two on a computer */
 .hide-card.reading { padding: 0; background: none; box-shadow: none; }
 .hide-card.reading .hide-close { width: 104px; height: 104px; margin: 0 auto 8px; }
 .hide-guide { position: relative; display: flex; flex-direction: column; padding: 24px 20px 24px 32px; }
@@ -114,15 +106,11 @@
 .hide-guide li { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; min-width: 0; }
 .hide-guide li.now { grid-area: span 2 / span 2; }
 .hide-guide img { width: 88%; height: 88%; object-fit: contain; image-rendering: auto; }
-.hide-guide .unknown img { filter: brightness(0) sepia(1); opacity: 0.72; }
-/* The vagrant: not in the book */
-.hide-guide li.mystery { font: 600 var(--text-h2) / 1 var(--serif); color: var(--ink); }
-.hide-guide li.mystery.now { font-size: var(--text-display); }
 @media (min-width: 800px) {
-  .hide-card.reading { width: 760px; }
+  .hide-card.reading { width: 800px; }
   .hide-guide { display: grid; grid-template-columns: 1fr 1fr; padding: 0; background: none; }
   .hide-page-left, .hide-page-right { background-color: var(--paper); }
-  .hide-page-left { display: flex; flex-direction: column; justify-content: center; padding: 32px 36px 32px 32px; }
+  .hide-page-left { display: flex; flex-direction: column; justify-content: flex-start; padding: 40px 36px 32px 32px; }
   .hide-page-right { padding: 32px 28px 32px 36px; }
   .hide-page-left .hide-close { width: 200px; height: 200px; }
   .hide-guide.turning .hide-page-left { visibility: hidden; }
@@ -132,7 +120,7 @@
 .hide-row .missed { filter: grayscale(1); opacity: 0.35; }
 .hide-card .note { font-size: var(--text-small); color: var(--ink-soft); }
 @keyframes hide-pop { from { transform: scale(0.6) rotate(-8deg); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .hide-card .sticker-big { animation: none; } .hide-shutter.through { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .hide-guide .hide-tab { transition: none; } .hide-card .sticker-big { animation: none; } .hide-shutter.through { transition: none; } }
 
 /* The rare bird alert: a tag that pops up over the scene, while the vagrant's star lights up for as long as it's here */
 .hide-alert { position: absolute; bottom: 8px; left: 0; right: 0; z-index: 3; display: flex; justify-content: center; pointer-events: none; }
@@ -140,17 +128,72 @@
 .hide-view .hide-alert canvas { position: static; animation: hide-alert 0.4s steps(6); }
 @keyframes hide-alert { from { transform: translateY(120%); } }
 @media (prefers-reduced-motion: reduce) { .hide-view .hide-alert canvas { animation: none; } }
-.hide-birds.alert .vagrant:not(.found) { border-style: solid; background: var(--rust); color: var(--card); }
 
-/* The notebook: a grid to each habitat, each bird pencilled in (a faded sticker) over its name in the hide's lettering */
-.hide-notebook { position: relative; margin: 12px 0 0; }
-.hide-notebook section { margin: 0 0 16px; }
-.hide-notebook h3 { display: flex; justify-content: center; margin: 0 0 8px; padding-bottom: 6px; border-bottom: 1px solid #b49a6e; }
-.hide-notebook h3 canvas, .hide-name canvas { display: block; height: auto; image-rendering: pixelated; }
-.hide-notebook ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
-.hide-sketch { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; min-height: 44px; margin: 0; padding: 4px 2px; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
-.hide-sketch:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.hide-sketch img { width: 72%; aspect-ratio: 1; height: auto; object-fit: contain; filter: grayscale(1) sepia(0.6) contrast(1.1); opacity: 0.85; }
-.hide-name { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; }
+/* The notebook's tabs, and its birds: found ones pencilled in (today's in colour) in a frame for how many tries they took, the
+   rest as shapes, today's pinned */
+.hide-guide { margin-top: 40px; }
+@media (max-width: 799px) { .hide-card.reading { margin-top: 48px; } }   /* (on a phone the tabs stand on top of the book: clear of the header) */
+.hide-tabs { position: absolute; bottom: 100%; left: 32px; display: flex; gap: 2px; }
+.hide-tab { display: flex; align-items: flex-start; justify-content: center; width: 44px; height: 40px; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; transform: translateY(8px); transition: transform 0.12s; }
+.hide-tab[aria-selected="true"] { transform: none; }
+.hide-tab canvas { display: block; image-rendering: pixelated; filter: drop-shadow(0 -2px 0 rgba(30, 18, 8, 0.25)); }
+.hide-tab:focus-visible, .hide-tile:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.hide-guide ul { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.hide-guide li { aspect-ratio: auto; align-items: flex-start; }
+.hide-guide li > .hide-tile, .hide-guide li.now, .hide-guide li.hide-mystery, .hide-guide li.hide-blank { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; margin: 0; padding: 5px 2px; }
+.hide-tile { position: relative; min-height: 44px; border: 0; background: none; cursor: default; touch-action: manipulation; }
+.hide-tile[data-tip] { cursor: pointer; }
+/* Every bird the same size: a square, framed for its medal (or in faint pencil), with its name beneath */
+.hide-frame { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; max-width: 88px; aspect-ratio: 1; background-size: 100% 100%; image-rendering: pixelated; }   /* (its frame is drawn, by book.js) */
+.hide-guide .hide-frame img { width: 78%; height: 78%; object-fit: contain; image-rendering: auto; }
+.hide-tile.unknown img { filter: brightness(0) sepia(1); opacity: 0.55; }
+.hide-tile.met img { filter: grayscale(1) sepia(0.6) contrast(1.1); opacity: 0.85; }
+.hide-tile.gold { --frame: #d6a21e; } .hide-tile.silver { --frame: #a9afb6; } .hide-tile.bronze { --frame: #b06a35; } .hide-tile.wood { --frame: #7a5230; }
+.hide-tile[class*=" gold"] .hide-frame, .hide-tile[class*=" silver"] .hide-frame, .hide-tile[class*=" bronze"] .hide-frame, .hide-tile[class*=" wood"] .hide-frame { background-color: rgba(255, 248, 228, 0.5); }
+.hide-tile.wood .hide-frame { background-color: rgba(176, 128, 82, 0.16); }
+.hide-tile.pinned .hide-frame::after { content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; background: #b24030; box-shadow: 1px 1px 0 #6e221a, -1px -1px 0 #ec9680; }
+.hide-name { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; width: 100%; height: 30px; overflow: hidden; }
+.hide-name canvas { display: block; height: auto; image-rendering: pixelated; }
+.hide-guide li.hide-mystery .hide-frame { font: 600 var(--text-h2) / 1 var(--serif); color: var(--ink); }
+.hide-guide li.now .hide-frame { background-color: rgba(255, 248, 228, 0.55); }
+.hide-guide .hide-none { margin: 8px 0 0; }
+/* Turning the pages */
+.hide-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 8px 0 0; font-size: var(--text-small); color: var(--ink-soft); }
+.hide-turn { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+.hide-turn:disabled { opacity: 0.25; cursor: default; }
+.hide-turn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* The postcards: the habitat's scenes, pinned in at a slant. In a row on a phone; scattered down the left-hand page on a computer */
+.hide-postcards { display: flex; justify-content: center; margin: 8px 0 24px; }   /* (on a phone the birds come next: room to breathe) */
+.hide-postcard { position: relative; width: 34%; margin: 0 -2%; padding: 4px 4px 3px; background: #fbf6e9; box-shadow: 0 2px 0 rgba(30, 18, 8, 0.25); transform: rotate(-4deg); }
+.hide-postcard:nth-child(2) { z-index: 1; transform: translateY(6px) rotate(3deg); }
+.hide-postcard:nth-child(3) { transform: rotate(-1.5deg); }
+.hide-postcard img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.hide-postcard figcaption { display: flex; justify-content: center; min-height: 8px; padding: 3px 0 0; }
+.hide-postcard figcaption canvas { display: block; height: auto; image-rendering: pixelated; }
+.hide-postcard::before { content: ""; position: absolute; top: -2px; left: calc(50% - 3px); width: 6px; height: 6px; background: #c9a640; box-shadow: 1px 1px 0 #7a6020, -1px -1px 0 #f0dc90; }
+.hide-postcard.today::before { background: #b24030; box-shadow: 1px 1px 0 #6e221a, -1px -1px 0 #ec9680; }
+/* A place not watched yet: a black card with a question mark, till you've been */
+.hide-unseen { display: flex; align-items: center; justify-content: center; aspect-ratio: 3 / 2; background: #1e1a16; }
+.hide-unseen canvas { display: block; image-rendering: pixelated; }
+.hide-page-right { position: relative; }
 .hide-tip { position: absolute; z-index: 1; pointer-events: none; filter: drop-shadow(0 3px 0 rgba(30, 18, 8, 0.3)); }
 .hide-tip canvas { display: block; image-rendering: pixelated; }
+/* On a computer the tabs stick out of the book's right-hand edge instead */
+@media (min-width: 800px) {
+  .hide-guide { margin: 0 40px 0 0; }
+  .hide-tabs { top: 48px; bottom: auto; left: 100%; flex-direction: column; gap: 4px; }
+  .hide-tab { justify-content: flex-start; width: 40px; height: 44px; transform: translateX(-8px); }
+  .hide-tab[aria-selected="true"] { transform: none; }
+  .hide-tab canvas { filter: drop-shadow(2px 0 0 rgba(30, 18, 8, 0.25)); }
+  .hide-guide .hide-page-left .button { margin-top: auto; }
+  .hide-postcards { position: relative; display: block; height: 300px; margin: 12px 0 16px; }
+  .hide-postcard { position: absolute; width: 54%; margin: 0; padding: 6px 6px 4px; }
+  .hide-postcard:nth-child(1) { top: 0; left: 0; transform: rotate(-4deg); }
+  .hide-postcard:nth-child(2) { top: 44px; right: 0; transform: rotate(3deg); }
+  .hide-postcard:nth-child(3) { top: 162px; left: 16%; transform: rotate(-1.5deg); }
+}
+/* The book's words, in the hide's lettering */
+.hide-penned { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; }
+.hide-penned canvas, .hide-turn canvas { display: block; image-rendering: pixelated; }
+.hide-guide .hide-plank { display: flex; align-items: center; justify-content: center; }
+.hide-guide .hide-page-no { flex: 1; min-width: 0; }

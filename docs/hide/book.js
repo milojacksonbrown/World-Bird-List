@@ -1,8 +1,10 @@
-// The Hide's guidebook: a scuffed brown ring binder with parchment pages, drawn in the same size of pixel as the scene. Its
+// The Hide's notebook: a scuffed brown ring binder with parchment pages, drawn in the same size of pixel as the scene. Its
 // cover swings open on the spine and shut again. Only the pictures and the movement: game.js says what's on the pages.
 //   HideBook.stamp(sticker)             picks the bird on the cover, a different one for each habitat
 //   HideBook.dress(book, cell)          gives a book's pages their paper (`cell`: how many CSS pixels make one drawn pixel)
 //   await HideBook.swing(book, cell, 1) opens the cover (-1 shuts it)
+//   HideBook.tab(id, cell)              a page's tab: a coloured tab with a little picture of its habitat, as a canvas
+//   HideBook.frame(kind, size, seed)    a bird's frame, `size` pixels square: in pencil, or for a medal (gold, silver, bronze, wood)
 (function () {
   'use strict';
   const { speck, cloud, paint, mix, times, write } = HidePixels;
@@ -34,7 +36,7 @@
     // A paper label, a little crooked and grubby
     const big = Math.max(1, Math.floor(W * 0.55 / 54)), lw = 54 * big + 12, lh = 5 * big + 12, lx = Math.round((W + 8 - lw) / 2), ly = Math.round(H * 0.24);
     pen.drawImage(paint(lw, lh, (x, y) => (Math.min(x, y, lw - 1 - x, lh - 1 - y) < 1 ? (speck(x, y) > 0.25 ? DARK : null) : mix(PAPER, STAIN, Math.round(cloud(x, y, 9, 8) * 4) / 4 * 0.8))), lx, ly);
-    write(pen, 'GUIDEBOOK', lx + 6, ly + 6, big, DARK);
+    write(pen, 'NOTEBOOK', lx + 9, ly + 6, big, DARK);
     // The bird, stamped in: a dark shape with a lit lower edge
     if (bird.naturalWidth) {
       const s = Math.round(Math.min(W * 0.5, H * 0.4)), t = document.createElement('canvas'), tp = t.getContext('2d', { willReadFrequently: true });
@@ -72,7 +74,7 @@
   const isWide = book => book.querySelector('.hide-page-left').offsetWidth > 0;
   function dress(book, cell) {
     const wide = isWide(book);
-    (wide ? [...book.children] : [book]).forEach(p => {
+    (wide ? [...book.querySelectorAll(':scope > .hide-page-left, :scope > .hide-page-right')] : [book]).forEach(p => {
       p.style.backgroundImage = 'url(' + page(Math.round(p.offsetWidth / cell), Math.round(p.offsetHeight / cell), wide && p.classList.contains('hide-page-left')).toDataURL() + ')';
     });
   }
@@ -117,5 +119,51 @@
       });
     });
   }
-  window.HideBook = { stamp, dress, swing };
+  // The tabs: each habitat's colour, and a picture of what it's like, not of its birds. 1 is the cream all of them are drawn in;
+  // the other numbers are each tab's own colours
+  const CREAM = [244, 234, 206];
+  const TABS = {
+    wetland: [[92, 122, 64], { 2: [118, 74, 38], 3: [176, 214, 232] },           // reedmace over water
+      ['.2.....2...', '.2..2..2...', '.2..2..2.2.', '.1..2..1.2.', '.1..1..1.2.', '..1.1.1..1.', '..1.1.1..1.', '..1.1.1.1..', '...........', '3333...3333', '..3333333..']],
+    forest: [[46, 86, 54], { 2: [150, 104, 62] },                                // a pine
+      ['.....1.....', '....111....', '...11111...', '....111....', '...11111...', '..1111111..', '...11111...', '..1111111..', '.111111111.', '.....2.....', '.....2.....']],
+    jungle: [[58, 140, 66], { 2: [196, 150, 92], 3: [34, 92, 44] },            // a palm, its fronds hanging
+      ['..11...11..', '.1..1.1..1.', '1...111...1', '...1.2.1...', '..1..2..1..', '.....2.....', '.....2.....', '....2......', '....2......', '....2......', '.333333333.']],
+    coast: [[48, 100, 148], { 2: [200, 64, 50], 4: [250, 214, 92], 5: [126, 108, 90], 3: [255, 255, 255] },   // a lighthouse on a cliff
+      ['....4......', '...111.....', '...141.....', '...111.....', '...222.....', '...111.....', '...222.....', '..55555....', '.5555555...', '55555555.3.', '555555553.3']],
+    grassland: [[178, 140, 58], { 4: [226, 104, 48] },                         // tall grass under the sun
+      ['.......444.', '......44444', '.......444.', '...........', '.1.....1...', '.1..1..1.1.', '1.1.1.1.11.', '1.11.11.1.1', '.1.1.1.1.1.', '11111111111', '...........']],
+    vagrants: [[160, 76, 46], {},                                                 // somewhere else
+      ['...........', '...11111...', '..11...11..', '.......11..', '......11...', '.....11....', '.....11....', '...........', '.....11....', '.....11....', '...........']],
+  };
+  /** A tab: its colour, a darker rim, and its picture. */
+  function tab(id, cell) {
+    const [colour, inks, rows] = TABS[id] || TABS.vagrants, W = 17, H = 17;
+    const c = paint(W, H, (x, y) => {
+      const edge = Math.min(x, y, W - 1 - x, H - 1 - y);
+      if (edge === 0 && (x === 0 || x === W - 1) && (y === 0 || y === H - 1)) return null;
+      if (edge === 0) return times(colour, 0.62);
+      const k = (rows[y - 3] || '')[x - 3];
+      return k === '1' ? CREAM : inks[k] || times(colour, speck(x, y * 3) > 0.9 ? 0.92 : 1);
+    });
+    c.setAttribute('aria-hidden', 'true');
+    c.style.width = W * cell + 'px'; c.style.height = H * cell + 'px';
+    return c;
+  }
+  // The frames round the birds: drawn by hand, so a line wanders a pixel in or out now and then. Pencil for a bird not found
+  // yet, a little broken; for a medal three pixels thick, shaded, gold and silver catching the light here and there, wood grained
+  const FRAMES = { gold: [214, 162, 30], silver: [172, 178, 186], bronze: [176, 106, 53], wood: [122, 82, 48], now: [70, 48, 34] }, LEAD = [122, 102, 82];
+  function frame(kind, size, seed) {
+    const W = size, colour = FRAMES[kind], thick = kind === 'pencil' ? 1 : kind === 'now' ? 2 : 3;
+    return paint(W, W, (x, y) => {
+      const sides = [x, y, W - 1 - x, W - 1 - y], e = Math.min(...sides), side = sides.indexOf(e), along = side % 2 ? x : y;
+      const wob = speck(along >> 2, seed * 7 + side * 13) > 0.72 ? 1 : 0, d = e - wob;           // (a stretch of line a pixel further in)
+      if (d < 0 || d >= thick || Math.min(x, W - 1 - x) + Math.min(y, W - 1 - y) < 1) return null;
+      if (kind === 'pencil') return speck(x * 7 + y, seed) > 0.06 ? LEAD : null;
+      if (kind === 'wood') return times(colour, d === 0 ? 0.7 : (along + seed * 3 + d) % 5 === 0 ? 0.8 : d === 2 ? 1.15 : 1);
+      if ((kind === 'gold' || kind === 'silver') && d === 1 && speck(along, seed + side) > 0.86) return mix(colour, [255, 255, 255], 0.55);
+      return d === 0 ? times(colour, 0.7) : d === 2 ? mix(colour, [255, 255, 255], 0.25) : colour;
+    });
+  }
+  window.HideBook = { stamp, dress, swing, tab, frame };
 })();

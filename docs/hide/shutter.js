@@ -45,9 +45,9 @@
    *  for when a snack's had; and `props`, where each thing on the shelf is. */
   window.hideShutter = function (el, picture, habitat) {
     el.setAttribute('role', 'img');
-    el.setAttribute('aria-label', 'The inside of a wooden bird hide, its shutter closed. A guidebook, binoculars, a packed lunch and a flask are on the shelf, a poster of birds is pinned to the wall, and your notebook hangs beside it');
+    el.setAttribute('aria-label', 'The inside of a wooden bird hide, its shutter closed. A notebook, binoculars, a packed lunch and a flask are on the shelf, and a poster of birds is pinned to the wall');
     const flap = document.createElement('canvas'), still = matchMedia('(prefers-reduced-motion: reduce)');
-    let layers = [], W = 0, H = 0, slot = null, face = null, busy = false, raised = 0, size = 1, props = [], pad = null;
+    let layers = [], W = 0, H = 0, slot = null, face = null, busy = false, raised = 0, size = 1, props = [];
     const eaten = {};
 
     /** A wall poster, crowded with birds: rough little shapes in their own colours, in rows. */
@@ -70,38 +70,18 @@
       for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) if (d[(y * img.width + x) * 4 + 3]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
       return { img, x: x0, y: y0, w: Math.max(1, x1 - x0 + 1), h: Math.max(1, y1 - y0 + 1) };
     }
-    /** Your notebook: a battered pocket one, its cover worn at the edges, with a label, an elastic band and the pages showing. */
-    function notebook(w, h) {
-      const COVER = [66, 92, 62], PAGES = [228, 214, 178];
-      const c = paint(w, h, (x, y) => {
-        const r = w - 1 - x, b = h - 1 - y;
-        if ((x === 0 || r === 0) && (y === 0 || b === 0)) return null;                                     // rounded corners
-        if (r < 2 && y > 1) return times(PAGES, r === 0 ? 0.82 : y % 2 ? 0.9 : 1);                          // the pages' edges, under the cover
-        if (b === 0) return times(PAGES, 0.8);
-        if (x === w - 7) return [34, 30, 26];                                                               // the elastic band
-        const worn = Math.min(x, r - 2, y, b - 1) < 2 && speck(x * 7 + y, 3) > 0.55;
-        return times(COVER, (worn ? 1.3 : 1) * (0.92 + speck(x + y * w, 4) * 0.16) * (x === 0 || y === 0 ? 1.15 : 1));
-      });
-      const pen = c.getContext('2d'), lw = Math.max(8, Math.round(w * 0.5)), lx = Math.round((w - 3 - lw) / 2), ly = Math.round(h * 0.18);
-      pen.fillStyle = 'rgb(232, 220, 188)';
-      pen.fillRect(lx, ly, lw, 7);
-      pen.fillStyle = 'rgb(' + INK + ')';                                                                  // its owner's name, written on it
-      pen.fillRect(lx + 2, ly + 2, lw - 4, 1); pen.fillRect(lx + 2, ly + 4, Math.round((lw - 4) * 0.6), 1);
+    /** Somebody's sightings, jotted down and ticked. */
+    function note(w, h) {
+      const c = sheet(w, h, 9), pen = c.getContext('2d');
+      for (let y = 6, k = 0; y < h - 4; y += 4, k++) { scribble(pen, 6, y, Math.round((w - 10) * (0.6 + speck(k, 2) * 0.4)), k * 5 + 40); if (k !== 2) { pen.fillStyle = 'rgb(' + PIN + ')'; pen.fillRect(3, y, 1, 1); pen.fillRect(4, y - 1, 1, 1); } }
       return c;
     }
-    /** Pins a paper to a wall, a little crooked (`slope`), over its own shadow; or, `onNail`, hangs it from a nail by a loop of string. */
-    function hang(wall, paper, x, y, slope, onNail) {
+    /** Pins a paper to a wall, a little crooked (`slope`), over its own shadow. */
+    function hang(wall, paper, x, y, slope) {
       const pen = wall.getContext('2d'), drop = k => Math.round((k - paper.width / 2) * slope), dark = document.createElement('canvas'), d = dark.getContext('2d');
       dark.width = paper.width; dark.height = paper.height;
       d.drawImage(paper, 0, 0); d.globalCompositeOperation = 'source-in'; d.fillStyle = 'rgba(26, 14, 8, 0.45)'; d.fillRect(0, 0, dark.width, dark.height);
       for (const [img, off] of [[dark, 2], [paper, 0]]) for (let k = 0; k < paper.width; k++) pen.drawImage(img, k, 0, 1, paper.height, x + k + (off >> 1), y + drop(k) + off, 1, paper.height);
-      if (onNail) {
-        const nx = x + (paper.width >> 1), ny = y - 6;
-        pen.fillStyle = 'rgb(58, 44, 30)';
-        for (const k of [3, paper.width - 5]) for (let t = 0; t <= 1; t += 0.05) pen.fillRect(Math.round(nx + (x + k - nx) * t), Math.round(ny + (y + drop(k) - ny) * t), 1, 1);
-        pen.fillStyle = 'rgb(196, 190, 178)'; pen.fillRect(nx - 1, ny - 1, 2, 2);
-        return;
-      }
       for (const k of [2, paper.width - 4]) { pen.fillStyle = 'rgb(' + PIN + ')'; pen.fillRect(x + k, y + drop(k) + 1, 2, 2); pen.fillStyle = 'rgb(236, 150, 128)'; pen.fillRect(x + k, y + drop(k) + 1, 1, 1); }
     }
 
@@ -132,10 +112,8 @@
       if (tallest > 18) {
         const w = Math.min(Math.round(tallest * 2.4), Math.round(hw * 0.98)), top = Math.round(cy - up + 3);
         hang(wall, poster(w, tallest), Math.round(cx - hw * 0.88), top, 0.045);
-        const nw = Math.round(tallest * 0.56), nh = Math.round(tallest * 0.7), nx = Math.round(cx + hw * 0.48), ny = top + 7;
-        hang(wall, notebook(nw, nh), nx, ny, -0.05, true);
-        pad = { x: nx + nw / 2, top: ny - 7, bottom: ny + nh + 2, w: nw + 8 };
-      } else pad = null;
+        hang(wall, note(Math.round(tallest * 0.62), Math.round(tallest * 0.74)), Math.round(cx + hw * 0.46), top + 4, -0.07);
+      }
       const near = paint(W, H, (x, y) => {
         const u = (x + 0.5 - cx) / hw, v = (y + 0.5 - cy) / (y < cy ? up : down), m = Math.max(Math.abs(u), Math.abs(v));
         if (m < 1) return null;
@@ -156,7 +134,7 @@
         return y >= out ? times(boards(x, 4 + (y - out), 30, 8), y === out ? 1.2 : 0.74) : mix(boards(x, y + 3, Math.ceil(out / 2) + 1, 7), LIGHT, 0.16 * (1 - y / out));
       }), Math.round(cx - sw - wider), sy);
       const big = Math.max(0.6, Math.min(1.7, H / 200, sw / 2 / 40));                                        // evenly spaced, with air between them
-      props = pad ? [{ name: 'notebook', x: pad.x * cell, top: pad.top * cell, bottom: pad.bottom * cell, w: pad.w * cell }] : [];
+      props = [];
       for (const [name, at, yaw, make] of THINGS) {
         const key = 'shelf-' + name + (eaten[name] ? '-gone' : ''), p = picture(key, make(key, eaten[name]), big, yaw, 0), px = Math.round(cx + at * sw), py = Math.round(sy + out * 0.72);
         pen.fillStyle = 'rgba(30, 18, 10, 0.32)';

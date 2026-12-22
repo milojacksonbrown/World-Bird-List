@@ -1,5 +1,5 @@
 // The Hide, a test of one habitat: from inside the hide, pick up the binoculars to look out, spot a bird while it's in
-// the clear, and name it. Come back in for the guidebook, or a snack. Ten birds and a vagrant, five minutes, the same for everyone each day.
+// the clear, and name it. Come back in for your notebook, or a snack. Ten birds and a vagrant, five minutes, the same for everyone each day.
 // Nothing is sent; your notebook is kept on this device (notebook.js). For testing: ?day=2026-12-25 plays another day, ?place=forest a habitat, ?at=200 starts
 // that many seconds in, ?fps shows how smooth it is.
 (function () {
@@ -24,7 +24,9 @@
   const store = (() => { try { return window.localStorage; } catch (e) { return null; } })();
   const notes = store ? HideNotebook.load(store) : { days: {} }, practice = HideNotebook.watched(notes, today), earlier = notes.days[today];
   /** Writes today's watch down as it stands: the birds named so far, and the points. (Not a practice one.) */
-  const keep = () => { if (!practice && store) HideNotebook.save(store, HideNotebook.jot(notes, today, habitat.id, [...found.keys()], points)); };
+  const keep = () => { if (!practice && store) HideNotebook.save(store, HideNotebook.jot(notes, today, habitat.id, [...found.keys()], points, triesOf())); };
+  /** How many tries each bird named took: one more than its wrong names, and at least two if it was looked up in the book. */
+  const triesOf = () => Object.fromEntries([...found].map(([id, f]) => [id, Math.max(f.wrong + 1, f.read ? 2 : 1)]));
   const say = t => { if ($('#say').textContent !== t) $('#say').textContent = t; };
   const time = s => Math.floor(s / 60) + ':' + two(Math.floor(s % 60));
   /** The time left: the dial turned to it, the hide's walls dimmed to match, and in the last half minute the seconds. */
@@ -223,7 +225,6 @@
       else if (state === 'gone' && !had && birdsFound() === day.birds.length && (!pending || pending.bird !== day.vagrant)) say(offer(state, spareNow()));
     }
     $('#alert').hidden = had || state !== 'here' || alertFor <= 0;
-    $('#birds').classList.toggle('alert', state === 'here' && !had);
   }
   const sized = c => { c.style.width = c.width * cell + 'px'; c.style.height = c.height * cell + 'px'; return c; };
 
@@ -231,11 +232,10 @@
   const shelf = $('#shelf'), prop = name => shelf.querySelector('[data-prop="' + name + '"]');
   /** Puts each thing's button over it, with its tag. */
   function label() {
-    prop('notebook').hidden = !hide.props.some(p => p.name === 'notebook');               // (it hangs on the wall, when there's room for it)
     hide.props.forEach((p, k) => {
-      const b = prop(p.name), snack = SNACKS[p.name], had = b.dataset.had, next = hide.props.filter(q => !q.w).map(q => Math.abs(q.x - p.x)).filter(Boolean), W = box.clientWidth;
-      const words = p.name === 'book' ? ['GUIDEBOOK'] : p.name === 'glasses' ? ['LOOK OUT'] : p.name === 'notebook' ? ['NOTEBOOK'] : [p.name.toUpperCase(), had ? 'ALL GONE' : '+' + snack.seconds + ' SEC  -' + snack.cost + ' PTS'];
-      const tag = HidePixels.tag(words, k + 3), w = tag.width * cell, wide = p.w || Math.min(120, ...next);
+      const b = prop(p.name), snack = SNACKS[p.name], had = b.dataset.had, next = hide.props.map(q => Math.abs(q.x - p.x)).filter(Boolean), W = box.clientWidth;
+      const words = p.name === 'book' ? ['NOTEBOOK'] : p.name === 'glasses' ? ['LOOK OUT'] : [p.name.toUpperCase(), had ? 'ALL GONE' : '+' + snack.seconds + ' SEC  -' + snack.cost + ' PTS'];
+      const tag = HidePixels.tag(words, k + 3), w = tag.width * cell, wide = Math.min(120, ...next);
       // Hung under the thing, but never off the edge of the picture
       tag.setAttribute('aria-hidden', 'true');
       tag.style.cssText = 'width:' + w + 'px;height:' + tag.height * cell + 'px;left:' + (Math.max(4, Math.min(W - w - 4, p.x - w / 2)) - p.x + wide / 2) + 'px';
@@ -270,7 +270,7 @@
     await hide.back();
     going = false; settle();
     if (over) return;
-    say(pending ? 'Your bird might be in the guidebook.' : INSIDE);
+    say(pending ? 'Look your bird up in the notebook.' : INSIDE);
     prop(pending ? 'book' : 'glasses').focus({ preventScroll: true });
   }
   const INSIDE = 'Pick up the binoculars to look out. A snack buys more time, for points.';
@@ -297,7 +297,7 @@
     if (SNACKS[name] && b.dataset.had) return say('That\'s all gone.');
     // A finger can't hover, so its first tap on a snack shows the price and its second pays it
     if (SNACKS[name] && first) { b.classList.add('picked'); return say((name === 'tea' ? 'Tea: ' : 'A sandwich: ') + SNACKS[name].seconds + ' more seconds, for ' + SNACKS[name].cost + ' points. Tap again to have it.'); }
-    if (name === 'glasses') goOut(); else if (name === 'book') openBook(); else if (name === 'notebook') openNotebook(); else snack(name);
+    if (name === 'glasses') goOut(); else if (name === 'book') openBook(); else snack(name);
   });
   $('#back').addEventListener('click', goIn);
 
@@ -344,21 +344,20 @@
     card.innerHTML = heading('How to play') + '<ol class="hide-steps">' +
       '<li>You start inside the hide. Pick up the <b>binoculars</b> on the shelf to look out. Drag, or use the arrows, to look round.</li>' +
       '<li>Tap a bird (or zoom in on it), get it in the circles, and press <b>Spot bird</b>. Zoomed in, a double tap puts the binoculars down.</li>' +
-      '<li><b>Name it</b> from four choices. Stuck? Go back inside for the <b>guidebook</b>, though naming without it scores more.</li>' +
+      '<li><b>Name it</b> from four choices. Stuck? Go back inside and look it up in your <b>notebook</b>, though naming without it scores more.</li>' +
       '<li>Ten birds use this place today, and one <b>vagrant</b> that shouldn\'t be here, which turns up once. Name them all before the sun sets, in five minutes.</li>' +
-      '<li>Every bird you name goes in your <b>notebook</b>, on the wall. Only your first watch of the day counts: any more are practice.</li></ol>' +
+      '<li>Every bird you find stays in your notebook: a page for each place, and one for vagrants. Named first time it gets a <b>gold</b> frame, then silver, bronze, or wood. Only your first watch of the day counts: any more are practice.</li></ol>' +
       '<table class="hide-points"><caption class="note">Points</caption>' +
       '<tr><td>A bird named first time</td><td>' + P.first + '</td></tr>' +
-      '<tr><td>…without the guidebook</td><td>+' + P.unaided + '</td></tr>' +
+      '<tr><td>…without the notebook</td><td>+' + P.unaided + '</td></tr>' +
       '<tr><td>Each wrong name</td><td>−' + P.wrong + '</td></tr>' +
       '<tr><td>The vagrant (each wrong name costs ' + P.wrong * 2 + ')</td><td>' + P.vagrant + '</td></tr>' +
       '<tr><td>All ten and the vagrant</td><td>+' + P.complete + '</td></tr>' +
       '<tr><td>Each second left, once all ten are named</td><td>' + P.second + '</td></tr>' +
       '<tr><td>Tea or a sandwich buys time, but costs points</td><td>−' + SNACKS.tea.cost + ' / −' + SNACKS.sandwich.cost + '</td></tr></table>' +
-      '<div class="hide-names"><button type="button" class="button primary" data-ok>' + (open ? 'Back to the hide' : 'Got it') + '</button><button type="button" class="button" data-notebook>Open your notebook</button></div>';
+      '<div class="hide-names"><button type="button" class="button primary" data-ok>' + (open ? 'Back to the hide' : 'Got it') + '</button></div>';
     card.showModal();
-    // (the notebook's here too, for a view too short to hang it on the wall)
-    card.onclick = e => { if (e.target.closest('[data-ok]')) card.close(); else if (e.target.closest('[data-notebook]')) { card.close(); openNotebook(); } };
+    card.onclick = e => { if (e.target.closest('[data-ok]')) card.close(); };
     card.addEventListener('close', () => { helping = false; try { localStorage.setItem('lifelist.hide.howto', '1'); } catch (e) { /* no storage */ } }, { once: true });
   }
   $('#help').addEventListener('click', howTo);
@@ -367,16 +366,20 @@
   /** A card's heading: read out as words, drawn in the hide's lettering (dress() draws it). */
   const heading = t => '<h2 id="card-title" class="hide-letters" tabindex="-1" autofocus aria-label="' + esc(t) + '" data-words="' + esc(t.toUpperCase()) + '"></h2>';
   let paper = '';
-  /** Draws a card's headings, and paper to fit it. (The guidebook has its own.) */
+  /** Draws a card's headings, and paper to fit it. (The notebook has its own.) */
+  const INKS = { ink: [70, 48, 34], soft: [128, 98, 70], cream: [244, 234, 206], white: [250, 246, 236] };
+  /** Words for the book, in the hide's lettering: `said` for screen readers as written, drawn in capitals (or `drawn`, if given). */
+  const penned = (said, big, ink, drawn) => '<span class="visually-hidden">' + esc(said) + '</span><span class="hide-penned" aria-hidden="true" data-big="' + big + '" data-ink="' + ink + '" data-words="' + esc((drawn || said).toUpperCase()) + '"></span>';
   function dress() {
     const across = card.clientWidth, down = card.clientHeight;
     if (!across) return;
     card.querySelectorAll('[data-words]').forEach(h => {
       if (h.firstChild) return;
-      const line = h.dataset.words, big = Math.max(1, Math.min(2, Math.floor(h.clientWidth / cell / (line.length * 6)))), c = HidePixels.words(line, big, [70, 48, 34]);
-      c.setAttribute('aria-hidden', 'true');
-      c.style.width = c.width * cell + 'px';
-      h.append(c);
+      // (a heading as large as fits; other words at the size asked, in the ink asked, on as many lines as they need)
+      const text = h.dataset.words, big = +h.dataset.big || Math.max(1, Math.min(2, Math.floor(h.clientWidth / cell / (text.length * 6)))), ink = INKS[h.dataset.ink] || INKS.ink;
+      const most = Math.max(3, Math.floor((h.clientWidth / cell + 1) / (6 * big))), lines = [];
+      for (const word of text.split(' ')) { const last = lines.length - 1; if (last >= 0 && (lines[last] + ' ' + word).length <= most) lines[last] += ' ' + word; else lines.push(word); }
+      lines.forEach(l => { const c = HidePixels.words(l, big, ink); c.setAttribute('aria-hidden', 'true'); c.style.width = c.width * cell + 'px'; h.append(c); });
     });
     if (card.classList.contains('reading')) { card.style.backgroundImage = paper = ''; return; }
     const size = across + ' ' + down;
@@ -390,13 +393,13 @@
     keys.clear();
     pending = { bird, shot };
     card.classList.remove('reading');
-    // Wrong names so far, and whether you've looked it up: remembered, as you may leave the card for the guidebook, or altogether
+    // Wrong names so far, and whether you've looked it up: remembered, as you may leave the card for the notebook, or altogether
     const tries = tried.get(bird.id) || { wrong: new Set(), read: false }, fresh = !tries.wrong.size && !tries.read;
     tried.set(bird.id, tries);
     const names = bird.names.map(n => [Math.random(), n]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-    card.innerHTML = heading('What is it?') + '<p class="note" role="status">The sun\'s still going down.' + (fresh ? ' Name it first time, without the guidebook, for ' + POINTS.unaided + ' extra.' : '') + '</p><div class="hide-names">' +
+    card.innerHTML = heading('What is it?') + '<p class="note" role="status">The sun\'s still going down.' + (fresh ? ' Name it first time, without the notebook, for gold and ' + POINTS.unaided + ' extra.' : '') + '</p><div class="hide-names">' +
       names.map((n, k) => '<button type="button" class="button" data-name="' + esc(n) + '"' + (tries.wrong.has(n) ? ' disabled' : '') + '><span class="hide-key" aria-hidden="true">' + (k + 1) + '</span>' + esc(n) + '</button>').join('') +
-      (tries.read ? '' : '<button type="button" class="button hide-book" data-lookup>' + BOOK + (inside ? 'Check the guidebook' : 'Go in and look it up') + '</button>') + '</div>';
+      (tries.read ? '' : '<button type="button" class="button hide-book" data-lookup>' + BOOK + (inside ? 'Look it up in the notebook' : 'Go in and look it up') + '</button>') + '</div>';
     shot.className = 'hide-close';
     shot.setAttribute('role', 'img'); shot.setAttribute('aria-label', 'The bird through your binoculars');
     card.prepend(shot);
@@ -414,16 +417,90 @@
   }
   const BOOK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.500C10 5 7 4.500 3 4.500v14c4 0 7 .500 9 2 2-1.500 5-2 9-2v-14c-4 0-7 .500-9 2zM12 6.500v14"/></svg>';
 
-  // ---------- The guidebook ----------
-  /** Its pages: every bird you're after today, as a shape; the ones you've named filled in; and `now`, the one you've spotted and
-   *  not named, filled in too, large, but without its name: its picture is easier to tell from its lookalikes than a small model
-   *  is. The vagrant isn't in the book, having no business here: it's a question mark, even when it's the one you've spotted. */
-  function guidebook(now) {
-    const tile = (b, alt, kind) => '<li' + (kind ? ' class="' + kind + '"' : '') + '><img src="' + small(b) + '" alt="' + alt + '" width="96" height="96"></li>', mystery = (kind, alt) => '<li class="' + kind + 'mystery"><span role="img" aria-label="' + alt + '">?</span></li>', stray = now === day.vagrant;
-    const page = day.birds.filter(b => b !== now).map(b => (found.has(b.id) ? tile(b, esc(b.names[0])) : tile(b, 'Not found yet', 'unknown'))).join('');
-    return '<div class="hide-guide"><div class="hide-page-left">' + heading('Guidebook') + '<p>' + (stray ? 'This one isn\'t in the guidebook. You\'re on your own.' : now ? 'Here it is, in colour. Which name fits?' : 'The birds that live here. Yours fill in as you name them.') + '</p><button type="button" class="button primary" data-shut>' + (now ? 'Back to the names' : 'Close the book') + '</button></div>' +
-      '<div class="hide-page-right"><ul>' + (stray ? mystery('now ', 'Not in the guidebook') : now ? tile(now, 'The bird you\'ve spotted', 'now') : '') + page +
-      (stray ? '' : found.has(day.vagrant.id) ? tile(day.vagrant, esc(day.vagrant.names[0]) + ', the vagrant') : mystery('', 'The vagrant, not found')) + '</ul></div></div>';
+  // ---------- The book ----------
+  // One book on the shelf: a tab for each habitat, with every bird that lives there, and one for the vagrants you've found. Birds
+  // you've found are pencilled in, framed for how many tries naming them took: gold first time, then silver, bronze, and wood.
+  // The ones found today are in colour. The rest are shapes, today's with a pin. Opened while you're naming a bird, today's tab
+  // shows it large and in colour, without its name (and looking it up means silver at best). The vagrant isn't on today's page,
+  // having no business here: it's a question mark, even when it's the one you've spotted.
+  const MEDAL = { gold: ['GOLD', 'named first time'], silver: ['SILVER', 'named second time'], bronze: ['BRONZE', 'named third time'], wood: ['WOOD', 'named after three tries'] };
+  const AT = { coast: 'at the coast', grassland: 'on the grassland' }, at = id => AT[id] || 'in the ' + id;
+  const when = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const PAGE = 9;                                          // birds to a page
+  let tab = habitat.id, leaf = 0;                         // the tab open, and the page of it
+  const SCENE_NAMES = { misty: 'In the mist' }, sceneName = s => SCENE_NAMES[s] || s[0].toUpperCase() + s.slice(1);
+  /** A tab's postcards: its habitat's three scenes, pinned in at a slant, but only those you've watched in (today's, with a red
+   *  pin, counts already); the rest are outlines of where they'll go. The vagrants' are of where each was first found. */
+  function postcards(t) {
+    const h = HABITATS.find(x => x.id === t.id), sceneOf = (date, id) => { const x = HABITATS.find(y => y.id === id); return x && [x, HideDay.sceneOn(date, x, HABITATS)]; };
+    let places;
+    if (h) {
+      const been = new Set([day.place].concat(Object.entries(notes.days || {}).filter(([, d]) => d && d.place === h.id).map(([date]) => HideDay.sceneOn(date, h, HABITATS))));
+      places = h.SCENES.map(sc => [h, sc, been.has(sc)]);
+    } else {
+      const seen = new Map();
+      t.birds.forEach(e => { const p = e.seen && sceneOf(e.seen.first, e.seen.places[0]); if (p) seen.set(p[1], p); });
+      places = [...seen.values()].slice(-3).map(([x, sc]) => [x, sc, true]);
+    }
+    if (!places.length) return '';
+    const caption = (x, sc) => h ? sceneName(sc.scene) : x.name;
+    const words = places.map(([x, sc, got]) => got ? caption(x, sc) + (sc === day.place ? ', where you are today' : '') : 'one not visited yet').join('; ');
+    return '<div class="hide-postcards" role="img" aria-label="Postcards: ' + esc(words) + '">' + places.map(([x, sc, got]) => !got ? '<figure class="hide-postcard hide-unvisited"><span class="hide-unseen" data-big="3" data-ink="white" data-words="?"></span><figcaption></figcaption></figure>' :
+      '<figure class="hide-postcard' + (sc === day.place ? ' today' : '') + '"><img src="postcards/' + x.id + '-' + sc.scene + '.png" alt="" width="120" height="80">' +
+      '<figcaption data-caption="' + esc(caption(x, sc).toUpperCase()) + '"></figcaption></figure>').join('') + '</div>';
+  }
+  /** The left-hand page: the tab's name, how much of it is found, its postcards (or, naming a bird, your close-up of it), and what to do. */
+  function bookLeft(now, t) {
+    const stray = now === day.vagrant, met = t.birds.filter(e => e.seen || found.has(e.bird.id)).length;
+    return heading(t.name) + '<p>' + penned(t.id === 'vagrants' ? (met ? met + (met === 1 ? ' bird' : ' birds') + ' found a long way from home.' : 'None yet. A vagrant turns up somewhere every day.') : met + ' of ' + t.birds.length + ' found.', 1, 'ink') + '</p>' +
+      (now ? '<p class="note">' + penned(stray ? 'This one isn\'t in this habitat. You\'re on your own.' : 'Here it is, in colour. Which name fits? Looked up, it can be silver at best.', 1, 'soft') + '</p>' : postcards(t)) +
+      '<button type="button" class="button primary hide-plank" data-shut>' + penned(now ? 'Back to the names' : 'Close the book', 1, 'cream') + '</button>';
+  }
+  /** The tabs, sticking out of the book's edge: a colour and a little picture for each place. */
+  const bookTabs = (tabs, t) => tabs.map(x => '<button type="button" role="tab" class="hide-tab" aria-selected="' + (x === t) + '" aria-label="' + esc(x.name) + '" title="' + esc(x.name) + '" data-tab="' + x.id + '"></button>').join('');
+  /** The right-hand page: the tab's birds. */
+  function bookRight(now, tabs, t) {
+    const today = new Set(day.birds.map(b => b.id)), here = t.id === habitat.id, stray = now === day.vagrant;
+    const tile = e => {
+      const b = e.bird, s = e.seen, met = !!s || found.has(b.id), m = s && HideNotebook.medal(s.best), pin = here && today.has(b.id) && !found.has(b.id);
+      const times = s && (s.times === 1 ? 'once' : s.times + ' times'), where = s && s.places[0];
+      const words = met ? b.names[0] + (m ? ', ' + MEDAL[m][0].toLowerCase() + ', ' + MEDAL[m][1] : '') + (s ? ', seen ' + times + ', first on ' + when(s.first) + (where ? ', ' + at(where) : '') : ', found today') : 'Not found yet' + (pin ? ', about today' : '');
+      const tip = met ? [].concat(s ? ['SEEN ' + times.toUpperCase(), 'FIRST ' + when(s.first).toUpperCase()].concat(where ? [at(where).toUpperCase()] : []) : ['FOUND TODAY']) : pin ? ['ABOUT TODAY'] : [];
+      return '<li><button type="button" class="hide-tile ' + (found.has(b.id) ? 'today' : met ? 'met' : 'unknown') + (m ? ' ' + m : '') + (pin ? ' pinned' : '') + '" aria-label="' + esc(words) + '"' + (tip.length ? ' data-tip="' + esc(tip.join('|')) + '"' : '') + '>' +
+        '<span class="hide-frame"><img src="' + small(b) + '" alt="" width="96" height="96"></span><span class="hide-name"' + (met ? ' data-name="' + esc(b.names[0].toUpperCase()) + '"' : '') + '></span></button></li>';
+    };
+    const mystery = (big, words) => '<li class="hide-mystery' + (big ? ' now' : '') + '"><span class="hide-frame" role="img" aria-label="' + words + '">?</span><span class="hide-name"></span></li>';
+    const v = day.vagrant, mine = e => here && today.has(e.bird.id), rest = t.birds.filter(e => !(here && e.bird === now));
+    // On today's page, today's birds come first (the one you're naming before them, and the vagrant after)
+    const items = (here && stray ? [mystery(true, 'The bird you\'ve spotted: not from here')] : here && now ? ['<li class="now"><span class="hide-frame"><img src="' + small(now) + '" alt="The bird you\'ve spotted" width="96" height="96"></span><span class="hide-name"></span></li>'] : [])
+      .concat(rest.filter(mine).map(tile), here && !stray ? [found.has(v.id) ? tile({ bird: v, seen: null }) : mystery(false, 'The vagrant, not found')] : [], rest.filter(e => !mine(e)).map(tile));
+    const pages = Math.max(1, Math.ceil(items.length / PAGE)), p = Math.min(leaf, pages - 1), on = items.slice(p * PAGE, p * PAGE + PAGE);
+    while (on.length < PAGE) on.push('<li class="hide-blank" aria-hidden="true"><span class="hide-frame"></span><span class="hide-name"></span></li>');   // (keeping its place, so every page is the same size)
+    return '<div role="tabpanel" aria-label="' + esc(t.name) + ', page ' + (p + 1) + ' of ' + pages + '"><ul>' + on.join('') + '</ul></div>' +
+      (t.id === 'vagrants' && !rest.length ? '<p class="note hide-none">' + penned('Spot a bird that shouldn\'t be where you find it, and it goes here.', 1, 'soft') + '</p>' : '') +
+      '<div class="hide-pager"><button type="button" class="hide-turn" data-leaf="-1" aria-label="Page before"' + (p ? '' : ' disabled') + '><span aria-hidden="true" data-big="2" data-words="<"></span></button><span class="hide-page-no" aria-live="polite">' + penned('Page ' + (p + 1) + ' of ' + pages, 1, 'soft') + '</span>' +
+      '<button type="button" class="hide-turn" data-leaf="1" aria-label="Next page"' + (p < pages - 1 ? '' : ' disabled') + '><span aria-hidden="true" data-big="2" data-words=">"></span></button></div>' +
+      '<span class="hide-tip" aria-hidden="true" hidden></span>';
+  }
+  const drawnFrames = new Map();                          // the frames drawn so far, as pictures
+  const framed = (kind, size, seed) => { const k = kind + size + '|' + seed; if (!drawnFrames.has(k)) drawnFrames.set(k, HideBook.frame(kind, size, seed).toDataURL()); return drawnFrames.get(k); };
+  /** Draws the book's pages for the tab that's open, in the hide's lettering. */
+  function fillBook(guide, now) {
+    const tabs = HideNotebook.tabs(notes, HideBirds, HABITATS), t = tabs.find(x => x.id === tab);
+    guide.querySelector('.hide-page-left').innerHTML = bookLeft(now, t);
+    guide.querySelector('.hide-page-right').innerHTML = bookRight(now, tabs, t);
+    guide.querySelector('.hide-tabs').innerHTML = bookTabs(tabs, t);
+    if (now && guide.querySelector('.hide-page-left h2')) guide.querySelector('.hide-page-left h2').after(pending.shot);
+    guide.querySelectorAll('.hide-tab').forEach(b => b.append(HideBook.tab(b.dataset.tab, cell)));
+    guide.querySelectorAll('.hide-postcard figcaption[data-caption]').forEach(f => { const c = HidePixels.words(f.dataset.caption, 1, [70, 48, 34]); c.setAttribute('aria-hidden', 'true'); c.style.width = c.width * cell * 0.75 + 'px'; f.append(c); });
+    pencil(guide);
+    dress();
+    guide.querySelectorAll('.hide-frame').forEach((f, i) => {
+      const li = f.closest('li'), t = f.closest('.hide-tile'), kind = li.classList.contains('hide-blank') ? null : li.classList.contains('now') ? 'now' : t && ['gold', 'silver', 'bronze', 'wood'].find(m => t.classList.contains(m)) || 'pencil';
+      if (kind) f.style.backgroundImage = 'url(' + framed(kind, Math.max(12, Math.round(f.clientWidth / cell)), 1) + ')';   // (all drawn by the same hand: the same wobble on every one)
+    });
+    if (now && now !== day.vagrant && guide.querySelector('.now img')) sharpen(guide.querySelector('.now img'), now);
+    HideBook.dress(guide, cell);
   }
   let turning = false;                                    // the cover's on the move
   async function openBook() {
@@ -431,21 +508,57 @@
     turning = true;
     const now = pending && pending.bird, calm = still.matches;
     if (now) tried.get(now.id).read = true;
-    card.innerHTML = guidebook(now);
+    tab = habitat.id; leaf = 0;
+    card.innerHTML = '<div class="hide-guide"><div class="hide-page-left"></div><div class="hide-page-right"></div><div class="hide-tabs" role="tablist" aria-label="The notebook\'s pages"></div></div>';
     card.classList.add('reading');
-    card.onclick = e => { if (e.target.closest('[data-shut]')) shutBook(); };
     const guide = card.querySelector('.hide-guide');
-    if (now) guide.querySelector('h2').after(pending.shot);
     if (!calm) guide.classList.add('turning');             // (the left-hand page isn't there until the cover lands on it)
     card.showModal();
-    dress();
-    HideBook.dress(guide, cell);
-    guide.querySelector('.button').focus({ preventScroll: true });
-    if (now && now !== day.vagrant) sharpen(guide.querySelector('.now img'), now);
+    fillBook(guide, now);
+    card.onclick = e => {
+      const to = e.target.closest('[data-tab]'), b = e.target.closest('.hide-tile[data-tip]');
+      if (to && to.dataset.tab !== tab) { tab = to.dataset.tab; leaf = 0; pinned = null; fillBook(guide, now); guide.querySelector('[data-tab="' + tab + '"]').focus({ preventScroll: true }); return; }
+      const turn = e.target.closest('[data-leaf]');
+      if (turn && !turn.disabled) {
+        const by = +turn.dataset.leaf;
+        leaf = Math.max(0, leaf + by); pinned = null; fillBook(guide, now);
+        const same = guide.querySelector('[data-leaf="' + by + '"]');
+        (same.disabled ? guide.querySelector('[data-leaf="' + -by + '"]') : same).focus({ preventScroll: true });
+        return;
+      }
+      if (b) { pinned = pinned === b ? null : b; tag(pinned); return; }
+      if (e.target.closest('[data-shut]')) shutBook();
+    };
+    guide.querySelector('[data-shut]').focus({ preventScroll: true });
     if (!calm) await HideBook.swing(guide, cell, 1);
     guide.classList.remove('turning');
     turning = false;
+    if (guide.isConnected && !guide.contains(document.activeElement)) guide.querySelector('[data-shut]').focus({ preventScroll: true });   // (the left-hand page was hidden till the cover landed)
   }
+  // A tile's tag: shown while it's hovered or focused, or after a tap till another tap
+  let pinned = null;
+  function tag(b) {
+    const tip = card.querySelector('.hide-tip');
+    if (!tip) return;
+    if (!b || !b.dataset.tip) { tip.hidden = true; return; }
+    const c = HidePixels.tag(b.dataset.tip.split('|'), 7), box = tip.parentElement.getBoundingClientRect(), r = b.getBoundingClientRect(), w = c.width * cell;
+    c.style.width = w + 'px'; c.style.height = c.height * cell + 'px';
+    tip.replaceChildren(c);
+    tip.style.left = Math.max(0, Math.min(box.width - w, r.left - box.left + r.width / 2 - w / 2)) + 'px';
+    tip.style.top = r.top - box.top + 2 + 'px';                                         // (over its own sticker, leaving the names round it clear)
+    tip.hidden = false;
+  }
+  card.addEventListener('pointerover', e => { if (e.pointerType === 'mouse' && card.classList.contains('reading')) tag(e.target.closest('.hide-tile') || pinned); });
+  card.addEventListener('pointerout', e => { if (e.pointerType === 'mouse' && !e.relatedTarget?.closest?.('.hide-tile')) tag(pinned); });
+  card.addEventListener('focusin', e => { if (card.classList.contains('reading')) tag(e.target.closest('.hide-tile') || pinned); });
+  // Arrow keys move between the tabs, as tabs do
+  card.addEventListener('keydown', e => {
+    const t = e.target.closest('.hide-tab');
+    if (!t || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    const all = [...card.querySelectorAll('.hide-tab')], next = all[(all.indexOf(t) + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length];
+    next.click();
+  });
   async function shutBook() {
     const guide = card.querySelector('.hide-guide');
     if (turning || !guide) return;
@@ -453,10 +566,29 @@
     card.scrollTop = 0;
     if (!still.matches) { guide.classList.add('turning'); await HideBook.swing(guide, cell, -1); }
     turning = false;
-    if (over || !guide.isConnected) return;
+    if (!guide.isConnected) return;
+    if (over) return showEnd();
     card.close();
     card.classList.remove('reading');
     if (pending) ask(pending.bird, pending.shot); else prop('glasses').focus({ preventScroll: true });
+  }
+  /** Writes each found bird's name under its sticker in the hide's lettering, on as many lines as it needs, every name the same
+   *  size: smaller all round if one long word wouldn't fit its column. */
+  function pencil(within) {
+    const names = [...within.querySelectorAll('.hide-name[data-name]')];
+    if (!names.length) return;
+    const room = names[0].clientWidth, most = Math.max(4, Math.floor((room / cell + 1) / 6));
+    const drawn = names.map(n => {
+      const lines = [];
+      for (const word of n.dataset.name.split(' ')) {
+        const last = lines.length - 1;
+        if (last >= 0 && (lines[last] + ' ' + word).length <= most) lines[last] += ' ' + word; else lines.push(word);
+      }
+      return lines.map(l => { const c = HidePixels.words(l, 1, [70, 48, 34]); c.setAttribute('aria-hidden', 'true'); return c; });
+    });
+    const widest = Math.max(...drawn.flat().map(c => c.width)), lines = Math.max(...drawn.map(d => d.length)), tall = drawn.flat()[0].height;
+    const k = Math.min(cell, room / widest, (names[0].clientHeight - 2 * (lines - 1)) / (lines * tall));   // (every name fits its place, which is the same height for all)
+    names.forEach((n, i) => { drawn[i].forEach(c => { c.style.width = c.width * k + 'px'; }); n.replaceChildren(...drawn[i]); });
   }
   /** Swaps a small sticker for the full-size one, once it's here (or not at all, without signal). */
   function sharpen(img, bird) {
@@ -470,20 +602,17 @@
   function tally() {
     $('#found').textContent = birdsFound() + ' of ' + day.birds.length;
     $('#points').textContent = points + (practice ? ' practice points' : ' points');
-    $('#birds').innerHTML = day.birds.map((b, k) => { const got = day.birds.filter(x => found.has(x.id)).sort((p, q) => found.get(p.id).turn - found.get(q.id).turn)[k];
-      return got ? '<li class="found"><img src="' + small(got) + '" alt="' + esc(got.names[0]) + '" width="96" height="96"></li>' : '<li>?</li>'; }).join('') +
-      (found.has(day.vagrant.id) ? '<li class="found vagrant"><img src="' + small(day.vagrant) + '" alt="' + esc(day.vagrant.names[0]) + ', the vagrant" width="96" height="96"></li>' : '<li class="vagrant" aria-label="The vagrant, not found">★</li>');
   }
   function named(bird, wrong, read) {
     const got = worth(isVagrant(bird), wrong, read), name = bird.names[0];
     pending = null;
-    found.set(bird.id, { got, wrong, turn: found.size });
+    found.set(bird.id, { got, wrong, read, turn: found.size });
     points += got;
     keep();
     tally();
     const all = birdsFound() === day.birds.length, caught = found.has(day.vagrant.id), done = all && (caught || state === 'gone');
     card.innerHTML = '<img class="sticker-big" src="' + small(bird) + '" alt="" width="96" height="96"><h2 id="card-title">' + esc(name) + '</h2><p><i>' + esc(bird.sci) + '</i></p><p>' +
-      (isVagrant(bird) ? '<b>A vagrant!</b> ' : '') + esc(clue(bird)) + '</p><p><b>+' + got + ' points</b>' + (wrong || read ? '' : ', with ' + POINTS.unaided + ' for not needing the guidebook') + '</p>' + (all && !caught ? '<p class="note hide-offer">' + offer(state, spareNow()) + '</p>' : '') +
+      (isVagrant(bird) ? '<b>A vagrant!</b> ' : '') + esc(clue(bird)) + '</p><p><b>+' + got + ' points</b>' + (wrong || read ? '' : ', with ' + POINTS.unaided + ' for not needing the notebook') + '</p>' + (all && !caught ? '<p class="note hide-offer">' + offer(state, spareNow()) + '</p>' : '') +
       '<div class="hide-names">' + (all ? '<button type="button" class="button primary" data-done>Finish</button>' : '') + (done ? '' : '<button type="button" class="button' + (all ? '' : ' primary') + '" data-on>' + (all ? 'Keep looking' : 'Keep watching') + '</button>') + '</div>';
     sharpen(card.querySelector('.sticker-big'), bird);
     card.querySelector('.button').focus();
@@ -508,7 +637,7 @@
       (missed.length && missed.length < 10 ? '<p class="note">Missed: ' + missed.map(b => esc(b.names[0])).join(', ') + '.</p>' : '') +
       '<p class="note">' + (found.has(v.id) ? 'And you caught the vagrant, the ' + esc(v.names[0]) + '.' : 'The vagrant was the ' + esc(v.names[0]) + '.') + '</p>' +
       '<p class="note">' + (practice ? 'Only your first watch of the day counts' + (earlier ? ': it scored ' + earlier.points + ' points' : '') + '. Practice isn\'t written down.' : 'Every bird you named is in your notebook.') + '</p>' +
-      '<div class="hide-names"><button type="button" class="button primary" data-again>Watch again, for practice</button><button type="button" class="button" data-notebook>Open your notebook</button></div>';
+      '<div class="hide-names"><button type="button" class="button primary" data-again>Watch again, for practice</button><button type="button" class="button" data-book>Open your notebook</button></div>';
     showEnd();
   }
   let ending = '';
@@ -517,71 +646,9 @@
     card.classList.remove('reading');
     card.innerHTML = ending;
     if (!card.open) card.showModal();
-    card.onclick = e => { if (e.target.closest('[data-again]')) location.reload(); else if (e.target.closest('[data-notebook]')) openNotebook(); };
+    card.onclick = e => { if (e.target.closest('[data-again]')) location.reload(); else if (e.target.closest('[data-book]')) openBook(); };
   }
 
-  // ---------- The notebook ----------
-  const AT = { coast: 'at the coast', grassland: 'on the grassland' }, at = id => AT[id] || 'in the ' + id;
-  const when = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-  /** Every bird you've named, on any day: its sticker in pencil, named in the hide's lettering, a grid to each habitat. Hovered,
-   *  focused or tapped, a tag says how often you've seen it, and when and where it was first. */
-  function openNotebook() {
-    if (card.open && !over) return;
-    const { watches, best } = HideNotebook.summary(notes), sections = HideNotebook.pages(notes, HideBirds, HABITATS);
-    const met = sections.reduce((n, s) => n + s.seen.length, 0), all = sections.reduce((n, s) => n + s.seen.length + s.left, 0);
-    card.classList.remove('reading');
-    card.innerHTML = heading('Notebook') + '<p>' + (watches ? 'You\'ve seen ' + met + ' of ' + all + ' birds, over ' + watches + (watches === 1 ? ' watch' : ' watches') + '. Your best: ' + best + ' points.' : 'Empty so far. Every bird you name goes in here, and stays.') + '</p>' +
-      (practice ? '<p class="note">This watch is practice, so it isn\'t written down.</p>' : '') + '<div class="hide-notebook">' +
-      sections.map(s => '<section><h3 class="hide-letters" aria-label="' + esc(s.name) + ', ' + s.seen.length + ' of ' + (s.seen.length + s.left) + '" data-words="' + esc((s.name + '  ' + s.seen.length + ' of ' + (s.seen.length + s.left)).toUpperCase()) + '"></h3>' +
-        (s.seen.length ? '<ul>' + s.seen.map(e => {
-          const times = e.times === 1 ? 'once' : e.times + ' times', first = when(e.first), where = e.places[0];
-          return '<li><button type="button" class="hide-sketch" aria-label="' + esc(e.bird.names[0]) + ': seen ' + times + ', first on ' + first + (where ? ', ' + at(where) : '') + '" data-tip="' +
-            esc(['SEEN ' + times.toUpperCase(), 'FIRST ' + first.toUpperCase()].concat(where ? [at(where).toUpperCase()] : []).join('|')) + '"><img src="' + small(e.bird) + '" alt="" width="96" height="96"><span class="hide-name" data-name="' + esc(e.bird.names[0].toUpperCase()) + '"></span></button></li>';
-        }).join('') + '</ul>' : '<p class="note">None yet.</p>') + '</section>').join('') + '<span class="hide-tip" aria-hidden="true" hidden></span></div>' +
-      '<div class="hide-names"><button type="button" class="button primary" data-shut>Close the notebook</button></div>';
-    if (!card.open) card.showModal();
-    card.scrollTop = 0;
-    pencil();
-    const tip = card.querySelector('.hide-tip');
-    let held = null;                                       // the one a tap has opened, which stays till another tap
-    const show = b => {
-      if (!b) { tip.hidden = true; return; }
-      const c = HidePixels.tag(b.dataset.tip.split('|'), 7), box = tip.parentElement.getBoundingClientRect(), r = b.getBoundingClientRect(), w = c.width * cell;
-      c.style.width = w + 'px'; c.style.height = c.height * cell + 'px';
-      tip.replaceChildren(c);
-      tip.style.left = Math.max(0, Math.min(box.width - w, r.left - box.left + r.width / 2 - w / 2)) + 'px';
-      tip.style.top = r.top - box.top + 2 + 'px';                                        // (over its own sticker, leaving the names round it clear)
-      tip.hidden = false;
-    };
-    const grid = card.querySelector('.hide-notebook');
-    grid.addEventListener('pointerover', e => { if (e.pointerType === 'mouse') show(e.target.closest('.hide-sketch') || held); });
-    grid.addEventListener('pointerleave', () => show(held));
-    grid.addEventListener('focusin', e => show(e.target.closest('.hide-sketch')));
-    grid.addEventListener('focusout', () => show(held));
-    card.onclick = e => {
-      const b = e.target.closest('.hide-sketch');
-      if (b) { held = held === b ? null : b; show(held); return; }
-      if (!e.target.closest('[data-shut]')) return;
-      if (over) showEnd(); else card.close();
-    };
-  }
-  /** Writes each bird's name under its sticker in the hide's lettering, on as many lines as it needs, every name the same size:
-   *  smaller all round if one long word wouldn't fit its column. */
-  function pencil() {
-    const names = [...card.querySelectorAll('.hide-name')];
-    if (!names.length) return;
-    const room = names[0].clientWidth, most = Math.max(4, Math.floor((room / cell + 1) / 6));
-    const drawn = names.map(n => {
-      const lines = [];
-      for (const word of n.dataset.name.split(' ')) {
-        const last = lines.length - 1;
-        if (last >= 0 && (lines[last] + ' ' + word).length <= most) lines[last] += ' ' + word; else lines.push(word);
-      }
-      return lines.map(l => { const c = HidePixels.words(l, 1, [70, 48, 34]); c.setAttribute('aria-hidden', 'true'); return c; });
-    });
-    const widest = Math.max(...drawn.flat().map(c => c.width)), k = Math.min(cell, room / widest);
-    names.forEach((n, i) => { drawn[i].forEach(c => { c.style.width = c.width * k + 'px'; }); n.replaceChildren(...drawn[i]); });
-  }
   // Escape shuts the book; it leaves any other card too, except the last
   card.addEventListener('cancel', e => { if (over) e.preventDefault(); else if (card.classList.contains('reading')) { e.preventDefault(); shutBook(); } });
   // (`close` comes a moment late: by then another card, or the book, may be open in its place)
