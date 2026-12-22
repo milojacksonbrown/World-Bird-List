@@ -2354,6 +2354,35 @@ function choose(asked) {
     await page.context().close();
   });
 
+  part('The Hide, its notebook', {}, async () => {
+    // On a phone: a bird named on an earlier day is in the notebook on the wall; the day's first watch is written down as it
+    // starts, so coming back the same day is practice, and says so
+    page = await openPage(browser, base, 375, 812, { at: '/hide/?day=2026-12-22&place=grassland&at=60', ready: () => !!document.querySelector('#open') });
+    await page.evaluate(() => { localStorage.setItem('lifelist.hide.notebook', JSON.stringify({ days: { '2026-12-20': { place: 'wetland', birds: ['heron'], points: 125 } } })); location.reload(); });
+    await page.waitForSelector('#open');
+    const first = await page.textContent('#open');
+    await page.click('#open');
+    await page.waitForSelector('#shelf:not([hidden])', { timeout: 20000 });
+    const hung = await page.isVisible('[data-prop=notebook]');
+    await page.click('[data-prop=notebook]');
+    await page.waitForSelector('#card .hide-notebook');
+    const book = await page.evaluate(() => { const b = document.querySelector('#card .hide-sketch'); return { text: document.querySelector('#card').textContent, said: b && b.getAttribute('aria-label'), names: document.querySelectorAll('#card .hide-name canvas').length, sketches: document.querySelectorAll('#card .hide-sketch').length }; });
+    await page.click('#card .hide-sketch');
+    book.tag = await page.evaluate(() => { const t = document.querySelector('#card .hide-tip'); return !t.hidden && !!t.querySelector('canvas'); });
+    await page.screenshot({ path: path.join(SHOTS, '375-hide-notebook.png') });
+    await a11y(page, 'The Hide, its notebook');
+    check('The Hide\'s notebook: it hangs on the wall, and has the bird from an earlier day, named in pixels, and a tap tells how often and when it was first seen',
+      hung && book.sketches === 1 && book.names === 2 && book.tag && book.said === 'Grey Heron: seen once, first on 20 Dec 2026, in the wetland' && /1 of \d+ birds, over 2 watches/.test(book.text), JSON.stringify(Object.assign({ hung }, book, { text: book.text.slice(0, 120) })));
+    await page.click('[data-shut]');
+    await page.reload();
+    await page.waitForSelector('#open');
+    const again = { open: await page.textContent('#open'), points: await page.textContent('#points'), said: await page.textContent('#say') };
+    check('The Hide: the first watch of the day counts, and coming back that day is practice, and says so',
+      !/practice/i.test(first) && /practice/.test(again.open) && /practice/.test(again.points) && /^Practice/.test(again.said), JSON.stringify({ first, again }));
+    check('The Hide\'s notebook: no errors, and nothing scrolls sideways', page.errors.length === 0 && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), page.errors.slice(0, 2).join(' | '));
+    await page.context().close();
+  });
+
   part('The Hide (the test page)', {}, async () => {
     // Its own page, linked from Test yourself while friends try it. Played with real drags and taps on a phone: from inside the hide, look out, raise the
     // binoculars at a bird, spot it and name it, one of them wrongly first. Then its last seconds, on a computer

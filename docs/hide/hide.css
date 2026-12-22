@@ -141,3 +141,16 @@
 @keyframes hide-alert { from { transform: translateY(120%); } }
 @media (prefers-reduced-motion: reduce) { .hide-view .hide-alert canvas { animation: none; } }
 .hide-birds.alert .vagrant:not(.found) { border-style: solid; background: var(--rust); color: var(--card); }
+
+/* The notebook: a grid to each habitat, each bird pencilled in (a faded sticker) over its name in the hide's lettering */
+.hide-notebook { position: relative; margin: 12px 0 0; }
+.hide-notebook section { margin: 0 0 16px; }
+.hide-notebook h3 { display: flex; justify-content: center; margin: 0 0 8px; padding-bottom: 6px; border-bottom: 1px solid #b49a6e; }
+.hide-notebook h3 canvas, .hide-name canvas { display: block; height: auto; image-rendering: pixelated; }
+.hide-notebook ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.hide-sketch { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; min-height: 44px; margin: 0; padding: 4px 2px; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+.hide-sketch:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.hide-sketch img { width: 72%; aspect-ratio: 1; height: auto; object-fit: contain; filter: grayscale(1) sepia(0.6) contrast(1.1); opacity: 0.85; }
+.hide-name { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; }
+.hide-tip { position: absolute; z-index: 1; pointer-events: none; filter: drop-shadow(0 3px 0 rgba(30, 18, 8, 0.3)); }
+.hide-tip canvas { display: block; image-rendering: pixelated; }

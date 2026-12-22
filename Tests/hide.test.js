@@ -238,3 +238,42 @@ test('the library is kept with its licence and where they came from', () => {
     assert.match(top, /MIT License/); assert.match(top, /Copyright \(c\) 2026/); assert.match(top, /at commit [0-9a-f]{40}/);
   }
 });
+
+// ---------- The notebook ----------
+const NOTEBOOK = require('../docs/hide/notebook.js');
+const memory = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; };
+
+test('the notebook keeps a day once written, and only the first watch of a day counts', () => {
+  const store = memory();
+  let book = NOTEBOOK.load(store);
+  assert.deepEqual(book, { days: {} });
+  assert.equal(NOTEBOOK.watched(book, '2026-12-22'), false);
+  NOTEBOOK.save(store, NOTEBOOK.jot(book, '2026-12-22', 'grassland', [], 0));          // the shutter opens: the day's watch has begun
+  book = NOTEBOOK.load(store);
+  assert.equal(NOTEBOOK.watched(book, '2026-12-22'), true, 'coming back the same day is practice');
+  assert.equal(NOTEBOOK.watched(book, '2026-12-23'), false, 'a new day is a new watch');
+});
+
+test('the notebook tallies each bird: how often, the first day, and where', () => {
+  const book = { days: {} };
+  NOTEBOOK.jot(book, '2026-12-23', 'coast', ['stonechat', 'puffin'], 300);
+  NOTEBOOK.jot(book, '2026-12-21', 'grassland', ['stonechat'], 120);
+  NOTEBOOK.jot(book, '2026-12-22', 'grassland', ['stonechat', 'skylark'], 500);
+  const t = NOTEBOOK.tally(book);
+  assert.deepEqual(t.get('stonechat'), { times: 3, first: '2026-12-21', places: ['grassland', 'coast'] });
+  assert.deepEqual(t.get('puffin'), { times: 1, first: '2026-12-23', places: ['coast'] });
+  assert.deepEqual(NOTEBOOK.summary(book), { watches: 3, best: 500 });
+});
+
+test('the notebook has a page for each habitat and the rarities, every bird on exactly one, and copes with a broken store', () => {
+  const book = { days: {} };
+  NOTEBOOK.jot(book, '2026-12-22', 'grassland', ['skylark', 'hoopoe'], 200);
+  const pages = NOTEBOOK.pages(book, BIRDS, HABITATS);
+  assert.deepEqual(pages.map(p => p.id), HABITATS.map(h => h.id).concat('rarities'));
+  assert.equal(pages.reduce((n, p) => n + p.seen.length + p.left, 0), BIRDS.length);
+  assert.deepEqual(pages.flatMap(p => p.seen.map(e => e.bird.id)).sort(), ['hoopoe', 'skylark']);
+  assert.equal(pages.find(p => p.id === 'rarities').seen[0].bird.id, 'hoopoe');
+  assert.deepEqual(NOTEBOOK.load({ getItem: () => '{nonsense' }), { days: {} });
+  assert.deepEqual(NOTEBOOK.load({ getItem: () => { throw new Error('no storage'); } }), { days: {} });
+  assert.equal(NOTEBOOK.save({ setItem: () => { throw new Error('full'); } }, book), false);
+});
