@@ -76,7 +76,6 @@ each('the three layouts take turns, and in each every spot can be looked round t
   DAYS.slice(1).forEach((d, k) => assert.notEqual(plan(d, place).place, plan(DAYS[k], place).place));
   for (const c of place.SCENES) {
     assert.equal(new Set(c.SPOTS.map(s => s.id)).size, c.SPOTS.length);
-    assert.ok(fs.existsSync(path.join(DOCS, 'stickers', c.STAMP + '.webp')));
     for (const s of c.SPOTS) {
       if (s.kind !== 'air') assert.ok(Math.abs(s.x) + s.reach <= s.z * 0.98, c.scene + ': ' + s.id + ' is out of sight');
       if (s.behind) assert.ok(c.PLANTS.some(p => cover.includes(p.kind) && p.x === s.behind[0] && p.z === s.behind[1]), c.scene + ': ' + s.id + ' has nothing to hide behind');
@@ -177,11 +176,11 @@ test('the habitats take turns by the day, and most vagrants are birds of the oth
 test('no points: how a bird was named shows as its medal, on the card, at the end of the day and in How to play', () => {
   const game = read('hide/game.js'), day = read('hide/day.js');
   assert.equal(DAILY, 15);
-  assert.doesNotMatch(game + day, /points|POINTS|worth\(/, 'nothing scores points any more');
+  assert.doesNotMatch(game + day, /points|POINTS|PTS|\.cost\b|worth\(/, 'nothing scores points any more, and nothing costs them');
   assert.match(game, /HideNotebook\.medal\(Math\.max\(wrong \+ 1, read \? 2 : 1\)\)/, 'a bird just named gets the medal its tries earn (looked up: silver at best)');
   assert.doesNotMatch(game, /Your medals/, 'the end of the day shows its medals as frames, not as a line of words');
   assert.match(game, /class="hide-frame' \+ \(m \? '' : ' missed'\) \+ '"' \+ \(m \? ' data-medal="' \+ m/, 'each bird found sits in its medal frame at the end of the day');
-  assert.match(game, /\['gold', 'Gold: first time, without the notebook'\]/, 'How to play shows the gold frame and what it means');
+  assert.match(game, /\['gold', 'Gold: first try'\]/, 'How to play shows the gold frame and what it means');
 });
 
 each('snacks: extra time, once each, and the birds keep coming for all of it', place => {
@@ -317,4 +316,10 @@ test('everything in the game box is in the hide\'s pixel lettering, with every c
   const words = BIRDS.flatMap(b => b.names.concat(b.sci, b.clue));
   const missing = new Set(words.join(' ').toUpperCase().split('').filter(ch => !have.has(ch) && !/[A-Z0-9]/.test(ch)));
   assert.deepEqual([...missing], [], 'a bird\'s name, scientific name or clue uses a character the lettering can\'t draw');
+});
+
+test('one notebook for every habitat, so its cover has binoculars, not a habitat\'s bird', () => {
+  const book = read('hide/book.js');
+  assert.match(book, /function binoculars\(u, v\)/);
+  assert.doesNotMatch(book + read('hide/game.js'), /STAMP|stamp\(/);
 });

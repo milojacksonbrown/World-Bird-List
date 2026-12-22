@@ -2267,7 +2267,7 @@ function choose(asked) {
     await page.waitForFunction(() => !document.querySelector('#hide-dialog').open, null, { timeout: 5000 });
     await still();
     const backed = await at(), same = a => !a.frame && a.hash === before.hash && Math.abs(a.y - before.y) < 12;
-    check('The Hide: a first visit starts with How to play, with fifteen birds and what each medal frame means, and no points', /binoculars/.test(rules) && /Fifteen birds/.test(rules) && /Gold: first time/.test(rules) && /Wood: after that/.test(rules) && !/points/i.test(rules), rules.slice(0, 120));
+    check('The Hide: a first visit starts with How to play, with fifteen birds and what each medal frame means, and no points', /binoculars/.test(rules) && /Fifteen birds/.test(rules) && /Gold: first try/.test(rules) && /Wood: any more/.test(rules) && !/points/i.test(rules), rules.slice(0, 120));
     check('The Hide opens over the app, filling the screen; its cross and the Back button both return to the same place', fills && same(crossed) && same(backed) && await page.evaluate(() => history.length) <= steps + 1, JSON.stringify({ fills, before, crossed, backed, steps, now: await page.evaluate(() => history.length) }));
     a11yCheck('in The Hide, over the app');
     check('The Hide over the app: no errors', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));

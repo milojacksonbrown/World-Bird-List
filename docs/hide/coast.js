@@ -47,7 +47,7 @@
       if (behind) { s.behind = behind; s.coverZ = behind[1] + 20; s.cover = behind[0] * s.coverZ / behind[1]; s.hides = 1.05; }   // (a rock hides a gull; a cormorant, at 1.1, would show over it, so flies in and out)
       SPOTS.push(s);
     });
-    return { name: 'Coast', id: 'coast', scene, ground: shoreOf(shore), PLANTS, SPOTS, SKY: sky, HAZE: haze, FAR: far, SEA: true, HEADLAND: headland, STAMP: 'Fratercula_arctica', EDGE: 1.1 };
+    return { name: 'Coast', id: 'coast', scene, ground: shoreOf(shore), PLANTS, SPOTS, SKY: sky, HAZE: haze, FAR: far, SEA: true, HEADLAND: headland, EDGE: 1.1 };
   }
 
   // A sandy cove on a clear day: the cliff on the left, rocks on the right, a groyne running down into the sea

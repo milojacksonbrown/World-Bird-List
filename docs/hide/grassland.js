@@ -33,7 +33,7 @@
       if (behind) { s.behind = behind; s.coverZ = behind[1] + 20; s.cover = behind[0] * s.coverZ / behind[1]; }
       SPOTS.push(s);
     });
-    return { name: 'Grassland', id: 'grassland', scene, ground: fieldOf(field), PLANTS, SPOTS, SKY: sky, HAZE: haze, FAR: far, STAMP: 'Ciconia_ciconia', EDGE: 1.1 };
+    return { name: 'Grassland', id: 'grassland', scene, ground: fieldOf(field), PLANTS, SPOTS, SKY: sky, HAZE: haze, FAR: far, EDGE: 1.1 };
   }
   /** The spots on the posts and on the long grass, from the plants they stand on. */
   const posts = (list, names) => list.map(([x, z, size], k) => [names[k], 'post', x, z - 1, 0, null, Math.round(30 * size)]);

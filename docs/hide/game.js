@@ -18,7 +18,7 @@
 
   // `inside`: in the hide, with the scene beyond the slot; `until`: when the watch ends, later if you've had a snack; `pending`: the
   // bird you've spotted and not yet named, with its close-up
-  let hide = null, inside = true, going = false, until = WATCH, pending = null, open = false, over = false, clock = Math.min(WATCH - 5, +asked.get('at') || 0), last = 0, cell = 1, glasses = false, zoomTo = 1, speed = 0, held = 0, nudging = 0, pointer = null, flash = 0;
+  let hide = null, inside = true, going = false, until = WATCH, pending = null, open = false, over = false, clock = Math.min(WATCH - 5, +asked.get('at') || 0), last = 0, cell = 1, fine = 1, glasses = false, zoomTo = 1, speed = 0, held = 0, nudging = 0, pointer = null, flash = 0;
   const tried = new Map(), found = new Map(), frames = [];                   // each bird named: how it was named; and how long each frame took
   // The notebook, kept on this device. Only the day's first watch goes in it: once today has an entry, this watch is practice
   const store = (() => { try { return window.localStorage; } catch (e) { return null; } })();
@@ -49,6 +49,7 @@
     const dpr = window.devicePixelRatio || 1, w = box.clientWidth, h = box.clientHeight; if (!w || !h) return;
     const px = Math.max(1, Math.round(Math.max(h * dpr / 230, w * dpr / 420)));
     cell = px / dpr;
+    fine = Math.max(1, Math.round(px * 0.7)) / dpr;                          // (smaller lettering, still whole screen pixels, so still crisp)
     view.resize(Math.ceil(w / cell), Math.ceil(h / cell));
     canvas.width = view.buffer.width; canvas.height = view.buffer.height;
     canvas.style.width = canvas.width * cell + 'px'; canvas.style.height = canvas.height * cell + 'px';
@@ -233,7 +234,7 @@
   function label() {
     hide.props.forEach((p, k) => {
       const b = prop(p.name), snack = SNACKS[p.name], had = b.dataset.had, next = hide.props.map(q => Math.abs(q.x - p.x)).filter(Boolean), W = box.clientWidth;
-      const words = p.name === 'book' ? ['NOTEBOOK'] : p.name === 'glasses' ? ['LOOK OUT'] : [p.name.toUpperCase(), had ? 'ALL GONE' : '+' + snack.seconds + ' SEC  -' + snack.cost + ' PTS'];
+      const words = p.name === 'book' ? ['NOTEBOOK'] : p.name === 'glasses' ? ['LOOK OUT'] : [p.name.toUpperCase(), had ? 'ALL GONE' : '+' + snack.seconds + ' SEC'];
       const tag = HidePixels.tag(words, k + 3), w = tag.width * cell, wide = Math.min(120, ...next);
       // Hung under the thing, but never off the edge of the picture
       tag.setAttribute('aria-hidden', 'true');
@@ -337,15 +338,15 @@
     if (over || card.open) return;
     helping = true;
     card.classList.remove('reading');
-    card.innerHTML = heading('How to play') + '<ol class="hide-steps">' +
-      ['You start inside the hide. Pick up the binoculars on the shelf to look out. Drag, or use the arrows, to look round.',
-        'Tap a bird (or zoom in on it), get it in the circles, and press Spot bird. Zoomed in, a double tap puts the binoculars down.',
-        'Name it from four choices. Stuck? Go back inside and look it up in your notebook, though then it can\'t be gold.',
-        'Fifteen birds use this place today, and one vagrant that shouldn\'t be here, which turns up once. Find them before the sun sets, in five minutes. A snack buys more time.',
-        'Every bird you find stays in your notebook: a page for each place, and one for vagrants. Only your first watch of the day counts: any more are practice.'].map((t, k) => '<li><span class="hide-step" aria-hidden="true" data-big="1" data-ink="ink" data-words="' + (k + 1) + '."></span>' + penned(t, 1, 'ink', '', 'left') + '</li>').join('') + '</ol>' +
-      '<p class="note">' + penned('Its frame in the notebook says how you named it:', 1, 'soft') + '</p><ul class="hide-medals">' +
-      [['gold', 'Gold: first time, without the notebook'], ['silver', 'Silver: second try, or looked up'], ['bronze', 'Bronze: third try'], ['wood', 'Wood: after that']]
-        .map(([m, t]) => '<li><span class="hide-frame" data-medal="' + m + '"></span>' + penned(t, 1, 'ink', '', 'left') + '</li>').join('') + '</ul>' +
+    card.innerHTML = heading('How to play') + '<div class="hide-small"><ol class="hide-steps">' +
+      ['Pick up the binoculars to look out. Drag to look around.',
+        'Tap a bird, line it up in the circles and press Spot bird.',
+        'Choose its name from four. Stuck? Check your notebook, but then it can\'t win gold.',
+        'Fifteen birds visit today, plus one vagrant that\'s lost its way. You have five minutes until sunset.',
+        'Every bird you name goes in your notebook. Only your first watch of the day counts.'].map((t, k) => '<li><span class="hide-step" aria-hidden="true" data-big="1" data-ink="ink" data-words="' + (k + 1) + '."></span>' + penned(t, 1, 'ink', '', 'left') + '</li>').join('') + '</ol>' +
+      '<p class="note">' + penned('Each bird gets a frame:', 1, 'soft') + '</p><ul class="hide-medals">' +
+      [['gold', 'Gold: first try'], ['silver', 'Silver: second try, or looked up'], ['bronze', 'Bronze: third try'], ['wood', 'Wood: any more']]
+        .map(([m, t]) => '<li><span class="hide-frame" data-medal="' + m + '"></span>' + penned(t, 1, 'ink', '', 'left') + '</li>').join('') + '</ul></div>' +
       '<div class="hide-names"><button type="button" class="button primary hide-plank" data-ok>' + penned(open ? 'Back to the hide' : 'Got it', 1, 'cream') + '</button></div>';
     card.showModal();
     frameAll(card);
@@ -367,11 +368,12 @@
   function letter(within) {
     within.querySelectorAll('[data-words]').forEach(h => {
       if (h.firstChild) return;
+      const size = h.closest('.hide-small') ? fine : cell;                // (a page of words, like How to play, in the smaller lettering)
       // (a heading as large as fits; other words at the size asked, in the ink asked, on as many lines as they need)
-      const text = h.dataset.words, big = +h.dataset.big || Math.max(1, Math.min(2, Math.floor(h.clientWidth / cell / (text.length * 6)))), ink = INKS[h.dataset.ink] || INKS.ink;
-      const most = h.classList.contains('one') ? Infinity : Math.max(3, Math.floor((h.clientWidth / cell + 1) / (6 * big))), lines = [];
+      const text = h.dataset.words, big = +h.dataset.big || Math.max(1, Math.min(2, Math.floor(h.clientWidth / size / (text.length * 6)))), ink = INKS[h.dataset.ink] || INKS.ink;
+      const most = h.classList.contains('one') ? Infinity : Math.max(3, Math.floor((h.clientWidth / size + 1) / (6 * big))), lines = [];
       for (const word of text.split(' ')) { const last = lines.length - 1; if (last >= 0 && (lines[last] + ' ' + word).length <= most) lines[last] += ' ' + word; else lines.push(word); }
-      lines.forEach(l => { const c = HidePixels.words(l, big, ink); c.setAttribute('aria-hidden', 'true'); c.style.width = c.width * cell + 'px'; h.append(c); });
+      lines.forEach(l => { const c = HidePixels.words(l, big, ink); c.setAttribute('aria-hidden', 'true'); c.style.width = c.width * size + 'px'; h.append(c); });
     });
   }
   function dress() {
@@ -394,7 +396,7 @@
     const tries = tried.get(bird.id) || { wrong: new Set(), read: false }, fresh = !tries.wrong.size && !tries.read;
     tried.set(bird.id, tries);
     const names = bird.names.map(n => [Math.random(), n]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-    card.innerHTML = heading('What is it?') + '<p class="note" role="status">' + penned('The sun\'s still going down.' + (fresh ? ' Name it first time, without the notebook, for gold.' : ''), 1, 'soft') + '</p><div class="hide-names">' +
+    card.innerHTML = heading('What is it?') + '<p class="note" role="status">' + penned('The sun\'s still going down.' + (fresh ? ' Get it first try, without the notebook, for gold.' : ''), 1, 'soft') + '</p><div class="hide-names">' +
       names.map((n, k) => '<button type="button" class="button hide-plank" data-name="' + esc(n) + '"' + (tries.wrong.has(n) ? ' disabled' : '') + '><span class="hide-key" aria-hidden="true" data-big="1" data-ink="soft" data-words="' + (k + 1) + '"></span>' + penned(n, 1, 'ink') + '</button>').join('') +
       (tries.read ? '' : '<button type="button" class="button hide-book hide-plank" data-lookup>' + BOOK + penned(inside ? 'Look it up in the notebook' : 'Go in and look it up', 1, 'ink') + '</button>') + '</div>';
     shot.className = 'hide-close';
@@ -669,7 +671,6 @@
   $('#meter').hidden = !asked.has('fps');
   tell();
   tally();
-  HideBook.stamp(day.place.STAMP);
   hide = hideShutter($('#shutter'), view.picture, day.place.id);
   fit();
   new ResizeObserver(fit).observe(box);

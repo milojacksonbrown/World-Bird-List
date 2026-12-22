@@ -46,7 +46,7 @@
       SPOTS.push(s);
     });
     PLANTS.filter(p => /perch|snag/.test(p.kind)).forEach((p, n) => M.PERCHES.forEach(([dx, h], k) => SPOTS.push({ id: 'tree-' + (n * 4 + k + 1), kind: 'tree', x: p.x + dx * p.size, z: p.z - 3, reach: 0, y: h * p.size })));
-    return { name: 'Jungle', id: 'jungle', scene, ground: floorOf(ground), PLANTS, SPOTS, SKY: sky, HAZE: haze, FAR: far, STAMP: 'Ramphastos_sulfuratus', EDGE: 1.1 };
+    return { name: 'Jungle', id: 'jungle', scene, ground: floorOf(ground), PLANTS, SPOTS, SKY: sky, HAZE: haze, FAR: far, EDGE: 1.1 };
   }
   /** A wall of trees all the way round, far off: [kind, how far, how big, how many, how scattered]. */
   function ring(rows) {

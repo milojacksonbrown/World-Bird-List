@@ -36,7 +36,7 @@
       if (behind) { s.behind = behind; s.coverZ = behind[1] + 20; s.cover = behind[0] * s.coverZ / behind[1]; }
       return s;
     });
-    return { name: 'Wetland', id: 'wetland', scene, ground: groundOf(islands, water), PLANTS, SPOTS, SKY: sky, HAZE: haze, STAMP: 'Ardea_cinerea', EDGE: 1.1 };      // STAMP: the bird on its notebook's cover; EDGE: how far round the place goes (radians)
+    return { name: 'Wetland', id: 'wetland', scene, ground: groundOf(islands, water), PLANTS, SPOTS, SKY: sky, HAZE: haze, EDGE: 1.1 };      // EDGE: how far round the place goes (radians)
   }
 
   // Reedbeds round pools, on a clear day

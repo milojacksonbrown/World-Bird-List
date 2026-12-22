@@ -1,6 +1,5 @@
 // The Hide's notebook: a scuffed brown ring binder with parchment pages, drawn in the same size of pixel as the scene. Its
 // cover swings open on the spine and shut again. Only the pictures and the movement: game.js says what's on the pages.
-//   HideBook.stamp(sticker)             picks the bird on the cover, a different one for each habitat
 //   HideBook.dress(book, cell)          gives a book's pages their paper (`cell`: how many CSS pixels make one drawn pixel)
 //   await HideBook.swing(book, cell, 1) opens the cover (-1 shuts it)
 //   HideBook.tab(id, cell)              a page's tab: a coloured tab with a little picture of its habitat, as a canvas
@@ -21,11 +20,21 @@
     else if (speck(x * 3, y) > 0.965) q = times(q, 0.78);
     return q;
   }
-  const bird = new Image();                               // stamped on the cover, as a shape: one that lives here
-  const stamp = file => { bird.src = '../stickers/' + file + '.webp'; };
+  /** Binoculars, seen from the front, for the cover (one book for every habitat): is (u, v), each 0 to 1 across the stamp, solid? */
+  function binoculars(u, v) {
+    const barrel = cx => {
+      const d = Math.abs(u - cx);
+      if (v >= 0.06 && v < 0.16) return d < 0.075;                                                                 // the eyepiece
+      if (v >= 0.16 && v < 0.46) return d < 0.11;                                                                  // the narrow top
+      if (v >= 0.46 && v < 0.84) return d < 0.155;                                                                 // the wide body
+      return v >= 0.84 && Math.hypot(d / 0.155, (v - 0.84) / 0.08) < 1;                                            // its rounded end
+    };
+    const bridge = v >= 0.26 && v < 0.4 && u > 0.3 && u < 0.7, hinge = Math.hypot(u - 0.5, v - 0.33) < 0.075;
+    return barrel(0.29) || barrel(0.71) || bridge || hinge;
+  }
   let made = {};
   function cover(W, H) {
-    const key = W + ' ' + H + bird.complete;
+    const key = W + ' ' + H;
     if (made.key === key) return made.pic;
     const c = paint(W, H, (x, y) => {
       if (x < 9) return times(leather(x, y, W, H), x === 8 ? 0.55 : x > 5 ? 0.85 : 0.72);                                        // the spine, and its crease
@@ -37,14 +46,9 @@
     const big = Math.max(1, Math.floor(W * 0.55 / 54)), lw = 54 * big + 12, lh = 5 * big + 12, lx = Math.round((W + 8 - lw) / 2), ly = Math.round(H * 0.24);
     pen.drawImage(paint(lw, lh, (x, y) => (Math.min(x, y, lw - 1 - x, lh - 1 - y) < 1 ? (speck(x, y) > 0.25 ? DARK : null) : mix(PAPER, STAIN, Math.round(cloud(x, y, 9, 8) * 4) / 4 * 0.8))), lx, ly);
     write(pen, 'NOTEBOOK', lx + 9, ly + 6, big, DARK);
-    // The bird, stamped in: a dark shape with a lit lower edge
-    if (bird.naturalWidth) {
-      const s = Math.round(Math.min(W * 0.5, H * 0.4)), t = document.createElement('canvas'), tp = t.getContext('2d', { willReadFrequently: true });
-      t.width = t.height = s;
-      tp.drawImage(bird, 0, 0, s, s);
-      const px = tp.getImageData(0, 0, s, s).data, solid = (x, y) => x >= 0 && y >= 0 && x < s && y < s && px[(y * s + x) * 4 + 3] > 140;
-      pen.drawImage(paint(s, s, (x, y) => (solid(x, y) ? (speck(x, y) > 0.08 ? times(DARK, 0.9) : null) : solid(x - 1, y - 1) ? mix(LEATHER, WORN, 0.6) : null)), Math.round((W + 8 - s) / 2), Math.round(H * 0.44));
-    }
+    // Binoculars, stamped in: a dark shape with a lit lower edge
+    const s = Math.round(Math.min(W * 0.5, H * 0.4)), solid = (x, y) => x >= 0 && y >= 0 && x < s && y < s && binoculars((x + 0.5) / s, (y + 0.5) / s);
+    pen.drawImage(paint(s, s, (x, y) => (solid(x, y) ? (speck(x, y) > 0.08 ? times(DARK, 0.9) : null) : solid(x - 1, y - 1) ? mix(LEATHER, WORN, 0.6) : null)), Math.round((W + 8 - s) / 2), Math.round(H * 0.44));
     made = { key, pic: c };
     return c;
   }
@@ -165,5 +169,5 @@
       return d === 0 ? times(colour, 0.7) : d === 2 ? mix(colour, [255, 255, 255], 0.25) : colour;
     });
   }
-  window.HideBook = { stamp, dress, swing, tab, frame };
+  window.HideBook = { dress, swing, tab, frame };
 })();
