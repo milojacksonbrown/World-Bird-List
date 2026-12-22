@@ -127,6 +127,22 @@ each('each layout has a tree to perch in; ducks, waders and the like never use i
   assert.ok(Math.min(...used) >= 1, 'some day nobody perches');
 });
 
+test('the birds in reserve, for the grassland, the mountains and the desert: real names and families, a sticker, a model in every pose, and none of them in the game yet', () => {
+  const RESERVE = require('../docs/hide/reserve.js'), list = JSON.parse(read('data/avilist.json')), stickers = JSON.parse(read('data/stickers.json')), common = new Map(list.species.map(s => [s[1], s]));
+  for (const place of ['grassland', 'mountain', 'desert']) assert.ok(RESERVE.filter(b => b.habitats[0] === place).length >= 12, place);
+  for (const b of RESERVE) {
+    assert.ok(!BIRDS.some(g => g.id === b.id || g.sci === b.sci), b.id + ' is in the game already');
+    assert.equal(new Set(b.names).size, 4, b.id);
+    b.names.forEach(n => assert.ok(common.has(n), n + ' is in AviList'));
+    const s = common.get(b.names[0]), f = list.families[s[3]];
+    assert.equal(s[0], b.sci, b.id);
+    assert.equal(b.family, list.orders[f[2]] + '/' + f[0], b.id);
+    assert.ok(!(stickers.none || []).includes(b.sci) && fs.existsSync(path.join(DOCS, 'stickers', b.sci.replace(' ', '_') + '.webp')), b.sci);
+    for (const pose of [...(b.shape ? ['stand', 'feed'] : []), ...(b.perchShape || b.perches ? ['perch'] : []), 'up', 'level', 'down']) assert.ok(birdVolume(b, pose), b.id + ' ' + pose);
+  }
+  assert.ok(!read('hide/index.html').includes('reserve.js'), 'the game does not load them');
+});
+
 test('the birds and vagrants: names and families as AviList has them, four different choices each, a sticker, and a model', () => {
   const list = JSON.parse(read('data/avilist.json')), stickers = JSON.parse(read('data/stickers.json')), common = new Map(list.species.map(s => [s[1], s]));
   assert.equal(new Set(BIRDS.map(b => b.id)).size, BIRDS.length, 'each is there once');
