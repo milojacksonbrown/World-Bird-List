@@ -7,7 +7,7 @@ const DOCS = path.join(__dirname, '..', 'docs'), read = f => fs.readFileSync(pat
 const { birdVolume } = require('../docs/hide/models.js');
 const BIRDS = require('../docs/hide/birds.js');
 const { WATCH, plan, whereIs, worth, straysOf, settles, habitatOn } = require('../docs/hide/day.js');
-const HABITATS = [require('../docs/hide/wetland.js'), require('../docs/hide/forest.js'), require('../docs/hide/jungle.js'), require('../docs/hide/coast.js')];
+const HABITATS = [require('../docs/hide/wetland.js'), require('../docs/hide/forest.js'), require('../docs/hide/jungle.js'), require('../docs/hide/coast.js'), require('../docs/hide/grassland.js')];
 const poolOf = place => BIRDS.filter(b => (b.habitats || []).includes(place.id));
 // Each test below is run for every habitat
 const each = (name, fn) => HABITATS.forEach(place => test(place.id + ': ' + name, () => fn(place, poolOf(place), straysOf(place))));
@@ -71,7 +71,7 @@ each('two birds never share a spot, and none jumps from place to place while it 
 });
 
 each('the three layouts take turns, and in each every spot can be looked round to, with real cover to slip behind', place => {
-  const cover = { wetland: ['reeds'], forest: ['fern'], jungle: ['bigleaf'], coast: ['marram', 'wrack'] }[place.id];
+  const cover = { wetland: ['reeds'], forest: ['fern'], jungle: ['bigleaf'], coast: ['marram', 'wrack'], grassland: ['tallmeadow', 'tallgoldmeadow'] }[place.id];
   assert.equal(place.SCENES.length, 3);
   DAYS.slice(1).forEach((d, k) => assert.notEqual(plan(d, place).place, plan(DAYS[k], place).place));
   for (const c of place.SCENES) {
@@ -80,7 +80,7 @@ each('the three layouts take turns, and in each every spot can be looked round t
     for (const s of c.SPOTS) {
       if (s.kind !== 'air') assert.ok(Math.abs(s.x) + s.reach <= s.z * 0.98, c.scene + ': ' + s.id + ' is out of sight');
       if (s.behind) assert.ok(c.PLANTS.some(p => cover.includes(p.kind) && p.x === s.behind[0] && p.z === s.behind[1]), c.scene + ': ' + s.id + ' has nothing to hide behind');
-      if (['post', 'stem'].includes(s.kind)) assert.ok(c.PLANTS.some(p => p.kind === (s.kind === 'post' ? 'post' : 'reeds') && Math.abs(p.x - s.x) < 32 && Math.abs(p.z - s.z) < 5), c.scene + ': ' + s.id + ' is in mid-air');
+      if (['post', 'stem'].includes(s.kind)) assert.ok(c.PLANTS.some(p => (s.kind === 'post' ? ['post'] : ['reeds', 'meadow', 'goldmeadow']).includes(p.kind) && Math.abs(p.x - s.x) < 32 && Math.abs(p.z - s.z) < 5), c.scene + ': ' + s.id + ' is in mid-air');
       if (s.kind === 'trunk') assert.ok(c.PLANTS.some(p => ['oak', 'pine', 'birch', 'kapok'].includes(p.kind) && Math.abs(p.x - s.x) < 30 && Math.abs(p.z - 3 - s.z) < 1), c.scene + ': ' + s.id + ' is on no tree');
       if (['mud', 'bank', 'water'].includes(s.kind)) assert.equal(c.ground(s.x, s.z)[1], s.kind === 'water', c.scene + ': ' + s.id);
     }
@@ -127,9 +127,9 @@ each('each layout has a tree to perch in; ducks, waders and the like never use i
   assert.ok(Math.min(...used) >= 1, 'some day nobody perches');
 });
 
-test('the birds in reserve, for the grassland, the mountains and the desert: real names and families, a sticker, a model in every pose, and none of them in the game yet', () => {
+test('the birds in reserve, for the mountains and the desert: real names and families, a sticker, a model in every pose, and none of them in the game yet', () => {
   const RESERVE = require('../docs/hide/reserve.js'), list = JSON.parse(read('data/avilist.json')), stickers = JSON.parse(read('data/stickers.json')), common = new Map(list.species.map(s => [s[1], s]));
-  for (const place of ['grassland', 'mountain', 'desert']) assert.ok(RESERVE.filter(b => b.habitats[0] === place).length >= 12, place);
+  for (const place of ['mountain', 'desert']) assert.ok(RESERVE.filter(b => b.habitats[0] === place).length >= 12, place);
   for (const b of RESERVE) {
     assert.ok(!BIRDS.some(g => g.id === b.id || g.sci === b.sci), b.id + ' is in the game already');
     assert.equal(new Set(b.names).size, 4, b.id);

@@ -13,7 +13,7 @@
   const asked = new URLSearchParams(location.search), now = new Date(), two = n => String(n).padStart(2, '0');
   const today = /^\d{4}-\d\d-\d\d$/.test(asked.get('day') || '') ? asked.get('day') : now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate());
   // The habitats take turns by the day (?place=forest to choose one, for testing)
-  const HABITATS = [HideWetland, HideForest, HideJungle, HideCoast], picked = HABITATS.find(h => h.id === asked.get('place')), { habitat, turn } = picked ? { habitat: picked } : habitatOn(today, HABITATS);
+  const HABITATS = [HideWetland, HideForest, HideJungle, HideCoast, HideGrassland], picked = HABITATS.find(h => h.id === asked.get('place')), { habitat, turn } = picked ? { habitat: picked } : habitatOn(today, HABITATS);
   const day = plan(today, habitat, turn), everyone = day.birds.concat(day.vagrant), view = createHideView(day.place, everyone), look = view.look;
 
   // `inside`: in the hide, with the scene beyond the slot; `until`: when the watch ends, later if you've had a snack; `pending`: the

@@ -101,7 +101,7 @@
     cliffs: [['cliff', -360, 640, 1.6]],
     spots: [
       ['sea-mid', 'water', -30, 470, 70], ['sea-right', 'water', 300, 560, 40], ['sea-left', 'water', -180, 480, 50], ['sea-back', 'water', 40, 600, 80], ['sea-near', 'water', 80, 420, 40],
-      ['rock-left', 'mud', -88, 336, 16, [-116, 348]], ['rock-right', 'mud', 165, 446, 22, [199, 458]], ['shingle-mid', 'mud', 10, 300, 50], ['shingle-right', 'mud', 230, 300, 40], ['shingle-left', 'mud', -200, 260, 40],
+      ['rock-left', 'mud', -88, 336, 16], ['rock-right', 'mud', 165, 446, 22, [199, 458]], ['shingle-mid', 'mud', 10, 300, 50], ['shingle-right', 'mud', 230, 300, 40], ['shingle-left', 'mud', -200, 260, 40],
       ['tide-mid', 'shallow', 20, 374, 50], ['tide-right', 'shallow', 200, 380, 30], ['tide-left', 'shallow', -150, 378, 40], ['tide-far', 'shallow', 100, 384, 30],
       ['post-one', 'post', 60, 259, 0, null, 30], ['post-two', 'post', 100, 279, 0, null, 30], ['post-three', 'post', 140, 299, 0, null, 31], ['post-four', 'post', 180, 319, 0, null, 31], ['post-left', 'post', -180, 299, 0, null, 33],
     ],
@@ -111,6 +111,7 @@
     name: 'Coast', id: 'coast', HOME: 'a coast', SCENES: [cove, stack, spit],
     // Where a visitor from another habitat would settle, for each kind of spot it uses at home
     LIKE: { floor: ['mud'], bank: ['mud'], edge: ['shallow'], stump: ['post'], bush: ['post'], stem: ['post'] },
+    ROOM: 1.1,                                    // (the biggest visitor its rocks can hide: a capercaillie, at 1.2, would stand out)
     // ...and those that wouldn't surprise anyone here
     ORDINARY: ['heron', 'egret', 'mallard', 'avocet', 'lapwing', 'kingfisher', 'harrier', 'greatblue', 'stilt', 'blackbird', 'robin', 'wren', 'pheasant', 'goshawk'],
   };

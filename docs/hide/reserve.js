@@ -1,5 +1,5 @@
-// The Hide's birds in reserve: made, checked and ready for the habitats still to come (grassland, then mountains, then the
-// desert), but not in the game yet. The game doesn't load this file, so none of them turns up, not even as a vagrant. When a
+// The Hide's birds in reserve: made, checked and ready for the habitats still to come (the mountains, then the desert), but not in
+// the game yet. The game doesn't load this file, so none of them turns up, not even as a vagrant. When a
 // habitat is built, move its birds into birds.js, and its spot kinds into its own file (`where` names the kinds it will want).
 // Each is made like those in birds.js: see the notes at the top of that file.
 (function (root, M) {
@@ -12,64 +12,6 @@
     Object.assign({ span, body, neck: 0, tail, bill, chord: Math.round(span / 2), round: 1, back, belly, head, billColour, tailColour, wing }, more);
 
   root.HideReserve = [
-    // ---------- Grassland: posts, tall grass, open ground, a lone tree, and the sky ----------
-    { id: 'skylark', sci: 'Alauda arvensis', family: 'Passeriformes/Alaudidae', shape: 'songbird', size: 0.72, habitats: ['grassland'], where: ['floor', 'air'], stay: [14, 22], names: ['Eurasian Skylark', 'Meadow Pipit', 'Corn Bunting', 'Crested Lark'],
-      clue: 'Streaky brown, with a short crest it can raise, and white edges to the tail.',
-      colours: { tail: 9, legs: [190, 150, 120], back: streaky([96, 70, 46], [170, 136, 96], 1), belly: [232, 218, 192], throat: [226, 206, 172], head: streaky([110, 80, 54], [176, 142, 100], 2), crest: [130, 100, 70], plainCrest: 1, bill: 3, billColour: [150, 130, 110], tailColour: () => [90, 70, 52] },
-      fly: jf(15, 6, 8, 2, [160, 124, 86], [232, 218, 192], [160, 124, 86], [150, 130, 110], [90, 70, 52], p => (p > 0.9 ? WHITE : [150, 116, 80])), beat: 6 },
-    { id: 'greypartridge', sci: 'Perdix perdix', family: grouse, shape: 'gamebird', size: 0.75, habitats: ['grassland'], where: ['floor'], stay: [16, 24], names: ['Grey Partridge', 'Red-legged Partridge', 'Common Quail', 'Common Pheasant'],
-      clue: 'Round and grey, with an orange face and a dark chestnut horseshoe on its belly.',
-      colours: { leg: 4, legs: [170, 150, 130], back: streaky([110, 80, 56], [150, 120, 90], 3), belly: (x, y, z) => (y > 17 && z > 1 && z < 4 ? [120, 62, 40] : [162, 166, 170]), neck: [162, 166, 170], collar: [162, 166, 170], head: [214, 130, 70], cheek: [214, 130, 70], tail: 6, tailColour: () => [176, 100, 60], billColour: [150, 150, 140] },
-      fly: jf(14, 8, 5, 2, [150, 120, 90], [162, 166, 170], [214, 130, 70], [150, 150, 140], [190, 110, 60], () => [140, 116, 90]), beat: 7 },
-    { id: 'kestrel', sci: 'Falco tinnunculus', family: 'Falconiformes/Falconidae', shape: null, perchShape: 'raptor', size: 0.8, habitats: ['grassland'], perches: 0.3, where: ['post', 'air'], stay: [14, 24], names: ['Common Kestrel', 'Merlin', 'Peregrine Falcon', 'Eurasian Hobby'],
-      clue: 'A small falcon with a chestnut back, a grey head and tail, and a black band at the tail\'s tip.',
-      perched: { legs: [236, 200, 60], back: [180, 94, 54], belly: (x, y, z) => (speck(x, z * 3) > 0.75 ? [90, 60, 40] : [236, 206, 160]), head: (x, y, z) => (y > 17 && z < 20.5 && Math.abs(x - 7) > 2 ? [70, 70, 80] : [140, 150, 164]), billColour: [80, 90, 110], tail: 13, tailColour: [140, 150, 164], wing: p => (p > 0.75 ? [60, 50, 46] : [180, 94, 54]) },
-      fly: jf(20, 7, 10, 1, [180, 94, 54], [236, 206, 160], [140, 150, 164], [80, 90, 110], [140, 150, 164], p => (p > 0.72 ? [60, 50, 46] : [180, 94, 54]), { under: () => [230, 214, 190] }), beat: 4 },
-    { id: 'greatbustard', sci: 'Otis tarda', family: 'Otidiformes/Otididae', shape: 'gamebird', size: 1.25, habitats: ['grassland'], where: ['floor'], stay: [18, 28], names: ['Great Bustard', 'Little Bustard', 'Kori Bustard', 'Common Crane'],
-      clue: 'Huge and stately, with a grey head, a chestnut breast band, a barred gold back and white whiskers.',
-      colours: { leg: 8, legs: [170, 150, 110], back: streaky([110, 72, 40], [196, 140, 80], 4), belly: WHITE, neck: [170, 176, 184], collar: [196, 120, 70], head: [176, 182, 190], cheek: WHITE, tail: 8, tailColour: k => (k > 5 ? WHITE : [196, 140, 80]), billColour: [150, 140, 120] },
-      fly: jf(30, 11, 6, 2, [196, 140, 80], WHITE, [176, 182, 190], [150, 140, 120], [196, 140, 80], p => (p > 0.75 ? BLACK : p > 0.35 ? WHITE : [196, 140, 80]), { neck: 4 }), beat: 2.4 },
-    { id: 'whitestork', sci: 'Ciconia ciconia', family: 'Ciconiiformes/Ciconiidae', shape: 'heron', size: 1.05, habitats: ['grassland'], perches: 0.15, where: ['floor'], stay: [18, 28], names: ['White Stork', 'Black Stork', 'Grey Heron', 'Marabou Stork'],
-      clue: 'Tall and white, with black flight feathers, and a long red bill and red legs.',
-      colours: { leg: 14, legs: [214, 60, 48], back: (x, y) => (Math.abs(x - 5) > 2.6 && y < 13 || y < 3 ? BLACK : WHITE), front: WHITE, head: WHITE, bill: [214, 60, 48], neck: 9, thick: 1.8, long: 7, tilt: -0.2, deep: 1 },
-      fly: { span: 34, body: 10, neck: 6, tail: 4, trail: 12, bill: 7, chord: 12, round: 1, back: WHITE, belly: WHITE, head: WHITE, billColour: [214, 60, 48], legs: [214, 60, 48], tailColour: WHITE, wing: p => (p > 0.45 ? BLACK : WHITE) }, beat: 2, sails: true },
-    { id: 'meadowlark', sci: 'Sturnella magna', family: 'Passeriformes/Icteridae', shape: 'songbird', size: 0.82, habitats: ['grassland'], where: ['post', 'floor'], stay: [14, 22], names: ['Eastern Meadowlark', 'Dickcissel', 'Yellowhammer', 'Horned Lark'],
-      clue: 'Streaky brown above, bright yellow below, with a black V across the chest.',
-      colours: { tail: 8, legs: [200, 170, 140], back: streaky([80, 60, 40], [150, 116, 76], 5), belly: (x, y, z) => (z > 5.6 && Math.abs(x - 5) < 2.6 ? BLACK : [246, 212, 60]), throat: [248, 214, 64], head: (x, y, z) => (z > 14 && Math.abs(x - 5) < 1 ? [230, 220, 190] : z > 13 ? [90, 70, 50] : [200, 180, 140]), bill: 4, billColour: [160, 150, 140], tailColour: () => [100, 80, 60] },
-      fly: jf(15, 6, 7, 3, [140, 110, 74], [246, 212, 60], [160, 140, 100], [160, 150, 140], [100, 80, 60], () => [140, 110, 74], { under: () => [220, 210, 190] }), beat: 6 },
-    { id: 'bobolink', sci: 'Dolichonyx oryzivorus', family: 'Passeriformes/Icteridae', shape: 'songbird', size: 0.7, habitats: ['grassland'], where: ['stem', 'floor'], stay: [12, 20], names: ['Bobolink', 'Lark Bunting', 'Red-winged Blackbird', 'Snow Bunting'],
-      clue: 'Black below, with a white back and rump and a straw-yellow nape: dressed back to front.',
-      colours: { tail: 8, legs: [90, 80, 70], back: (x, y) => (y < 12 ? WHITE : BLACK), belly: BLACK, throat: BLACK, head: (x, y, z) => (y < 18 && z > 11 ? [240, 220, 150] : BLACK), bill: 3, billColour: [60, 60, 64], tailColour: () => BLACK, wing: (x, y) => (y < -1 ? WHITE : BLACK) },
-      fly: jf(14, 6, 7, 2, BLACK, BLACK, [240, 220, 150], [60, 60, 64], BLACK, p => (p < 0.35 ? WHITE : BLACK)), beat: 6 },
-    { id: 'barnowl', sci: 'Tyto alba', family: 'Strigiformes/Tytonidae', shape: null, perchShape: 'owl', size: 0.95, habitats: ['grassland'], where: ['post', 'tree'], stay: [16, 26], names: ['Western Barn Owl', 'Short-eared Owl', 'Tawny Owl', 'Snowy Owl'],
-      clue: 'Golden buff above and white below, with a white heart-shaped face and black eyes.',
-      perched: { back: (x, y, z) => (speck(x * 3, z) > 0.8 ? [120, 120, 126] : [214, 170, 100]), belly: WHITE, face: WHITE, eyes: BLACK, bill: [226, 210, 190] },
-      fly: { span: 24, body: 8, neck: 0, tail: 5, bill: 0, chord: 11, round: 1, back: [214, 170, 100], belly: WHITE, head: [240, 236, 226], billColour: [226, 210, 190], wing: p => (p > 0.6 ? [200, 170, 120] : [214, 170, 100]), under: () => WHITE }, beat: 2 },
-    { id: 'lilacroller', sci: 'Coracias caudatus', family: 'Coraciiformes/Coraciidae', shape: 'songbird', size: 0.82, habitats: ['grassland'], perches: 0.4, where: ['post'], stay: [14, 24], names: ['Lilac-breasted Roller', 'European Roller', 'European Bee-eater', 'Superb Starling'],
-      clue: 'A lilac breast, a turquoise belly, a green crown and tail streamers.',
-      colours: { tail: 14, legs: [150, 130, 100], back: [130, 120, 80], belly: (x, y, z) => (z > 6 ? [190, 130, 200] : [70, 170, 200]), throat: [190, 130, 200], head: (x, y, z) => (z > 13 ? [150, 190, 130] : [214, 206, 180]), bill: 4, billColour: BLACK, tailColour: k => (k > 9 ? BLACK : [40, 90, 170]), wing: (x, y) => (y < -1 ? [40, 80, 170] : [60, 170, 210]) },
-      fly: jf(18, 7, 12, 3, [130, 120, 80], [70, 170, 200], [150, 190, 130], BLACK, [40, 90, 170], p => (p > 0.6 ? [30, 60, 150] : [60, 170, 210])), beat: 4 },
-    { id: 'secretarybird', sci: 'Sagittarius serpentarius', family: 'Accipitriformes/Sagittariidae', shape: 'heron', size: 1.15, habitats: ['grassland'], where: ['floor'], stay: [18, 28], names: ['Secretarybird', 'Grey Crowned Crane', 'Kori Bustard', 'Southern Ground Hornbill'],
-      clue: 'A grey eagle on a crane\'s legs, with black quills behind its head, an orange face and black "trousers".',
-      colours: { leg: 16, legs: [226, 190, 150], knees: BLACK, back: (x, y, z) => (z < 3 ? BLACK : [190, 196, 200]), front: [210, 214, 218], head: (x, y, z) => (y > 19.5 && z < 2.5 ? [236, 120, 50] : [200, 204, 208]), crest: BLACK, hammer: 2, bill: [110, 110, 120], long: 3, neck: 6, thick: 2, tilt: -0.3 },
-      fly: { span: 34, body: 10, neck: 3, tail: 10, trail: 14, bill: 2, chord: 12, round: 1, back: [190, 196, 200], belly: [210, 214, 218], head: [200, 204, 208], billColour: [110, 110, 120], legs: [226, 190, 150], tailColour: BLACK, wing: p => (p > 0.55 ? BLACK : [190, 196, 200]) }, beat: 2, sails: true },
-    { id: 'groundhornbill', sci: 'Bucorvus leadbeateri', family: 'Bucerotiformes/Bucerotidae', shape: 'bigbill', size: 1.2, habitats: ['grassland'], where: ['floor'], stay: [18, 28], names: ['Southern Ground Hornbill', 'Secretarybird', 'Great Hornbill', 'Marabou Stork'],
-      clue: 'Big and black, walking, with a red face and throat and a heavy black bill.',
-      colours: { bill: 12, tail: 6, legs: BLACK, back: BLACK, belly: BLACK, head: (x, y, z) => (y > 11 && z < 18.5 ? [214, 40, 40] : BLACK), face: [214, 40, 40], billColour: p => (p > 0.85 ? [110, 104, 100] : [66, 64, 68]), casque: [66, 64, 68], tailColour: BLACK, wing: (x, y, z) => (z < 7 ? WHITE : BLACK) },
-      fly: jf(30, 11, 7, 9, BLACK, BLACK, BLACK, [40, 40, 44], BLACK, p => (p > 0.7 ? WHITE : BLACK), { neck: 2 }), beat: 2.6 },
-    { id: 'scissortail', sci: 'Tyrannus forficatus', family: 'Passeriformes/Tyrannidae', shape: 'songbird', size: 0.75, habitats: ['grassland'], perches: 0.4, where: ['post'], stay: [12, 20], names: ['Scissor-tailed Flycatcher', 'Fork-tailed Flycatcher', 'Eastern Kingbird', 'Loggerhead Shrike'],
-      clue: 'Pale grey, with salmon-pink flanks and an extraordinarily long forked tail.',
-      colours: { tail: 20, legs: BLACK, back: [190, 194, 196], belly: (x, y, z) => (z < 6 ? [236, 160, 140] : [236, 234, 228]), throat: WHITE, head: [214, 216, 216], bill: 3, billColour: BLACK, tailColour: k => (k > 16 ? WHITE : [44, 44, 50]), wing: () => [60, 60, 64] },
-      fly: jf(15, 6, 18, 2, [190, 194, 196], [236, 200, 190], [214, 216, 216], BLACK, BLACK, () => [70, 70, 74], { under: p => (p < 0.4 ? [236, 120, 110] : [200, 200, 200]) }), beat: 5 },
-    { id: 'montagus', sci: 'Circus pygargus', family: hawk, shape: null, perchShape: 'raptor', size: 0.95, habitats: ['grassland'], perches: 0.15, where: ['air'], stay: [16, 26], names: ["Montagu's Harrier", 'Western Marsh Harrier', 'Common Kestrel', 'Black-winged Kite'],
-      clue: 'Slim and pale grey, gliding low on long narrow wings with black tips and a thin black bar.',
-      perched: { legs: [236, 196, 60], back: [150, 158, 168], belly: (x, y, z) => (z < 14 && speck(x, z * 2) > 0.6 ? [190, 100, 70] : [236, 236, 236]), head: [160, 168, 176], billColour: BLACK, tail: 15, tailColour: [170, 176, 184], wing: p => (p > 0.75 ? BLACK : [150, 158, 168]) },
-      fly: { span: 30, body: 8, neck: 0, tail: 14, bill: 1, chord: 8, round: 1, back: [150, 158, 168], belly: WHITE, head: [160, 168, 176], billColour: BLACK, tailColour: [170, 176, 184], wing: p => (p > 0.72 || Math.abs(p - 0.45) < 0.04 ? BLACK : [150, 158, 168]) }, beat: 1.4, sails: true },
-    { id: 'uplandsandpiper', sci: 'Bartramia longicauda', family: 'Charadriiformes/Scolopacidae', shape: 'wader', size: 0.85, habitats: ['grassland'], where: ['floor', 'post'], stay: [14, 24], names: ['Upland Sandpiper', 'Long-billed Curlew', 'Buff-breasted Sandpiper', 'Killdeer'],
-      clue: 'Streaky buff, with a small head on a long neck, a short bill and yellow legs.',
-      colours: { leg: 8, legs: [220, 200, 120], body: streaky([110, 84, 56], [200, 176, 130], 6), dark: [110, 84, 56], nape: [170, 146, 104], breast: [214, 196, 160], front: [220, 204, 170], wing: (x, y) => speck(x, y * 3) > 0.5, bill: [0, 0, 0, 0], billColour: [180, 170, 110] },
-      fly: jf(20, 8, 6, 3, [170, 146, 104], [230, 220, 200], [170, 146, 104], [180, 170, 110], [110, 84, 56], p => (p > 0.7 ? [70, 56, 46] : [160, 136, 96])), beat: 3.6 },
-
     // ---------- Mountains: crags and ledges, scree, a rushing stream, dwarf pines, and a lot of sky ----------
     { id: 'goldeneagle', sci: 'Aquila chrysaetos', family: hawk, shape: null, perchShape: 'raptor', size: 1.25, habitats: ['mountain'], perches: 0.3, where: ['air', 'cliff'], stay: [18, 28], names: ['Golden Eagle', 'White-tailed Eagle', 'Common Buzzard', 'Bearded Vulture'],
       clue: 'A huge dark brown eagle with a golden nape, soaring on long, fingered wings.',

@@ -40,10 +40,11 @@
   const dayNumber = date => Math.round(Date.parse(date + 'T00:00:00Z') / 864e5);
   const shuffled = (list, roll) => list.map(b => [roll(), b]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   const poolOf = place => BIRDS.filter(b => (b.habitats || []).includes(place.id));
-  /** The kinds of spot a bird would use in a place: its own, or the nearest thing to them if it's a long way from home. */
+  /** The kinds of spot a bird would use in a place: its own, or the nearest thing to them if it's a long way from home (as long as
+   *  it's no bigger than the place has ROOM to hide). */
   function settles(bird, place) {
-    const here = new Set(place.SCENES[0].SPOTS.map(s => s.kind));
-    return bird.where.flatMap(k => (here.has(k) ? [k] : (place.LIKE || {})[k] || []));
+    const here = new Set(place.SCENES[0].SPOTS.map(s => s.kind)), fits = !place.ROOM || bird.size <= place.ROOM;
+    return bird.where.flatMap(k => (here.has(k) ? [k] : fits && (place.LIKE || {})[k] || []));
   }
   /** The birds that could be a place's vagrant: those of the other habitats, if they'd find somewhere to settle, would be a
    *  surprise there, and aren't one of the wrong names it already uses. */

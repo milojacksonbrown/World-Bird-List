@@ -266,6 +266,18 @@
     for (let k = 0; k < 26; k++) { const x = 6 + Math.floor(speck(k, seed + 2) * 34), z = 5 + Math.floor(speck(seed + 2, k) * 20); for (let y = 0; y < 13; y++) if (v.get ? v.get(x, y, z) : false) { v.set(x, y, z, berry); break; } }
     return v;
   }
+  function meadowOf(seed, three, flowers, tall) {
+    const v = P.createVolume(40, 18, tall ? 58 : 34);
+    for (let k = 0; k < 170; k++) {
+      const a = speck(k, seed) * 6.283, r = Math.sqrt(speck(seed, k + 7)), x = Math.round(19 + Math.cos(a) * r * (tall ? 14 : 17)), y = Math.round(8.5 + Math.sin(a) * r * 8), h = (tall ? 26 : 12) + Math.floor(speck(k + 3, seed + 5) * (tall ? 28 : 20) * (1 - r * 0.4));
+      const stem = three[Math.floor(speck(k, seed + 9) * 3)], lean = (speck(k, 1) - 0.5) / 3;
+      for (let z = 0; z < h; z++) v.set(x + (z > 8 ? Math.round(lean * (z - 8)) : 0), y, z, stem);
+      const tip = x + Math.round(lean * (h - 8));
+      if (k % 4 === 0) v.fillBox(tip, y, h - 4, tip, y, h - 1, flowers[2]);                            // seed heads
+      if (k % 9 === 0) v.fillBox(tip, y, h - 1, tip + 1, y, h, flowers[k % 2]);
+    }
+    return v;
+  }
   function leafy(seed, three) {
     const v = COVER.snag(seed, 118), leaf = tones(three, seed), foot = 37;
     // The trunk carries on up into the crown, with two boughs, clear of the limbs birds sit on
@@ -479,6 +491,37 @@
         if (PERCHES.some(([dx]) => Math.abs(37 + dx - x) < 6)) continue;                     // (never in front of where a bird sits)
         for (let z = 0; z < long; z++) v.set(x + Math.round(Math.sin(z / 9 + k) * 1.2), 11 + (k % 3), 96 - z, z % 5 ? [90, 110, 60] : [70, 140, 60]); }
       return v;
+    },
+    // ---------- The grassland's ----------
+    /** A clump of long meadow grass gone to seed, with a few flowers in it: what grassland birds slip away behind. */
+    meadow(seed) { return meadowOf(seed, [[150, 170, 86], [176, 182, 104], [124, 150, 72]], [[230, 200, 80], [200, 80, 90], [240, 240, 230]]); },
+    /** ...and the same, dry and golden, on the savanna. */
+    goldmeadow(seed) { return meadowOf(seed, [[214, 186, 112], [196, 164, 92], [226, 204, 136]], [[240, 226, 180], [176, 120, 70], [214, 186, 112]]); },
+    /** The clumps birds slip away behind: taller and narrower, so they hide a stork without hiding the field beyond. */
+    tallmeadow(seed) { return meadowOf(seed, [[150, 170, 86], [176, 182, 104], [124, 150, 72]], [[230, 200, 80], [200, 80, 90], [240, 240, 230]], true); },
+    tallgoldmeadow(seed) { return meadowOf(seed, [[214, 186, 112], [196, 164, 92], [226, 204, 136]], [[240, 226, 180], [176, 120, 70], [214, 186, 112]], true); },
+    /** A tussock of dry grass, on the savanna. */
+    goldgrass(seed) {
+      const v = P.createVolume(30, 12, 16);
+      for (let k = 0; k < 90; k++) {
+        const x = 3 + Math.floor(speck(k, seed) * 24), y = 1 + Math.floor(speck(seed + 4, k) * 10), h = 5 + Math.floor(speck(k, seed + 8) * 10), lean = (speck(k, 3) - 0.5) / 2;
+        for (let z = 0; z < h; z++) v.set(Math.round(x + lean * z), y, z, speck(k, seed + 1) > 0.5 ? [206, 178, 104] : [186, 156, 90]);
+      }
+      return v;
+    },
+    /** A termite mound of red earth, taller than a person. */
+    mound(seed) {
+      const v = P.createVolume(26, 22, 40), earth = (x, y, z) => (speck(x * 2 + z, y + seed) > 0.62 ? [150, 92, 60] : speck(x, z * 3) > 0.8 ? [186, 120, 80] : [170, 106, 70]);
+      for (let z = 0; z < 38; z++) egg(v, 13 + Math.sin(z / 9 + seed) * 1.4, 11, z, 11 - z * 0.24 + (z < 4 ? 2 : 0), 9 - z * 0.18, 1, earth);
+      return egg(v, 19, 11, 10, 4, 4, 9, earth);
+    },
+    /** An umbrella thorn: the same limbs to perch on as the others, under a flat-topped crown. */
+    acacia(seed) {
+      const v = COVER.snag(seed, 118), leaf = tones([[150, 158, 84], [116, 130, 66], [90, 104, 56]], seed), foot = 37, bark = (x, y, z) => (speck(x + y * 3, z) > 0.6 ? [96, 80, 66] : [76, 62, 52]);
+      for (let z = 60; z < 96; z++) egg(v, foot + Math.sin(z / 15 + seed) * 2 * Math.min(1, z / 70), 12, z, 2.2, 2.2, 1, bark);
+      for (const side of [-1, 1]) for (let k = 0; k <= 30; k++) egg(v, foot + side * k * 0.9, 12, 86 + k * 0.3, 1.3, 1.3, 1.3, bark);
+      for (let k = 0; k < 10; k++) egg(v, foot - 30 + speck(k, seed) * 60, 12, 98 + speck(seed, k) * 5, 9, 9, 3.6, leaf);
+      return egg(v, foot, 12, 100, 33, 11, 4.5, leaf);
     },
     /** The tree to perch in, in leaf: the same limbs as the wetland's, under a full crown. */
     perch(seed) { return leafy(seed, [[140, 168, 92], [106, 144, 74], [80, 116, 60]]); },
