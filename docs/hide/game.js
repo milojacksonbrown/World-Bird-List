@@ -1,10 +1,10 @@
 // The Hide, a test of one habitat: from inside the hide, pick up the binoculars to look out, spot a bird while it's in
-// the clear, and name it. Come back in for your notebook, or a snack. Ten birds and a vagrant, five minutes, the same for everyone each day.
+// the clear, and name it. Come back in for your notebook, or a snack. Fifteen birds and a vagrant, five minutes, the same for everyone each day.
 // Nothing is sent; your notebook is kept on this device (notebook.js). For testing: ?day=2026-12-25 plays another day, ?place=forest a habitat, ?at=200 starts
 // that many seconds in, ?fps shows how smooth it is.
 (function () {
   'use strict';
-  const { WATCH, SNACKS, POINTS, plan, habitatOn, whereIs, worth, vagrantAt, offer } = HideDay, $ = s => document.querySelector(s);
+  const { WATCH, SNACKS, plan, habitatOn, whereIs, vagrantAt, offer } = HideDay, $ = s => document.querySelector(s);
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // The full-size stickers' home, as in ../data/stickers.json (a test keeps them the same)
   const CDN = 'https://cdn.jsdelivr.net/gh/alchaincyf/huashu-bird-sticker@3b42ef839501b93166e578075c4ea97adb4c4fa5/stickers/';
@@ -18,13 +18,13 @@
 
   // `inside`: in the hide, with the scene beyond the slot; `until`: when the watch ends, later if you've had a snack; `pending`: the
   // bird you've spotted and not yet named, with its close-up
-  let hide = null, inside = true, going = false, until = WATCH, pending = null, open = false, over = false, clock = Math.min(WATCH - 5, +asked.get('at') || 0), last = 0, cell = 1, points = 0, glasses = false, zoomTo = 1, speed = 0, held = 0, nudging = 0, pointer = null, flash = 0;
-  const tried = new Map(), found = new Map(), frames = [];                   // each bird named: what it scored; and how long each frame took
+  let hide = null, inside = true, going = false, until = WATCH, pending = null, open = false, over = false, clock = Math.min(WATCH - 5, +asked.get('at') || 0), last = 0, cell = 1, glasses = false, zoomTo = 1, speed = 0, held = 0, nudging = 0, pointer = null, flash = 0;
+  const tried = new Map(), found = new Map(), frames = [];                   // each bird named: how it was named; and how long each frame took
   // The notebook, kept on this device. Only the day's first watch goes in it: once today has an entry, this watch is practice
   const store = (() => { try { return window.localStorage; } catch (e) { return null; } })();
   const notes = store ? HideNotebook.load(store) : { days: {} }, practice = HideNotebook.watched(notes, today), earlier = notes.days[today];
-  /** Writes today's watch down as it stands: the birds named so far, and the points. (Not a practice one.) */
-  const keep = () => { if (!practice && store) HideNotebook.save(store, HideNotebook.jot(notes, today, habitat.id, [...found.keys()], points, triesOf())); };
+  /** Writes today's watch down as it stands: the birds named so far, and how. (Not a practice one.) */
+  const keep = () => { if (!practice && store) HideNotebook.save(store, HideNotebook.jot(notes, today, habitat.id, [...found.keys()], triesOf())); };
   /** How many tries each bird named took: one more than its wrong names, and at least two if it was looked up in the book. */
   const triesOf = () => Object.fromEntries([...found].map(([id, f]) => [id, Math.max(f.wrong + 1, f.read ? 2 : 1)]));
   const say = t => { if ($('#say').textContent !== t) $('#say').textContent = t; };
@@ -211,7 +211,6 @@
 
   // ---------- The rare bird alert ----------
   let state = 'coming', alertFor = 0;                     // the vagrant's, as last seen; and how much longer the alert shows (it waits for a card to close)
-  const spareNow = () => Math.max(0, Math.floor(WATCH - clock)) * POINTS.second;
   function rare(s) {
     const had = found.has(day.vagrant.id), now = vagrantAt(day, clock);
     if (alertFor > 0 && !card.open) alertFor -= s;
@@ -219,10 +218,10 @@
       state = now;
       // It says that something's here, not what or where: finding it is still up to you
       if (state === 'here' && !had) { alertFor = 7; $('#alert').replaceChildren(sized(HidePixels.tag(['RARE BIRD ALERT', 'SOMETHING IS HERE'], 9))); say('Rare bird alert! Something that shouldn\'t be here has just turned up.'); }
-      // All ten named, and deciding whether to stay: the offer keeps up with it
+      // All fifteen named, and deciding whether to stay: the offer keeps up with it
       const note = card.querySelector('.hide-offer');
-      if (card.open && note) { note.textContent = offer(state, spareNow()); if (state === 'gone') { card.querySelector('[data-on]').remove(); card.querySelector('[data-done]').focus(); } }
-      else if (state === 'gone' && !had && birdsFound() === day.birds.length && (!pending || pending.bird !== day.vagrant)) say(offer(state, spareNow()));
+      if (card.open && note) { note.textContent = offer(state); if (state === 'gone') { card.querySelector('[data-on]').remove(); card.querySelector('[data-done]').focus(); } }
+      else if (state === 'gone' && !had && birdsFound() === day.birds.length && (!pending || pending.bird !== day.vagrant)) say(offer(state));
     }
     $('#alert').hidden = had || state !== 'here' || alertFor <= 0;
   }
@@ -242,7 +241,7 @@
       b.style.cssText = 'left:' + p.x + 'px;top:' + p.top + 'px;width:' + wide + 'px;height:' + (p.bottom - p.top + tag.height * cell) + 'px';
       b.replaceChildren(tag);
       if (!snack) return;
-      b.setAttribute('aria-label', (p.name === 'tea' ? 'Tea' : 'Sandwich') + (had ? ', all gone' : ': ' + snack.seconds + ' more seconds, for ' + snack.cost + ' points'));
+      b.setAttribute('aria-label', (p.name === 'tea' ? 'Tea' : 'Sandwich') + (had ? ', all gone' : ': ' + snack.seconds + ' more seconds'));
       if (had) b.setAttribute('aria-disabled', 'true');
     });
   }
@@ -273,17 +272,15 @@
     say(pending ? 'Look your bird up in the notebook.' : INSIDE);
     prop(pending ? 'book' : 'glasses').focus({ preventScroll: true });
   }
-  const INSIDE = 'Pick up the binoculars to look out. A snack buys more time, for points.';
-  /** Tea or the sandwich: more time, for points. Once each. */
+  const INSIDE = 'Pick up the binoculars to look out. A snack buys more time.';
+  /** Tea or the sandwich: more time. Once each. (Till they become powers, as they're to next.) */
   function snack(name) {
-    const { seconds, cost } = SNACKS[name];
-    if (points < cost) return say('That costs ' + cost + ' points, and you have ' + points + '. Name some birds first.');
-    points -= cost; until += seconds;
-    keep();
+    const { seconds } = SNACKS[name];
+    until += seconds;
     prop(name).dataset.had = 'yes';
     hide.use(name);
     label(); tally();
-    say((name === 'tea' ? 'A hot cup of tea. ' : 'A cheese and tomato sandwich. ') + seconds + ' more seconds, for ' + cost + ' points.');
+    say((name === 'tea' ? 'A hot cup of tea. ' : 'A cheese and tomato sandwich. ') + seconds + ' more seconds.');
     prop('glasses').focus({ preventScroll: true });
   }
   let byTouch = false;
@@ -295,8 +292,8 @@
     const name = b.dataset.prop, first = byTouch && !b.classList.contains('picked');
     shelf.querySelectorAll('.picked').forEach(p => p.classList.remove('picked'));
     if (SNACKS[name] && b.dataset.had) return say('That\'s all gone.');
-    // A finger can't hover, so its first tap on a snack shows the price and its second pays it
-    if (SNACKS[name] && first) { b.classList.add('picked'); return say((name === 'tea' ? 'Tea: ' : 'A sandwich: ') + SNACKS[name].seconds + ' more seconds, for ' + SNACKS[name].cost + ' points. Tap again to have it.'); }
+    // A finger can't hover, so its first tap on a snack says what it does and its second has it
+    if (SNACKS[name] && first) { b.classList.add('picked'); return say((name === 'tea' ? 'Tea: ' : 'A sandwich: ') + SNACKS[name].seconds + ' more seconds. Tap again to have it.'); }
     if (name === 'glasses') goOut(); else if (name === 'book') openBook(); else snack(name);
   });
   $('#back').addEventListener('click', goIn);
@@ -338,25 +335,20 @@
   let helping = false;
   function howTo() {
     if (over || card.open) return;
-    const P = POINTS;
     helping = true;
     card.classList.remove('reading');
     card.innerHTML = heading('How to play') + '<ol class="hide-steps">' +
-      '<li>You start inside the hide. Pick up the <b>binoculars</b> on the shelf to look out. Drag, or use the arrows, to look round.</li>' +
-      '<li>Tap a bird (or zoom in on it), get it in the circles, and press <b>Spot bird</b>. Zoomed in, a double tap puts the binoculars down.</li>' +
-      '<li><b>Name it</b> from four choices. Stuck? Go back inside and look it up in your <b>notebook</b>, though naming without it scores more.</li>' +
-      '<li>Ten birds use this place today, and one <b>vagrant</b> that shouldn\'t be here, which turns up once. Name them all before the sun sets, in five minutes.</li>' +
-      '<li>Every bird you find stays in your notebook: a page for each place, and one for vagrants. Named first time it gets a <b>gold</b> frame, then silver, bronze, or wood. Only your first watch of the day counts: any more are practice.</li></ol>' +
-      '<table class="hide-points"><caption class="note">Points</caption>' +
-      '<tr><td>A bird named first time</td><td>' + P.first + '</td></tr>' +
-      '<tr><td>…without the notebook</td><td>+' + P.unaided + '</td></tr>' +
-      '<tr><td>Each wrong name</td><td>−' + P.wrong + '</td></tr>' +
-      '<tr><td>The vagrant (each wrong name costs ' + P.wrong * 2 + ')</td><td>' + P.vagrant + '</td></tr>' +
-      '<tr><td>All ten and the vagrant</td><td>+' + P.complete + '</td></tr>' +
-      '<tr><td>Each second left, once all ten are named</td><td>' + P.second + '</td></tr>' +
-      '<tr><td>Tea or a sandwich buys time, but costs points</td><td>−' + SNACKS.tea.cost + ' / −' + SNACKS.sandwich.cost + '</td></tr></table>' +
-      '<div class="hide-names"><button type="button" class="button primary" data-ok>' + (open ? 'Back to the hide' : 'Got it') + '</button></div>';
+      ['You start inside the hide. Pick up the binoculars on the shelf to look out. Drag, or use the arrows, to look round.',
+        'Tap a bird (or zoom in on it), get it in the circles, and press Spot bird. Zoomed in, a double tap puts the binoculars down.',
+        'Name it from four choices. Stuck? Go back inside and look it up in your notebook, though then it can\'t be gold.',
+        'Fifteen birds use this place today, and one vagrant that shouldn\'t be here, which turns up once. Find them before the sun sets, in five minutes. A snack buys more time.',
+        'Every bird you find stays in your notebook: a page for each place, and one for vagrants. Only your first watch of the day counts: any more are practice.'].map((t, k) => '<li><span class="hide-step" aria-hidden="true" data-big="1" data-ink="ink" data-words="' + (k + 1) + '."></span>' + penned(t, 1, 'ink', '', 'left') + '</li>').join('') + '</ol>' +
+      '<p class="note">' + penned('Its frame in the notebook says how you named it:', 1, 'soft') + '</p><ul class="hide-medals">' +
+      [['gold', 'Gold: first time, without the notebook'], ['silver', 'Silver: second try, or looked up'], ['bronze', 'Bronze: third try'], ['wood', 'Wood: after that']]
+        .map(([m, t]) => '<li><span class="hide-frame" data-medal="' + m + '"></span>' + penned(t, 1, 'ink', '', 'left') + '</li>').join('') + '</ul>' +
+      '<div class="hide-names"><button type="button" class="button primary hide-plank" data-ok>' + penned(open ? 'Back to the hide' : 'Got it', 1, 'cream') + '</button></div>';
     card.showModal();
+    frameAll(card);
     card.onclick = e => { if (e.target.closest('[data-ok]')) card.close(); };
     card.addEventListener('close', () => { helping = false; try { localStorage.setItem('lifelist.hide.howto', '1'); } catch (e) { /* no storage */ } }, { once: true });
   }
@@ -369,18 +361,23 @@
   /** Draws a card's headings, and paper to fit it. (The notebook has its own.) */
   const INKS = { ink: [70, 48, 34], soft: [128, 98, 70], cream: [244, 234, 206], white: [250, 246, 236] };
   /** Words for the book, in the hide's lettering: `said` for screen readers as written, drawn in capitals (or `drawn`, if given). */
-  const penned = (said, big, ink, drawn) => '<span class="visually-hidden">' + esc(said) + '</span><span class="hide-penned" aria-hidden="true" data-big="' + big + '" data-ink="' + ink + '" data-words="' + esc((drawn || said).toUpperCase()) + '"></span>';
-  function dress() {
-    const across = card.clientWidth, down = card.clientHeight;
-    if (!across) return;
-    card.querySelectorAll('[data-words]').forEach(h => {
+  //  `how` adds a class: 'one' keeps it on one line (a button on the scene), 'left' lines it up on the left (a list).
+  const penned = (said, big, ink, drawn, how) => '<span class="visually-hidden">' + esc(said) + '</span><span class="hide-penned' + (how ? ' ' + how : '') + '" aria-hidden="true" data-big="' + big + '" data-ink="' + ink + '" data-words="' + esc((drawn || said).toUpperCase()) + '"></span>';
+  /** Draws every [data-words] in `within` not yet drawn: everything in the game box is in the hide's lettering, never the app's. */
+  function letter(within) {
+    within.querySelectorAll('[data-words]').forEach(h => {
       if (h.firstChild) return;
       // (a heading as large as fits; other words at the size asked, in the ink asked, on as many lines as they need)
       const text = h.dataset.words, big = +h.dataset.big || Math.max(1, Math.min(2, Math.floor(h.clientWidth / cell / (text.length * 6)))), ink = INKS[h.dataset.ink] || INKS.ink;
-      const most = Math.max(3, Math.floor((h.clientWidth / cell + 1) / (6 * big))), lines = [];
+      const most = h.classList.contains('one') ? Infinity : Math.max(3, Math.floor((h.clientWidth / cell + 1) / (6 * big))), lines = [];
       for (const word of text.split(' ')) { const last = lines.length - 1; if (last >= 0 && (lines[last] + ' ' + word).length <= most) lines[last] += ' ' + word; else lines.push(word); }
       lines.forEach(l => { const c = HidePixels.words(l, big, ink); c.setAttribute('aria-hidden', 'true'); c.style.width = c.width * cell + 'px'; h.append(c); });
     });
+  }
+  function dress() {
+    const across = card.clientWidth, down = card.clientHeight;
+    if (!across) return;
+    letter(card);
     if (card.classList.contains('reading')) { card.style.backgroundImage = paper = ''; return; }
     const size = across + ' ' + down;
     if (paper !== size) { paper = size; card.style.backgroundImage = 'url(' + HidePixels.card(Math.round(across / cell), Math.round(down / cell), 5).toDataURL() + ')'; }
@@ -397,9 +394,9 @@
     const tries = tried.get(bird.id) || { wrong: new Set(), read: false }, fresh = !tries.wrong.size && !tries.read;
     tried.set(bird.id, tries);
     const names = bird.names.map(n => [Math.random(), n]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-    card.innerHTML = heading('What is it?') + '<p class="note" role="status">The sun\'s still going down.' + (fresh ? ' Name it first time, without the notebook, for gold and ' + POINTS.unaided + ' extra.' : '') + '</p><div class="hide-names">' +
-      names.map((n, k) => '<button type="button" class="button" data-name="' + esc(n) + '"' + (tries.wrong.has(n) ? ' disabled' : '') + '><span class="hide-key" aria-hidden="true">' + (k + 1) + '</span>' + esc(n) + '</button>').join('') +
-      (tries.read ? '' : '<button type="button" class="button hide-book" data-lookup>' + BOOK + (inside ? 'Look it up in the notebook' : 'Go in and look it up') + '</button>') + '</div>';
+    card.innerHTML = heading('What is it?') + '<p class="note" role="status">' + penned('The sun\'s still going down.' + (fresh ? ' Name it first time, without the notebook, for gold.' : ''), 1, 'soft') + '</p><div class="hide-names">' +
+      names.map((n, k) => '<button type="button" class="button hide-plank" data-name="' + esc(n) + '"' + (tries.wrong.has(n) ? ' disabled' : '') + '><span class="hide-key" aria-hidden="true" data-big="1" data-ink="soft" data-words="' + (k + 1) + '"></span>' + penned(n, 1, 'ink') + '</button>').join('') +
+      (tries.read ? '' : '<button type="button" class="button hide-book hide-plank" data-lookup>' + BOOK + penned(inside ? 'Look it up in the notebook' : 'Go in and look it up', 1, 'ink') + '</button>') + '</div>';
     shot.className = 'hide-close';
     shot.setAttribute('role', 'img'); shot.setAttribute('aria-label', 'The bird through your binoculars');
     card.prepend(shot);
@@ -411,7 +408,8 @@
       if (b.dataset.name === bird.names[0]) { named(bird, tries.wrong.size, tries.read); return; }
       tries.wrong.add(b.dataset.name);
       b.disabled = true;
-      card.querySelector('.note').textContent = 'Not that one. ' + clue(bird);
+      card.querySelector('.note').innerHTML = penned('Not that one. ' + clue(bird), 1, 'soft');
+      letter(card);
       card.querySelector('[data-name]:not([disabled])').focus();
     };
   }
@@ -484,6 +482,8 @@
   }
   const drawnFrames = new Map();                          // the frames drawn so far, as pictures
   const framed = (kind, size, seed) => { const k = kind + size + '|' + seed; if (!drawnFrames.has(k)) drawnFrames.set(k, HideBook.frame(kind, size, seed).toDataURL()); return drawnFrames.get(k); };
+  /** Frames every `[data-medal]` square within, as in the notebook (the end of the day, a bird just named, how to play). */
+  const frameAll = within => within.querySelectorAll('.hide-frame[data-medal]').forEach(f => { const w = Math.round(f.clientWidth / cell); if (w > 4) f.style.backgroundImage = 'url(' + framed(f.dataset.medal, Math.max(8, w), 1) + ')'; });
   /** Draws the book's pages for the tab that's open, in the hide's lettering. */
   function fillBook(guide, now) {
     const tabs = HideNotebook.tabs(notes, HideBirds, HABITATS), t = tabs.find(x => x.id === tab);
@@ -601,24 +601,24 @@
   const isVagrant = b => b === day.vagrant, birdsFound = () => day.birds.filter(b => found.has(b.id)).length;
   function tally() {
     $('#found').textContent = birdsFound() + ' of ' + day.birds.length;
-    $('#points').textContent = points + (practice ? ' practice points' : ' points');
+    $('#practice').textContent = practice ? 'Practice' : '';
   }
   function named(bird, wrong, read) {
-    const got = worth(isVagrant(bird), wrong, read), name = bird.names[0];
+    const name = bird.names[0], m = HideNotebook.medal(Math.max(wrong + 1, read ? 2 : 1));
     pending = null;
-    found.set(bird.id, { got, wrong, read, turn: found.size });
-    points += got;
+    found.set(bird.id, { wrong, read, turn: found.size });
     keep();
     tally();
     const all = birdsFound() === day.birds.length, caught = found.has(day.vagrant.id), done = all && (caught || state === 'gone');
-    card.innerHTML = '<img class="sticker-big" src="' + small(bird) + '" alt="" width="96" height="96"><h2 id="card-title">' + esc(name) + '</h2><p><i>' + esc(bird.sci) + '</i></p><p>' +
-      (isVagrant(bird) ? '<b>A vagrant!</b> ' : '') + esc(clue(bird)) + '</p><p><b>+' + got + ' points</b>' + (wrong || read ? '' : ', with ' + POINTS.unaided + ' for not needing the notebook') + '</p>' + (all && !caught ? '<p class="note hide-offer">' + offer(state, spareNow()) + '</p>' : '') +
-      '<div class="hide-names">' + (all ? '<button type="button" class="button primary" data-done>Finish</button>' : '') + (done ? '' : '<button type="button" class="button' + (all ? '' : ' primary') + '" data-on>' + (all ? 'Keep looking' : 'Keep watching') + '</button>') + '</div>';
+    card.innerHTML = '<img class="sticker-big" src="' + small(bird) + '" alt="" width="96" height="96">' + heading(name) + '<p>' + penned(bird.sci, 1, 'soft') + '</p><p>' +
+      penned((isVagrant(bird) ? 'A vagrant! ' : '') + clue(bird), 1, 'ink') + '</p><p class="hide-medal"><span class="hide-frame" data-medal="' + m + '"></span>' + penned(MEDAL[m][0][0] + MEDAL[m][0].slice(1).toLowerCase() + ': ' + MEDAL[m][1] + '.', 1, 'ink', '', 'left') + '</p>' + (all && !caught ? '<p class="note hide-offer">' + penned(offer(state), 1, 'soft') + '</p>' : '') +
+      '<div class="hide-names">' + (all ? '<button type="button" class="button primary hide-plank" data-done>' + penned('Finish', 1, 'cream') + '</button>' : '') + (done ? '' : '<button type="button" class="button hide-plank' + (all ? '' : ' primary') + '" data-on>' + penned(all ? 'Keep looking' : 'Keep watching', 1, all ? 'ink' : 'cream') + '</button>') + '</div>';
     sharpen(card.querySelector('.sticker-big'), bird);
+    frameAll(card);
     card.querySelector('.button').focus();
-    say(all ? (caught ? 'All ten named, and the vagrant too.' : offer(state, spareNow())) : inside ? INSIDE : 'Find another, or zoom out to look round.');
+    say(all ? (caught ? 'All fifteen named, and the vagrant too.' : offer(state)) : inside ? INSIDE : 'Find another, or zoom out to look round.');
     if (all) $('#finish').hidden = false;
-    card.onclick = e => { if (e.target.closest('[data-done]')) finish('All ten named.'); else if (e.target.closest('[data-on]')) card.close(); };
+    card.onclick = e => { if (e.target.closest('[data-done]')) finish('All fifteen named.'); else if (e.target.closest('[data-on]')) card.close(); };
   }
   function finish(why) {
     if (over) return;
@@ -626,18 +626,19 @@
     $('#alert').hidden = true;
     card.classList.remove('reading');
     if (!going) settle();
-    const all = birdsFound() === day.birds.length, spare = all ? spareNow() : 0, first = day.birds.filter(b => found.has(b.id) && !found.get(b.id).wrong).length;
-    const complete = all && found.has(day.vagrant.id) ? POINTS.complete : 0;       // every bird of the day, the vagrant too
-    points += spare + complete;
     keep();
     tally();
-    const missed = day.birds.filter(b => !found.has(b.id)), v = day.vagrant;
-    ending = heading((practice ? 'Practice: ' : '') + points + ' points') + '<p>' + esc(why) + ' You named ' + birdsFound() + ' of ' + day.birds.length + (first ? ', ' + first + ' first time' : '') + (spare ? ', with ' + spare + ' points for the time left' : '') + '.</p>' + (complete ? '<p><b>Every bird of the day: +' + complete + ' points.</b></p>' : '') +
-      '<div class="hide-row">' + day.birds.concat(v).map(b => '<img' + (found.has(b.id) ? '' : ' class="missed"') + ' src="' + small(b) + '" alt="' + esc(b.names[0]) + (found.has(b.id) ? '' : ', missed') + '" width="96" height="96">').join('') + '</div>' +
-      (missed.length && missed.length < 10 ? '<p class="note">Missed: ' + missed.map(b => esc(b.names[0])).join(', ') + '.</p>' : '') +
-      '<p class="note">' + (found.has(v.id) ? 'And you caught the vagrant, the ' + esc(v.names[0]) + '.' : 'The vagrant was the ' + esc(v.names[0]) + '.') + '</p>' +
-      '<p class="note">' + (practice ? 'Only your first watch of the day counts' + (earlier ? ': it scored ' + earlier.points + ' points' : '') + '. Practice isn\'t written down.' : 'Every bird you named is in your notebook.') + '</p>' +
-      '<div class="hide-names"><button type="button" class="button primary" data-again>Watch again, for practice</button><button type="button" class="button" data-book>Open your notebook</button></div>';
+    // The day in medals: each bird in its frame, as in the notebook; the ones missed as shapes, unnamed, and a vagrant missed not even
+    // that: a bird not found stays a mystery
+    // (no tally of medals in words: each was shown as the bird was named, and the frames below say it again)
+    const missed = day.birds.filter(b => !found.has(b.id)), v = day.vagrant, tries = triesOf();
+    ending = heading((practice ? 'Practice: ' : '') + birdsFound() + ' of ' + day.birds.length + ' found') + '<p>' + penned(why + (Object.keys(tries).length ? '' : ' No birds named this time.'), 1, 'ink') + '</p>' +
+      '<div class="hide-row">' + day.birds.concat(v).map(b => { const m = tries[b.id] && HideNotebook.medal(tries[b.id]);
+        if (!m && b === v) return '<span class="hide-frame missed hide-unknown-vagrant" role="img" aria-label="The vagrant, not found"><span aria-hidden="true" data-big="2" data-ink="soft" data-words="?"></span></span>';
+        return '<span class="hide-frame' + (m ? '' : ' missed') + '"' + (m ? ' data-medal="' + m + '"' : '') + '><img src="' + small(b) + '" alt="' + (m ? esc(b.names[0]) + ', ' + m : 'Not found') + '" width="96" height="96"></span>'; }).join('') + '</div>' +
+      '<p class="note">' + penned(found.has(v.id) ? 'And you caught the vagrant, the ' + v.names[0] + '.' : missed.length ? 'Some birds got away, and so did the vagrant.' : 'The vagrant got away.', 1, 'soft') + '</p>' +
+      '<p class="note">' + penned(practice ? 'Only your first watch of the day counts' + (earlier ? ': it found ' + (earlier.birds || []).length + ' of ' + day.birds.length : '') + '. Practice isn\'t written down.' : 'Every bird you named is in your notebook.', 1, 'soft') + '</p>' +
+      '<div class="hide-names"><button type="button" class="button primary hide-plank" data-again>' + penned('Watch again, for practice', 1, 'cream') + '</button><button type="button" class="button hide-plank" data-book>' + penned('Open your notebook', 1, 'ink') + '</button></div>';
     showEnd();
   }
   let ending = '';
@@ -646,6 +647,7 @@
     card.classList.remove('reading');
     card.innerHTML = ending;
     if (!card.open) card.showModal();
+    frameAll(card);
     card.onclick = e => { if (e.target.closest('[data-again]')) location.reload(); else if (e.target.closest('[data-book]')) openBook(); };
   }
 
@@ -653,7 +655,7 @@
   card.addEventListener('cancel', e => { if (over) e.preventDefault(); else if (card.classList.contains('reading')) { e.preventDefault(); shutBook(); } });
   // (`close` comes a moment late: by then another card, or the book, may be open in its place)
   card.addEventListener('close', () => { if (over || !open || card.open) return; card.classList.remove('reading'); label(); if (inside && !going) prop(pending ? 'book' : 'glasses').focus({ preventScroll: true }); else if (!inside) canvas.focus({ preventScroll: true }); });
-  $('#finish').addEventListener('click', () => finish('All ten named.'));
+  $('#finish').addEventListener('click', () => finish('All fifteen named.'));
 
 
   /** For the screen checks, which play it as a person would: the clock, and each bird about now, with where to look for it. */
@@ -673,8 +675,11 @@
   new ResizeObserver(fit).observe(box);
   raise(false);
   settle();
-  if (practice) $('#open').textContent = 'Open the shutter, for practice';
-  say((practice ? 'Practice: you\'ve had today\'s watch, so this one won\'t count. ' : '') + 'Ten birds use this ' + habitat.name.toLowerCase() + ' today, and one that shouldn\'t be here. You have until the sun sets, in five minutes.');
+  // (the buttons on the scene, in the hide's lettering too; drawn once the scene knows its pixel size)
+  $('#open').innerHTML = penned(practice ? 'Open the shutter, for practice' : 'Open the shutter', 1, 'cream', '', 'one');
+  $('#back').insertAdjacentHTML('beforeend', penned('Back inside', 1, 'ink', '', 'one'));
+  new ResizeObserver(() => requestAnimationFrame(() => { document.querySelectorAll('#view .hide-penned').forEach(h => h.replaceChildren()); letter($('#view')); })).observe($('#view'));
+  say((practice ? 'Practice: you\'ve had today\'s watch, so this one won\'t count. ' : '') + 'Fifteen birds use this ' + habitat.name.toLowerCase() + ' today, and one that shouldn\'t be here. You have until the sun sets, in five minutes.');
   $('#open').addEventListener('click', async () => {
     $('#open').remove();
     while (!view.prepare(12) || (ready.some(i => !i.complete) && performance.now() < 6000)) await new Promise(requestAnimationFrame);                    // (anything not drawn yet)

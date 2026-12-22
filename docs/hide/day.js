@@ -3,11 +3,11 @@
 (function (root, BIRDS) {
   'use strict';
   const WATCH = 300;                                      // a watch lasts five minutes
-  const SNACKS = { tea: { seconds: 30, cost: 50 }, sandwich: { seconds: 60, cost: 100 } };   // more time, for points: each once a day
+  const DAILY = 15;                                       // birds in a place each day (and a vagrant)
+  const SNACKS = { tea: { seconds: 30 }, sandwich: { seconds: 60 } };   // more time: each once a day
   const LONGEST = WATCH + SNACKS.tea.seconds + SNACKS.sandwich.seconds;                       // so the birds' day is planned this far
   const FLY = 5;                                          // seconds to fly in or away
   const DIVE = 0.45;                                      // seconds to slip under the water, or come up
-  const POINTS = { first: 100, wrong: 25, least: 25, vagrant: 250, unaided: 25, second: 2, complete: 200 };   // each bird; less for each wrong name; the vagrant; more for naming it first time without the notebook; each second left once all ten are found
 
   /** Random numbers that come out the same for the same words. */
   function dice(words) {
@@ -19,7 +19,7 @@
   /** One visit: where, from when to when, how it comes and goes, and its wandering: [time, x] at each turn. */
   function visit(bird, spot, from, to, roll) {
     const v = { spot, from, to, side: roll() < 0.5 ? -1 : 1, away: roll() < 0.5 ? -1 : 1, steps: [] };
-    const covered = spot.cover !== undefined && (!spot.low || bird.shape === 'songbird' || bird.shape === 'kingfisher');         // (a fern hides a robin, not a turkey)
+    const covered = spot.cover !== undefined && (!spot.low || bird.shape === 'songbird' || bird.shape === 'kingfisher') && !(bird.size > spot.hides);   // (a fern hides a robin, not a turkey; a rock, only what it's big enough for)
     v.enter = covered && roll() < 0.5 ? 'cover' : 'fly';
     v.leave = covered && roll() < 0.5 ? 'cover' : 'fly';
     let x = v.enter === 'cover' ? spot.cover : spot.x + (roll() * 2 - 1) * spot.reach, t = v.enter === 'fly' ? from + FLY : from;
@@ -57,11 +57,11 @@
   /** Which of a habitat's scenes a day had there: by the habitats' taking turns, or, on a day picked for a habitat whose turn it
    *  wasn't (as the test page can), by the date alone, as plan() does. */
   const sceneOn = (date, habitat, habitats) => { const o = habitatOn(date, habitats); return habitat.SCENES[(o.habitat === habitat ? o.turn : dayNumber(date)) % habitat.SCENES.length]; };
-  /** The ten birds a place has on one of its turns: its whole pool, shuffled and dealt out like cards, so none comes back until every hand
+  /** The fifteen birds a place has on one of its turns: its whole pool, shuffled and dealt out like cards, so none comes back until every hand
    *  has been played; then shuffled again. Dealt by the kind of spot they use, so each day has some of every sort. */
   function deal(number, place) {
-    const pool = poolOf(place), hands = Math.floor(pool.length / 10);
-    const cards = shuffled(pool, dice('the hide deals ' + place.id + ' ' + Math.floor(number / hands))).slice(0, hands * 10).sort((a, b) => (a.where[0] < b.where[0] ? -1 : a.where[0] > b.where[0] ? 1 : 0));
+    const pool = poolOf(place), hands = Math.floor(pool.length / DAILY);
+    const cards = shuffled(pool, dice('the hide deals ' + place.id + ' ' + Math.floor(number / hands))).slice(0, hands * DAILY).sort((a, b) => (a.where[0] < b.where[0] ? -1 : a.where[0] > b.where[0] ? 1 : 0));
     return cards.filter((_, k) => k % hands === number % hands);
   }
   /** The whole day in a habitat: { date, place (which of its layouts, taking turns), birds, vagrant, visits: { a bird's id: its visits } } */
@@ -138,20 +138,17 @@
     return at;
   }
 
-  /** What naming a bird is worth after so many wrong names, and whether you looked it up in the notebook. */
   /** Is the day's vagrant still 'coming', 'here' (until it takes off), or 'gone'? */
   function vagrantAt(day, t) {
     const v = (day.visits[day.vagrant.id] || [])[0];
     return !v || t >= (v.leave === 'fly' ? v.to - FLY : v.to) ? 'gone' : t < v.from ? 'coming' : 'here';
   }
-  /** What to say once all ten are named: only worth staying if the vagrant's here or on its way. */
-  function offer(state, spare) {
-    const bank = spare ? 'finish and bank ' + spare + ' points for the time left' : 'finish';
-    if (state === 'gone') return 'That\'s all ten, and the rare bird has been and gone. Time to ' + bank + '.';
-    return 'That\'s all ten. ' + (state === 'here' ? 'There\'s a rare bird out there now, worth ' + POINTS.vagrant + ' points. Look for it' : 'A rare bird is still to come, worth ' + POINTS.vagrant + ' points. Stay for it') + ', or ' + bank + '.';
+  /** What to say once all fifteen are named: only worth staying if the vagrant's here or on its way. */
+  function offer(state) {
+    if (state === 'gone') return 'That\'s all fifteen, and the rare bird has been and gone. Time to finish.';
+    return 'That\'s all fifteen. ' + (state === 'here' ? 'There\'s a rare bird out there now. Look for it' : 'A rare bird is still to come. Stay for it') + ', or finish.';
   }
-  const worth = (vagrant, wrong, read) => (vagrant ? Math.max(POINTS.vagrant - wrong * POINTS.wrong * 2, 100) : Math.max(POINTS.first - wrong * POINTS.wrong, POINTS.least)) + (wrong || read ? 0 : POINTS.unaided);
 
-  root.HideDay = { habitatOn, sceneOn, straysOf, settles, vagrantAt, offer, WATCH, LONGEST, SNACKS, POINTS, plan, whereIs, worth, dice };
+  root.HideDay = { habitatOn, sceneOn, straysOf, settles, vagrantAt, offer, WATCH, LONGEST, SNACKS, DAILY, plan, whereIs, dice };
   if (typeof module === 'object') module.exports = root.HideDay;
 })(typeof window === 'object' ? window : globalThis, typeof HideBirds === 'object' ? HideBirds : require('./birds.js'));

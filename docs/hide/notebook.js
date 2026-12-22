@@ -5,7 +5,7 @@
   'use strict';
   const KEY = 'lifelist.hide.notebook';
 
-  /** The notebook from `store` (localStorage, or anything like it): { days: { '2026-12-22': { place, birds: [ids], points } } }. */
+  /** The notebook from `store` (localStorage, or anything like it): { days: { '2026-12-22': { place, birds: [ids], tries: { id: tries } } } } (older days may have points too, from before medals). */
   function load(store) {
     try {
       const book = JSON.parse(store.getItem(KEY));
@@ -18,10 +18,10 @@
   }
   /** Has `date` had its watch? Then another watch that day is practice. */
   const watched = (book, date) => Object.prototype.hasOwnProperty.call(book.days, date);
-  /** Writes down where things stand on `date`: in `place`, the birds named so far, the points, and how many tries each took
+  /** Writes down where things stand on `date`: in `place`, the birds named so far, and how many tries each took
    *  (`tries`: { a bird's id: 1 for first time, 2 for second... }). */
-  function jot(book, date, place, birds, points, tries) {
-    book.days[date] = { place, birds: [...birds], points, tries: Object.assign({}, tries) };
+  function jot(book, date, place, birds, tries) {
+    book.days[date] = { place, birds: [...birds], tries: Object.assign({}, tries) };
     return book;
   }
   /** The medal for naming a bird in so many tries: gold first time, silver second, bronze third, then a wooden one. */
@@ -43,10 +43,10 @@
     }
     return out;
   }
-  /** The watches so far, and the best score. */
+  /** The watches so far, and the most birds found in one. */
   function summary(book) {
     const days = Object.values(book.days);
-    return { watches: days.length, best: days.reduce((m, d) => Math.max(m, d.points || 0), 0) };
+    return { watches: days.length, best: days.reduce((m, d) => Math.max(m, (d.birds || []).length), 0) };
   }
   /** The book's tabs: one for each habitat (`habitats`, in order) with every bird that lives there, seen or not; then Vagrants,
    *  the birds you've seen somewhere they don't live, in the order you first saw them. Each entry: { bird, seen } (`seen` as

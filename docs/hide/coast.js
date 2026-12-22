@@ -44,7 +44,7 @@
     M.PERCHES.forEach(([dx, h], k) => SPOTS.push({ id: 'tree-' + (k + 1), kind: 'tree', x: tx + dx * big, z: tz - 3, reach: 0, y: h * big }));
     spots.concat(SKIES).forEach(([id, kind, x, z, reach, behind, y]) => {
       const s = { id, kind, x, z, reach, y: y || 0 };
-      if (behind) { s.behind = behind; s.coverZ = behind[1] + 20; s.cover = behind[0] * s.coverZ / behind[1]; }
+      if (behind) { s.behind = behind; s.coverZ = behind[1] + 20; s.cover = behind[0] * s.coverZ / behind[1]; s.hides = 1.05; }   // (a rock hides a gull; a cormorant, at 1.1, would show over it, so flies in and out)
       SPOTS.push(s);
     });
     return { name: 'Coast', id: 'coast', scene, ground: shoreOf(shore), PLANTS, SPOTS, SKY: sky, HAZE: haze, FAR: far, SEA: true, HEADLAND: headland, STAMP: 'Fratercula_arctica', EDGE: 1.1 };

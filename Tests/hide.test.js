@@ -6,7 +6,7 @@ const path = require('node:path');
 const DOCS = path.join(__dirname, '..', 'docs'), read = f => fs.readFileSync(path.join(DOCS, f), 'utf8');
 const { birdVolume } = require('../docs/hide/models.js');
 const BIRDS = require('../docs/hide/birds.js');
-const { WATCH, plan, whereIs, worth, straysOf, settles, habitatOn, sceneOn } = require('../docs/hide/day.js');
+const { WATCH, DAILY, plan, whereIs, straysOf, settles, habitatOn, sceneOn } = require('../docs/hide/day.js');
 const HABITATS = [require('../docs/hide/wetland.js'), require('../docs/hide/forest.js'), require('../docs/hide/jungle.js'), require('../docs/hide/coast.js'), require('../docs/hide/grassland.js')];
 const poolOf = place => BIRDS.filter(b => (b.habitats || []).includes(place.id));
 // Each test below is run for every habitat
@@ -19,11 +19,11 @@ each('the same date gives everyone the same day, and another date another', plac
   assert.notEqual(steps('2026-12-25'), steps('2026-12-26'));
 });
 
-each('coming back brings a different ten: the whole pool is dealt out before any bird is seen again, and each day has all sorts', (place, POOL) => {
-  const kinds = Math.min(6, new Set(POOL.map(b => b.where[0])).size), hands = Math.floor(POOL.length / 10), number = d => Date.parse(d + 'T00:00:00Z') / 864e5, rounds = {};
+each('coming back brings a different fifteen: the whole pool is dealt out before any bird is seen again, and each day has all sorts', (place, POOL) => {
+  const kinds = Math.min(6, new Set(POOL.map(b => b.where[0])).size), hands = Math.floor(POOL.length / DAILY), number = d => Date.parse(d + 'T00:00:00Z') / 864e5, rounds = {};
   for (const d of DAYS) {
     const birds = plan(d, place).birds;
-    assert.equal(new Set(birds).size, 10, d);
+    assert.equal(new Set(birds).size, 15, d);
     assert.ok(new Set(birds.map(b => b.where[0])).size >= kinds, d + ' has too few kinds of bird');
     (rounds[Math.floor(number(d) / hands)] = rounds[Math.floor(number(d) / hands)] || []).push(...birds.map(b => b.id));
   }
@@ -174,25 +174,21 @@ test('the habitats take turns by the day, and most vagrants are birds of the oth
   assert.ok(straysOf(HABITATS[1]).some(b => b.id === 'bittern') && straysOf(HABITATS[0]).some(b => b.id === 'crossbill'), 'a bittern can turn up in the forest, a crossbill at the wetland');
 });
 
-test('every bird of the day, the vagrant too, earns a bonus, shown on the last card and explained in How to play', () => {
-  const { POINTS } = require('../docs/hide/day.js'), game = read('hide/game.js');
-  assert.equal(POINTS.complete, 200);
-  assert.match(game, /all && found\.has\(day\.vagrant\.id\) \? POINTS\.complete : 0/);
-  assert.match(game, /All ten and the vagrant/);
+test('no points: how a bird was named shows as its medal, on the card, at the end of the day and in How to play', () => {
+  const game = read('hide/game.js'), day = read('hide/day.js');
+  assert.equal(DAILY, 15);
+  assert.doesNotMatch(game + day, /points|POINTS|worth\(/, 'nothing scores points any more');
+  assert.match(game, /HideNotebook\.medal\(Math\.max\(wrong \+ 1, read \? 2 : 1\)\)/, 'a bird just named gets the medal its tries earn (looked up: silver at best)');
+  assert.doesNotMatch(game, /Your medals/, 'the end of the day shows its medals as frames, not as a line of words');
+  assert.match(game, /class="hide-frame' \+ \(m \? '' : ' missed'\) \+ '"' \+ \(m \? ' data-medal="' \+ m/, 'each bird found sits in its medal frame at the end of the day');
+  assert.match(game, /\['gold', 'Gold: first time, without the notebook'\]/, 'How to play shows the gold frame and what it means');
 });
 
-test('a wrong name costs points but a bird is always worth something, and the vagrant is worth the most', () => {
-  assert.deepEqual([0, 1, 2, 3].map(n => worth(false, n, true)), [100, 75, 50, 25]);
-  assert.deepEqual([0, 1].map(n => worth(false, n, false)), [125, 75], 'more for naming it first time without the guidebook');
-  assert.ok(worth(true, 0) > 200 && worth(true, 3) >= 100);
-});
-
-each('snacks: extra time costs points, the birds keep coming for all of it, and it can never earn more than it costs', place => {
+each('snacks: extra time, once each, and the birds keep coming for all of it', place => {
   const { SNACKS, LONGEST } = require('../docs/hide/day.js');
   assert.equal(LONGEST, WATCH + Object.values(SNACKS).reduce((n, s) => n + s.seconds, 0));
-  for (const s of Object.values(SNACKS)) assert.ok(s.cost > 0 && s.seconds > 0);
+  for (const s of Object.values(SNACKS)) assert.ok(s.seconds > 0);
   for (const d of DAYS.slice(0, 20)) { const day = plan(d, place); let quiet = 0; for (let t = WATCH; t < LONGEST; t++) if (!day.birds.some(b => whereIs(day, b, t))) quiet++; assert.ok(quiet <= 6, d + ': nothing about for ' + quiet + ' s'); }
-  assert.match(read('hide/game.js'), /Math\.max\(0, Math\.floor\(WATCH - clock\)\) \* POINTS\.second/, 'the points for time left leave out bought time');
 });
 
 each('the vagrant: still to come, here, then gone; and you are only asked to stay for it when it can still be seen', place => {
@@ -206,10 +202,9 @@ each('the vagrant: still to come, here, then gone; and you are only asked to sta
     for (let t = 0; t < WATCH; t++) { const now = vagrantAt(day, t); if (seen(t)) assert.notEqual(now, 'coming', d + ' at ' + t); assert.ok(!(was === 'gone' && now !== 'gone')); was = now; }
     assert.equal(was, 'gone', 'gone before the light is');
   }
-  assert.match(offer('here', 80), /out there now.*bank 80 points/);
-  assert.match(offer('coming', 80), /still to come/);
-  assert.match(offer('gone', 80), /been and gone/); assert.doesNotMatch(offer('gone', 80), /Stay|Look/);
-  assert.doesNotMatch(offer('gone', 0), /0 points/);
+  assert.match(offer('here'), /all fifteen.*out there now.*or finish/);
+  assert.match(offer('coming'), /still to come/);
+  assert.match(offer('gone'), /been and gone/); assert.doesNotMatch(offer('gone'), /Stay|Look/);
 });
 
 test('the light goes as the watch does: plain at first, darker by the end, never too dark to tell birds apart, and a snack gives some back', () => {
@@ -248,7 +243,7 @@ test('the notebook keeps a day once written, and only the first watch of a day c
   let book = NOTEBOOK.load(store);
   assert.deepEqual(book, { days: {} });
   assert.equal(NOTEBOOK.watched(book, '2026-12-22'), false);
-  NOTEBOOK.save(store, NOTEBOOK.jot(book, '2026-12-22', 'grassland', [], 0));          // the shutter opens: the day's watch has begun
+  NOTEBOOK.save(store, NOTEBOOK.jot(book, '2026-12-22', 'grassland', []));          // the shutter opens: the day's watch has begun
   book = NOTEBOOK.load(store);
   assert.equal(NOTEBOOK.watched(book, '2026-12-22'), true, 'coming back the same day is practice');
   assert.equal(NOTEBOOK.watched(book, '2026-12-23'), false, 'a new day is a new watch');
@@ -256,20 +251,20 @@ test('the notebook keeps a day once written, and only the first watch of a day c
 
 test('the notebook tallies each bird: how often, the first day, and where', () => {
   const book = { days: {} };
-  NOTEBOOK.jot(book, '2026-12-23', 'coast', ['stonechat', 'puffin'], 300);
-  NOTEBOOK.jot(book, '2026-12-21', 'grassland', ['stonechat'], 120);
-  NOTEBOOK.jot(book, '2026-12-22', 'grassland', ['stonechat', 'skylark'], 500);
+  NOTEBOOK.jot(book, '2026-12-23', 'coast', ['stonechat', 'puffin']);
+  NOTEBOOK.jot(book, '2026-12-21', 'grassland', ['stonechat']);
+  NOTEBOOK.jot(book, '2026-12-22', 'grassland', ['stonechat', 'skylark']);
   const t = NOTEBOOK.tally(book);
   assert.deepEqual(t.get('stonechat'), { times: 3, first: '2026-12-21', places: ['grassland', 'coast'], best: null });
   assert.deepEqual(t.get('puffin'), { times: 1, first: '2026-12-23', places: ['coast'], best: null });
-  assert.deepEqual(NOTEBOOK.summary(book), { watches: 3, best: 500 });
+  assert.deepEqual(NOTEBOOK.summary(book), { watches: 3, best: 2 }, 'the most birds found in one watch');
 });
 
 test('the notebook keeps each bird\'s best try, and gives it a medal: gold first time, silver, bronze, then wood', () => {
   const book = { days: {} };
-  NOTEBOOK.jot(book, '2026-12-20', 'wetland', ['heron', 'mallard'], 0, { heron: 3, mallard: 5 });
-  NOTEBOOK.jot(book, '2026-12-21', 'wetland', ['heron'], 0, { heron: 1 });
-  NOTEBOOK.jot(book, '2026-12-22', 'wetland', ['heron'], 0, { heron: 2 });
+  NOTEBOOK.jot(book, '2026-12-20', 'wetland', ['heron', 'mallard'], { heron: 3, mallard: 5 });
+  NOTEBOOK.jot(book, '2026-12-21', 'wetland', ['heron'], { heron: 1 });
+  NOTEBOOK.jot(book, '2026-12-22', 'wetland', ['heron'], { heron: 2 });
   const t = NOTEBOOK.tally(book);
   assert.equal(t.get('heron').best, 1, 'a later day can only improve a medal, never lose it');
   assert.equal(t.get('mallard').best, 5);
@@ -278,8 +273,8 @@ test('the notebook keeps each bird\'s best try, and gives it a medal: gold first
 
 test('the book has a tab for each habitat with all its birds, seen or not, and a Vagrants tab for birds seen away from home; it copes with a broken store', () => {
   const book = { days: {} };
-  NOTEBOOK.jot(book, '2026-12-22', 'grassland', ['skylark', 'hoopoe'], 200, { skylark: 1, hoopoe: 2 });
-  NOTEBOOK.jot(book, '2026-12-23', 'coast', ['heron'], 0, { heron: 1 });
+  NOTEBOOK.jot(book, '2026-12-22', 'grassland', ['skylark', 'hoopoe'], { skylark: 1, hoopoe: 2 });
+  NOTEBOOK.jot(book, '2026-12-23', 'coast', ['heron'], { heron: 1 });
   const tabs = NOTEBOOK.tabs(book, BIRDS, HABITATS);
   assert.deepEqual(tabs.map(t => t.id), HABITATS.map(h => h.id).concat('vagrants'));
   for (const h of HABITATS) assert.equal(tabs.find(t => t.id === h.id).birds.length, poolOf(h).length, h.id);
@@ -302,4 +297,24 @@ test('the notebook can tell which scene any past day had, for its postcards: the
   HABITATS.forEach(h => assert.equal(new Set(DAYS.filter(d => habitatOn(d, HABITATS).habitat === h).map(d => sceneOn(d, h, HABITATS))).size, 3, h.id));
   // and there's a postcard for every scene
   HABITATS.forEach(h => h.SCENES.forEach(sc => assert.ok(fs.existsSync(path.join(DOCS, 'hide', 'postcards', h.id + '-' + sc.scene + '.png')), h.id + '-' + sc.scene)));
+});
+
+test('a bird only comes and goes behind cover big enough to hide it: a cormorant flies to and from the coast\'s rocks', () => {
+  const coast = HABITATS.find(h => h.id === 'coast');
+  for (const d of DAYS) {
+    const day = plan(d, coast), big = day.birds.concat(day.vagrant).filter(b => b.size > 1.05);
+    for (const b of big) for (const v of day.visits[b.id] || []) if (v.spot.hides) assert.ok(v.enter === 'fly' && v.leave === 'fly', d + ' ' + b.id + ' at ' + v.spot.id);
+  }
+});
+
+test('everything in the game box is in the hide\'s pixel lettering, with every character its words use', () => {
+  const game = read('hide/game.js'), html = read('hide/index.html');
+  assert.match(game, /\$\('#open'\)\.innerHTML = penned\(/, 'the shutter button');
+  assert.match(game, /\$\('#back'\)\.insertAdjacentHTML\('beforeend', penned\(/, 'Back inside');
+  assert.doesNotMatch(html, /<\/svg>Back inside|>Open the shutter<\/button>/, 'neither keeps words in the app\'s font');
+  assert.doesNotMatch(game, /<h2 id="card-title">/, 'every card heading is lettered');
+  const pixels = read('hide/pixels.js'), have = new Set(Object.keys(eval('(' + pixels.match(/const LETTERS = (\{[^\n]*\});/)[1] + ')')).concat(' '));
+  const words = BIRDS.flatMap(b => b.names.concat(b.sci, b.clue));
+  const missing = new Set(words.join(' ').toUpperCase().split('').filter(ch => !have.has(ch) && !/[A-Z0-9]/.test(ch)));
+  assert.deepEqual([...missing], [], 'a bird\'s name, scientific name or clue uses a character the lettering can\'t draw');
 });

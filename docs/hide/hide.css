@@ -11,13 +11,13 @@
 .hide-help { align-self: center; flex: none; width: 44px; height: 44px; margin: -2px -6px; padding: 0; border: 0; background: none; font: 600 var(--text-h2) / 1 var(--serif); color: var(--green); cursor: pointer; }
 .hide-help:hover { color: var(--green-deep, var(--green)); text-decoration: underline; }
 .hide-help:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; border-radius: var(--radius-small); }
-.hide-steps { margin: 0 0 12px; padding-left: 24px; text-align: left; }
-.hide-points caption { text-align: left; }
-.hide-steps li { margin-bottom: 8px; }
-.hide-points { width: 100%; margin: 0 0 16px; border-collapse: collapse; font-size: var(--text-small); }
-.hide-points td { padding: 4px 0; text-align: left; border-bottom: 1px dashed #b49a6e; vertical-align: top; }
-.hide-points td:last-child { padding-left: 12px; text-align: right; white-space: nowrap; font-weight: 600; }
+.hide-steps { margin: 0 0 12px; padding: 0; list-style: none; text-align: left; }
+.hide-steps li { display: flex; gap: 8px; margin-bottom: 12px; }
+.hide-steps .hide-penned { flex: 1; min-width: 0; }
+.hide-step { flex: none; }
+.hide-step canvas { display: block; image-rendering: pixelated; }
 .hide-count { flex: 1; font-size: var(--text-small); color: var(--ink-soft); }
+.hide-count span:empty { display: none; }
 .hide-count span + span::before { content: "· "; }
 .hide-count span { white-space: nowrap; }
 @media (max-width: 520px) { .hide-head { gap: 8px; } .hide-count { align-self: center; line-height: 1.25; } .hide-count span { display: block; } .hide-count span + span::before { content: none; } }      /* (on a phone: the count, and the points under it) */
@@ -49,7 +49,7 @@
 .hide-view .hide-back[hidden] { display: none; }
 .hide-back svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .hide-controls.idle, .hide-keys.idle { visibility: hidden; }
-.hide-open { position: absolute; z-index: 3; left: 50%; bottom: 24px; transform: translateX(-50%); }
+.hide-open { position: absolute; z-index: 3; left: 50%; bottom: 24px; width: max-content; transform: translateX(-50%); }
 .hide-meter { position: absolute; bottom: 8px; left: 8px; margin: 0; padding: 4px 8px; border-radius: var(--radius-small); background: var(--card); font-size: var(--text-tiny); }
 
 .hide-say { min-height: 40px; display: flex; align-items: center; justify-content: center; margin: 0; font-size: var(--text-small); line-height: 1.4; text-align: center; }
@@ -115,9 +115,18 @@
   .hide-page-left .hide-close { width: 200px; height: 200px; }
   .hide-guide.turning .hide-page-left { visibility: hidden; }
 }
-.hide-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 12px 0; }
-.hide-row img { width: 100%; height: auto; }
-.hide-row .missed { filter: grayscale(1); opacity: 0.35; }
+.hide-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 12px 0; }
+.hide-row .hide-frame { min-width: 0; max-width: none; background-color: rgba(255, 248, 228, 0.45); }
+.hide-row img { width: 80%; height: auto; }
+.hide-row .missed { background-color: transparent; }
+.hide-row .missed img { filter: brightness(0) sepia(1); opacity: 0.45; }   /* (a bird not found: its shape only) */
+.hide-row .hide-unknown-vagrant canvas { display: block; image-rendering: pixelated; }
+/* A medal's frame beside its words: on a bird just named, and in How to play */
+.hide-card .hide-frame[data-medal] { background-size: 100% 100%; image-rendering: pixelated; }
+.hide-medal { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.hide-medal .hide-frame, .hide-medals .hide-frame { flex: none; width: 24px; height: 24px; }
+.hide-medals { display: grid; gap: 6px; margin: 0 0 16px; padding: 0; list-style: none; font-size: var(--text-small); text-align: left; }
+.hide-medals li { display: flex; align-items: center; gap: 10px; }
 .hide-card .note { font-size: var(--text-small); color: var(--ink-soft); }
 @keyframes hide-pop { from { transform: scale(0.6) rotate(-8deg); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .hide-guide .hide-tab { transition: none; } .hide-card .sticker-big { animation: none; } .hide-shutter.through { transition: none; } }
@@ -195,5 +204,13 @@
 /* The book's words, in the hide's lettering */
 .hide-penned { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; }
 .hide-penned canvas, .hide-turn canvas { display: block; image-rendering: pixelated; }
-.hide-guide .hide-plank { display: flex; align-items: center; justify-content: center; }
+.hide-card .hide-plank, .hide-view .button { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.hide-plank .hide-penned, .hide-medal .hide-penned, .hide-medals .hide-penned { flex: 1; min-width: 0; }
+.hide-penned.left { align-items: flex-start; }
+.hide-penned.one { width: auto; }
+.hide-penned.one canvas { max-width: none; }
+.hide-view .hide-penned canvas { position: static; cursor: inherit; touch-action: auto; }   /* (the scene's own canvas is pinned to the corner; lettering on a button sits in it) */
+.hide-key[data-words] { flex: none; margin: 0; }
+.hide-key canvas { display: block; image-rendering: pixelated; }
+.hide-names .button:disabled canvas { opacity: 0.35; }
 .hide-guide .hide-page-no { flex: 1; min-width: 0; }
