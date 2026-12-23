@@ -35,8 +35,9 @@
     return x === w >> 1 || y === h >> 1 ? times(q, 0.9) : q;
   });
   /** A paper tag pointing up at its thing, with a line or two of lettering. Its tip is in the middle, or `at` that many pixels
-   *  along (for a tag pushed in from an edge, still pointing at its thing). */
-  function tag(lines, seed, at) {
+   *  along (for a tag pushed in from an edge, still pointing at its thing). Lines after the first are red, unless `plain` (one
+   *  thing said, broken onto lines to fit). */
+  function tag(lines, seed, at, plain) {
     const w = Math.max(...lines.map(l => l.length)) * 6 + 13, h = lines.length * 8 + 7, up = 7, mid = at === undefined ? w >> 1 : Math.max(up + 2, Math.min(w - up - 3, Math.round(at))), c = paint(w, h + up, (x, Y) => {
       const y = Y - up;
       const tip = pointer(x - mid, Y, up, 1);                                                                                   // pointing up at its thing
@@ -47,7 +48,7 @@
       if (edge < 1) return [120, 88, 56];
       return mix(PAPER, [190, 158, 108], Math.round(cloud(x, y, 8, seed) * 4) / 4 * 0.4 + (edge < 2 && speck(x, y) > 0.4 ? 0.35 : 0));
     }), pen = c.getContext('2d');
-    lines.forEach((l, k) => write(pen, l, Math.round((w - l.length * 6 + 1) / 2), up + 5 + k * 8, 1, k ? [150, 58, 40] : INK));
+    lines.forEach((l, k) => write(pen, l, Math.round((w - l.length * 6 + 1) / 2), up + 5 + k * 8, 1, k && !plain ? [150, 58, 40] : INK));
     return c;
   }
   /** The tag's pointed top, `up` tall, its tip at the top: 1 on its edge (`line` thick), 2 inside it, or 0 outside. `dx` from the

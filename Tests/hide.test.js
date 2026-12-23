@@ -392,3 +392,11 @@ test('the poster on the wall shows the birds about today, commons first, then sc
   assert.match(game, /day\.birds\.slice\(\)\.sort\(\(a, b\) => rank\(a\) - rank\(b\)\)/, 'in order of rarity');
   assert.doesNotMatch(game, /pinned' : ''\)|ABOUT TODAY'\] : \[\]/, 'no pins in the notebook');
 });
+
+test('the note on the wall opens How to play, its tag wrapping rather than running off a narrow screen', () => {
+  const game = read('hide/game.js');
+  assert.match(read('hide/index.html'), /data-prop="note"/);
+  assert.match(read('hide/shutter.js'), /name: 'note'/, 'the hide says where the note hangs');
+  assert.match(game, /else if \(name === 'note'\) howTo\(\)/);
+  assert.match(game, /p\.name === 'note' \? 'HOW TO PLAY'/);
+});

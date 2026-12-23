@@ -301,7 +301,7 @@
   const shelf = $('#shelf'), prop = name => shelf.querySelector('[data-prop="' + name + '"]');
   /** Puts each thing's button over it, with its tag. */
   function label() {
-    prop('poster').hidden = true;                           // (unless there's room on the wall for it)
+    prop('poster').hidden = prop('note').hidden = true;     // (unless there's room on the wall for them)
     hide.props.forEach((p, k) => {
       const b = prop(p.name), power = POWERS[p.name], gone = b.dataset.had, next = hide.props.map(q => Math.abs(q.x - p.x)).filter(Boolean), W = box.clientWidth;
       // The tea and the sandwich: what to do, and under it, smaller, what it does for you. Every tag is centred under its thing:
@@ -309,7 +309,7 @@
       const room = 2 * Math.min(p.x, W - p.x) - 8, letters = Math.floor((room * 2 / cell - 22) / 6);
       const small = power && (gone ? 'ALL GONE' : active() ? 'ONCE ' + POWERS[active()].name.toUpperCase() + ' HAS WORN OFF' : SMALL[p.name]);
       const fit = (said, most) => { const one = said.split('|'); return one.every(l => l.length <= most) ? one : HidePixels.wrap(said.replace('|', ' '), most); };
-      const tag = power ? HidePixels.fineTag(fit(p.name === 'tea' ? 'DRINK TEA' : 'EAT SANDWICH', Math.floor(letters / 2)), fit(small, letters), k + 3) : HidePixels.tag(p.name === 'book' ? ['NOTEBOOK'] : p.name === 'poster' ? ['TODAY\'S BIRDS'] : ['LOOK OUT'], k + 3);
+      const tag = power ? HidePixels.fineTag(fit(p.name === 'tea' ? 'DRINK TEA' : 'EAT SANDWICH', Math.floor(letters / 2)), fit(small, letters), k + 3) : HidePixels.tag(fit(p.name === 'book' ? 'NOTEBOOK' : p.name === 'poster' ? 'TODAY\'S BIRDS' : p.name === 'note' ? 'HOW TO PLAY' : 'LOOK OUT', Math.floor((room / cell - 13) / 6)), k + 3, undefined, true);
       const half = power ? 2 : 1, w = tag.width * cell / half, wide = Math.min(120, ...next);
       tag.setAttribute('aria-hidden', 'true');
       tag.style.cssText = 'width:' + w + 'px;height:' + tag.height * cell / half + 'px;left:' + (wide - w) / 2 + 'px';
@@ -371,7 +371,7 @@
     if (busy) return say(busy === 'tea' ? 'You\'re still Caffeinated. Have the sandwich once Caffeinated has worn off.' : 'Still digesting. Have the tea once Food for thought has worn off.');
     // A finger can't hover, so its first tap on a snack says what it does and its second has it
     if (POWERS[name] && first) { b.classList.add('picked'); return say(POWERS[name].name + ': ' + DOES[name] + '. Tap again to have it.'); }
-    if (name === 'glasses') goOut(); else if (name === 'book') openBook(); else if (name === 'poster') aboutToday(); else power(name);
+    if (name === 'glasses') goOut(); else if (name === 'book') openBook(); else if (name === 'poster') aboutToday(); else if (name === 'note') howTo(); else power(name);
   });
   $('#back').addEventListener('click', goIn);
 

@@ -42,12 +42,12 @@
 
   /** Puts the hide over `el`; `picture` draws a block model (view.js). Returns fit(cell), to draw it at a size of pixel;
    *  open(), which swings the shutter up; out() and back(), which lean out through the slot to the scene and come in again; use(),
-   *  for when a snack's had; and `props`, where each thing on the shelf is (and the poster, if there's room for it on the wall). */
+   *  for when a snack's had; and `props`, where each thing on the shelf is (and the poster and the note, if there's room for them on the wall). */
   window.hideShutter = function (el, picture, habitat) {
     el.setAttribute('role', 'img');
     el.setAttribute('aria-label', 'The inside of a wooden bird hide, its shutter closed. A notebook, binoculars, a packed lunch and a flask are on the shelf, and a poster of birds is pinned to the wall');
     const flap = document.createElement('canvas'), still = matchMedia('(prefers-reduced-motion: reduce)');
-    let layers = [], W = 0, H = 0, slot = null, face = null, busy = false, raised = 0, size = 1, props = [], board = null;
+    let layers = [], W = 0, H = 0, slot = null, face = null, busy = false, raised = 0, size = 1, props = [], board = null, memo = null;
     const eaten = {};
 
     /** A wall poster, crowded with birds: rough little shapes in their own colours, in rows. */
@@ -109,12 +109,14 @@
       });
       // Pinned up in the gap above the slot: a poster of birds, and somebody's note
       const room = y0 - 15 - (cy - up), tallest = Math.floor(Math.min(room - 7, 46));
-      board = null;
+      board = memo = null;
       if (tallest > 18) {
         const w = Math.min(Math.round(tallest * 2.4), Math.round(hw * 0.98)), top = Math.round(cy - up + 3);
         hang(wall, poster(w, tallest), Math.round(cx - hw * 0.88), top, 0.045);
         board = { name: 'poster', x: (Math.round(cx - hw * 0.88) + w / 2) * cell, top: top * cell, bottom: (top + tallest + 3) * cell };   // (today's birds, when it's clicked: game.js)
-        hang(wall, note(Math.round(tallest * 0.62), Math.round(tallest * 0.74)), Math.round(cx + hw * 0.46), top + 4, -0.07);
+        const nw = Math.round(tallest * 0.62), nh = Math.round(tallest * 0.74);
+        hang(wall, note(nw, nh), Math.round(cx + hw * 0.46), top + 4, -0.07);
+        memo = { name: 'note', x: (Math.round(cx + hw * 0.46) + nw / 2) * cell, top: (top + 4) * cell, bottom: (top + 4 + nh + 1) * cell };   // (how to play, when it's clicked)
       }
       const near = paint(W, H, (x, y) => {
         const u = (x + 0.5 - cx) / hw, v = (y + 0.5 - cy) / (y < cy ? up : down), m = Math.max(Math.abs(u), Math.abs(v));
@@ -227,6 +229,6 @@
     const out = () => moving(550, 18, leanTo), back = () => moving(420, 14, p => leanTo(1 - p));
     /** Uses up a snack: it's gone from the shelf. */
     const use = name => { eaten[name] = true; fit(size); };
-    return { fit, open, out, back, use, get props() { return board ? props.concat(board) : props; } };
+    return { fit, open, out, back, use, get props() { return props.concat(board || [], memo || []); } };
   };
 })();
