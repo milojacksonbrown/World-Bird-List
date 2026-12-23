@@ -23,6 +23,13 @@
   // The habitats take turns by the day (?place=forest to choose one, for testing)
   const HABITATS = [HideWetland, HideForest, HideJungle, HideCoast, HideGrassland], picked = HABITATS.find(h => h.id === asked.get('place')), { habitat, turn } = picked ? { habitat: picked } : habitatOn(today, HABITATS);
   const day = plan(today, habitat, turn), everyone = day.birds.concat(day.vagrant), view = createHideView(day.place, everyone), look = view.look;
+  if (HideDay.TIMES.includes(asked.get('time'))) day.time = asked.get('time');                // (?time=dawn to choose the time of day, for testing)
+  // What's said, by the time of day: how long you have, the timer going on while you name a bird, and why the watch ended
+  const WORDS = {
+    dawn: { until: 'You have until the sun is up, in five minutes.', rule: 'You have five minutes until sunrise.', going: 'The sun\'s still coming up.', end: 'The sun is up.' },
+    day: { until: 'You have five minutes, while the sun is high.', rule: 'You have five minutes.', going: 'The clock\'s still going.', end: 'Your five minutes are up.' },
+    dusk: { until: 'You have until the sun sets, in five minutes.', rule: 'You have five minutes until sunset.', going: 'The sun\'s still going down.', end: 'The light has gone.' }
+  }[day.time];
 
   // `inside`: in the hide, with the scene beyond the slot; `until`: when the watch ends; `pending`: the
   // bird you've spotted and not yet named, with its close-up
@@ -43,13 +50,13 @@
     const left = time(Math.ceil(until - clock)), gone = clock / until, low = until - clock <= 30;
     if (told === left) return;
     told = left;
-    const face = HideLight.dial(gone);
+    const face = HideLight.dial(gone, day.time);
     face.setAttribute('aria-hidden', 'true');
     $('#clock').replaceChildren(...(low ? [String(Math.ceil(until - clock))] : []), face);
     $('#clock').setAttribute('aria-label', 'Time left: ' + left);
     if (hide) hide.time(clock, until);                     // (and the clock on the hide's wall)
-    const t = HideLight.tint(gone);
-    $('#shutter').style.filter = t[2] === 1 ? '' : 'brightness(' + ((t[0] + t[1] + t[2]) / 3).toFixed(2) + ')';
+    const t = HideLight.tint(gone, day.time);
+    $('#shutter').style.filter = Math.min(...t) === 1 ? '' : 'brightness(' + ((t[0] + t[1] + t[2]) / 3).toFixed(2) + ')';
   }
   const about = () => everyone.map(bird => ({ bird, at: whereIs(day, bird, clock) })).filter(b => b.at);
 
@@ -142,8 +149,8 @@
     view.draw(clock, birds);
     pen.imageSmoothingEnabled = false;
     pen.drawImage(view.buffer, 0, 0);
-    const light = HideLight.tint(clock / until);
-    if (light[2] < 1) {                                    // the evening, laid over the finished picture
+    const light = HideLight.tint(clock / until, day.time);
+    if (Math.min(...light) < 1) {                          // the light of the time of day, laid over the finished picture
       pen.globalCompositeOperation = 'multiply';
       pen.fillStyle = 'rgb(' + light.map(v => Math.round(v * 255)) + ')';
       pen.fillRect(0, 0, canvas.width, canvas.height);
@@ -165,7 +172,7 @@
     if (open && !over && !helping) {                       // (reading How to play, the sun waits)
       clock = Math.min(until, clock + s);
       tell(); wearing();
-      if (clock >= until) finish('The light has gone.'); else rare(s);
+      if (clock >= until) finish(WORDS.end); else rare(s);
     }
     // Looking round with the arrows, held: gathering speed, so a tap is a small step
     const across = nudging + (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0), down = (keys.has('down') ? 1 : 0) - (keys.has('up') ? 1 : 0);
@@ -419,7 +426,7 @@
       ['Pick up the binoculars to look out. Drag to look around.',
         'Tap a bird, line it up in the circles and press Spot bird.',
         'Choose its name from four. Stuck? Check your notebook, but then it can\'t win gold.',
-        'Fifteen birds visit today, plus one vagrant that\'s lost its way. You have five minutes until sunset.',
+        'Fifteen birds visit today, plus one vagrant that\'s lost its way. ' + WORDS.rule,
         'Every bird you name goes in your notebook. Only your first watch of the day counts.'].map((t, k) => '<li><span class="hide-step" aria-hidden="true" data-big="1" data-ink="ink" data-words="' + (k + 1) + '."></span>' + penned(t, 1, 'ink', '', 'left') + '</li>').join('') + '</ol>' +
       '<p class="note">' + penned('Each bird gets a frame:', 1, 'soft') + '</p><ul class="hide-medals">' +
       [['gold', 'Gold: first try'], ['silver', 'Silver: second try, or looked up'], ['bronze', 'Bronze: third try'], ['wood', 'Wood: any more']]
@@ -500,7 +507,7 @@
       const left = names.filter(n => !tries.wrong.has(n)), wrong = left.filter(n => n !== bird.names[0]).sort((a, b) => beat(bird.id + a) - beat(bird.id + b));
       wrong.slice(0, Math.max(0, left.length - 2)).forEach(n => tries.crossed.add(n));
     }
-    card.innerHTML = heading('What is it?') + '<p class="note" role="status">' + penned('The sun\'s still going down.' + (fresh ? ' Get it first try, without the notebook, for gold.' : ''), 1, 'soft') + '</p><div class="hide-names">' +
+    card.innerHTML = heading('What is it?') + '<p class="note" role="status">' + penned(WORDS.going + (fresh ? ' Get it first try, without the notebook, for gold.' : ''), 1, 'soft') + '</p><div class="hide-names">' +
       names.map((n, k) => '<button type="button" class="button hide-plank" data-name="' + esc(n) + '"' + (tries.wrong.has(n) || tries.crossed.has(n) ? ' disabled' : '') + (tries.crossed.has(n) ? ' data-crossed' : '') + '><span class="hide-key" aria-hidden="true" data-big="1" data-ink="soft" data-words="' + (k + 1) + '"></span>' + penned(n, 1, 'ink') + (tries.crossed.has(n) ? '<span class="visually-hidden">, crossed out</span>' : '') + '</button>').join('') +
       (tries.read ? '' : '<button type="button" class="button hide-book hide-plank" data-lookup>' + BOOK + penned(inside ? 'Look it up in the notebook' : 'Go in and look it up', 1, 'ink') + '</button>') + '</div>';
     shot.className = 'hide-close';
@@ -804,7 +811,7 @@
   $('#open').innerHTML = penned('Open the shutter', 1, 'cream', '', 'one') + (practice ? penned(', for practice', 1, 'cream', 'for practice', 'one') : '');   // (on two lines: one was too wide for a phone)
   $('#back').insertAdjacentHTML('beforeend', penned('Back inside', 1, 'ink', '', 'one'));
   new ResizeObserver(() => requestAnimationFrame(() => { document.querySelectorAll('#view .hide-penned').forEach(h => h.replaceChildren()); letter($('#view')); })).observe($('#view'));
-  say((practice ? 'Practice: you\'ve had today\'s watch, so this one won\'t count. ' : '') + 'Fifteen birds use this ' + habitat.name.toLowerCase() + ' today, and one that shouldn\'t be here. You have until the sun sets, in five minutes.');
+  say((practice ? 'Practice: you\'ve had today\'s watch, so this one won\'t count. ' : '') + 'Fifteen birds use this ' + habitat.name.toLowerCase() + ' today, and one that shouldn\'t be here. ' + WORDS.until);
   $('#open').addEventListener('click', async () => {
     $('#open').remove();
     while (!view.prepare(12) || (ready.some(i => !i.complete) && performance.now() < 6000)) await new Promise(requestAnimationFrame);                    // (anything not drawn yet)

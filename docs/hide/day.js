@@ -96,6 +96,10 @@
     return v;
   }
 
+  // The time of day takes turns with each visit to a habitat (dawn, day, dusk), a step further on every third visit: there are three
+  // scenes too, and in plain turns each would always have the same time. This way each scene has each time within nine visits.
+  const TIMES = ['dawn', 'day', 'dusk'];
+  const timeOn = turn => TIMES[(turn + Math.floor(turn / 3)) % TIMES.length];
   const dayNumber = date => Math.round(Date.parse(date + 'T00:00:00Z') / 864e5);
   const shuffled = (list, roll) => list.map(b => [roll(), b]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   const poolOf = place => BIRDS.filter(b => (b.habitats || []).includes(place.id));
@@ -128,7 +132,8 @@
     const n = DAILY - shy.length, from = luck();                    // (spaced evenly, from a different place each day, so every one gets its turns)
     return shy.concat(Array.from({ length: n }, (_, k) => common[Math.floor((k + from) * common.length / n)]));
   }
-  /** The whole day in a habitat: { date, place (which of its layouts, taking turns), birds, vagrant, visits: { a bird's id: its visits } } */
+  /** The whole day in a habitat: { date, place (which of its layouts, taking turns), time (of day: dawn, day or dusk), birds, vagrant,
+   *  visits: { a bird's id: its visits } } */
   function plan(date, habitat, turn = dayNumber(date)) {
     const place = habitat.SCENES[turn % habitat.SCENES.length], strays = straysOf(habitat);
     const roll = dice('the hide ' + place.name + ' ' + date), birds = deal(turn, place),
@@ -159,7 +164,7 @@
       let t = k < 3 ? -8 : k * 5 - 8 + roll() * 6;
       while (t < LONGEST - 6) { const v = add(bird, t); t = v ? v.to + 7 + roll() * 11 : t + 4; }
     });
-    const day = { date, place, birds, vagrant, visits };
+    const day = { date, place, time: timeOn(turn), birds, vagrant, visits };
     habits(day);
     return day;
   }
@@ -372,6 +377,6 @@
     return 'That\'s all fifteen. ' + (state === 'here' ? 'The vagrant is out there now. Look for it' : 'The vagrant is still to come. Stay for it') + ', or finish.';
   }
 
-  root.HideDay = { habitatOn, sceneOn, straysOf, settles, vagrantAt, offer, WATCH, LONGEST, POWERS, DAILY, RARITY, HABITS, plan, whereIs, dice };
+  root.HideDay = { habitatOn, sceneOn, timeOn, TIMES, straysOf, settles, vagrantAt, offer, WATCH, LONGEST, POWERS, DAILY, RARITY, HABITS, plan, whereIs, dice };
   if (typeof module === 'object') module.exports = root.HideDay;
 })(typeof window === 'object' ? window : globalThis, typeof HideBirds === 'object' ? HideBirds : require('./birds.js'));

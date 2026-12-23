@@ -2274,6 +2274,19 @@ function choose(asked) {
     await page.context().close();
   });
 
+  part('The Hide, at dawn and by day', {}, async () => {
+    // A dawn watch starts in moonlight (the hide dim, stars in the dial) and is told it ends at sunrise; by day nothing is dimmed
+    const watch = async (time, at) => {
+      page = await openPage(browser, base, 375, 812, { at: '/hide/?day=2026-12-22&place=forest&time=' + time + '&at=' + at, ready: () => !!document.querySelector('#open') });
+      const said = await page.textContent('#say');
+      await page.click('#open');
+      await page.waitForSelector('#shelf:not([hidden])', { timeout: 20000 });
+      return { said, dim: await page.evaluate(() => document.querySelector('#shutter').style.filter || 'none') };
+    };
+    const dawn = await watch('dawn', 5), noon = await watch('day', 150), sunup = await watch('dawn', 296);
+    const bright = w => (w.dim === 'none' ? 1 : +(/brightness\(([\d.]+)\)/.exec(w.dim) || [0, 0])[1]);
+    check('The Hide: a dawn watch starts dim, in moonlight, and ends in plain daylight; by day the hide is never dimmed; each says how long there is in its own words', /until the sun is up/.test(dawn.said) && bright(dawn) < 0.9 && bright(sunup) > 0.97 && noon.dim === 'none' && /while the sun is high/.test(noon.said), JSON.stringify({ dawn, noon, sunup }));
+  });
   part('The Hide, its wall clock', {}, async () => {
     // On a phone: a clock between the poster and the note, a timer for the watch: its face mostly the colour of the time left with four
     // minutes to go, nearly none of it with half a minute, and its rim red then
@@ -2423,7 +2436,7 @@ function choose(asked) {
     let tags = false, shut = true;
     const lookOut = async () => { await page.click('[data-prop=glasses]'); await page.waitForSelector('#back:not([hidden])', { timeout: 5000 }); };
     const start = async (width, height, query, look) => {
-      page = await openPage(browser, base, width, height, { at: '/hide/?day=2026-12-22&place=wetland' + query, ready: () => !!document.querySelector('#open') });
+      page = await openPage(browser, base, width, height, { at: '/hide/?day=2026-12-22&place=wetland&time=dusk' + query, ready: () => !!document.querySelector('#open') });   // (at dusk: the checks of the light and the ending are for dusk)
       // The shutter's down until you open it: the slot is wood, not daylight
       shut = shut && await page.evaluate(() => { const c = document.querySelector('.hide-layer'), d = c.getContext('2d').getImageData(c.width >> 1, 0, 1, c.height).data; let n = 0; for (let k = 3; k < d.length; k += 4) if (d[k] > 200) n++; return n > c.height * 0.15; });
       await page.click('#open');

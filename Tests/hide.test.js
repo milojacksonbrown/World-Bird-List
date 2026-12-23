@@ -221,12 +221,31 @@ each('the vagrant: still to come, here, then gone; and you are only asked to sta
   assert.match(offer('gone'), /been and gone/); assert.doesNotMatch(offer('gone'), /Stay|Look/);
 });
 
-test('the light goes as the watch does: plain at first, darker by the end, never too dark to tell birds apart', () => {
+test('the light goes as the watch does, by the time of day: dusk plain at first and darker by the end, dawn the other way, day plain; never too dark to tell birds apart', () => {
   const { tint } = require('../docs/hide/light.js'), sum = c => c[0] + c[1] + c[2];
-  assert.deepEqual(tint(0), [1, 1, 1]);
-  let was = 3;
-  for (let k = 0; k <= 100; k++) { const c = tint(k / 100); assert.ok(sum(c) <= was + 1e-9 && Math.min(...c) >= 0.69, 'at ' + k + '%: ' + c); was = sum(c); }
-  assert.ok(sum(tint(1)) < 2.4, 'dusk is darker');
+  assert.deepEqual(tint(0), [1, 1, 1], 'dusk, if no time is given');
+  for (const [time, way] of [['dusk', -1], ['dawn', 1], ['day', 0]]) {
+    let was = sum(tint(0, time));
+    for (let k = 0; k <= 100; k++) {
+      const c = tint(k / 100, time);
+      assert.ok(Math.min(...c) >= 0.69, time + ' at ' + k + '%: ' + c);
+      assert.ok(way < 0 ? sum(c) <= was + 1e-9 : way > 0 ? sum(c) >= was - 1e-9 : sum(c) === 3, time + ' goes the wrong way at ' + k + '%');
+      was = sum(c);
+    }
+  }
+  assert.ok(sum(tint(1, 'dusk')) < 2.4 && sum(tint(0, 'dawn')) < 2.4, 'dusk ends dark, and dawn starts dark');
+  assert.deepEqual(tint(1, 'dawn'), [1, 1, 1], 'dawn ends in plain day');
+});
+
+test('the time of day takes turns with each visit to a habitat, so every scene has each time within nine visits; the day says which', () => {
+  const { timeOn, TIMES } = require('../docs/hide/day.js');
+  for (let start = 0; start < 30; start++) {
+    const seen = new Set();
+    for (let turn = start; turn < start + 9; turn++) seen.add(turn % 3 + ' ' + timeOn(turn));
+    assert.equal(seen.size, 9, 'from visit ' + start);
+  }
+  assert.deepEqual(TIMES, ['dawn', 'day', 'dusk']);
+  for (const d of DAYS.slice(0, 20)) assert.ok(TIMES.includes(plan(d, HABITATS[0]).time), d);
 });
 
 test('while it is being tested: one link, in Test yourself, that says so, and a way back; the app does not save it for offline, and search engines are asked not to list it', () => {
