@@ -401,14 +401,14 @@ test('the note on the wall opens How to play, its tag wrapping rather than runni
   assert.match(game, /p\.name === 'note' \? 'HOW TO PLAY'/);
 });
 
-for (const wetland of [HABITATS[0], HABITATS[4], HABITATS[1], HABITATS[2]]) test(wetland.id + ' birds have signatures, done now and then and never two at once: a quiet spell either side, at most one a visit, about fifteen a watch', () => {
+for (const habitat of HABITATS) test(habitat.id + ' birds have signatures, done now and then and never two at once: a quiet spell either side, at most one a visit, about fifteen a watch', () => {
   const { HABITS } = require('../docs/hide/day.js'), counts = [];
   for (const b of BIRDS.filter(b => b.habit)) {
     assert.ok(HABITS[b.habit], b.id + ' has a signature day.js knows');
     for (const pose of require('../docs/hide/models.js').signPoses(b)) assert.ok(birdVolume(b, pose), b.id + ' can be drawn ' + pose);
   }
   for (const d of DAYS) {
-    const day = plan(d, wetland), signs = Object.values(day.visits).flat().filter(v => v.habit).map(v => v.habit).sort((a, b) => a.from - b.from);
+    const day = plan(d, habitat), signs = Object.values(day.visits).flat().filter(v => v.habit).map(v => v.habit).sort((a, b) => a.from - b.from);
     counts.push(signs.length);
     signs.forEach((h, k) => { assert.ok(h.from > 8 && h.to < WATCH, d + ' within the watch'); if (k) assert.ok(h.from - signs[k - 1].to >= 8 - 1e-9, d + ' a quiet spell between'); });
     for (const v of Object.values(day.visits).flat()) {                            // the wandering still joins up, and stays inside the visit

@@ -26,17 +26,17 @@
     pounce: { lasts: 5, at: ['air'] },                                    // a harrier: drops into the reeds, and up again
     snatch: { lasts: 4, at: ['air'] },                                    // a fish eagle or kite: swoops to the water and snatches
     dance: { lasts: 4, at: ['mud', 'bank', 'floor', 'shallow'] },        // a crane: bows and jumps
-    sally: { lasts: 3, at: ['stem', 'post', 'tree', 'stump', 'bush'] },                    // a bee-eater: out after an insect and back to its perch
+    sally: { lasts: 3, at: ['stem', 'post', 'tree', 'stump', 'bush', 'cliff'] },                    // a bee-eater: out after an insect and back to its perch
     trot: { lasts: 4, at: ['pads', 'mud'] },                              // a jacana or gallinule: a quick trot across the lilies, tail flicking
     flash: { lasts: 3.5, at: ['stem', 'tree', 'post'] },                  // a red-winged blackbird: puffed up, its red shoulders spread
-    run: { lasts: 4, at: ['mud', 'bank', 'floor'] },                      // a lapwing or ground hornbill: a dash, a stop, a peck, and back
+    run: { lasts: 4, at: ['mud', 'bank', 'floor', 'shallow'] },                      // a lapwing or ground hornbill: a dash, a stop, a peck, and back
     // The grassland's
     hover: { lasts: 6, at: ['air'] },                                     // a kestrel: hangs still in the air, then drops into the grass
-    song: { lasts: 8, at: ['floor', 'stem'] },                            // a skylark or bobolink: up and up, singing, hangs there, floats down
+    song: { lasts: 8, at: ['floor', 'stem', 'tree'] },                            // a skylark or bobolink: up and up, singing, hangs there, floats down
     drop: { lasts: 3.5, at: ['post', 'tree', 'stump'] },                           // an owl or roller: down off its perch into the grass, and back
     crouch: { lasts: 6, at: ['floor'] },                                  // a partridge: down low in the grass, frozen
-    bob: { lasts: 3, at: ['post', 'tree', 'stump', 'bush', 'floor'] },                              // a little owl: bobbing up and down at you
-    stamp: { lasts: 3.5, at: ['floor'] },                                 // a secretarybird: stamping at something in the grass
+    bob: { lasts: 3, at: ['post', 'tree', 'stump', 'bush', 'floor', 'cliff'] },                              // a little owl: bobbing up and down at you
+    stamp: { lasts: 3.5, at: ['floor', 'mud', 'shallow'] },                                 // a secretarybird: stamping at something in the grass
     puff: { lasts: 6, at: ['floor'] },                                    // a great bustard: turned into a great puff of white feathers
     leap: { lasts: 3, at: ['floor'] },                                    // a little bustard: a jump, its wings flashing white
     whirr: { lasts: 3, at: ['floor'] },                                   // a pheasant: up tall, a whirr of its wings
@@ -45,7 +45,7 @@
     drum: { lasts: 2.5, at: ['trunk'] },                                  // a woodpecker: a rattle of pecks on the trunk
     headdown: { lasts: 4, at: ['trunk'] },                                // a nuthatch: down the trunk head first, and back
     creep: { lasts: 6, at: ['trunk'] },                                   // a treecreeper: creeping up and up, then flying down to the foot
-    stare: { lasts: 5, at: ['tree', 'hole'] },                            // an owl: turns its face round to stare at you
+    stare: { lasts: 5, at: ['tree', 'hole', 'cliff'] },                            // an owl: turns its face round to stare at you
     hang: { lasts: 3.5, at: ['tree', 'bush'] },                           // a tit or crossbill: upside down under a twig
     flit: { lasts: 2.5, at: ['bush', 'tree', 'stump'] },                           // a goldcrest: hovering at the tip of a twig
     toss: { lasts: 4, at: ['floor'] },                                    // a thrush, robin or lyrebird: flicking the leaves aside
@@ -56,6 +56,12 @@
     hop: { lasts: 3, at: ['tree', 'bush'] },                              // a toucan or manakin: a hop or two along the branch, and back
     moonwalk: { lasts: 4, at: ['bush', 'tree'] },                         // a red-capped manakin: sliding backwards along its twig
     swing: { lasts: 4, at: ['stump', 'tree'] },                           // a motmot: its long tail swinging like a clock's pendulum
+    // The coast's
+    dive: { lasts: 4, at: ['air'] },                                      // a gannet: wings folded, straight down into the sea, and up again
+    swoop: { lasts: 5, at: ['air'] },                                     // a shearwater or albatross: down low over the waves on still wings, and up
+    patter: { lasts: 5, at: ['air'] },                                    // a storm petrel: fluttering just over the sea, feet pattering on it
+    under: { lasts: 7, at: ['water'] },                                   // a sea duck or loon: under, and up again a little way off
+    hoverdive: { lasts: 5, at: ['shallow'] },                             // a tern: up, hanging in the air, then headlong into the water
   };
   const QUIET = 8, OFTEN = 0.6;                            // seconds of nobody's signature either side of one; the share of visits that have one
 
@@ -255,6 +261,30 @@
       return Object.assign(at, { x: at.x - facing * 12 * back });
     }
     if (kind === 'swing') return p > 0.08 && p < 0.92 ? Object.assign(at, { pose: Math.floor(t * 2) % 2 ? 'swingL' : 'swingR', yaw: at.yaw * 0.6 }) : at;
+    if (kind === 'dive') {                                                                                     // faster and steeper than a pounce, wings shut
+      const under = under_(p, 0.22, 0.55);
+      if (under >= 1) return null;
+      const down = p <= 0.22 ? (p / 0.22) ** 2 : p < 0.55 ? 1 : 1 - ease((p - 0.55) / 0.45);
+      return Object.assign(at, { y: at.y * (1 - down), pose: p < 0.55 ? 'level' : flap }, under ? { sink: under } : {});
+    }
+    if (kind === 'swoop') return Object.assign(at, { y: at.y * (1 - 0.85 * ease(arc)), pose: arc > 0.2 ? 'level' : at.pose });
+    if (kind === 'patter') {                                                                                   // down to the water, hanging there, wings fluttering
+      const low = p < 0.2 ? ease(p / 0.2) : p < 0.8 ? 1 : 1 - ease((p - 0.8) / 0.2);
+      return Object.assign(at, { y: at.y * (1 - low) + 3 * low + (low > 0.9 ? Math.floor(t * 8) % 2 : 0), pose: low > 0.5 ? (Math.floor(t * 12) % 2 ? 'up' : 'down') : at.pose });
+    }
+    if (kind === 'hoverdive') {
+      const under = under_(p, 0.62, 0.74);
+      if (under >= 1) return null;
+      const high = p < 0.25 ? ease(p / 0.25) : p < 0.5 ? 1 : p < 0.62 ? 1 - ((p - 0.5) / 0.12) ** 2 : 0;
+      const pose = p < 0.25 ? flap : p < 0.5 ? (Math.floor(t * 10) % 2 ? 'up' : 'down') : p < 0.62 ? 'level' : p < 0.85 ? flap : at.pose;
+      return Object.assign(at, { y: at.y + 30 * high + (p >= 0.74 && p < 0.85 ? 3 * Math.sin((p - 0.74) / 0.11 * Math.PI) : 0), pose, flying: p < 0.85 && !under, yaw: p < 0.62 ? -v.away * Math.PI / 2 : at.yaw }, under ? { sink: under } : {});
+    }
+    if (kind === 'under') {                                                                                    // gone a few seconds; up a little way along, and back
+      const under = under_(p, 0.1, 0.65);
+      if (under >= 1) return null;
+      const off = p < 0.4 ? 0 : p < 0.75 ? 1 : 1 - (p - 0.75) / 0.25;
+      return Object.assign(at, { x: at.x + inward * reach(8) * off }, under ? { sink: under } : {});
+    }
     if (kind === 'wingsup') return Object.assign(at, { pose: p > 0.1 && p < 0.85 ? 'wingsup' : at.pose });
     if (kind === 'snatch') return Object.assign(at, { y: at.y * (1 - ease(arc) * 0.96), pose: p < 0.5 ? 'up' : flap });
     if (kind === 'dance') {                                                                                    // a bow, a jump, a bow, a jump
@@ -317,7 +347,8 @@
     if (!moving && last.feed && t > last.t + last.took + 0.6) {
       if (bird.dives) {                                    // under it goes, and up again before it moves on
         const next = v.steps[v.steps.indexOf(last) + 1], up = next ? next.t : gone;
-        at.sink = Math.min(1, Math.max(0, Math.min(t - last.t - last.took - 0.6, up - t) / DIVE));
+        const down = Math.max(last.t + last.took + 0.6, h && h.to > last.t ? h.to : 0);           // (after a signature at this stop, it goes under fresh, not halfway)
+        at.sink = Math.min(1, Math.max(0, Math.min(t - down, up - t) / DIVE));
         return at.sink < 1 ? at : null;
       }
       if (bird.shape && bird.shape !== 'kingfisher' && bird.shape !== 'auk') at.pose = 'feed'; }
