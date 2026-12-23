@@ -356,9 +356,12 @@ test('every bird has its notebook picture, drawn by hand in pixels, that fits it
   assert.match(read('hide/game.js'), /HidePixels\.sprite\(b\.id\)/, 'the notebook draws them');
 });
 
-test('a bird found, tapped in the notebook, opens the site\'s fact file for it, by a name the site knows', () => {
-  const game = read('hide/game.js');
+test('a bird found, tapped in the notebook, shows a Fact file button that opens the site\'s fact file for it, by a name the site knows', () => {
+  const game = read('hide/game.js'), css = read('hide/hide.css');
   assert.match(game, /data-bird="' \+ esc\(b\.names\[0\]\)/, 'found birds carry their name');
+  assert.match(game, /data-facts="' \+ esc\(b\.dataset\.bird\)/, 'a tapped bird\'s tag has a Fact file button');
+  assert.doesNotMatch(game, /TAP AGAIN FOR FACT FILE/, 'no second tap on the bird itself');
+  assert.match(css, /-webkit-tap-highlight-color: transparent/, 'no blue flash where a finger taps');
   assert.match(game, /window\.open\('\.\.\/\?bird='/, 'in a tab of its own, so the watch carries on');
   const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path'), ctx = vm.createContext({});
   for (const f of ['LifeList.gs', 'NameFixesAssistant.gs', 'docs/js/dashboard-data.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx);
@@ -379,4 +382,13 @@ test('the birds hard to see for real are scarce or rare, by habitat (4 and 2 in 
   assert.match(game, /HidePixels\.seal\(rarity\(b\), turn\)/, 'each tile has its seal');
   assert.match(game, /esc\(words \+ ', ' \+ rarity\(b\)/, 'and says it, for those who can\'t see the colour');
   assert.doesNotMatch(game + read('hide/day.js'), /rare bird/i, 'the vagrant is called the vagrant, so "rare" means one thing');
+});
+
+test('the poster on the wall shows the birds about today, commons first, then scarce, then rare, and the vagrant last; the notebook no longer pins them', () => {
+  const game = read('hide/game.js');
+  assert.match(read('hide/index.html'), /data-prop="poster"/);
+  assert.match(read('hide/shutter.js'), /name: 'poster'/, 'the hide says where the poster hangs');
+  assert.match(game, /function aboutToday\(\)/);
+  assert.match(game, /day\.birds\.slice\(\)\.sort\(\(a, b\) => rank\(a\) - rank\(b\)\)/, 'in order of rarity');
+  assert.doesNotMatch(game, /pinned' : ''\)|ABOUT TODAY'\] : \[\]/, 'no pins in the notebook');
 });

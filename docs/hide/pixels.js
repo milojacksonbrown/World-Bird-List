@@ -34,10 +34,11 @@
     const q = mix(PAPER, [190, 158, 108], Math.round(cloud(x, y, 9, seed) * 4) / 4 * 0.45 + (edge < 2 ? 0.3 : 0));
     return x === w >> 1 || y === h >> 1 ? times(q, 0.9) : q;
   });
-  /** A paper tag pointing up at its thing, with a line or two of lettering. */
-  function tag(lines, seed) {
-    const w = Math.max(...lines.map(l => l.length)) * 6 + 13, h = lines.length * 8 + 7, up = 7, c = paint(w, h + up, (x, Y) => {
-      const y = Y - up, mid = w >> 1;
+  /** A paper tag pointing up at its thing, with a line or two of lettering. Its tip is in the middle, or `at` that many pixels
+   *  along (for a tag pushed in from an edge, still pointing at its thing). */
+  function tag(lines, seed, at) {
+    const w = Math.max(...lines.map(l => l.length)) * 6 + 13, h = lines.length * 8 + 7, up = 7, mid = at === undefined ? w >> 1 : Math.max(up + 2, Math.min(w - up - 3, Math.round(at))), c = paint(w, h + up, (x, Y) => {
+      const y = Y - up;
       const tip = pointer(x - mid, Y, up, 1);                                                                                   // pointing up at its thing
       if (tip) return tip === 1 ? [120, 88, 56] : PAPER;
       if (y < 0) return null;

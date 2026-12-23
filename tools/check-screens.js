@@ -2378,14 +2378,21 @@ function choose(asked) {
       const g = framed.find(f => /gold/.test(f.label)), w = framed.find(f => /wood/.test(f.label)), heights = every(c => [c.querySelector('.hide-guide').offsetHeight]);
       return { gold: g && g.label, wood: w && w.label, names: g ? g.names : 0, said: document.querySelector('#card .hide-page-left p').textContent, steady: new Set(heights).size === 1, pages: heights.length, cards: document.querySelectorAll('#card .hide-postcard').length, unvisited: document.querySelectorAll('#card .hide-unvisited').length }; }, HIDE_PAGES);
     while (!(await page.locator('#card .hide-tile.gold').count())) await page.click('#card [data-leaf="1"]');
+    const popups = [], asked = []; page.context().on('page', q => popups.push(q)); page.context().on('request', q => asked.push(q.url()));   // (the site tidies ?bird= out of the address once it's read it)
     await page.click('#card .hide-tile.gold');
-    book.tag = await page.evaluate(() => { const t = document.querySelector('#card .hide-tip'); return !t.hidden && !!t.querySelector('canvas'); });
+    await page.waitForTimeout(400);
+    book.tag = await page.evaluate(() => { const t = document.querySelector('#card .hide-tip'); return !t.hidden && !!t.querySelector('canvas') && !!t.querySelector('[data-facts="Grey Heron"]'); });
+    book.oneTap = popups.length;                              // a tap shows the tag, with a Fact file button: it never opens it by itself
     await page.screenshot({ path: path.join(SHOTS, '375-hide-notebook.png') });
     await a11y(page, 'The Hide, its notebook');
+    await page.click('#card [data-facts]');
+    await page.waitForTimeout(800);
+    book.facts = asked.filter(u => /\?bird=/.test(u)).join();
+    await Promise.all(popups.map(q => q.close()));
     await page.click('#card [data-tab=vagrants]');
     book.vagrants = await page.evaluate(() => [...document.querySelectorAll('#card .hide-tile')].map(t => t.getAttribute('aria-label').split(',')[0]));
-    check('The Hide\'s notebook: it opens on today\'s habitat, a bird named first time is framed in gold and named in pixels, a tap tells how often and when it was first seen (and a found bird opens its fact file), every page is the same size, and the Vagrants tab has a bird seen away from home',
-      opened === 'grassland' && book.gold === 'Grey Heron, gold, named first time, seen once, first on 20 Dec 2026, in the wetland, common, opens its fact file' && book.names === 2 && book.steady && book.pages > 1 && book.cards === 3 && book.unvisited === 2 && book.tag && /^2 of \d+ found/.test(book.said) && /^Mallard, wood/.test(book.wood || '') && book.vagrants.join() === 'Mallard', JSON.stringify(Object.assign({ opened }, book)));
+    check('The Hide\'s notebook: it opens on today\'s habitat, a bird named first time is framed in gold and named in pixels, a tap tells how often and when it was first seen, with a Fact file button (the tap alone opens nothing), every page is the same size, and the Vagrants tab has a bird seen away from home',
+      opened === 'grassland' && book.gold === 'Grey Heron, gold, named first time, seen once, first on 20 Dec 2026, in the wetland, common, has a fact file' && book.names === 2 && book.oneTap === 0 && /\?bird=Grey-Heron/.test(book.facts) && book.steady && book.pages > 1 && book.cards === 3 && book.unvisited === 2 && book.tag && /^2 of \d+ found/.test(book.said) && /^Mallard, wood/.test(book.wood || '') && book.vagrants.join() === 'Mallard', JSON.stringify(Object.assign({ opened }, book)));
     await page.click('#card [data-shut]');
     await page.reload();
     await page.waitForSelector('#open');
@@ -2444,7 +2451,7 @@ function choose(asked) {
           await page.screenshot({ path: path.join(SHOTS, '375-hide-naming.png') });
           await page.locator('#card [data-name]:not([data-name="' + bird.name + '"])').first().click();
           wrongSaid = await page.textContent('#card .note');
-          // The notebook: open on today's habitat, its birds as shapes, today's pinned, this one in colour, and no name given away
+          // The notebook: open on today's habitat, its birds as shapes, this one in colour, and no name given away (and no pins: what's about today is on the poster)
           // It's on the shelf inside: a trip, with the close-up kept
           await page.click('#card [data-lookup]');
           await page.waitForSelector('#shelf:not([hidden])', { timeout: 5000 });
@@ -2455,7 +2462,7 @@ function choose(asked) {
             const first = [...g.querySelectorAll('.hide-page-right li')], all = every(c => [...c.querySelectorAll('.hide-page-right li')].map(li => ({ k: li.className + ' ' + (li.firstElementChild ? li.firstElementChild.className : ''), q: li.textContent, img: !!li.querySelector('img') })));
             return { pool: HideBirds.filter(b => (b.habitats || []).includes('wetland')).length, page: first.length, firstNow: first[0].classList.contains('now'), shapes: all.filter(e => /unknown/.test(e.k)).length, pins: all.filter(e => /pinned/.test(e.k)).length, blank: all.filter(e => /hide-blank/.test(e.k)).length, mystery: all.filter(e => /hide-mystery/.test(e.k) && e.q === '?' && !e.img).length,
               tabs: g.querySelectorAll('.hide-tab').length, open: g.querySelector('[aria-selected="true"]').dataset.tab, now: g.querySelectorAll('.now img').length, reading: d.classList.contains('reading'), shot: !!g.querySelector('.hide-close'), cards: g.querySelectorAll('.hide-postcard').length, text: g.innerHTML.replace(/src="[^"]*"/g, ''), wide: d.scrollWidth <= d.clientWidth }; }, HIDE_PAGES);
-          book.ok = swung && book.reading && book.mystery === 1 && book.shot && book.cards === 0 && book.page === 9 && book.firstNow && book.shapes === book.pool - 1 && book.pins === 14 && book.tabs === 6 && book.open === 'wetland' && book.now === 1 && book.wide && !book.text.includes(bird.name);
+          book.ok = swung && book.reading && book.mystery === 0 && book.shot && book.cards === 0 && book.page === 9 && book.firstNow && book.shapes === book.pool - 1 && book.pins === 0 && book.tabs === 6 && book.open === 'wetland' && book.now === 1 && book.wide && !book.text.includes(bird.name);
           await a11y(page, 'The Hide, the notebook');
           await page.screenshot({ path: path.join(SHOTS, '375-hide-book.png') });
           await page.click('#card [data-shut]');
@@ -2483,8 +2490,16 @@ function choose(asked) {
     await page.waitForFunction(() => !document.querySelector('.hide-cover'), null, { timeout: 5000 });
     const plain = await page.evaluate(async HIDE_PAGES => { const c = document.querySelector('#card'), every = eval(HIDE_PAGES), pins = every(k => [...k.querySelectorAll('.hide-tile.pinned')]).length, today = (await Promise.all(every(k => [...k.querySelectorAll('.hide-tile.today img:not(.hide-seal)')]).map(i => i.decode().then(() => i.naturalWidth > 0, () => false)))).filter(Boolean).length;   // (each picture, once it's ready)
       const cards = [...c.querySelectorAll('.hide-postcard img')];
-      return { ok: c.classList.contains('reading') && !c.querySelector('.now') && pins === 13 && !!c.querySelector('.hide-letters canvas') && cards.length === 1 && c.querySelectorAll('.hide-postcard.today').length === 1 && c.querySelectorAll('.hide-unvisited').length === 2, today, pins, cards: cards.map(i => i.naturalWidth) }; }, HIDE_PAGES);
+      return { ok: c.classList.contains('reading') && !c.querySelector('.now') && pins === 0 && !!c.querySelector('.hide-letters canvas') && cards.length === 1 && c.querySelectorAll('.hide-postcard.today').length === 1 && c.querySelectorAll('.hide-unvisited').length === 2, today, pins, cards: cards.map(i => i.naturalWidth) }; }, HIDE_PAGES);
     await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('#card').open, null, { timeout: 5000 });
+    // The poster: today's fifteen, commons first, then scarce, then rare, and the vagrant last; the two named in colour
+    await page.click('[data-prop=poster]');
+    await page.waitForSelector('#card[open] .hide-today', { timeout: 5000 });
+    const poster = await page.evaluate(() => { const frames = [...document.querySelectorAll('#card .hide-today > .hide-frame')], rank = { common: 0, scarce: 1, rare: 2 };
+      const kinds = frames.slice(0, -1).map(f => f.querySelector('img:not(.hide-seal)').alt.split(', ').pop());
+      return { n: frames.length, inOrder: kinds.every((k, i) => !i || rank[k] >= rank[kinds[i - 1]]), seals: document.querySelectorAll('#card .hide-today img.hide-seal').length, found: frames.filter(f => !f.classList.contains('missed')).length, last: frames[frames.length - 1].getAttribute('aria-label') }; });
+    await page.click('#card [data-ok]');
     await page.waitForFunction(() => !document.querySelector('#card').open, null, { timeout: 5000 });
     // Back in for a cup of tea: Caffeinated for 20 seconds, once, with no more time; and the sandwich waits till it wears off
     const before = (await now()).left;
@@ -2538,10 +2553,11 @@ function choose(asked) {
     check('The Hide: the shutter is down until you open it', shut);
     check('The Hide: a thing on the shelf shows its tag only when pointed at', tags);
     check('The Hide: the notebook opens on its own too, with a postcard of only where you\'ve watched (today, pinned in red) and outlines for the other two, and Escape shuts it', plain.ok && plain.cards.every(w => w === 120), JSON.stringify(plain));
+    check('The Hide: the poster shows today\'s fifteen, commons first, then scarce, then rare, each with its seal, the two named in colour, and the vagrant last as a question mark', poster.n === 16 && poster.inOrder && poster.seals === 15 && poster.found === 2 && /vagrant, not found/.test(poster.last || ''), JSON.stringify(poster));
     check('The Hide: the tea makes you Caffeinated for 20 seconds, once, with no more time, and the sandwich waits till it wears off', tea.more <= 0 && tea.on >= 19 && tea.on <= 20 && tea.gone && tea.waits && /still Caffeinated/.test(tea.said), JSON.stringify(tea));
     check('The Hide: the close-up on the card is scene from edge to edge', filled);
     check('The Hide: Zoom in turns into Zoom out, which puts the binoculars down', /^\s*Zoom in\s*false$/.test(out), out);
-    check('The Hide: the notebook, back inside, swings open on today\'s habitat: its birds as shapes, today\'s pinned, the one spotted in colour without its name and first, nine to a page, the vagrant as a question mark, and a tab for each place', book.ok, JSON.stringify(Object.assign({}, book, { text: undefined })).slice(0, 300));
+    check('The Hide: the notebook, back inside, swings open on today\'s habitat: its birds as shapes, none pinned (that is the poster\'s job), the one spotted in colour without its name and first, nine to a page, and a tab for each place', book.ok, JSON.stringify(Object.assign({}, book, { text: undefined })).slice(0, 300));
     check('The Hide: each bird named shows in the notebook in colour', plain.today === 2, JSON.stringify(plain));
     check('The Hide: nothing scrolls sideways, and no errors', page.errors.length === 0 && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), page.errors.slice(0, 2).join(' | '));
     await page.context().close();

@@ -122,7 +122,9 @@
 .hide-row .hide-frame { min-width: 0; max-width: none; background-color: rgba(255, 248, 228, 0.45); }
 .hide-row img { width: 80%; height: auto; }
 .hide-row .missed { background-color: transparent; }
-.hide-row .missed img { filter: brightness(0) sepia(1); opacity: 0.45; }   /* (a bird not found: its shape only) */
+.hide-row .missed img { filter: brightness(0) sepia(1); opacity: 0.45; }
+.hide-row .missed img.hide-seal { filter: drop-shadow(1px 1px 0 rgba(60, 40, 20, 0.35)); opacity: 1; }   /* (a seal stays in colour) */
+.hide-today .hide-frame { position: relative; }   /* (a bird not found: its shape only) */
 .hide-row .hide-unknown-vagrant canvas { display: block; image-rendering: pixelated; }
 /* A medal's frame beside its words: on a bird just named, and in How to play */
 .hide-card .hide-frame[data-medal] { background-size: 100% 100%; image-rendering: pixelated; }
@@ -159,12 +161,11 @@
 .hide-frame { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; max-width: 88px; aspect-ratio: 1; background-size: 100% 100%; image-rendering: pixelated; }   /* (its frame is drawn, by book.js) */
 .hide-guide .hide-frame img, .hide-row .hide-frame img { width: 78%; height: 78%; object-fit: contain; image-rendering: pixelated; }   /* (the notebook's birds are drawn in pixels: kept sharp) */
 .hide-tile.unknown img { filter: brightness(0) sepia(1); opacity: 0.55; }
-.hide-guide .hide-frame img.hide-seal { position: absolute; right: -6%; bottom: -7%; width: 34%; height: auto; pointer-events: none; filter: drop-shadow(1px 1px 0 rgba(60, 40, 20, 0.35)); }   /* (pressed over the frame's corner) */
+.hide-guide .hide-frame img.hide-seal, .hide-row .hide-frame img.hide-seal { position: absolute; right: -6%; bottom: -7%; width: 34%; height: auto; pointer-events: none; filter: drop-shadow(1px 1px 0 rgba(60, 40, 20, 0.35)); }   /* (pressed over the frame's corner) */
 .hide-tile.unknown img.hide-seal { filter: drop-shadow(1px 1px 0 rgba(60, 40, 20, 0.35)); opacity: 1; }
 .hide-tile.gold { --frame: #d6a21e; } .hide-tile.silver { --frame: #a9afb6; } .hide-tile.bronze { --frame: #b06a35; } .hide-tile.wood { --frame: #7a5230; }
 .hide-tile[class*=" gold"] .hide-frame, .hide-tile[class*=" silver"] .hide-frame, .hide-tile[class*=" bronze"] .hide-frame, .hide-tile[class*=" wood"] .hide-frame { background-color: rgba(255, 248, 228, 0.5); }
 .hide-tile.wood .hide-frame { background-color: rgba(176, 128, 82, 0.16); }
-.hide-tile.pinned .hide-frame::after { content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; background: #b24030; box-shadow: 1px 1px 0 #6e221a, -1px -1px 0 #ec9680; }
 .hide-name { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; width: 100%; height: 30px; overflow: hidden; }
 .hide-name canvas { display: block; height: auto; image-rendering: pixelated; }
 .hide-guide li.hide-mystery .hide-frame { font: 600 var(--text-h2) / 1 var(--serif); color: var(--ink); }
@@ -191,6 +192,9 @@
 .hide-page-right { position: relative; }
 .hide-tip { position: absolute; z-index: 1; pointer-events: none; filter: drop-shadow(0 3px 0 rgba(30, 18, 8, 0.3)); }
 .hide-tip canvas { display: block; image-rendering: pixelated; }
+.hide-tip .hide-facts { display: flex; margin: 4px auto 0; min-height: 44px; pointer-events: auto; }   /* (the tag itself lets clicks through; its button doesn't) */
+/* No blue flash where a finger taps: the hide draws its own pressed and picked looks */
+.hide-card, .hide-view { -webkit-tap-highlight-color: transparent; }
 /* On a computer the tabs stick out of the book's right-hand edge instead */
 @media (min-width: 800px) {
   .hide-guide { margin: 0 40px 0 0; }
