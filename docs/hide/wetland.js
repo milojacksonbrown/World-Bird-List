@@ -30,7 +30,8 @@
     const PLANTS = [];
     for (const from of [plants, FAR]) for (const kind of Object.keys(from)) from[kind].forEach(([x, z, size]) => PLANTS.push({ kind, x, z, size }));
     const [tx, tz, big] = plants.snag[0], tree = M.PERCHES.map(([dx, h], k) => ['tree-' + (k + 1), 'tree', tx + dx * big, tz - 3, 0, null, h * big]);       // the ends of its limbs
-    const SPOTS = spots.concat(SKIES, tree).map(([id, kind, x, z, reach, behind, y]) => {
+    const pads = (plants.lilies || []).map(([x, z, size], k) => ['pads-' + (k + 1), 'pads', x, z - 4, Math.round(14 * size)]);                   // a patch of lilies, to walk across (a jacana's)
+    const SPOTS = spots.concat(SKIES, tree, pads).map(([id, kind, x, z, reach, behind, y]) => {
       const s = { id, kind, x, z, reach, y: y || 0 };
       // Behind means along your line of sight from the hide, not straight back on the map: a little further off, in the same direction
       if (behind) { s.behind = behind; s.coverZ = behind[1] + 20; s.cover = behind[0] * s.coverZ / behind[1]; }
@@ -51,6 +52,7 @@
       grass: [[-90, 128, 1], [28, 124, 1.1], [126, 130, 1], [-210, 140, 1.2], [-300, 446, 1.3], [40, 338, 1.2], [440, 560, 1.4], [270, 356, 1.2], [-150, 690, 1.6]],
       tree: [[470, 568, 1.5], [-640, 620, 1.6]], rock: [[-290, 400, 1.1], [16, 316, 1], [345, 545, 1.2], [236, 232, 1]],
       post: [[-92, 236, 1], [-70, 240, 0.8], [196, 268, 1.05], [-335, 373, 1.2], [330, 400, 1.2]], branch: [[-190, 290, 1.1], [390, 440, 1.3]],
+      lilies: [[-60, 400, 1.2], [200, 430, 1.3]],
     },
     spots: [
       ['open-left', 'water', -160, 500, 90, [-245, 420]], ['open-mid', 'water', 60, 440, 80, [150, 330]], ['near-left', 'water', -40, 250, 60, [-128, 150]], ['near-right', 'water', 140, 240, 60, [176, 160]],

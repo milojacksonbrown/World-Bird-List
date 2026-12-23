@@ -27,6 +27,9 @@
     snatch: { lasts: 4, at: ['air'] },                                    // a fish eagle or kite: swoops to the water and snatches
     dance: { lasts: 4, at: ['mud', 'bank', 'floor', 'shallow'] },        // a crane: bows and jumps
     sally: { lasts: 3, at: ['stem', 'post', 'tree'] },                    // a bee-eater: out after an insect and back to its perch
+    trot: { lasts: 4, at: ['pads', 'mud'] },                              // a jacana or gallinule: a quick trot across the lilies, tail flicking
+    flash: { lasts: 3.5, at: ['stem', 'tree', 'post'] },                  // a red-winged blackbird: puffed up, its red shoulders spread
+    run: { lasts: 4, at: ['mud', 'bank'] },                               // a lapwing: a dash, a stop, a peck, and back
   };
   const QUIET = 8, OFTEN = 0.6;                            // seconds of nobody's signature either side of one; the share of visits that have one
 
@@ -167,7 +170,8 @@
   const under_ = (p, a, b) => Math.max(0, Math.min(1, (p - a) / 0.08, (b - p) / 0.08));
   /** A bird at its signature, `p` of the way through it (null while it's out of sight: under the water, or down in the reeds). */
   function doing(kind, at, p, t, v, flap) {
-    const s = at.spot, arc = Math.sin(p * Math.PI);
+    const s = at.spot, arc = Math.sin(p * Math.PI), inward = Math.sign(s.x - at.x) || v.away;      // (a dash goes towards the middle of its spot, not off the edge)
+    const reach = d => Math.min(d, Math.max(4, s.reach));
     if (kind === 'upend') return Object.assign(at, { pose: p > 0.12 && p < 0.88 ? 'upend' : 'feed' });
     if (kind === 'strike') return Object.assign(at, { pose: p < 0.7 ? 'feed' : p < 0.84 ? 'stab' : 'stand' });
     if (kind === 'sky') return Object.assign(at, { pose: 'sky', yaw: at.yaw * 0.4 });                             // (turned a little more to you)
@@ -188,6 +192,15 @@
     if (kind === 'dance') {                                                                                    // a bow, a jump, a bow, a jump
       const hop = Math.max(0, Math.sin(p * Math.PI * 4));
       return Object.assign(at, hop > 0.1 ? { y: at.y + hop * 6, pose: 'stand', flying: true } : { pose: 'feed' });
+    }
+    if (kind === 'trot') {                                                                                     // quick steps out and back, the tail bobbing as it goes
+      const out = Math.sin(p * Math.PI);
+      return Object.assign(at, { x: at.x + inward * reach(16) * out, pose: Math.floor(t * 5) % 2 ? 'stand' : 'feed', yaw: -(p < 0.5 ? inward : -inward) * Math.PI / 2 });
+    }
+    if (kind === 'flash') return Object.assign(at, { pose: p > 0.1 && p < 0.9 ? 'flash' : at.pose, yaw: at.yaw * 0.5 });   // (turned a little more to you, to show it off)
+    if (kind === 'run') {                                                                                      // a dash, a stop, a peck, and back
+      const out = p < 0.2 ? ease(p / 0.2) : p < 0.75 ? 1 : 1 - ease((p - 0.75) / 0.25), moving = p < 0.2 || p > 0.75;
+      return Object.assign(at, { x: at.x + inward * reach(14) * out, pose: p > 0.45 && p < 0.62 ? 'feed' : 'stand', yaw: moving ? -(p < 0.5 ? inward : -inward) * Math.PI / 2 : at.yaw });
     }
     if (kind === 'sally') {                                                                                    // out, snap, and back to the same perch
       if (arc < 0.08) return at;

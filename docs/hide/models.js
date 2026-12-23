@@ -38,7 +38,7 @@
   }
 
   // ---------- The body shapes, each recoloured for its birds. `feed`: head down, looking for food (or, for a few, the name of a
-  // signature pose: a duck's 'upend', a heron's 'stab' and 'sky'; day.js HABITS) ----------
+  // signature pose: a duck's 'upend', a heron's 'stab' and 'sky', a songbird's 'flash'; day.js HABITS) ----------
   const SHAPES = {
     /** Low on the water, with a round head and a flat bill. Feeding, it dips its head; up-ending, it's all tail. */
     duck(c, feed) {
@@ -109,7 +109,7 @@
     },
     /** Small and round, on thin legs, its tail as long as `tail`: with a moustache, a crest or a long bill if it has one. */
     songbird(c, feed) {
-      const T = c.tail, v = P.createVolume(11, T + 26, 22), y0 = T + 5, dip = feed ? 3 : 0;
+      const T = c.tail, v = P.createVolume(11, T + 26, 22), y0 = T + 5, dip = feed === true ? 3 : 0;
       v.fillBox(4, y0, 0, 4, y0, 3, c.legs).fillBox(6, y0, 0, 6, y0, 3, c.legs);
       egg(v, 5, y0, 7, 3.6, 5.2, 3.9, (x, y, z) => (z > 7 && Math.abs(x - 5) > 1 && c.wing && y < y0 + 2 ? c.wing(x, y - y0, z) : z > 7.5 ? tint(c.back, x, y, z) : tint(c.belly, x, y, z)));
       for (let k = 0; k < T; k++) { const back = c.cocked ? 4 + (k >> 2) : 4 + k, up = c.cocked ? 8 + k : 6 - (k >> 3); v.fillBox(4, y0 - back, up, 6, y0 - back, up + 1, c.tailColour(k)); }       // (`cocked`: held straight up)
@@ -118,6 +118,10 @@
       if (c.moustache) v.fillBox(2, y0 + 6, 8 - dip, 2, y0 + 7, 12 - dip, c.moustache).fillBox(8, y0 + 6, 8 - dip, 8, y0 + 7, 12 - dip, c.moustache);
       if (c.crest) for (let k = 0; k < 6; k++) v.fillBox(5, y0 + 5 - k, 14 - dip, 5, y0 + 5 - k, 19 - dip - (k >> 1), c.crest).set(5, y0 + 5 - k, 19 - dip - (k >> 1), c.plainCrest ? c.crest : EYE);
       if (c.mask) v.fillBox(2, y0 + 5, 12 - dip, 2, y0 + 7, 12 - dip, EYE).fillBox(8, y0 + 5, 12 - dip, 8, y0 + 7, 12 - dip, EYE);
+      if (feed === 'flash') for (const x of [0, 1, 9, 10]) for (let y = -3; y <= 3; y++) for (let z = 8; z <= 13; z++) {   // the wings lifted out from its sides, the shoulders puffed up
+        if (Math.abs(y) + Math.abs(z - 10.5) > 4.5) continue;
+        v.set(x, y0 + y, z, c.wing ? c.wing(x, z >= 10 ? 0 : z === 9 ? -2 : -3, z) : tint(c.back, x, y, z));
+      }
       return v.set(2, y0 + 6, 13 - dip, EYE).set(8, y0 + 6, 13 - dip, EYE);
     },
     /** A bird of prey on a perch: upright, broad-shouldered, hook-billed, its tail hanging behind. */
@@ -264,7 +268,7 @@
 
   // ---------- The birds ----------
   /** The poses only some birds' signatures need (day.js HABITS), by signature. */
-  const SIGNS = { upend: 'upend', stab: 'strike', sky: 'sky' }, signPoses = b => Object.keys(SIGNS).filter(k => SIGNS[k] === b.habit);
+  const SIGNS = { upend: 'upend', stab: 'strike', sky: 'sky', flash: 'flash' }, signPoses = b => Object.keys(SIGNS).filter(k => SIGNS[k] === b.habit);
   /** A bird's model: 'stand', 'feed', on a 'perch' in a tree, or flying with its wings 'up', 'level' or 'down'. */
   const birdVolume = (b, pose) => (pose === 'perch' ? SHAPES[b.perchShape || b.shape](b.perched || b.colours, false) : pose === 'stand' || pose === 'feed' || SIGNS[pose] ? SHAPES[b.shape](b.colours, pose === 'stand' ? false : pose === 'feed' || pose) : flying(b, { up: 1, level: 0.15, down: -0.7 }[pose])).build({ normals: true, name: b.id + pose });
 

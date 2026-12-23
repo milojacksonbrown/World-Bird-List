@@ -422,6 +422,19 @@ test('wetland birds have signatures, done now and then and never two at once: a 
   assert.ok(counts[0] >= 6 && counts[counts.length - 1] <= 24 && counts[counts.length >> 1] >= 10 && counts[counts.length >> 1] <= 20, 'a sensible number a watch: ' + counts.join());
 });
 
+test('a jacana or lapwing dashing about stays on its lily patch or mud: never more than its spot reaches from the middle', () => {
+  const wetland = HABITATS[0];
+  let seen = 0;
+  for (const d of DAYS) {
+    const day = plan(d, wetland);
+    for (const b of day.birds.concat(day.vagrant).filter(b => b.habit === 'trot' || b.habit === 'run')) for (const v of day.visits[b.id] || []) if (v.habit) {
+      seen++;
+      for (let t = v.habit.from; t < v.habit.to; t += 0.1) { const at = whereIs(day, b, t); assert.ok(Math.abs(at.x - v.spot.x) <= v.spot.reach + 4.01, b.id + ' ' + d + ' stays on its spot'); }
+    }
+  }
+  assert.ok(seen > 10, 'they dash about now and then: ' + seen);
+});
+
 test('a heron at its signature stands still: frozen, leaning, then a stab', () => {
   const wetland = HABITATS[0];
   for (const d of DAYS) {
