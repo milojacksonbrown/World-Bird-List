@@ -192,7 +192,7 @@
         let jobs = null, size = 0;
         return ms => {
           if (size !== F) { size = F; jobs = plants.flatMap(p => [() => plantPicture(p, false), () => plantPicture(p, true)])
-            .concat(birds.flatMap(b => (b.shape ? ['stand', 'feed'] : []).concat(b.perches ? 'perch' : [], 'up', 'level', 'down').map(pose => () => volume(b.id + pose, () => M.birdVolume(b, pose))))); }
+            .concat(birds.flatMap(b => (b.shape ? ['stand', 'feed'].concat(M.signPoses(b)) : []).concat(b.perches ? 'perch' : [], 'up', 'level', 'down').map(pose => () => volume(b.id + pose, () => M.birdVolume(b, pose))))); }
           const stop = performance.now() + ms;
           while (jobs.length && performance.now() < stop) jobs.pop()();
           return !jobs.length;

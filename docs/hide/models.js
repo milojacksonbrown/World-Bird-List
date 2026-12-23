@@ -17,14 +17,37 @@
   /** A colour that may be one colour, or a pattern: a function giving one. */
   const tint = (q, ...at) => (typeof q === 'function' ? q(...at) : q);
 
-  // ---------- The body shapes, each recoloured for its birds. `feed`: head down, looking for food ----------
+  /** A heron's signatures: its neck shot out and down, stabbing the water ('stab'), or stretched up, bill to the sky ('sky'). */
+  function heronPose(c, how) {
+    const L = c.leg || 8, long = c.long || 8, sky = how === 'sky', top = L + 8 + c.neck, v = P.createVolume(11, 40, L + c.neck + (sky ? 24 : 18));
+    v.fillBox(3, 9, 0, 3, 9, L, c.legs).fillBox(7, 11, 0, 7, 11, L, c.legs);
+    if (c.knees) v.fillBox(3, 9, L >> 1, 3, 9, (L >> 1) + 1, c.knees).fillBox(7, 11, L >> 1, 7, 11, (L >> 1) + 1, c.knees);
+    egg(v, 5, 9, L + 3, 4, 9, 4.6, (x, y, z) => tint(c.back, x, y, z - L));
+    egg(v, 5, 15, L + 4, 2.6, 3.4, 4, c.chest || c.front);
+    if (sky) {                                                            // upright and thin, the bill straight up: a reed among reeds
+      for (let z = L + 5; z <= top; z++) egg(v, 5, 16, z, c.thick, c.thick, 1, c.front);
+      egg(v, 5, 16.5, top + 1.5, 2.1, 2.4, 2.4, (x, y, z) => tint(c.head, x, y + 2, z - top));
+      for (let k = 0; k < long; k++) { const q = tint(c.bill, k); v.set(5, 17, top + 4 + k, q); if (k < long / 2) v.set(5, 16, top + 4 + k, q); }
+      return v.set(3, 17, top + 2, EYE).set(7, 17, top + 2, EYE);
+    }
+    const hy = 29, hz = 3;                                                // the head down at the water, well out in front
+    for (let k = 0; k <= 12; k++) egg(v, 5, 17 + (hy - 2 - 17) * k / 12, L + 5 + (hz + 1 - L - 5) * k / 12, c.thick, c.thick, 1, c.front);
+    egg(v, 5, hy, hz + 1, 2, 2.6, 2, (x, y, z) => tint(c.head, x, y - hy + 18.5, z - hz));
+    for (let k = 0; k < long; k++) { const q = tint(c.bill, k); v.set(5, Math.min(39, hy + 2 + (k >> 1)), Math.max(0, hz - (k >> 1)), q); }
+    return v.set(3, hy + 1, hz + 2, EYE).set(7, hy + 1, hz + 2, EYE);
+  }
+
+  // ---------- The body shapes, each recoloured for its birds. `feed`: head down, looking for food (or, for a few, the name of a
+  // signature pose: a duck's 'upend', a heron's 'stab' and 'sky'; day.js HABITS) ----------
   const SHAPES = {
-    /** Low on the water, with a round head and a flat bill. Feeding, it tips up. */
+    /** Low on the water, with a round head and a flat bill. Feeding, it dips its head; up-ending, it's all tail. */
     duck(c, feed) {
       const v = P.createVolume(13, 25, 17);
-      if (feed) { egg(v, 6, 10, 4, 5, 6, 7, (x, y, z) => (z > 8 ? c.tail : tint(c.flank, x, y, z))); return v.fillBox(5, 7, 10, 7, 9, 14, c.tail); }
+      if (feed === 'upend') { egg(v, 6, 10, 4, 5, 6, 7, (x, y, z) => (z > 8 ? c.tail : tint(c.flank, x, y, z))); return v.fillBox(5, 7, 10, 7, 9, 14, c.tail); }
       egg(v, 6, 10, 3.5, 5.2, 9.5, 4.6, (x, y, z) => (y > 14 ? c.breast : y < 3 ? c.tail : z > 5.5 ? tint(c.back, x, y, z) : tint(c.flank, x, y, z)));
-      v.fillBox(5, 0, 5, 7, 2, 7, c.tail).fillBox(5, 16, 6, 7, 18, 8, c.collar);
+      v.fillBox(5, 0, 5, 7, 2, 7, c.tail);
+      if (feed) { egg(v, 6, 19.5, 3.4, 2.8, 3.2, 3, c.head); return v.fillBox(5, 22, 1, 7, 24, 1, c.bill).set(3, 20, 4, EYE).set(9, 20, 4, EYE); }   // (head down, bill in the water)
+      v.fillBox(5, 16, 6, 7, 18, 8, c.collar);
       if (c.crest) v.fillBox(5, 13, 8, 7, 15, 12, c.crest);
       egg(v, 6, 18, 10.5, 2.8, 3.2, 3.2, c.head);
       return v.fillBox(5, 21, 9, 7, 24, 9, c.bill).set(3, 19, 11, EYE).set(9, 19, 11, EYE);
@@ -54,6 +77,7 @@
     /** Tall: long legs, a long neck and a dagger of a bill. Feeding, it draws its neck in and leans out. A stork, flamingo or
      *  crane has longer legs (`leg`), a bill that's bent (`bend`, its height at each step) or spoon-ended, or a crown. */
     heron(c, feed) {
+      if (feed === 'stab' || feed === 'sky') return heronPose(c, feed);
       const L = c.leg || 8, neck = feed ? Math.max(5, c.neck >> 1) : c.neck, top = L + 8 + neck, out = feed ? 5 : 0, v = P.createVolume(11, 40, L + c.neck + 18);
       v.fillBox(3, 9, 0, 3, 9, L, c.legs).fillBox(7, 11, 0, 7, 11, L, c.legs);
       if (c.knees) v.fillBox(3, 9, L >> 1, 3, 9, (L >> 1) + 1, c.knees).fillBox(7, 11, L >> 1, 7, 11, (L >> 1) + 1, c.knees);
@@ -239,8 +263,10 @@
   }
 
   // ---------- The birds ----------
+  /** The poses only some birds' signatures need (day.js HABITS), by signature. */
+  const SIGNS = { upend: 'upend', stab: 'strike', sky: 'sky' }, signPoses = b => Object.keys(SIGNS).filter(k => SIGNS[k] === b.habit);
   /** A bird's model: 'stand', 'feed', on a 'perch' in a tree, or flying with its wings 'up', 'level' or 'down'. */
-  const birdVolume = (b, pose) => (pose === 'perch' ? SHAPES[b.perchShape || b.shape](b.perched || b.colours, false) : pose === 'stand' || pose === 'feed' ? SHAPES[b.shape](b.colours, pose === 'feed') : flying(b, { up: 1, level: 0.15, down: -0.7 }[pose])).build({ normals: true, name: b.id + pose });
+  const birdVolume = (b, pose) => (pose === 'perch' ? SHAPES[b.perchShape || b.shape](b.perched || b.colours, false) : pose === 'stand' || pose === 'feed' || SIGNS[pose] ? SHAPES[b.shape](b.colours, pose === 'stand' ? false : pose === 'feed' || pose) : flying(b, { up: 1, level: 0.15, down: -0.7 }[pose])).build({ normals: true, name: b.id + pose });
 
   // ---------- Plants, and what else birds hide behind ----------
   const LEDGES = [[-44, 24], [-14, 31], [22, 26], [46, 34], [-30, 50], [6, 57], [36, 49], [-12, 79], [22, 72]];     // a cliff's ledges, across from its middle and how high
@@ -529,6 +555,6 @@
   };
   const coverVolume = (kind, seed) => COVER[kind](seed).build({ normals: true, name: kind });
 
-  root.HideModels = { PERCHES, LEDGES, SHAPES, COVER, birdVolume, coverVolume, speck };
+  root.HideModels = { PERCHES, LEDGES, SHAPES, COVER, birdVolume, signPoses, coverVolume, speck };
   if (typeof module === 'object') module.exports = root.HideModels;
 })(typeof window === 'object' ? window : globalThis, typeof Ply2d === 'object' ? Ply2d : require('./lib/ply2d.js'));

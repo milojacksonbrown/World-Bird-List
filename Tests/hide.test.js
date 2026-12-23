@@ -400,3 +400,38 @@ test('the note on the wall opens How to play, its tag wrapping rather than runni
   assert.match(game, /else if \(name === 'note'\) howTo\(\)/);
   assert.match(game, /p\.name === 'note' \? 'HOW TO PLAY'/);
 });
+
+test('wetland birds have signatures, done now and then and never two at once: a quiet spell either side, at most one a visit, about fifteen a watch', () => {
+  const { HABITS } = require('../docs/hide/day.js'), wetland = HABITATS[0], counts = [];
+  for (const b of BIRDS.filter(b => b.habit)) {
+    assert.ok(HABITS[b.habit], b.id + ' has a signature day.js knows');
+    for (const pose of require('../docs/hide/models.js').signPoses(b)) assert.ok(birdVolume(b, pose), b.id + ' can be drawn ' + pose);
+  }
+  for (const d of DAYS) {
+    const day = plan(d, wetland), signs = Object.values(day.visits).flat().filter(v => v.habit).map(v => v.habit).sort((a, b) => a.from - b.from);
+    counts.push(signs.length);
+    signs.forEach((h, k) => { assert.ok(h.from > 8 && h.to < WATCH, d + ' within the watch'); if (k) assert.ok(h.from - signs[k - 1].to >= 8 - 1e-9, d + ' a quiet spell between'); });
+    for (const v of Object.values(day.visits).flat()) {                            // the wandering still joins up, and stays inside the visit
+      v.steps.forEach((s, k) => { if (k) assert.ok(Math.abs(s.x - v.steps[k - 1].nx) < 1e-9 && s.t >= v.steps[k - 1].t + v.steps[k - 1].took - 1e-9, d + ' steps join up'); });
+      const last = v.steps[v.steps.length - 1];
+      assert.ok(last.t + last.took <= v.to + 0.5, d + ' and end in time');                 // (a walk into cover takes at least 0.4 s, so may end a moment late, as before)
+    }
+    for (const b of day.birds.concat(day.vagrant)) for (let t = 0; t < WATCH; t += 0.5) whereIs(day, b, t);
+  }
+  counts.sort((a, b) => a - b);
+  assert.ok(counts[0] >= 6 && counts[counts.length - 1] <= 24 && counts[counts.length >> 1] >= 10 && counts[counts.length >> 1] <= 20, 'a sensible number a watch: ' + counts.join());
+});
+
+test('a heron at its signature stands still: frozen, leaning, then a stab', () => {
+  const wetland = HABITATS[0];
+  for (const d of DAYS) {
+    const day = plan(d, wetland);
+    for (const b of day.birds.filter(b => b.habit === 'strike')) for (const v of day.visits[b.id]) if (v.habit) {
+      const at = [0.1, 0.5, 0.75, 0.95].map(p => whereIs(day, b, v.habit.from + (v.habit.to - v.habit.from) * p));
+      assert.deepEqual(at.map(a => a.pose), ['feed', 'feed', 'stab', 'stand']);
+      assert.ok(at.every(a => Math.abs(a.x - at[0].x) < 1e-9), 'it stays where it is');
+      return;
+    }
+  }
+  assert.fail('no heron struck in sixty days');
+});

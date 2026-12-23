@@ -14,6 +14,21 @@
   // ten, and when they do they come only once or twice, and don't stay long. The rest are common, and come and go all watch.
   const RARITY = { scarce: { chance: 1 / 4, visits: 2, stay: 0.8 }, rare: { chance: 1 / 10, visits: 1, stay: 0.7 } };
   const odds = b => RARITY[b.rarity];
+  // Each bird's signature (birds.js `habit`): what it does now and then, between its ordinary wandering and feeding. How long it
+  // takes, and the kinds of spot it can do it at (`wet`: only over water). To keep the watch calm, only one bird in the place
+  // does its signature at a time, with a QUIET spell either side, each bird at most once a visit, and only on some visits.
+  const HABITS = {
+    upend: { lasts: 4, at: ['water'] },                                   // a dabbling duck: tail up, head under
+    strike: { lasts: 5, at: ['shallow', 'edge', 'mud', 'bank'] },        // a heron: frozen, leaning, then a stab
+    sky: { lasts: 7, at: ['edge', 'stem', 'shallow'] },                   // a bittern: bill to the sky, lost among the reeds
+    sweep: { lasts: 6, at: ['shallow', 'mud'] },                          // a spoonbill, avocet or flamingo: head down, swinging side to side
+    plunge: { lasts: 3.5, at: ['post'], wet: true },                      // a kingfisher: off its post into the water, and back
+    pounce: { lasts: 5, at: ['air'] },                                    // a harrier: drops into the reeds, and up again
+    snatch: { lasts: 4, at: ['air'] },                                    // a fish eagle or kite: swoops to the water and snatches
+    dance: { lasts: 4, at: ['mud', 'bank', 'floor', 'shallow'] },        // a crane: bows and jumps
+    sally: { lasts: 3, at: ['stem', 'post', 'tree'] },                    // a bee-eater: out after an insect and back to its perch
+  };
+  const QUIET = 8, OFTEN = 0.6;                            // seconds of nobody's signature either side of one; the share of visits that have one
 
   /** Random numbers that come out the same for the same words. */
   function dice(words) {
@@ -30,6 +45,7 @@
     v.leave = covered && roll() < 0.5 ? 'cover' : 'fly';
     let x = v.enter === 'cover' ? spot.cover : spot.x + (roll() * 2 - 1) * spot.reach, t = v.enter === 'fly' ? from + FLY : from;
     const pace = spot.kind === 'air' ? 62 : spot.kind === 'water' ? 15 : spot.kind === 'stem' ? 9 : 13, end = v.leave === 'fly' ? to - FLY : to;
+    v.pace = pace;
     const go = (nx, when) => { const took = Math.max(0.4, Math.abs(nx - x) / pace); v.steps.push({ t: when, x, nx, took, feed: spot.kind !== 'air' && roll() < 0.45 }); x = nx; return when + took; };
     while (t < end - 5) {
       const nx = spot.x + (roll() * 2 - 1) * spot.reach;
@@ -103,7 +119,81 @@
       let t = k < 3 ? -8 : k * 5 - 8 + roll() * 6;
       while (t < LONGEST - 6) { const v = add(bird, t); t = v ? v.to + 7 + roll() * 11 : t + 4; }
     });
-    return { date, place, birds, vagrant, visits };
+    const day = { date, place, birds, vagrant, visits };
+    habits(day);
+    return day;
+  }
+
+  /** Signatures for the day, by dice of their own, so the birds, their spots and their times stay as they were: a visit with one
+   *  gets `habit` { kind, from, to }. */
+  function habits(day) {
+    const roll = dice('the hide habits ' + day.place.name + ' ' + day.date), done = [];
+    const all = [day.vagrant].concat(day.birds).flatMap(b => (HABITS[b.habit] ? (day.visits[b.id] || []).map(v => [b, v]) : [])).sort((p, q) => p[1].from - q[1].from);
+    for (const [bird, v] of all) {
+      const h = HABITS[bird.habit];
+      if (roll() > OFTEN || !h.at.includes(v.spot.kind) || h.wet && !(day.place.ground && day.place.ground(v.spot.x, v.spot.z)[1])) continue;
+      const from = room(v, h.lasts, roll, t => t > 8 && t + h.lasts < WATCH && !done.some(d => t < d.to + QUIET && t + h.lasts > d.from - QUIET));
+      if (from === null) continue;
+      v.habit = { kind: bird.habit, from, to: from + h.lasts };
+      done.push(v.habit);
+    }
+  }
+  /** When in a visit a bird could stop for `lasts` seconds, as it gets to one of the places it wanders to (the rest of its wandering
+   *  put back to make room, and the end of it left out if there's no time for it), or null if there's nowhere `ok` says will do. */
+  function room(v, lasts, roll, ok) {
+    const end = v.leave === 'fly' ? v.to - FLY : v.to, cover = v.leave === 'cover' && v.steps.length > 1 ? v.steps[v.steps.length - 1] : null, wander = cover ? v.steps.slice(0, -1) : v.steps;
+    const tries = shuffled(wander.map((s, k) => k), roll);
+    for (const k of tries) {
+      const s = wander[k], at = Math.max(s.t + s.took, v.enter === 'fly' ? v.from + FLY : v.from) + 0.3, next = k + 1 < wander.length ? wander[k + 1].t : cover ? cover.t : end, gap = next - at;
+      if (gap >= lasts + 1.5) { const t = at + roll() * (gap - lasts - 1.5); if (ok(t)) return t; continue; }    // time enough as it is
+      if (!ok(at)) continue;
+      const later = wander.slice(k + 1).map(w => Object.assign({}, w, { t: w.t + lasts + 0.6 - gap }));
+      const fits = () => {
+        const last = later[later.length - 1], done = last ? last.t + last.took : at + lasts + 0.6, x = last ? last.nx : s.nx;
+        if (!cover) return done <= end - 0.5 ? {} : null;
+        const took = Math.max(0.4, Math.abs(cover.nx - x) / v.pace);
+        return end - took >= done ? { t: end - took, x, took } : null;
+      };
+      let walk;
+      while (!(walk = fits()) && later.length) later.pop();
+      if (!walk) continue;
+      v.steps = wander.slice(0, k + 1).concat(later, cover ? [Object.assign({}, cover, walk)] : []);
+      return at;
+    }
+    return null;
+  }
+  /** How far under (the water, or down into the reeds) a bird is that goes down at `a` of the way through and is back up by `b`:
+   *  a fifth of a second each way, as a diver. */
+  const under_ = (p, a, b) => Math.max(0, Math.min(1, (p - a) / 0.08, (b - p) / 0.08));
+  /** A bird at its signature, `p` of the way through it (null while it's out of sight: under the water, or down in the reeds). */
+  function doing(kind, at, p, t, v, flap) {
+    const s = at.spot, arc = Math.sin(p * Math.PI);
+    if (kind === 'upend') return Object.assign(at, { pose: p > 0.12 && p < 0.88 ? 'upend' : 'feed' });
+    if (kind === 'strike') return Object.assign(at, { pose: p < 0.7 ? 'feed' : p < 0.84 ? 'stab' : 'stand' });
+    if (kind === 'sky') return Object.assign(at, { pose: 'sky', yaw: at.yaw * 0.4 });                             // (turned a little more to you)
+    if (kind === 'sweep') return Object.assign(at, { pose: 'feed', yaw: at.yaw + Math.sin(t * 3) * 0.45 });
+    if (kind === 'plunge') {                                                                                   // down it goes, under, and back up to its post
+      const under = under_(p, 0.26, 0.58);                                                                     // (slipping under, as a diver does, not blinking out)
+      if (under >= 1) return null;
+      const down = p <= 0.26 ? ease(p / 0.26) : p < 0.58 ? 1 : p < 0.88 ? 1 - ease((p - 0.58) / 0.3) : 0;
+      return Object.assign(at, { y: s.y * (1 - down), pose: !down ? at.pose : p < 0.58 ? 'level' : flap, flying: down > 0 && !under, yaw: down ? -v.away * Math.PI / 2 : at.yaw }, under ? { sink: under } : {});
+    }
+    if (kind === 'pounce') {                                                                                   // drops into the reeds, a moment there, and up
+      const under = under_(p, 0.28, 0.62);
+      if (under >= 1) return null;
+      const down = p <= 0.28 ? ease(p / 0.28) : p < 0.62 ? 1 : 1 - ease((p - 0.62) / 0.38);
+      return Object.assign(at, { y: at.y * (1 - down), pose: p < 0.62 ? 'up' : flap }, under ? { sink: under } : {});
+    }
+    if (kind === 'snatch') return Object.assign(at, { y: at.y * (1 - ease(arc) * 0.96), pose: p < 0.5 ? 'up' : flap });
+    if (kind === 'dance') {                                                                                    // a bow, a jump, a bow, a jump
+      const hop = Math.max(0, Math.sin(p * Math.PI * 4));
+      return Object.assign(at, hop > 0.1 ? { y: at.y + hop * 6, pose: 'stand', flying: true } : { pose: 'feed' });
+    }
+    if (kind === 'sally') {                                                                                    // out, snap, and back to the same perch
+      if (arc < 0.08) return at;
+      return Object.assign(at, { x: at.x + v.away * 18 * arc, y: at.y + 10 * arc, pose: flap, flying: true, yaw: (p < 0.5 ? -v.away : v.away) * Math.PI / 2 });
+    }
+    return at;
   }
 
   /** How far away a bird is at a point of its spot: further back as it nears its cover, so it goes behind. */
@@ -129,7 +219,8 @@
     if (v.leave === 'fly' && t >= gone) { const end = v.steps[v.steps.length - 1].nx; return Object.assign(air(1 - (t - gone) / FLY, v.away, end), { yaw: -v.away * Math.PI / 2 }); }
     const heading = s.face || (last.nx === last.x ? v.away : Math.sign(last.nx - last.x));
     const at = { x, y: height, z: depth(s, x), yaw: -heading * Math.PI / 2 * (moving ? 1 : 0.8), pose: s.kind === 'tree' || !bird.shape ? 'perch' : 'stand', spot: s, flying: false };     // (a parrot or an owl always perches)
-    if (s.kind === 'air') return Object.assign(at, { y: height + Math.sin(t * 0.7) * 16, pose: Math.floor(t / 2.6) % 3 ? 'up' : flap, flying: true });
+    const h = v.habit, signing = h && t >= h.from && t < h.to;
+    if (s.kind === 'air') { Object.assign(at, { y: height + Math.sin(t * 0.7) * 16, pose: Math.floor(t / 2.6) % 3 ? 'up' : flap, flying: true }); return signing ? doing(h.kind, at, (t - h.from) / (h.to - h.from), t, v, flap) : at; }
     if (s.kind === 'trunk') {                              // hopping up the trunk and back down, stopping to peck
       const from = v.from + FLY, p = Math.min(1, Math.max(0, (t - from) / Math.max(1, gone - from)));
       return Object.assign(at, { yaw: -heading * Math.PI / 2, y: height + Math.round(Math.min(p, 1 - p) * 12) * 2, pose: t % 4.5 > 3 && Math.floor(t * 6) % 2 ? 'feed' : 'stand' });
@@ -140,6 +231,7 @@
       if (Math.max(out, back) > 0) at.sink = Math.min(1, Math.max(out, back));
       if (s.hole && bird.size >= 0.9) at.sink = Math.max(at.sink || 0, HOLE);   // (a big bird looks out of its hole, head and shoulders; a small one sits at the way in)
     }
+    if (signing) return doing(h.kind, at, (t - h.from) / (h.to - h.from), t, v, flap);
     if (!moving && last.feed && t > last.t + last.took + 0.6) {
       if (bird.dives) {                                    // under it goes, and up again before it moves on
         const next = v.steps[v.steps.indexOf(last) + 1], up = next ? next.t : gone;
@@ -162,6 +254,6 @@
     return 'That\'s all fifteen. ' + (state === 'here' ? 'The vagrant is out there now. Look for it' : 'The vagrant is still to come. Stay for it') + ', or finish.';
   }
 
-  root.HideDay = { habitatOn, sceneOn, straysOf, settles, vagrantAt, offer, WATCH, LONGEST, POWERS, DAILY, RARITY, plan, whereIs, dice };
+  root.HideDay = { habitatOn, sceneOn, straysOf, settles, vagrantAt, offer, WATCH, LONGEST, POWERS, DAILY, RARITY, HABITS, plan, whereIs, dice };
   if (typeof module === 'object') module.exports = root.HideDay;
 })(typeof window === 'object' ? window : globalThis, typeof HideBirds === 'object' ? HideBirds : require('./birds.js'));
