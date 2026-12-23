@@ -277,9 +277,15 @@
 
   // ---------- The birds ----------
   /** The poses only some birds' signatures need (day.js HABITS), by signature. */
-  const SIGNS = { upend: ['upend'], stab: ['strike'], sky: ['sky'], flash: ['flash'], display: ['puff'], wings: ['leap', 'whirr'], wingsup: ['wingsup'] }, signPoses = b => Object.keys(SIGNS).filter(k => SIGNS[k].includes(b.habit));
+  const SIGNS = { upend: ['upend'], stab: ['strike'], sky: ['sky'], flash: ['flash'], display: ['puff'], wings: ['leap', 'whirr'], wingsup: ['wingsup'], hang: ['hang', 'headdown'] }, signPoses = b => Object.keys(SIGNS).filter(k => SIGNS[k].includes(b.habit));
   /** A bird's model: 'stand', 'feed', on a 'perch' in a tree, or flying with its wings 'up', 'level' or 'down'. */
-  const birdVolume = (b, pose) => (pose === 'perch' ? SHAPES[b.perchShape || b.shape](b.perched || b.colours, false) : pose === 'stand' || pose === 'feed' || SIGNS[pose] ? SHAPES[b.shape](b.colours, pose === 'stand' ? false : pose === 'feed' || pose) : flying(b, { up: 1, level: 0.15, down: -0.7 }[pose])).build({ normals: true, name: b.id + pose });
+  /** A model turned upside down (hanging under a twig, or coming down a trunk head first). */
+  function upsideDown(v) {
+    const u = P.createVolume(v.w, v.l, v.h);
+    for (let z = 0; z < v.h; z++) for (let y = 0; y < v.l; y++) for (let x = 0; x < v.w; x++) { const q = v.get(x, y, z); if (q) u.set(x, y, v.h - 1 - z, q.color); }
+    return u;
+  }
+  const birdVolume = (b, pose) => (pose === 'hang' ? upsideDown(SHAPES[b.perchShape || b.shape](b.perched || b.colours, false)) : pose === 'perch' ? SHAPES[b.perchShape || b.shape](b.perched || b.colours, false) : pose === 'stand' || pose === 'feed' || SIGNS[pose] ? SHAPES[b.shape](b.colours, pose === 'stand' ? false : pose === 'feed' || pose) : flying(b, { up: 1, level: 0.15, down: -0.7 }[pose])).build({ normals: true, name: b.id + pose });
 
   // ---------- Plants, and what else birds hide behind ----------
   const LEDGES = [[-44, 24], [-14, 31], [22, 26], [46, 34], [-30, 50], [6, 57], [36, 49], [-12, 79], [22, 72]];     // a cliff's ledges, across from its middle and how high
