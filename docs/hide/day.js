@@ -47,7 +47,7 @@
     drum: { lasts: 2.5, at: ['trunk'] },                                  // a woodpecker: a rattle of pecks on the trunk
     headdown: { lasts: 4, at: ['trunk'] },                                // a nuthatch: down the trunk head first, and back
     creep: { lasts: 6, at: ['trunk'] },                                   // a treecreeper: creeping up and up, then flying down to the foot
-    stare: { lasts: 5, at: ['tree', 'hole', 'cliff'] },                            // an owl: turns its face round to stare at you
+    stare: { lasts: 5, at: ['tree', 'hole', 'cliff', 'stump'] },                            // an owl: turns its face round to stare at you
     hang: { lasts: 3.5, at: ['tree', 'bush'] },                           // a tit or crossbill: upside down under a twig
     flit: { lasts: 2.5, at: ['bush', 'tree', 'stump'] },                           // a goldcrest: hovering at the tip of a twig
     toss: { lasts: 4, at: ['floor'] },                                    // a thrush, robin or lyrebird: flicking the leaves aside
@@ -99,6 +99,11 @@
   // The time of day takes turns with each visit to a habitat (dawn, day, dusk), a step further on every third visit: there are three
   // scenes too, and in plain turns each would always have the same time. This way each scene has each time within nine visits.
   const TIMES = ['dawn', 'day', 'dusk'];
+  // Night birds (`when: 'night'`) come only while it's dark: the first part of a dawn watch, and the last part of a dusk one. On a day
+  // watch they don't come at all. A scarce or rare one comes only on its own chance; then it's one or two of them, and where a
+  // habitat has a common night bird, at least that.
+  const DARK = { dawn: [-8, 100], dusk: [222, Infinity] }, NIGHT = 2;
+  const night = b => b.when === 'night';
   const timeOn = turn => TIMES[(turn + Math.floor(turn / 3)) % TIMES.length];
   const dayNumber = date => Math.round(Date.parse(date + 'T00:00:00Z') / 864e5);
   const shuffled = (list, roll) => list.map(b => [roll(), b]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
@@ -123,20 +128,30 @@
   /** The fifteen birds a place has on one of its turns: the scarce and rare ones whose day it is (each by its own chance, and
    *  more scarce ones if that left fewer than SCARCE), and common ones for the rest, picked across the kinds of spot they use so
    *  each day has some of every sort. */
-  function deal(number, place) {
-    const pool = poolOf(place), luck = dice('the hide rarities ' + place.id + ' ' + number);
+  function deal(number, place, time) {
+    const all = poolOf(place), luck = dice('the hide rarities ' + place.id + ' ' + number), pool = all.filter(b => !night(b));
+    // (a scarce or rare night bird only on its own chance, as by day; then one or two of those, and a common one if none came up)
+    const owls = DARK[time] ? shuffled(all.filter(night), luck).filter(b => !odds(b) || luck() < odds(b).chance) : [];
+    const dark = owls.slice(0, owls.length > 1 && luck() < 0.4 ? NIGHT : 1);
     const shy = pool.filter(b => odds(b) && luck() < odds(b).chance).slice(0, 4);
     const more = shuffled(pool.filter(b => b.rarity === 'scarce' && !shy.includes(b)), luck);
     while (shy.filter(b => b.rarity === 'scarce').length < SCARCE && more.length) shy.push(more.pop());
     const common = shuffled(pool.filter(b => !odds(b)), dice('the hide deals ' + place.id + ' ' + number)).sort((a, b) => (a.where[0] < b.where[0] ? -1 : a.where[0] > b.where[0] ? 1 : 0));
-    const n = DAILY - shy.length, from = luck();                    // (spaced evenly, from a different place each day, so every one gets its turns)
-    return shy.concat(Array.from({ length: n }, (_, k) => common[Math.floor((k + from) * common.length / n)]));
+    const n = DAILY - dark.length - shy.length, from = luck();      // (spaced evenly, from a different place each day, so every one gets its turns)
+    const picked = Array.from({ length: n }, (_, k) => common[Math.floor((k + from) * common.length / n)]);
+    // Every kind of spot has a bird: a kind the even spacing stepped over takes the place of one from the kind with most
+    for (const kind of new Set(common.map(b => b.where[0]))) {
+      if (picked.some(b => b.where[0] === kind)) continue;
+      const most = picked.reduce((m, b) => { m[b.where[0]] = (m[b.where[0]] || 0) + 1; return m; }, {}), big = Object.keys(most).sort((x, y) => most[y] - most[x])[0];
+      picked[picked.findIndex(b => b.where[0] === big)] = common.find(b => b.where[0] === kind);
+    }
+    return dark.concat(shy, picked);
   }
   /** The whole day in a habitat: { date, place (which of its layouts, taking turns), time (of day: dawn, day or dusk), birds, vagrant,
    *  visits: { a bird's id: its visits } } */
   function plan(date, habitat, turn = dayNumber(date)) {
     const place = habitat.SCENES[turn % habitat.SCENES.length], strays = straysOf(habitat);
-    const roll = dice('the hide ' + place.name + ' ' + date), birds = deal(turn, place),
+    const time = timeOn(turn), roll = dice('the hide ' + place.name + ' ' + date), birds = deal(turn, place, time),
       vagrant = shuffled(strays, dice('the hide strays ' + place.id + ' ' + Math.floor(turn / strays.length)))[turn % strays.length], visits = {}, taken = [];
     const free = (bird, from, to) => {
       const empty = place.SPOTS.filter(s => !taken.some(k => k.spot === s && k.from < to + 1 && k.to > from - 1));
@@ -153,18 +168,24 @@
     };
     // The vagrant first, so its spot is kept for it: once, after you've settled in and well before the end
     add(vagrant, 45 + roll() * 150);
+    // The night birds while it's dark: as the watch starts at dawn, as it ends at dusk
+    birds.filter(night).forEach(bird => {
+      const [from, to] = DARK[time];
+      let t = from + roll() * 10, left = odds(bird) ? odds(bird).visits : 3;
+      while (left && t < Math.min(to, LONGEST) - 6) { const v = add(bird, t); if (v) { left--; t = v.to + 8 + roll() * 12; } else t += 4; }
+    });
     // The scarce and rare ones next, at times of their own: once or twice in the watch, never at the very start or the end
-    birds.filter(odds).forEach(bird => {
+    birds.filter(b => odds(b) && !night(b)).forEach(bird => {
       let t = 20 + roll() * 120, left = odds(bird).visits;
       while (left && t < WATCH - 40) { const v = add(bird, t); if (v) { left--; t = v.to + 50 + roll() * 60; } else t += 4; }
     });
     // Then everyone else, in an order that changes daily: the first few are there as the shutter opens
-    const order = shuffled(birds.filter(b => !odds(b)), roll);
+    const order = shuffled(birds.filter(b => !odds(b) && !night(b)), roll);
     order.forEach((bird, k) => {
       let t = k < 3 ? -8 : k * 5 - 8 + roll() * 6;
       while (t < LONGEST - 6) { const v = add(bird, t); t = v ? v.to + 7 + roll() * 11 : t + 4; }
     });
-    const day = { date, place, time: timeOn(turn), birds, vagrant, visits };
+    const day = { date, place, time, birds, vagrant, visits };
     habits(day);
     return day;
   }
@@ -377,6 +398,6 @@
     return 'That\'s all fifteen. ' + (state === 'here' ? 'The vagrant is out there now. Look for it' : 'The vagrant is still to come. Stay for it') + ', or finish.';
   }
 
-  root.HideDay = { habitatOn, sceneOn, timeOn, TIMES, straysOf, settles, vagrantAt, offer, WATCH, LONGEST, POWERS, DAILY, RARITY, HABITS, plan, whereIs, dice };
+  root.HideDay = { habitatOn, sceneOn, timeOn, TIMES, DARK, straysOf, settles, vagrantAt, offer, WATCH, LONGEST, POWERS, DAILY, RARITY, HABITS, plan, whereIs, dice };
   if (typeof module === 'object') module.exports = root.HideDay;
 })(typeof window === 'object' ? window : globalThis, typeof HideBirds === 'object' ? HideBirds : require('./birds.js'));

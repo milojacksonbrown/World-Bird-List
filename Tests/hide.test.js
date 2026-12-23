@@ -31,17 +31,24 @@ each('coming back brings a different fifteen, with all sorts each day; at least 
   for (const d of many) for (const b of plan(d, place).birds) days[b.id] = (days[b.id] || 0) + 1;
   for (const b of POOL) {
     assert.ok(days[b.id], b.id + ' never comes');
+    if (b.when === 'night') continue;                   // (night birds: their own test)
     if (b.rarity === 'scarce') assert.ok(days[b.id] / many.length > RARITY.scarce.chance && days[b.id] / many.length < 0.65, b.id + ' (scarce) comes on ' + days[b.id] + ' of ' + many.length + ' days');
     else if (b.rarity) assert.ok(Math.abs(days[b.id] / many.length - RARITY[b.rarity].chance) < 0.06, b.id + ' (' + b.rarity + ') comes on ' + days[b.id] + ' of ' + many.length + ' days');
     else assert.ok(days[b.id] / many.length > 0.3, b.id + ' (common) comes on only ' + days[b.id] + ' of ' + many.length + ' days');
   }
 });
 
-each('on each of 60 days every common bird comes back several times, not always to the same spot, a scarce or rare one once or twice, and there is always something to find', place => {
+each('on each of 60 days every common bird comes back several times, not always to the same spot, a scarce or rare one once or twice, a night bird only while it is dark, and there is always something to find', place => {
+  const { DARK } = require('../docs/hide/day.js');
   for (const d of DAYS) {
     const day = plan(d, place);
     for (const b of day.birds) {
       const visits = day.visits[b.id] || [];
+      if (b.when === 'night') {                         // (only at dawn or dusk, and then only in the dark part)
+        assert.ok(DARK[day.time], d + ': ' + b.id + ' comes on a day watch');
+        assert.ok(visits.length >= 1 && visits.every(v => v.from >= DARK[day.time][0] && v.from < DARK[day.time][1]), d + ': ' + b.id + ' comes outside the dark');
+        continue;
+      }
       if (b.rarity) {                                   // (a scarce or rare bird: once or twice, inside the watch)
         assert.ok(visits.length >= 1 && visits.length <= (b.rarity === 'rare' ? 1 : 2), d + ': ' + b.id + ' (' + b.rarity + ') comes ' + visits.length + ' times');
         assert.ok(visits.every(v => v.from >= 15 && v.to <= WATCH - 10), d + ': ' + b.id + ' comes too near the start or end');
@@ -237,6 +244,20 @@ test('the light goes as the watch does, by the time of day: dusk plain at first 
   assert.deepEqual(tint(1, 'dawn'), [1, 1, 1], 'dawn ends in plain day');
 });
 
+test('night birds come only at dawn and dusk: never on a day watch; one or two at most; where a habitat has a common one, every dawn and dusk has a night bird', () => {
+  const many = Array.from({ length: 300 }, (_, k) => new Date(Date.UTC(2026, 0, 1 + k)).toISOString().slice(0, 10));
+  for (const place of HABITATS) {
+    const common = BIRDS.some(b => b.when === 'night' && !b.rarity && (b.habitats || []).includes(place.id));
+    let some = 0;
+    for (const d of many) {
+      const day = plan(d, place), owls = day.birds.filter(b => b.when === 'night');
+      if (day.time === 'day') assert.equal(owls.length, 0, place.id + ' ' + d + ': a night bird on a day watch');
+      else { assert.ok(owls.length <= 2, place.id + ' ' + d); if (common) assert.ok(owls.length >= 1, place.id + ' ' + d + ': a dark watch with no night bird'); if (owls.length) some++; }
+    }
+    assert.ok(some > 0, place.id + ' never has a night bird');
+  }
+});
+
 test('the time of day takes turns with each visit to a habitat, so every scene has each time within nine visits; the day says which', () => {
   const { timeOn, TIMES } = require('../docs/hide/day.js');
   for (let start = 0; start < 30; start++) {
@@ -391,10 +412,10 @@ test('a bird found, tapped in the notebook, shows a Fact file button that opens 
   assert.equal(vm.runInContext('var cl = loadChecklist_(raw); names.filter(([n, s]) => { const i = birdByName_(n, cl); return i < 0 || cl.species[i].sci !== s; }).map(x => x[0]).join(", ")', ctx), '', 'every name finds its own fact file');
 });
 
-test('the birds hard to see for real are scarce or rare, by habitat (4 and 2 in a pool of 30, 5 and 3 in one of 40), and each gets its wax seal in the notebook', () => {
+test('the birds hard to see for real are scarce or rare, by habitat (4 and 2 in a pool of about 30, 5 and 3 in one of about 40), and each gets its wax seal in the notebook', () => {
   for (const id of ['wetland', 'grassland', 'forest', 'jungle', 'coast']) {
     const pool = BIRDS.filter(b => (b.habitats || []).includes(id)), count = k => pool.filter(b => b.rarity === k).length;
-    assert.deepEqual([count('scarce'), count('rare')], pool.length === 30 ? [4, 2] : [5, 3], id);
+    assert.deepEqual([count('scarce'), count('rare')], pool.length < 35 ? [4, 2] : [5, 3], id);
   }
   assert.ok(BIRDS.every(b => [undefined, 'scarce', 'rare'].includes(b.rarity)));
   assert.ok(!BIRDS.some(b => b.strays && b.rarity), 'a vagrant is a vagrant, not rare');
