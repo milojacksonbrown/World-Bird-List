@@ -19,7 +19,7 @@
   // does its signature at a time, with a QUIET spell either side, each bird at most once a visit, and only on some visits.
   const HABITS = {
     upend: { lasts: 4, at: ['water'] },                                   // a dabbling duck: tail up, head under
-    strike: { lasts: 5, at: ['shallow', 'edge', 'mud', 'bank'] },        // a heron: frozen, leaning, then a stab
+    strike: { lasts: 5, at: ['shallow', 'edge', 'mud', 'bank', 'floor'] },   // a heron, stork or egret: frozen, leaning, then a stab
     sky: { lasts: 7, at: ['edge', 'stem', 'shallow'] },                   // a bittern: bill to the sky, lost among the reeds
     sweep: { lasts: 6, at: ['shallow', 'mud'] },                          // a spoonbill, avocet or flamingo: head down, swinging side to side
     plunge: { lasts: 3.5, at: ['post'], wet: true },                      // a kingfisher: off its post into the water, and back
@@ -29,7 +29,18 @@
     sally: { lasts: 3, at: ['stem', 'post', 'tree'] },                    // a bee-eater: out after an insect and back to its perch
     trot: { lasts: 4, at: ['pads', 'mud'] },                              // a jacana or gallinule: a quick trot across the lilies, tail flicking
     flash: { lasts: 3.5, at: ['stem', 'tree', 'post'] },                  // a red-winged blackbird: puffed up, its red shoulders spread
-    run: { lasts: 4, at: ['mud', 'bank'] },                               // a lapwing: a dash, a stop, a peck, and back
+    run: { lasts: 4, at: ['mud', 'bank', 'floor'] },                      // a lapwing or ground hornbill: a dash, a stop, a peck, and back
+    // The grassland's
+    hover: { lasts: 6, at: ['air'] },                                     // a kestrel: hangs still in the air, then drops into the grass
+    song: { lasts: 8, at: ['floor', 'stem'] },                            // a skylark or bobolink: up and up, singing, hangs there, floats down
+    drop: { lasts: 3.5, at: ['post', 'tree'] },                           // an owl or roller: down off its perch into the grass, and back
+    crouch: { lasts: 6, at: ['floor'] },                                  // a partridge: down low in the grass, frozen
+    bob: { lasts: 3, at: ['post', 'tree'] },                              // a little owl: bobbing up and down at you
+    stamp: { lasts: 3.5, at: ['floor'] },                                 // a secretarybird: stamping at something in the grass
+    puff: { lasts: 6, at: ['floor'] },                                    // a great bustard: turned into a great puff of white feathers
+    leap: { lasts: 3, at: ['floor'] },                                    // a little bustard: a jump, its wings flashing white
+    whirr: { lasts: 3, at: ['floor'] },                                   // a pheasant: up tall, a whirr of its wings
+    wingsup: { lasts: 3, at: ['floor', 'post'] },                         // an upland sandpiper: wings held straight up a moment
   };
   const QUIET = 8, OFTEN = 0.6;                            // seconds of nobody's signature either side of one; the share of visits that have one
 
@@ -131,10 +142,11 @@
    *  gets `habit` { kind, from, to }. */
   function habits(day) {
     const roll = dice('the hide habits ' + day.place.name + ' ' + day.date), done = [];
-    const all = [day.vagrant].concat(day.birds).flatMap(b => (HABITS[b.habit] ? (day.visits[b.id] || []).map(v => [b, v]) : [])).sort((p, q) => p[1].from - q[1].from);
+    // (the scarce and rare ones choose first, and always try: they come so seldom that seeing one at it is a treat)
+    const all = [day.vagrant].concat(day.birds).flatMap(b => (HABITS[b.habit] ? (day.visits[b.id] || []).map(v => [b, v]) : [])).sort((p, q) => !!odds(q[0]) - !!odds(p[0]) || p[1].from - q[1].from);
     for (const [bird, v] of all) {
       const h = HABITS[bird.habit];
-      if (roll() > OFTEN || !h.at.includes(v.spot.kind) || h.wet && !(day.place.ground && day.place.ground(v.spot.x, v.spot.z)[1])) continue;
+      if (roll() > (odds(bird) ? 1 : OFTEN) || !h.at.includes(v.spot.kind) || h.wet && !(day.place.ground && day.place.ground(v.spot.x, v.spot.z)[1])) continue;
       const from = room(v, h.lasts, roll, t => t > 8 && t + h.lasts < WATCH && !done.some(d => t < d.to + QUIET && t + h.lasts > d.from - QUIET));
       if (from === null) continue;
       v.habit = { kind: bird.habit, from, to: from + h.lasts };
@@ -168,6 +180,13 @@
   /** How far under (the water, or down into the reeds) a bird is that goes down at `a` of the way through and is back up by `b`:
    *  a fifth of a second each way, as a diver. */
   const under_ = (p, a, b) => Math.max(0, Math.min(1, (p - a) / 0.08, (b - p) / 0.08));
+  /** Down out of the sky into the reeds or grass, a moment out of sight, and up again (`p` from 0 to 1). */
+  function pounce(at, p, flap) {
+    const under = under_(p, 0.28, 0.62);
+    if (under >= 1) return null;
+    const down = p <= 0.28 ? ease(p / 0.28) : p < 0.62 ? 1 : 1 - ease((p - 0.62) / 0.38);
+    return Object.assign(at, { y: at.y * (1 - down), pose: p < 0.62 ? 'up' : flap }, under ? { sink: under } : {});
+  }
   /** A bird at its signature, `p` of the way through it (null while it's out of sight: under the water, or down in the reeds). */
   function doing(kind, at, p, t, v, flap) {
     const s = at.spot, arc = Math.sin(p * Math.PI), inward = Math.sign(s.x - at.x) || v.away;      // (a dash goes towards the middle of its spot, not off the edge)
@@ -176,18 +195,33 @@
     if (kind === 'strike') return Object.assign(at, { pose: p < 0.7 ? 'feed' : p < 0.84 ? 'stab' : 'stand' });
     if (kind === 'sky') return Object.assign(at, { pose: 'sky', yaw: at.yaw * 0.4 });                             // (turned a little more to you)
     if (kind === 'sweep') return Object.assign(at, { pose: 'feed', yaw: at.yaw + Math.sin(t * 3) * 0.45 });
-    if (kind === 'plunge') {                                                                                   // down it goes, under, and back up to its post
+    if (kind === 'plunge' || kind === 'drop') {                                                               // down it goes, under (or into the grass), and back up to its perch
       const under = under_(p, 0.26, 0.58);                                                                     // (slipping under, as a diver does, not blinking out)
       if (under >= 1) return null;
       const down = p <= 0.26 ? ease(p / 0.26) : p < 0.58 ? 1 : p < 0.88 ? 1 - ease((p - 0.58) / 0.3) : 0;
       return Object.assign(at, { y: s.y * (1 - down), pose: !down ? at.pose : p < 0.58 ? 'level' : flap, flying: down > 0 && !under, yaw: down ? -v.away * Math.PI / 2 : at.yaw }, under ? { sink: under } : {});
     }
-    if (kind === 'pounce') {                                                                                   // drops into the reeds, a moment there, and up
-      const under = under_(p, 0.28, 0.62);
-      if (under >= 1) return null;
-      const down = p <= 0.28 ? ease(p / 0.28) : p < 0.62 ? 1 : 1 - ease((p - 0.62) / 0.38);
-      return Object.assign(at, { y: at.y * (1 - down), pose: p < 0.62 ? 'up' : flap }, under ? { sink: under } : {});
+    if (kind === 'pounce') return pounce(at, p, flap);
+    if (kind === 'hover') {                                                                                    // hanging still, wings going hard, then down on something
+      const held = s.y + Math.sin(v.habit.from * 0.7) * 16, q = (p - 0.45) / 0.55;                          // (at the height it was at, as it stopped)
+      if (p >= 0.45) return pounce(Object.assign(at, q < 0.62 ? { y: held } : {}), q, flap);                     // (back up to where it'd have drifted to, by the time it's up)
+      return Object.assign(at, { y: held, pose: Math.floor(t * 9) % 2 ? 'up' : 'down' });
     }
+    if (kind === 'song') {                                                                                     // up and up, hanging there singing, and floating down
+      const high = p < 0.3 ? ease(p / 0.3) : p < 0.75 ? 1 : 1 - ease((p - 0.75) / 0.25);
+      if (high < 0.03) return at;
+      return Object.assign(at, { y: s.y + high * 45 + (p > 0.3 && p < 0.75 ? Math.sin(t * 5) : 0), pose: p > 0.75 ? 'up' : Math.floor(t * 8) % 2 ? 'up' : 'down', flying: true });
+    }
+    if (kind === 'crouch') return Object.assign(at, { sink: 0.45 * Math.min(1, p / 0.12, (1 - p) / 0.12) });
+    if (kind === 'bob') return p > 0.1 && p < 0.9 ? Object.assign(at, { y: at.y + (Math.floor(t * 4) % 2) * 2 }) : at;
+    if (kind === 'stamp') { const up = Math.floor(t * 4) % 2; return Object.assign(at, { pose: up ? 'stand' : 'feed', y: at.y + up * 1.5 }); }
+    if (kind === 'puff') return Object.assign(at, { pose: p > 0.1 && p < 0.9 ? 'display' : at.pose, yaw: at.yaw * 0.5 });
+    if (kind === 'leap') {                                                                                     // one jump, wings out
+      const hop = Math.max(0, Math.sin(p * Math.PI));
+      return Object.assign(at, hop > 0.15 ? { y: at.y + hop * 8, pose: 'wings', flying: true, yaw: at.yaw * 0.5 } : { pose: 'stand' });   // (turned to you, to show its wings)
+    }
+    if (kind === 'whirr') return Object.assign(at, p > 0.25 && p < 0.6 ? { pose: Math.floor(t * 10) % 2 ? 'wings' : 'stand', y: at.y + 1, yaw: at.yaw * 0.5 } : { pose: 'stand' });
+    if (kind === 'wingsup') return Object.assign(at, { pose: p > 0.1 && p < 0.85 ? 'wingsup' : at.pose });
     if (kind === 'snatch') return Object.assign(at, { y: at.y * (1 - ease(arc) * 0.96), pose: p < 0.5 ? 'up' : flap });
     if (kind === 'dance') {                                                                                    // a bow, a jump, a bow, a jump
       const hop = Math.max(0, Math.sin(p * Math.PI * 4));

@@ -38,7 +38,8 @@
   }
 
   // ---------- The body shapes, each recoloured for its birds. `feed`: head down, looking for food (or, for a few, the name of a
-  // signature pose: a duck's 'upend', a heron's 'stab' and 'sky', a songbird's 'flash'; day.js HABITS) ----------
+  // signature pose: a duck's 'upend', a heron's 'stab' and 'sky', a songbird's 'flash', a gamebird's 'display' and 'wings', a
+  // wader's 'wingsup'; day.js HABITS) ----------
   const SHAPES = {
     /** Low on the water, with a round head and a flat bill. Feeding, it dips its head; up-ending, it's all tail. */
     duck(c, feed) {
@@ -62,7 +63,8 @@
       return v.fillBox(5, 20, 16, 5, 26, 16, c.bill).set(3, 19, 17, [170, 40, 30]).set(7, 19, 17, [170, 40, 30]);
     },
     /** Long legs, a slim neck: `bill` gives its height at each step out from the face; `legs` how long they are. */
-    wader(c, feed) {
+    wader(c, how) {
+      const feed = how === true;                                      // ('wingsup' is standing, wings raised)
       const L = c.leg, v = P.createVolume(11, 34, L + 20);
       v.fillBox(3, 9, 0, 3, 9, L, c.legs).fillBox(7, 10, 0, 7, 10, L, c.legs);
       egg(v, 5, 9, L + 3, 3.8, 8, 3.8, (x, y, z) => (z >= L + 2 && c.wing(x, y, z - L) ? c.dark : y > 13 && c.breast ? c.breast : tint(c.body, x, y, z - L)));
@@ -72,6 +74,8 @@
       if (c.shield) v.fillBox(4, Math.round(hy + 2), Math.round(hz) + 1, 6, Math.round(hy + 2), Math.round(hz) + 2, c.shield);
       c.bill.forEach((z, k) => v.set(5, Math.round(hy + 2.5) + k, Math.round(hz) + z - (feed ? k >> 1 : 0), tint(c.billColour, k)));
       if (c.crest) for (let k = 0; k < 7; k++) v.set(5, Math.round(hy) - 2 - k, Math.round(hz) + 2 + (k >> 1), c.crest);
+      if (how === 'wingsup') for (const x of [1, 9]) for (let z = L + 5; z <= L + 17; z++) for (let y = 4; y <= 12 - Math.max(0, z - L - 13); y++)   // both wings held straight up
+        v.set(x, y, z, c.wing(x, y, z - L) ? c.dark : tint(c.body, x, y, z - L));
       return v.set(3, Math.round(hy + 1), Math.round(hz), EYE).set(7, Math.round(hy + 1), Math.round(hz), EYE);
     },
     /** Tall: long legs, a long neck and a dagger of a bill. Feeding, it draws its neck in and leans out. A stork, flamingo or
@@ -229,6 +233,7 @@
     /** A bird of the forest floor: plump on strong legs, with a long tail, a fan (`fan`: its colour from the middle, 0, to the
      *  edge, 1), or a lyre. Feeding, it pecks at the ground. */
     gamebird(c, feed) {
+      if (feed === 'display') c = Object.assign({}, c, { fan: c.fan || (r => (r > 0.55 ? [244, 242, 234] : r > 0.35 ? [232, 226, 212] : tint(c.belly, 0, 0, 0))) });   // all its white feathers turned out
       const L = c.leg, T = c.tail, y0 = T + 9, v = P.createVolume(35, T + 34, L + 34), m = 17;
       v.fillBox(m - 2, y0, 0, m - 2, y0, L, c.legs).fillBox(m + 2, y0 + 1, 0, m + 2, y0 + 1, L, c.legs);
       egg(v, m, y0, L + 5, 5, 9, 5.2, (x, y, z) => (z > L + 4 ? tint(c.back, x, y, z - L) : tint(c.belly, x, y, z - L)));
@@ -239,7 +244,11 @@
         for (const s of [-1, 1]) { v.fillBox(m + Math.round(s * w) - (s < 0 ? 1 : 0), y0 - 8 - (k >> 2), z, m + Math.round(s * w) + (s > 0 ? 1 : 0), y0 - 7 - (k >> 2), z, k % 5 === 0 ? [120, 74, 52] : [206, 170, 136]); }
         for (let x = -8; x <= 8; x += 2) if (Math.abs(x) < w - 1 && (x + k) % 3) v.set(m + x, y0 - 8 - (k >> 2), z, [222, 220, 216]);
       }
-      const hy = feed ? y0 + 14 : y0 + 9, hz = feed ? 4 : L + 16;
+      if (feed === 'wings') for (const s of [-1, 1]) for (let w = 6; w <= 13; w++) for (let y = -6; y <= 5; y++) {            // its wings out to the sides
+        const z = L + 6 + Math.round((w - 6) * 0.5) - (Math.abs(y + 0.5) > 4 + (13 - w) * 0.3 ? 99 : 0);
+        if (z > 0) v.set(m + s * w, y0 + y, z, c.wingFlash ? (w > 8 ? c.wingFlash : tint(c.back, w, y, 5)) : tint(c.back, w, y, 5));
+      }
+      const hy = feed === true ? y0 + 14 : feed === 'display' ? y0 + 6 : y0 + 9, hz = feed === true ? 4 : feed === 'display' ? L + 13 : L + 16;
       for (let k = 0; k <= 9; k++) { const p = k / 9; egg(v, m, y0 + 6 + (hy - y0 - 6) * p, L + 7 + (hz - L - 7) * p, 2.4 - p * 0.7, 2.4 - p * 0.6, 1.8, (x, y, z) => (k < 3 ? tint(c.neck, x, y, z - L) : k < 5 ? c.collar : tint(c.neck, x, y, z - L))); }
       egg(v, m, hy + 1, hz + 1, 2.3, 3, 2.3, (x, y, z) => (Math.abs(x - m) > 1 && y > hy && (c.brow ? z > hz + 1.6 : z < hz + 2.4) ? c.cheek : c.head));
       if (c.crest) for (let k = 0; k < 6; k++) v.fillBox(m - 1, Math.round(hy) - 1 - k, Math.round(hz) + 3 - (k >> 1), m + 1, Math.round(hy) - k, Math.round(hz) + 3 - (k >> 1), c.crest);
@@ -268,7 +277,7 @@
 
   // ---------- The birds ----------
   /** The poses only some birds' signatures need (day.js HABITS), by signature. */
-  const SIGNS = { upend: 'upend', stab: 'strike', sky: 'sky', flash: 'flash' }, signPoses = b => Object.keys(SIGNS).filter(k => SIGNS[k] === b.habit);
+  const SIGNS = { upend: ['upend'], stab: ['strike'], sky: ['sky'], flash: ['flash'], display: ['puff'], wings: ['leap', 'whirr'], wingsup: ['wingsup'] }, signPoses = b => Object.keys(SIGNS).filter(k => SIGNS[k].includes(b.habit));
   /** A bird's model: 'stand', 'feed', on a 'perch' in a tree, or flying with its wings 'up', 'level' or 'down'. */
   const birdVolume = (b, pose) => (pose === 'perch' ? SHAPES[b.perchShape || b.shape](b.perched || b.colours, false) : pose === 'stand' || pose === 'feed' || SIGNS[pose] ? SHAPES[b.shape](b.colours, pose === 'stand' ? false : pose === 'feed' || pose) : flying(b, { up: 1, level: 0.15, down: -0.7 }[pose])).build({ normals: true, name: b.id + pose });
 

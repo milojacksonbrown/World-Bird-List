@@ -401,8 +401,8 @@ test('the note on the wall opens How to play, its tag wrapping rather than runni
   assert.match(game, /p\.name === 'note' \? 'HOW TO PLAY'/);
 });
 
-test('wetland birds have signatures, done now and then and never two at once: a quiet spell either side, at most one a visit, about fifteen a watch', () => {
-  const { HABITS } = require('../docs/hide/day.js'), wetland = HABITATS[0], counts = [];
+for (const wetland of [HABITATS[0], HABITATS[4]]) test(wetland.id + ' birds have signatures, done now and then and never two at once: a quiet spell either side, at most one a visit, about fifteen a watch', () => {
+  const { HABITS } = require('../docs/hide/day.js'), counts = [];
   for (const b of BIRDS.filter(b => b.habit)) {
     assert.ok(HABITS[b.habit], b.id + ' has a signature day.js knows');
     for (const pose of require('../docs/hide/models.js').signPoses(b)) assert.ok(birdVolume(b, pose), b.id + ' can be drawn ' + pose);
