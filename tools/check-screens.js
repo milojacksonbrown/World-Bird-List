@@ -2274,6 +2274,20 @@ function choose(asked) {
     await page.context().close();
   });
 
+  part('The Hide, its wall clock', {}, async () => {
+    // On a phone: a clock between the poster and the note, a timer for the watch: its face mostly the colour of the time left with four
+    // minutes to go, nearly none of it with half a minute, and its rim red then
+    const read = async at => {
+      page = await openPage(browser, base, 375, 812, { at: '/hide/?day=2026-12-22&place=wetland&at=' + at, ready: () => !!document.querySelector('#open') });
+      await page.click('#open');
+      await page.waitForSelector('#shelf:not([hidden])', { timeout: 20000 });
+      const a = await page.evaluate(() => hideNow().wallClock);
+      await page.waitForTimeout(1300);
+      return [a, await page.evaluate(() => hideNow().wallClock)];
+    };
+    const [early] = await read(60), [late] = await read(274), red = c => !!c && c.rim[0] > c.rim[1] + 60;
+    check('The Hide: a clock hangs on the wall, a timer for the watch: with four minutes left most of its face is the time left and its rim is wood; in the last half minute only a sliver is left and its rim is red', !!early && early.r >= 7 && !red(early) && early.left > 0.7 && early.left < 0.9 && red(late) && late.left < 0.15, JSON.stringify({ early, late }));
+  });
   part('The Hide, in the forest', {}, async () => {
     // The second habitat, on a phone: its own words, its birds about, the binoculars up at one, and nothing broken
     page = await openPage(browser, base, 375, 812, { at: '/hide/?day=2026-12-22&place=forest&at=60', ready: () => !!document.querySelector('#open') });

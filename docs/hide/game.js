@@ -37,7 +37,7 @@
   const triesOf = () => Object.fromEntries([...found].map(([id, f]) => [id, Math.max(f.wrong + 1, f.read ? 2 : 1)]));
   const say = t => { if ($('#say').textContent !== t) $('#say').textContent = t; };
   const time = s => Math.floor(s / 60) + ':' + two(Math.floor(s % 60));
-  /** The time left: the dial turned to it, the hide's walls dimmed to match, and in the last half minute the seconds. */
+  /** The time left: the dial turned to it, the clock on the hide's wall set, the walls dimmed to match, and in the last half minute the seconds. */
   let told = '';
   function tell() {
     const left = time(Math.ceil(until - clock)), gone = clock / until, low = until - clock <= 30;
@@ -47,6 +47,7 @@
     face.setAttribute('aria-hidden', 'true');
     $('#clock').replaceChildren(...(low ? [String(Math.ceil(until - clock))] : []), face);
     $('#clock').setAttribute('aria-label', 'Time left: ' + left);
+    if (hide) hide.time(clock, until);                     // (and the clock on the hide's wall)
     const t = HideLight.tint(gone);
     $('#shutter').style.filter = t[2] === 1 ? '' : 'brightness(' + ((t[0] + t[1] + t[2]) / 3).toFixed(2) + ')';
   }
@@ -781,7 +782,7 @@
 
 
   /** For the screen checks, which play it as a person would: the clock, and each bird about now, with where to look for it. */
-  window.hideNow = () => ({ clock, inside: inside || going, left: until - clock, powers: { tea: remaining('tea'), sandwich: remaining('sandwich') }, glasses: look.zoom === view.ZOOM, found: [...found.keys()], vagrant: day.vagrant.id, birds: view.seen().map(s => { const r = canvas.getBoundingClientRect(); return { id: s.bird.id, name: s.bird.names[0], part: s.part, flying: s.at.flying, x: r.left + s.x * cell, y: r.top + s.y * cell, inside: inEyepiece(s.x, s.y, 0.8) }; }) });
+  window.hideNow = () => ({ clock, wallClock: hide && hide.peek(), inside: inside || going, left: until - clock, powers: { tea: remaining('tea'), sandwich: remaining('sandwich') }, glasses: look.zoom === view.ZOOM, found: [...found.keys()], vagrant: day.vagrant.id, birds: view.seen().map(s => { const r = canvas.getBoundingClientRect(); return { id: s.bird.id, name: s.bird.names[0], part: s.part, flying: s.at.flying, x: r.left + s.x * cell, y: r.top + s.y * cell, inside: inEyepiece(s.x, s.y, 0.8) }; }) });
 
   // Opened over the app, its cross asks the app to shut it; on a page of its own, it's a link to the app
   if (window.parent !== window) document.querySelector('.hide-home').addEventListener('click', e => { e.preventDefault(); window.parent.postMessage('leave the hide', location.origin); });
@@ -792,6 +793,7 @@
   tell();
   tally();
   hide = hideShutter($('#shutter'), view.picture, day.place.id);
+  hide.time(clock, until);
   fit();
   new ResizeObserver(fit).observe(box);
   raise(false);

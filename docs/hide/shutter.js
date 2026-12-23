@@ -37,17 +37,19 @@
     ['tea', 0.75, 0, model(13, 13, 30, (v, gone) => { v.fillCylinder(6, 6, 0, 19, 4.6, [48, 98, 80]).fillCylinder(6, 6, 0, 1, 4.8, [186, 188, 184]).fillCylinder(6, 6, 12, 13, 4.8, [222, 206, 160]).fillCylinder(6, 6, 20, 21, 4.4, [186, 188, 184]); if (gone) v.fillCylinder(6, 6, 21, 22, 3, [40, 44, 44]); else v.fillCylinder(6, 6, 22, 28, 3.6, [206, 208, 204]).fillCylinder(6, 6, 24, 24, 3.8, [150, 152, 150]); })],
   ];
 
-  const INK = [92, 70, 52], PIN = [178, 64, 48];
+  const INK = [92, 70, 52], PIN = [178, 64, 48], LEFT = [232, 166, 92];                    // (LEFT: the wall clock's time still to go, a sunset orange)
   const scribble = (pen, x, y, w, seed) => { pen.fillStyle = 'rgb(' + INK + ')'; for (let k = 0; k < w; k++) if (speck(k, seed) > 0.22) pen.fillRect(x + k, y + (speck(k, seed + 1) > 0.75 ? 1 : 0), 1, 1); };
 
   /** Puts the hide over `el`; `picture` draws a block model (view.js). Returns fit(cell), to draw it at a size of pixel;
    *  open(), which swings the shutter up; out() and back(), which lean out through the slot to the scene and come in again; use(),
-   *  for when a snack's had; and `props`, where each thing on the shelf is (and the poster and the note, if there's room for them on the wall). */
+   *  for when a snack's had; time(spent, until), which sets the clock on the wall; and `props`, where each thing on the shelf is
+   *  (and the poster and the note, if there's room for them on the wall). */
   window.hideShutter = function (el, picture, habitat) {
     el.setAttribute('role', 'img');
-    el.setAttribute('aria-label', 'The inside of a wooden bird hide, its shutter closed. A notebook, binoculars, a packed lunch and a flask are on the shelf, and a poster of birds is pinned to the wall');
+    el.setAttribute('aria-label', 'The inside of a wooden bird hide, its shutter closed. A notebook, binoculars, a packed lunch and a flask are on the shelf, and a poster of birds and a clock are on the wall');
     const flap = document.createElement('canvas'), still = matchMedia('(prefers-reduced-motion: reduce)');
     let layers = [], W = 0, H = 0, slot = null, face = null, busy = false, raised = 0, size = 1, props = [], board = null, memo = null;
+    let dial = null, spent = 0, until = 300;                                                       // the wall clock: where it is, and the time it shows
     const eaten = {};
 
     /** A wall poster, crowded with birds: rough little shapes in their own colours, in rows. */
@@ -75,6 +77,30 @@
       const c = sheet(w, h, 9), pen = c.getContext('2d');
       for (let y = 6, k = 0; y < h - 4; y += 4, k++) { scribble(pen, 6, y, Math.round((w - 10) * (0.6 + speck(k, 2) * 0.4)), k * 5 + 40); if (k !== 2) { pen.fillStyle = 'rgb(' + PIN + ')'; pen.fillRect(3, y, 1, 1); pen.fillRect(4, y - 1, 1, 1); } }
       return c;
+    }
+    /** The wall clock, a timer for the watch: the whole face is the time there is, and a slice of colour, sweeping round from twelve
+     *  like a hand, is the time that's left (`spent` seconds of `until`); five marks for the minutes, and one hand at the slice's
+     *  edge. In the last half minute its rim goes red. */
+    function clockFace(r) {
+      const d = r * 2 + 3, c = document.createElement('canvas'), hand = Math.min(1, spent / until) * Math.PI * 2, low = until - spent <= 30;
+      c.width = c.height = d;
+      const pen = c.getContext('2d'), m = r + 1, dot = (x, y, col) => { pen.fillStyle = 'rgb(' + col + ')'; pen.fillRect(Math.round(m + x), Math.round(m + y), 1, 1); };
+      for (let y = -r - 1; y <= r + 1; y++) for (let x = -r - 1; x <= r + 1; x++) {
+        const far = Math.hypot(x, y), a = (Math.atan2(x, -y) + Math.PI * 2) % (Math.PI * 2);
+        if (far > r + 0.5) continue;
+        if (far > r - 1.5) dot(x, y, low ? PIN : times(WOOD, far > r - 0.5 ? 0.6 : 0.9));                                    // the rim
+        else dot(x, y, a >= hand ? LEFT : [240, 230, 204]);                                                                   // the face; the time left
+      }
+      for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; for (const s of k ? [r - 2] : [r - 2, r - 3]) dot(Math.sin(a) * s, -Math.cos(a) * s, INK); }   // (twelve's mark a little longer)
+      for (let s = 0; s <= r - 2; s += 0.5) dot(Math.sin(hand) * s, -Math.cos(hand) * s, INK);
+      return c;
+    }
+    /** Puts the clock's face on the wall where it hangs, and on the enlarged copy of the wall, if there is one. */
+    function tickOn(wall) {
+      if (!dial) return;
+      const pen = wall.getContext('2d'), c = clockFace(dial.r), x = dial.x - dial.r - 1, y = dial.y - dial.r - 1;
+      pen.clearRect(x, y, c.width, c.height); pen.putImageData(dial.under, x, y); pen.drawImage(c, x, y);
+      if (layers[1] && layers[1] !== wall) { const by = layers[1].width / W, big = layers[1].getContext('2d'); big.imageSmoothingEnabled = false; big.clearRect(x * by, y * by, c.width * by, c.height * by); big.drawImage(wall, x, y, c.width, c.height, x * by, y * by, c.width * by, c.height * by); }
     }
     /** Pins a paper to a wall, a little crooked (`slope`), over its own shadow. */
     function hang(wall, paper, x, y, slope) {
@@ -109,7 +135,7 @@
       });
       // Pinned up in the gap above the slot: a poster of birds, and somebody's note
       const room = y0 - 15 - (cy - up), tallest = Math.floor(Math.min(room - 7, 46));
-      board = memo = null;
+      board = memo = dial = null;
       if (tallest > 18) {
         const w = Math.min(Math.round(tallest * 2.4), Math.round(hw * 0.98)), top = Math.round(cy - up + 3);
         hang(wall, poster(w, tallest), Math.round(cx - hw * 0.88), top, 0.045);
@@ -117,6 +143,14 @@
         const nw = Math.round(tallest * 0.62), nh = Math.round(tallest * 0.74);
         hang(wall, note(nw, nh), Math.round(cx + hw * 0.46), top + 4, -0.07);
         memo = { name: 'note', x: (Math.round(cx + hw * 0.46) + nw / 2) * cell, top: (top + 4) * cell, bottom: (top + 4 + nh + 1) * cell };   // (how to play, when it's clicked)
+        // and between them, a clock, on its own shadow
+        const from = Math.round(cx - hw * 0.88) + w + 4, to = Math.round(cx + hw * 0.46) - 4, r = Math.floor(Math.min((to - from) / 2 - 1, tallest * 0.36));
+        if (r >= 7) {
+          const x = Math.round((from + to) / 2), y = top + r + 3, pen = wall.getContext('2d');
+          pen.fillStyle = 'rgba(26, 14, 8, 0.45)';
+          for (let dy = -r; dy <= r; dy++) { const half = Math.floor(Math.sqrt(r * r - dy * dy)); pen.fillRect(x - half + 1, y + dy + 2, half * 2 + 1, 1); }
+          dial = { x, y, r, under: pen.getImageData(x - r - 1, y - r - 1, r * 2 + 3, r * 2 + 3) };
+        }
       }
       const near = paint(W, H, (x, y) => {
         const u = (x + 0.5 - cx) / hw, v = (y + 0.5 - cy) / (y < cy ? up : down), m = Math.max(Math.abs(u), Math.abs(v));
@@ -157,6 +191,8 @@
       flap.width = W; flap.height = H;
       layers = [flap, wall, near].map(blown);
       layers.forEach((c, k) => { c.className = 'hide-layer' + (glides ? ' glides' : ''); c.style.cssText = 'width:' + W * cell + 'px;height:' + H * cell + 'px;transform-origin:' + (cx / W * 100) + '% ' + ((y0 + y1) / 2 / H * 100) + '%;z-index:' + k; });
+      tickOn(wall);
+      wallPaper = wall;
       el.replaceChildren(...layers);
       swing(raised);
       lean(at[0], at[1]);
@@ -227,8 +263,24 @@
     const moving = async (took, steps, step) => { busy = true; if (still.matches) step(1); else await play(took, steps, step); busy = false; };
     const open = async () => { raised = 1; await moving(800, 16, p => swing(p * p * (3 - 2 * p))); el.setAttribute('aria-label', 'The inside of a wooden bird hide, looking out through the slot'); };
     const out = () => moving(550, 18, leanTo), back = () => moving(420, 14, p => leanTo(1 - p));
+    let wallPaper = null;
+    /** Sets the wall clock: `spent` seconds gone of the `until` there are. */
+    const time = (s, u) => { spent = s; until = u; if (wallPaper) tickOn(wallPaper); };
     /** Uses up a snack: it's gone from the shelf. */
     const use = name => { eaten[name] = true; fit(size); };
-    return { fit, open, out, back, use, get props() { return props.concat(board || [], memo || []); } };
+    /** For the screen checks: the wall clock as drawn, its size, the colour of its rim, a number that changes with its face, and how
+     *  much of its face is the colour of the time left. */
+    const peek = () => {
+      if (!dial || !layers[1]) return null;
+      const c = layers[1], by = c.width / W, pen = c.getContext('2d'), at = (x, y) => [...pen.getImageData(Math.floor(x * by), Math.floor(y * by), 1, 1).data].slice(0, 3);
+      const d = pen.getImageData(Math.floor((dial.x - dial.r) * by), Math.floor((dial.y - dial.r) * by), Math.ceil((dial.r * 2 + 1) * by), Math.ceil((dial.r * 2 + 1) * by)).data;
+      let face = 7;
+      for (let k = 0; k < d.length; k++) face = (face * 31 + d[k]) >>> 0;
+      const w = wallPaper.getContext('2d').getImageData(dial.x - dial.r, dial.y - dial.r, dial.r * 2 + 1, dial.r * 2 + 1).data;
+      let lit = 0, all = 0;
+      for (let k = 0; k < w.length; k += 4) { const orange = w[k] === LEFT[0] && w[k + 1] === LEFT[1] && w[k + 2] === LEFT[2], cream = w[k] === 240 && w[k + 1] === 230; if (orange || cream) { all++; if (orange) lit++; } }
+      return { r: dial.r, rim: at(dial.x + dial.r + 0.5, dial.y + 0.5), face, left: all ? +(lit / all).toFixed(2) : 0 };
+    };
+    return { fit, open, out, back, use, time, peek, get props() { return props.concat(board || [], memo || []); } };
   };
 })();
