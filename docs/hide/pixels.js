@@ -87,5 +87,22 @@
       return at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1) ? (shape || LINE) : null;
     });
   }
-  window.HidePixels = { words, card, speck, cloud, paint, mix, times, write, sheet, tag, sprite };
+  /** A wax seal for how hard a bird is to see: grey for common, green for scarce, red for rare, each with a star pressed in.
+   *  A rough round blob with a darker rim and a light catch at the top left. The star is drawn by hand, upright and the same in
+   *  every seal, like one stamp pressed each time; `turn` (0, 1 or 2) only changes where the wax ran at the edge. */
+  const STAR = ['...#...', '...#...', '#######', '.#####.', '..###..', '.##.##.', '.#...#.'];
+  const WAX = { common: [[150, 148, 150], [96, 94, 100], [208, 206, 206]], scarce: [[74, 140, 82], [40, 92, 50], [150, 204, 148]], rare: [[196, 50, 42], [122, 26, 24], [240, 128, 108]] };
+  function seal(kind, turn) {
+    const [wax, rim, shine] = WAX[kind], N = 15, c = 7, star = (x, y) => (STAR[y - c + 3] || '')[x - c + 3] === '#';
+    const edge = a => 6.6 + 0.3 * Math.sin(7 * a + turn * 2) + 0.2 * Math.sin(3 * a + 1 + turn);              // (round, a little uneven where the wax ran)
+    return paint(N, N, (x, y) => {
+      const dx = x - c, dy = y - c, r = Math.hypot(dx, dy), e = edge(Math.atan2(dy, dx));
+      if (r > e) return null;
+      if (r > e - 1.1) return rim;                                                                        // (its lip)
+      if (star(x, y)) return rim;                                                                         // (pressed in)
+      if (r > e - 2.1) return dx + dy < -6.5 ? shine : mix(wax, rim, 0.25);                               // (the ring inside the lip, catching the light at the top left)
+      return wax;
+    });
+  }
+  window.HidePixels = { words, card, speck, cloud, paint, mix, times, write, sheet, tag, sprite, seal };
 })();

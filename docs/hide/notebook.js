@@ -48,13 +48,15 @@
     const days = Object.values(book.days);
     return { watches: days.length, best: days.reduce((m, d) => Math.max(m, (d.birds || []).length), 0) };
   }
-  /** The book's tabs: one for each habitat (`habitats`, in order) with every bird that lives there, seen or not; then Vagrants,
+  /** The book's tabs: one for each habitat (`habitats`, in order) with every bird that lives there, seen or not, commons first,
+   *  then scarce, then rare (so the red seals are the last pages to fill); then Vagrants,
    *  the birds you've seen somewhere they don't live, in the order you first saw them. Each entry: { bird, seen } (`seen` as
    *  tally gives it, or null). */
   function tabs(book, birds, habitats) {
     const seen = tally(book), entry = b => ({ bird: b, seen: seen.get(b.id) || null });
+    const rank = b => ({ scarce: 1, rare: 2 })[b.rarity] || 0;
     const away = b => { const t = seen.get(b.id); return t && t.places.some(p => !(b.habitats || []).includes(p)); };
-    return habitats.map(h => ({ id: h.id, name: h.name, birds: birds.filter(b => (b.habitats || []).includes(h.id)).map(entry) }))
+    return habitats.map(h => ({ id: h.id, name: h.name, birds: birds.filter(b => (b.habitats || []).includes(h.id)).sort((p, q) => rank(p) - rank(q)).map(entry) }))
       .concat({ id: 'vagrants', name: 'Vagrants', birds: birds.filter(away).map(entry).sort((p, q) => (p.seen.first < q.seen.first ? -1 : p.seen.first > q.seen.first ? 1 : 0)) });
   }
 

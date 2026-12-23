@@ -8,6 +8,10 @@
   const LONGEST = WATCH + SNACKS.tea.seconds + SNACKS.sandwich.seconds;                       // so the birds' day is planned this far
   const FLY = 5;                                          // seconds to fly in or away
   const DIVE = 0.45;                                      // seconds to slip under the water, or come up
+  // Birds that are hard to see for real are hard to see here: a scarce one comes on about one day in four, a rare one about one in
+  // ten, and when they do they come only once or twice, and don't stay long. The rest are common, and come and go all watch.
+  const RARITY = { scarce: { chance: 1 / 4, visits: 2, stay: 0.8 }, rare: { chance: 1 / 10, visits: 1, stay: 0.7 } };
+  const odds = b => RARITY[b.rarity];
 
   /** Random numbers that come out the same for the same words. */
   function dice(words) {
@@ -57,12 +61,14 @@
   /** Which of a habitat's scenes a day had there: by the habitats' taking turns, or, on a day picked for a habitat whose turn it
    *  wasn't (as the test page can), by the date alone, as plan() does. */
   const sceneOn = (date, habitat, habitats) => { const o = habitatOn(date, habitats); return habitat.SCENES[(o.habitat === habitat ? o.turn : dayNumber(date)) % habitat.SCENES.length]; };
-  /** The fifteen birds a place has on one of its turns: its whole pool, shuffled and dealt out like cards, so none comes back until every hand
-   *  has been played; then shuffled again. Dealt by the kind of spot they use, so each day has some of every sort. */
+  /** The fifteen birds a place has on one of its turns: the scarce and rare ones whose day it is (each by its own chance), and
+   *  common ones for the rest, picked across the kinds of spot they use so each day has some of every sort. */
   function deal(number, place) {
-    const pool = poolOf(place), hands = Math.floor(pool.length / DAILY);
-    const cards = shuffled(pool, dice('the hide deals ' + place.id + ' ' + Math.floor(number / hands))).slice(0, hands * DAILY).sort((a, b) => (a.where[0] < b.where[0] ? -1 : a.where[0] > b.where[0] ? 1 : 0));
-    return cards.filter((_, k) => k % hands === number % hands);
+    const pool = poolOf(place), luck = dice('the hide rarities ' + place.id + ' ' + number);
+    const shy = pool.filter(b => odds(b) && luck() < odds(b).chance).slice(0, 4);
+    const common = shuffled(pool.filter(b => !odds(b)), dice('the hide deals ' + place.id + ' ' + number)).sort((a, b) => (a.where[0] < b.where[0] ? -1 : a.where[0] > b.where[0] ? 1 : 0));
+    const n = DAILY - shy.length, from = luck();                    // (spaced evenly, from a different place each day, so every one gets its turns)
+    return shy.concat(Array.from({ length: n }, (_, k) => common[Math.floor((k + from) * common.length / n)]));
   }
   /** The whole day in a habitat: { date, place (which of its layouts, taking turns), birds, vagrant, visits: { a bird's id: its visits } } */
   function plan(date, habitat, turn = dayNumber(date)) {
@@ -75,7 +81,7 @@
       return open[Math.floor(roll() * open.length)];
     };
     const add = (bird, from) => {
-      const [least, most] = bird === vagrant ? [24, 28] : bird.stay, stay = 3 + least + roll() * (most - least), spot = free(bird, from, from + stay + 2);
+      const [least, most] = bird === vagrant ? [24, 28] : bird.stay, stay = 3 + (least + roll() * (most - least)) * (bird === vagrant ? 1 : (odds(bird) || {}).stay || 1), spot = free(bird, from, from + stay + 2);
       if (!spot) return null;
       const v = visit(bird, spot, from, from + stay, roll);
       taken.push(v);
@@ -84,8 +90,13 @@
     };
     // The vagrant first, so its spot is kept for it: once, after you've settled in and well before the end
     add(vagrant, 45 + roll() * 150);
+    // The scarce and rare ones next, at times of their own: once or twice in the watch, never at the very start or the end
+    birds.filter(odds).forEach(bird => {
+      let t = 20 + roll() * 120, left = odds(bird).visits;
+      while (left && t < WATCH - 40) { const v = add(bird, t); if (v) { left--; t = v.to + 50 + roll() * 60; } else t += 4; }
+    });
     // Then everyone else, in an order that changes daily: the first few are there as the shutter opens
-    const order = shuffled(birds, roll);
+    const order = shuffled(birds.filter(b => !odds(b)), roll);
     order.forEach((bird, k) => {
       let t = k < 3 ? -8 : k * 5 - 8 + roll() * 6;
       while (t < LONGEST - 6) { const v = add(bird, t); t = v ? v.to + 7 + roll() * 11 : t + 4; }
@@ -145,10 +156,10 @@
   }
   /** What to say once all fifteen are named: only worth staying if the vagrant's here or on its way. */
   function offer(state) {
-    if (state === 'gone') return 'That\'s all fifteen, and the rare bird has been and gone. Time to finish.';
-    return 'That\'s all fifteen. ' + (state === 'here' ? 'There\'s a rare bird out there now. Look for it' : 'A rare bird is still to come. Stay for it') + ', or finish.';
+    if (state === 'gone') return 'That\'s all fifteen, and the vagrant has been and gone. Time to finish.';
+    return 'That\'s all fifteen. ' + (state === 'here' ? 'The vagrant is out there now. Look for it' : 'The vagrant is still to come. Stay for it') + ', or finish.';
   }
 
-  root.HideDay = { habitatOn, sceneOn, straysOf, settles, vagrantAt, offer, WATCH, LONGEST, SNACKS, DAILY, plan, whereIs, dice };
+  root.HideDay = { habitatOn, sceneOn, straysOf, settles, vagrantAt, offer, WATCH, LONGEST, SNACKS, DAILY, RARITY, plan, whereIs, dice };
   if (typeof module === 'object') module.exports = root.HideDay;
 })(typeof window === 'object' ? window : globalThis, typeof HideBirds === 'object' ? HideBirds : require('./birds.js'));

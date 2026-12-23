@@ -10,6 +10,12 @@
   const CDN = 'https://cdn.jsdelivr.net/gh/alchaincyf/huashu-bird-sticker@3b42ef839501b93166e578075c4ea97adb4c4fa5/stickers/';
   const file = b => b.sci.replace(' ', '_') + '.webp', small = b => '../stickers/' + file(b);
   /** A bird as the notebook draws it: flat pixels, by hand (sprites.js), or its sticker if it has no sprite yet. */
+  /** A bird's wax seal (grey, green or red: how hard it is to see), turned its own way. */
+  const seals = new Map(), rarity = b => b.rarity || 'common', seal = b => {
+    const turn = [...b.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 3, key = rarity(b) + turn;
+    if (!seals.has(key)) seals.set(key, HidePixels.seal(rarity(b), turn).toDataURL());
+    return '<img class="hide-seal" src="' + seals.get(key) + '" alt="" width="15" height="15">';
+  };
   const drawnBirds = new Map(), pix = b => { if (!drawnBirds.has(b.id)) { const c = HidePixels.sprite(b.id); drawnBirds.set(b.id, c ? c.toDataURL() : small(b)); } return drawnBirds.get(b.id); };
   const box = $('#view'), canvas = $('#scene'), pen = canvas.getContext('2d'), card = $('#card'), still = matchMedia('(prefers-reduced-motion: reduce)');
   const asked = new URLSearchParams(location.search), now = new Date(), two = n => String(n).padStart(2, '0');
@@ -212,7 +218,7 @@
   document.addEventListener('keyup', e => keys.delete(LOOK[e.key]));
   window.addEventListener('blur', () => keys.clear());
 
-  // ---------- The rare bird alert ----------
+  // ---------- The vagrant alert (a bird a long way from home) ----------
   let state = 'coming', alertFor = 0;                     // the vagrant's, as last seen; and how much longer the alert shows (it waits for a card to close)
   function rare(s) {
     const had = found.has(day.vagrant.id), now = vagrantAt(day, clock);
@@ -220,7 +226,7 @@
     if (now !== state) {
       state = now;
       // It says that something's here, not what or where: finding it is still up to you
-      if (state === 'here' && !had) { alertFor = 7; $('#alert').replaceChildren(sized(HidePixels.tag(['RARE BIRD ALERT', 'SOMETHING IS HERE'], 9))); say('Rare bird alert! Something that shouldn\'t be here has just turned up.'); }
+      if (state === 'here' && !had) { alertFor = 7; $('#alert').replaceChildren(sized(HidePixels.tag(['VAGRANT ALERT', 'SOMETHING IS HERE'], 9))); say('Vagrant alert! Something that shouldn\'t be here has just turned up.'); }
       // All fifteen named, and deciding whether to stay: the offer keeps up with it
       const note = card.querySelector('.hide-offer');
       if (card.open && note) { note.textContent = offer(state); if (state === 'gone') { card.querySelector('[data-on]').remove(); card.querySelector('[data-done]').focus(); } }
@@ -468,10 +474,10 @@
       const times = s && (s.times === 1 ? 'once' : s.times + ' times'), where = s && s.places[0];
       const words = met ? b.names[0] + (m ? ', ' + MEDAL[m][0].toLowerCase() + ', ' + MEDAL[m][1] : '') + (s ? ', seen ' + times + ', first on ' + when(s.first) + (where ? ', ' + at(where) : '') : ', found today') : 'Not found yet' + (pin ? ', about today' : '');
       const tip = met ? [].concat(s ? ['SEEN ' + times.toUpperCase(), 'FIRST ' + when(s.first).toUpperCase()].concat(where ? [at(where).toUpperCase()] : []) : ['FOUND TODAY'], [FACTS]) : pin ? ['ABOUT TODAY'] : [];
-      return '<li><button type="button" class="hide-tile ' + (found.has(b.id) ? 'today' : met ? 'met' : 'unknown') + (m ? ' ' + m : '') + (pin ? ' pinned' : '') + '" aria-label="' + esc(words + (met ? ', opens its fact file' : '')) + '"' + (met ? ' data-bird="' + esc(b.names[0]) + '"' : '') + (tip.length ? ' data-tip="' + esc(tip.join('|')) + '"' : '') + '>' +
-        '<span class="hide-frame"><img src="' + pix(b) + '" alt="" width="96" height="96"></span><span class="hide-name"' + (met ? ' data-name="' + esc(b.names[0].toUpperCase()) + '"' : '') + '></span></button></li>';
+      return '<li><button type="button" class="hide-tile ' + (found.has(b.id) ? 'today' : met ? 'met' : 'unknown') + (m ? ' ' + m : '') + (pin ? ' pinned' : '') + '" aria-label="' + esc(words + ', ' + rarity(b) + (met ? ', opens its fact file' : '')) + '"' + (met ? ' data-bird="' + esc(b.names[0]) + '"' : '') + (tip.length ? ' data-tip="' + esc(tip.join('|')) + '"' : '') + '>' +
+        '<span class="hide-frame"><img src="' + pix(b) + '" alt="" width="96" height="96">' + seal(b) + '</span><span class="hide-name"' + (met ? ' data-name="' + esc(b.names[0].toUpperCase()) + '"' : '') + '></span></button></li>';
     };
-    const mystery = (big, words) => '<li class="hide-mystery' + (big ? ' now' : '') + '"><span class="hide-frame" role="img" aria-label="' + words + '">?</span><span class="hide-name"></span></li>';
+    const mystery = (big, words) => '<li class="hide-mystery' + (big ? ' now' : '') + '"><span class="hide-frame" role="img" aria-label="' + words + '">' + penned('?', 3, 'ink', null, 'one') + '</span><span class="hide-name"></span></li>';
     const v = day.vagrant, mine = e => here && today.has(e.bird.id), rest = t.birds.filter(e => !(here && e.bird === now));
     // On today's page, today's birds come first (the one you're naming before them, and the vagrant after)
     const items = (here && stray ? [mystery(true, 'The bird you\'ve spotted: not from here')] : here && now ? ['<li class="now"><span class="hide-frame"><img src="' + pix(now) + '" alt="The bird you\'ve spotted" width="96" height="96"></span><span class="hide-name"></span></li>'] : [])

@@ -156,6 +156,8 @@
 .hide-frame { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; max-width: 88px; aspect-ratio: 1; background-size: 100% 100%; image-rendering: pixelated; }   /* (its frame is drawn, by book.js) */
 .hide-guide .hide-frame img, .hide-row .hide-frame img { width: 78%; height: 78%; object-fit: contain; image-rendering: pixelated; }   /* (the notebook's birds are drawn in pixels: kept sharp) */
 .hide-tile.unknown img { filter: brightness(0) sepia(1); opacity: 0.55; }
+.hide-guide .hide-frame img.hide-seal { position: absolute; right: -6%; bottom: -7%; width: 34%; height: auto; pointer-events: none; filter: drop-shadow(1px 1px 0 rgba(60, 40, 20, 0.35)); }   /* (pressed over the frame's corner) */
+.hide-tile.unknown img.hide-seal { filter: drop-shadow(1px 1px 0 rgba(60, 40, 20, 0.35)); opacity: 1; }
 .hide-tile.gold { --frame: #d6a21e; } .hide-tile.silver { --frame: #a9afb6; } .hide-tile.bronze { --frame: #b06a35; } .hide-tile.wood { --frame: #7a5230; }
 .hide-tile[class*=" gold"] .hide-frame, .hide-tile[class*=" silver"] .hide-frame, .hide-tile[class*=" bronze"] .hide-frame, .hide-tile[class*=" wood"] .hide-frame { background-color: rgba(255, 248, 228, 0.5); }
 .hide-tile.wood .hide-frame { background-color: rgba(176, 128, 82, 0.16); }

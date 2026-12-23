@@ -19,23 +19,32 @@ each('the same date gives everyone the same day, and another date another', plac
   assert.notEqual(steps('2026-12-25'), steps('2026-12-26'));
 });
 
-each('coming back brings a different fifteen: the whole pool is dealt out before any bird is seen again, and each day has all sorts', (place, POOL) => {
-  const kinds = Math.min(6, new Set(POOL.map(b => b.where[0])).size), hands = Math.floor(POOL.length / DAILY), number = d => Date.parse(d + 'T00:00:00Z') / 864e5, rounds = {};
+each('coming back brings a different fifteen, with all sorts each day; scarce birds come on about one day in four, rare ones about one in ten, and every bird comes in time', (place, POOL) => {
+  const { RARITY } = require('../docs/hide/day.js'), kinds = Math.min(6, new Set(POOL.map(b => b.where[0])).size), days = {}, many = Array.from({ length: 600 }, (_, k) => new Date(Date.UTC(2026, 0, 1 + k)).toISOString().slice(0, 10));
   for (const d of DAYS) {
     const birds = plan(d, place).birds;
     assert.equal(new Set(birds).size, 15, d);
     assert.ok(new Set(birds.map(b => b.where[0])).size >= kinds, d + ' has too few kinds of bird');
-    (rounds[Math.floor(number(d) / hands)] = rounds[Math.floor(number(d) / hands)] || []).push(...birds.map(b => b.id));
   }
-  for (const seen of Object.values(rounds)) assert.equal(new Set(seen).size, seen.length);
-  assert.ok(new Set(DAYS.map(d => plan(d, place).birds.map(b => b.id).sort().join())).size > 50, 'the hands are shuffled, not the same few sets');
+  assert.ok(new Set(DAYS.map(d => plan(d, place).birds.map(b => b.id).sort().join())).size > 50, 'the days are shuffled, not the same few sets');
+  for (const d of many) for (const b of plan(d, place).birds) days[b.id] = (days[b.id] || 0) + 1;
+  for (const b of POOL) {
+    assert.ok(days[b.id], b.id + ' never comes');
+    if (b.rarity) assert.ok(Math.abs(days[b.id] / many.length - RARITY[b.rarity].chance) < 0.06, b.id + ' (' + b.rarity + ') comes on ' + days[b.id] + ' of ' + many.length + ' days');
+    else assert.ok(days[b.id] / many.length > 0.3, b.id + ' (common) comes on only ' + days[b.id] + ' of ' + many.length + ' days');
+  }
 });
 
-each('on each of 60 days every bird comes back several times, not always to the same spot, and there is always something to find', place => {
+each('on each of 60 days every common bird comes back several times, not always to the same spot, a scarce or rare one once or twice, and there is always something to find', place => {
   for (const d of DAYS) {
     const day = plan(d, place);
     for (const b of day.birds) {
       const visits = day.visits[b.id] || [];
+      if (b.rarity) {                                   // (a scarce or rare bird: once or twice, inside the watch)
+        assert.ok(visits.length >= 1 && visits.length <= (b.rarity === 'rare' ? 1 : 2), d + ': ' + b.id + ' (' + b.rarity + ') comes ' + visits.length + ' times');
+        assert.ok(visits.every(v => v.from >= 15 && v.to <= WATCH - 10), d + ': ' + b.id + ' comes too near the start or end');
+        continue;
+      }
       assert.ok(visits.length >= 4, d + ': ' + b.id + ' comes ' + visits.length + ' times');
       assert.ok(new Set(visits.map(v => v.spot.id)).size >= 2, d + ': ' + b.id + ' uses one spot only');
     }
@@ -279,6 +288,10 @@ test('the book has a tab for each habitat with all its birds, seen or not, and a
   for (const h of HABITATS) assert.equal(tabs.find(t => t.id === h.id).birds.length, poolOf(h).length, h.id);
   assert.equal(tabs.find(t => t.id === 'grassland').birds.find(e => e.bird.id === 'skylark').seen.best, 1);
   assert.equal(tabs.find(t => t.id === 'wetland').birds.find(e => e.bird.id === 'mallard').seen, null);
+  for (const h of HABITATS) {                                                                       // commons first, then scarce, then rare
+    const ranks = tabs.find(t => t.id === h.id).birds.map(e => ({ scarce: 1, rare: 2 })[e.bird.rarity] || 0);
+    assert.deepEqual(ranks, ranks.slice().sort((a, b) => a - b), h.id);
+  }
   assert.deepEqual(tabs.find(t => t.id === 'vagrants').birds.map(e => e.bird.id), ['hoopoe', 'heron'], 'a bird with no home, and a heron at the coast');
   assert.deepEqual(NOTEBOOK.load({ getItem: () => '{nonsense' }), { days: {} });
   assert.deepEqual(NOTEBOOK.load({ getItem: () => { throw new Error('no storage'); } }), { days: {} });
@@ -350,4 +363,18 @@ test('a bird found, tapped in the notebook, opens the site\'s fact file for it, 
   ctx.raw = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs/data/avilist.json'), 'utf8'));
   ctx.names = BIRDS.map(b => [b.names[0], b.sci]);
   assert.equal(vm.runInContext('var cl = loadChecklist_(raw); names.filter(([n, s]) => { const i = birdByName_(n, cl); return i < 0 || cl.species[i].sci !== s; }).map(x => x[0]).join(", ")', ctx), '', 'every name finds its own fact file');
+});
+
+test('the birds hard to see for real are scarce or rare, by habitat (4 and 2 in a pool of 30, 5 and 3 in one of 40), and each gets its wax seal in the notebook', () => {
+  for (const id of ['wetland', 'grassland', 'forest', 'jungle', 'coast']) {
+    const pool = BIRDS.filter(b => (b.habitats || []).includes(id)), count = k => pool.filter(b => b.rarity === k).length;
+    assert.deepEqual([count('scarce'), count('rare')], pool.length === 30 ? [4, 2] : [5, 3], id);
+  }
+  assert.ok(BIRDS.every(b => [undefined, 'scarce', 'rare'].includes(b.rarity)));
+  assert.ok(!BIRDS.some(b => b.strays && b.rarity), 'a vagrant is a vagrant, not rare');
+  const game = read('hide/game.js');
+  assert.match(read('hide/pixels.js'), /function seal\(kind, turn\)/);
+  assert.match(game, /HidePixels\.seal\(rarity\(b\), turn\)/, 'each tile has its seal');
+  assert.match(game, /esc\(words \+ ', ' \+ rarity\(b\)/, 'and says it, for those who can\'t see the colour');
+  assert.doesNotMatch(game + read('hide/day.js'), /rare bird/i, 'the vagrant is called the vagrant, so "rare" means one thing');
 });
