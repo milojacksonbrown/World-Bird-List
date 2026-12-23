@@ -1,4 +1,4 @@
-// The Hide, a test of one habitat: from inside the hide, pick up the binoculars to look out, spot a bird while it's in
+// The Hide, a bird hide in a different habitat every day: from inside the hide, pick up the binoculars to look out, spot a bird while it's in
 // the clear, and name it. Come back in for your notebook, a cup of tea or your sandwich. Fifteen birds and a vagrant, five minutes, the same for everyone each day.
 // Nothing is sent; your notebook is kept on this device (notebook.js). For testing: ?day=2026-12-25 plays another day, ?place=forest a habitat, ?at=200 starts
 // that many seconds in, ?fps shows how smooth it is.
@@ -22,7 +22,12 @@
   const today = /^\d{4}-\d\d-\d\d$/.test(asked.get('day') || '') ? asked.get('day') : now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate());
   // The habitats take turns by the day (?place=forest to choose one, for testing)
   const HABITATS = [HideWetland, HideForest, HideJungle, HideCoast, HideGrassland], picked = HABITATS.find(h => h.id === asked.get('place')), { habitat, turn } = picked ? { habitat: picked } : habitatOn(today, HABITATS);
-  const day = plan(today, habitat, turn), everyone = day.birds.concat(day.vagrant), view = createHideView(day.place, everyone), look = view.look;
+  // Your seat: a random name of your own, made the first time and kept on this device, that deals you your own birds. Everyone has
+  // the same place and time each day; the birds in it are yours. (On a ?day= of the test page, no seat unless it gives ?seat=.)
+  const seat = asked.has('seat') || asked.has('day') ? asked.get('seat') || '' : (() => {
+    try { let s = localStorage.getItem('lifelist.hide.seat'); if (!s) localStorage.setItem('lifelist.hide.seat', s = Math.random().toString(36).slice(2, 10)); return s; } catch (e) { return ''; }
+  })();
+  const day = plan(today, habitat, turn, seat), everyone = day.birds.concat(day.vagrant), view = createHideView(day.place, everyone), look = view.look;
   if (HideDay.TIMES.includes(asked.get('time'))) day.time = asked.get('time');                // (?time=dawn to choose the time of day, for testing)
   // What's said, by the time of day: how long you have, the timer going on while you name a bird, and why the watch ended
   const WORDS = {

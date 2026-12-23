@@ -4,14 +4,16 @@
 (function (root) {
   'use strict';
   const KEY = 'lifelist.hide.notebook';
+  // The notebook's edition: a book from before (the test of The Hide, before it opened on 24 Dec 2026) is started afresh, once
+  const EDITION = 1;
 
   /** The notebook from `store` (localStorage, or anything like it): { days: { '2026-12-22': { place, birds: [ids], tries: { id: tries } } } } (older days may have points too, from before medals). */
   function load(store) {
     try {
       const book = JSON.parse(store.getItem(KEY));
-      if (book && book.days && typeof book.days === 'object') return book;
+      if (book && book.days && typeof book.days === 'object' && book.edition === EDITION) return book;
     } catch (e) { /* none yet, no storage, or something else's mess */ }
-    return { days: {} };
+    return { edition: EDITION, days: {} };
   }
   function save(store, book) {
     try { store.setItem(KEY, JSON.stringify(book)); return true; } catch (e) { return false; }
@@ -60,6 +62,6 @@
       .concat({ id: 'vagrants', name: 'Vagrants', birds: birds.filter(away).map(entry).sort((p, q) => (p.seen.first < q.seen.first ? -1 : p.seen.first > q.seen.first ? 1 : 0)) });
   }
 
-  root.HideNotebook = { KEY, load, save, watched, jot, medal, tally, summary, tabs };
+  root.HideNotebook = { KEY, EDITION, load, save, watched, jot, medal, tally, summary, tabs };
   if (typeof module === 'object') module.exports = root.HideNotebook;
 })(typeof window === 'object' ? window : globalThis);

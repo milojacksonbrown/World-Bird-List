@@ -1,4 +1,4 @@
-/* The Hide, a test of one habitat. The colours, text sizes and corners are the site's own (../styles.css). */
+/* The Hide, a bird hide in a different habitat every day. The colours, text sizes and corners are the site's own (../styles.css). */
 .hide-page { margin: 0; min-height: 100dvh; padding: 0; }
 .hide-main { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 1080px; height: 100dvh; min-height: 560px; margin: 0 auto;
   padding: max(8px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }

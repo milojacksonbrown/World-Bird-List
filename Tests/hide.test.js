@@ -269,14 +269,15 @@ test('the time of day takes turns with each visit to a habitat, so every scene h
   for (const d of DAYS.slice(0, 20)) assert.ok(TIMES.includes(plan(d, HABITATS[0]).time), d);
 });
 
-test('while it is being tested: one link, in Test yourself, that says so, and a way back; the app does not save it for offline, and search engines are asked not to list it', () => {
+test('one link, in Test yourself, with its pixel binoculars, and a way back; the app does not save it for offline; no longer called a test', () => {
   const page = read('index.html'), at = page.indexOf('href="hide/"');
   assert.equal(page.split('href="hide/"').length, 2);
   assert.ok(at > page.indexOf('id="quiz-plate"') && at < page.indexOf('id="games-quiz"'));
-  assert.match(page.slice(at, at + 700), /still being tested/);
+  assert.match(page.slice(at - 60, at + 900), /class="hide-link game-hide"[\s\S]*class="hide-binoculars"/);
+  assert.doesNotMatch(page.slice(at, at + 900), /test/i);
   assert.match(read('hide/index.html'), /href="\.\.\/#quiz-plate"/);
   for (const f of ['sw.js', 'manifest.webmanifest']) assert.ok(!/hide\//.test(read(f)), f);
-  assert.match(read('hide/index.html'), /<meta name="robots" content="noindex">/);
+  assert.doesNotMatch(read('hide/index.html'), /noindex|\(a test\)/, 'search engines may list it now');
 });
 
 test('the library is kept with its licence and where they came from', () => {
@@ -293,12 +294,46 @@ const memory = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m
 test('the notebook keeps a day once written, and only the first watch of a day counts', () => {
   const store = memory();
   let book = NOTEBOOK.load(store);
-  assert.deepEqual(book, { days: {} });
+  assert.deepEqual(book, { edition: NOTEBOOK.EDITION, days: {} });
   assert.equal(NOTEBOOK.watched(book, '2026-12-22'), false);
   NOTEBOOK.save(store, NOTEBOOK.jot(book, '2026-12-22', 'grassland', []));          // the shutter opens: the day's watch has begun
   book = NOTEBOOK.load(store);
   assert.equal(NOTEBOOK.watched(book, '2026-12-22'), true, 'coming back the same day is practice');
   assert.equal(NOTEBOOK.watched(book, '2026-12-23'), false, 'a new day is a new watch');
+});
+
+test('the official Hide starts everyone afresh, once: a notebook from the test is put aside, one from after is kept', () => {
+  const store = memory();
+  store.setItem(NOTEBOOK.KEY, JSON.stringify({ days: { '2026-12-22': { place: 'wetland', birds: ['heron'], tries: { heron: 1 } } } }));
+  let book = NOTEBOOK.load(store);
+  assert.deepEqual(book.days, {}, 'the test\'s notebook is started afresh');
+  NOTEBOOK.save(store, NOTEBOOK.jot(book, '2026-12-24', 'forest', ['robin'], { robin: 1 }));
+  book = NOTEBOOK.load(store);
+  assert.deepEqual(Object.keys(book.days), ['2026-12-24'], 'and from then on it keeps');
+});
+
+test('it opened on 24 December 2026 in the forest, by day, and the habitats take turns from there', () => {
+  const { habitatOn, timeOn, sceneOn, LAUNCH, TIMES } = require('../docs/hide/day.js');
+  assert.equal(LAUNCH, '2026-12-24');
+  const first = habitatOn(LAUNCH, HABITATS);
+  assert.equal(first.habitat.id, 'forest');
+  assert.equal(timeOn(first.turn), 'day');
+  assert.equal(sceneOn(LAUNCH, first.habitat, HABITATS), first.habitat.SCENES[0]);
+  assert.deepEqual(['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29'].map(d => habitatOn(d, HABITATS).habitat.id), ['jungle', 'coast', 'grassland', 'wetland', 'forest']);
+  for (const d of ['2026-11-30', '2026-12-01', '2026-12-23']) assert.ok(TIMES.includes(timeOn(habitatOn(d, HABITATS).turn)) && sceneOn(d, habitatOn(d, HABITATS).habitat, HABITATS), d + ': days before it still work, for the test page');
+});
+
+test('everyone has the same place and time of day, and each seat its own birds and vagrant', () => {
+  const { habitatOn } = require('../docs/hide/day.js'), { habitat, turn } = habitatOn('2026-12-24', HABITATS);
+  const a = plan('2026-12-24', habitat, turn, 'k3j9x2ab'), b = plan('2026-12-24', habitat, turn, 'q81mz7pe'), again = plan('2026-12-24', habitat, turn, 'k3j9x2ab');
+  assert.equal(a.place, b.place);
+  assert.equal(a.time, b.time);
+  assert.notDeepEqual(a.birds.map(x => x.id).sort(), b.birds.map(x => x.id).sort(), 'two seats, two different fifteens');
+  assert.deepEqual(again.birds.map(x => x.id), a.birds.map(x => x.id), 'the same seat, the same birds: a practice watch is the same day again');
+  assert.deepEqual(again.visits, a.visits);
+  const seats = Array.from({ length: 40 }, (_, k) => 'seat' + k);
+  assert.ok(new Set(seats.map(s => plan('2026-12-24', habitat, turn, s).vagrant.id)).size > 5, 'and vagrants of their own');
+  assert.match(read('hide/game.js'), /localStorage\.setItem\('lifelist\.hide\.seat'/, 'the seat is kept on the device');
 });
 
 test('the notebook tallies each bird: how often, the first day, and where', () => {
@@ -337,8 +372,8 @@ test('the book has a tab for each habitat with all its birds, seen or not, and a
     assert.deepEqual(ranks, ranks.slice().sort((a, b) => a - b), h.id);
   }
   assert.deepEqual(tabs.find(t => t.id === 'vagrants').birds.map(e => e.bird.id), ['hoopoe', 'heron'], 'a bird with no home, and a heron at the coast');
-  assert.deepEqual(NOTEBOOK.load({ getItem: () => '{nonsense' }), { days: {} });
-  assert.deepEqual(NOTEBOOK.load({ getItem: () => { throw new Error('no storage'); } }), { days: {} });
+  assert.deepEqual(NOTEBOOK.load({ getItem: () => '{nonsense' }), { edition: NOTEBOOK.EDITION, days: {} });
+  assert.deepEqual(NOTEBOOK.load({ getItem: () => { throw new Error('no storage'); } }), { edition: NOTEBOOK.EDITION, days: {} });
   assert.equal(NOTEBOOK.save({ setItem: () => { throw new Error('full'); } }, book), false);
 });
 

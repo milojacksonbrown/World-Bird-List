@@ -104,8 +104,13 @@
   // habitat has a common night bird, at least that.
   const DARK = { dawn: [-8, 100], dusk: [222, Infinity] }, NIGHT = 2;
   const night = b => b.when === 'night';
-  const timeOn = turn => TIMES[(turn + Math.floor(turn / 3)) % TIMES.length];
+  // (a step on, so the first watch, on LAUNCH, is by day)
+  const mod = (a, n) => ((a % n) + n) % n;
+  const timeOn = turn => TIMES[mod(turn + Math.floor(turn / 3) + 1, TIMES.length)];
   const dayNumber = date => Math.round(Date.parse(date + 'T00:00:00Z') / 864e5);
+  // The Hide opened on LAUNCH, in the forest: the habitats' turns count from then (days before it, as the test page can ask for, count back)
+  const LAUNCH = '2026-12-24', FIRST = 1;                                         // (FIRST: the forest, second in the list of habitats)
+  const since = date => dayNumber(date) - dayNumber(LAUNCH) + FIRST;
   const shuffled = (list, roll) => list.map(b => [roll(), b]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   const poolOf = place => BIRDS.filter(b => (b.habitats || []).includes(place.id));
   /** The kinds of spot a bird would use in a place: its own, or the nearest thing to them if it's a long way from home (as long as
@@ -121,22 +126,22 @@
     return BIRDS.filter(b => ((b.strays || []).includes(place.id) || b.habitats && !b.habitats.includes(place.id) && !(place.ORDINARY || []).includes(b.id)) && !said.has(b.names[0]) && settles(b, place).length);
   }
   /** Which habitat a date is for: they take turns. `turn` counts that habitat's own days. */
-  const habitatOn = (date, habitats) => ({ habitat: habitats[dayNumber(date) % habitats.length], turn: Math.floor(dayNumber(date) / habitats.length) });
+  const habitatOn = (date, habitats) => ({ habitat: habitats[mod(since(date), habitats.length)], turn: Math.floor(since(date) / habitats.length) });
   /** Which of a habitat's scenes a day had there: by the habitats' taking turns, or, on a day picked for a habitat whose turn it
    *  wasn't (as the test page can), by the date alone, as plan() does. */
-  const sceneOn = (date, habitat, habitats) => { const o = habitatOn(date, habitats); return habitat.SCENES[(o.habitat === habitat ? o.turn : dayNumber(date)) % habitat.SCENES.length]; };
+  const sceneOn = (date, habitat, habitats) => { const o = habitatOn(date, habitats); return habitat.SCENES[mod(o.habitat === habitat ? o.turn : dayNumber(date), habitat.SCENES.length)]; };
   /** The fifteen birds a place has on one of its turns: the scarce and rare ones whose day it is (each by its own chance, and
    *  more scarce ones if that left fewer than SCARCE), and common ones for the rest, picked across the kinds of spot they use so
    *  each day has some of every sort. */
-  function deal(number, place, time) {
-    const all = poolOf(place), luck = dice('the hide rarities ' + place.id + ' ' + number), pool = all.filter(b => !night(b));
+  function deal(number, place, time, seat = '') {
+    const all = poolOf(place), luck = dice('the hide rarities ' + place.id + ' ' + number + seat), pool = all.filter(b => !night(b));
     // (a scarce or rare night bird only on its own chance, as by day; then one or two of those, and a common one if none came up)
     const owls = DARK[time] ? shuffled(all.filter(night), luck).filter(b => !odds(b) || luck() < odds(b).chance) : [];
     const dark = owls.slice(0, owls.length > 1 && luck() < 0.4 ? NIGHT : 1);
     const shy = pool.filter(b => odds(b) && luck() < odds(b).chance).slice(0, 4);
     const more = shuffled(pool.filter(b => b.rarity === 'scarce' && !shy.includes(b)), luck);
     while (shy.filter(b => b.rarity === 'scarce').length < SCARCE && more.length) shy.push(more.pop());
-    const common = shuffled(pool.filter(b => !odds(b)), dice('the hide deals ' + place.id + ' ' + number)).sort((a, b) => (a.where[0] < b.where[0] ? -1 : a.where[0] > b.where[0] ? 1 : 0));
+    const common = shuffled(pool.filter(b => !odds(b)), dice('the hide deals ' + place.id + ' ' + number + seat)).sort((a, b) => (a.where[0] < b.where[0] ? -1 : a.where[0] > b.where[0] ? 1 : 0));
     const n = DAILY - dark.length - shy.length, from = luck();      // (spaced evenly, from a different place each day, so every one gets its turns)
     const picked = Array.from({ length: n }, (_, k) => common[Math.floor((k + from) * common.length / n)]);
     // Every kind of spot has a bird: a kind the even spacing stepped over takes the place of one from the kind with most
@@ -148,11 +153,13 @@
     return dark.concat(shy, picked);
   }
   /** The whole day in a habitat: { date, place (which of its layouts, taking turns), time (of day: dawn, day or dusk), birds, vagrant,
-   *  visits: { a bird's id: its visits } } */
-  function plan(date, habitat, turn = dayNumber(date)) {
-    const place = habitat.SCENES[turn % habitat.SCENES.length], strays = straysOf(habitat);
-    const time = timeOn(turn), roll = dice('the hide ' + place.name + ' ' + date), birds = deal(turn, place, time),
-      vagrant = shuffled(strays, dice('the hide strays ' + place.id + ' ' + Math.floor(turn / strays.length)))[turn % strays.length], visits = {}, taken = [];
+   *  visits: { a bird's id: its visits } }. Everyone has the same place and time; `seat`, a player's own (game.js keeps one on each
+   *  device), deals them their own birds and vagrant, and their own times for them. */
+  function plan(date, habitat, turn = dayNumber(date), seat = '') {
+    const place = habitat.SCENES[mod(turn, habitat.SCENES.length)], strays = straysOf(habitat);
+    const ahead = [...seat].reduce((n, ch) => n * 31 + ch.charCodeAt(0), 0) % strays.length, lap = turn + ahead;    // (each seat a different way round the vagrants)
+    const time = timeOn(turn), roll = dice('the hide ' + place.name + ' ' + date + seat), birds = deal(turn, place, time, seat),
+      vagrant = shuffled(strays, dice('the hide strays ' + place.id + ' ' + Math.floor(lap / strays.length) + seat))[mod(lap, strays.length)], visits = {}, taken = [];
     const free = (bird, from, to) => {
       const empty = place.SPOTS.filter(s => !taken.some(k => k.spot === s && k.from < to + 1 && k.to > from - 1));
       const where = settles(bird, habitat), up = bird.perches && roll() < bird.perches ? empty.filter(s => s.kind === 'tree') : [], open = up.length ? up : empty.filter(s => where.includes(s.kind));
@@ -185,7 +192,7 @@
       let t = k < 3 ? -8 : k * 5 - 8 + roll() * 6;
       while (t < LONGEST - 6) { const v = add(bird, t); t = v ? v.to + 7 + roll() * 11 : t + 4; }
     });
-    const day = { date, place, time, birds, vagrant, visits };
+    const day = { date, place, time, birds, vagrant, visits, seat };
     habits(day);
     return day;
   }
@@ -193,7 +200,7 @@
   /** Signatures for the day, by dice of their own, so the birds, their spots and their times stay as they were: a visit with one
    *  gets `habit` { kind, from, to }. */
   function habits(day) {
-    const roll = dice('the hide habits ' + day.place.name + ' ' + day.date), done = [];
+    const roll = dice('the hide habits ' + day.place.name + ' ' + day.date + (day.seat || '')), done = [];
     // (the scarce and rare ones choose first, and always try: they come so seldom that seeing one at it is a treat)
     const all = [day.vagrant].concat(day.birds).flatMap(b => (HABITS[b.habit] ? (day.visits[b.id] || []).map(v => [b, v]) : [])).sort((p, q) => !!odds(q[0]) - !!odds(p[0]) || p[1].from - q[1].from);
     for (const [bird, v] of all) {
@@ -398,6 +405,6 @@
     return 'That\'s all fifteen. ' + (state === 'here' ? 'The vagrant is out there now. Look for it' : 'The vagrant is still to come. Stay for it') + ', or finish.';
   }
 
-  root.HideDay = { habitatOn, sceneOn, timeOn, TIMES, DARK, straysOf, settles, vagrantAt, offer, WATCH, LONGEST, POWERS, DAILY, RARITY, HABITS, plan, whereIs, dice };
+  root.HideDay = { habitatOn, sceneOn, timeOn, TIMES, DARK, LAUNCH, straysOf, settles, vagrantAt, offer, WATCH, LONGEST, POWERS, DAILY, RARITY, HABITS, plan, whereIs, dice };
   if (typeof module === 'object') module.exports = root.HideDay;
 })(typeof window === 'object' ? window : globalThis, typeof HideBirds === 'object' ? HideBirds : require('./birds.js'));

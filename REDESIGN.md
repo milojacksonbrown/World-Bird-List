@@ -89,6 +89,7 @@ Where each group's colour appears:
 | Pecking Order | #8f7cbf heather | #4e3d7d | #e9e3f4 | scales with filled pans |
 | GISS | #4a6178 slate | #24323f | #dfe6ee | a solid bird silhouette |
 | Leaderboard | #c0782a bronze | #7a4510 | #f6e5cf | a trophy with a star |
+| The Hide | #3e5242 moss | #242628 | #e3e9df | binoculars in pixels, as on the hide's shelf (lenses #789eac, glint #d6e8ee, bridge #2c3030) |
 - **Section headings:** each section's title has its group's disc and is in the deep colour.
 
 Everything else stays neutral: main buttons and switches are `--green`, cards are cream, and text is ink. That's what keeps it crisp.

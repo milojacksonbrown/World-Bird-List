@@ -2303,7 +2303,7 @@ function choose(asked) {
   });
   part('The Hide, in the forest', {}, async () => {
     // The second habitat, on a phone: its own words, its birds about, the binoculars up at one, and nothing broken
-    page = await openPage(browser, base, 375, 812, { at: '/hide/?day=2026-12-22&place=forest&at=60', ready: () => !!document.querySelector('#open') });
+    page = await openPage(browser, base, 375, 812, { at: '/hide/?day=2026-12-22&place=forest&at=40', ready: () => !!document.querySelector('#open') });
     const said = await page.textContent('#say');
     await page.click('#open');
     await page.waitForSelector('#shelf:not([hidden])', { timeout: 20000 });
@@ -2392,7 +2392,7 @@ function choose(asked) {
     // pencilled in with a gold frame, and a tap tells how often and when it was first seen; the Vagrants tab has the one seen away
     // from home. The day's first watch is written down as it starts, so coming back the same day is practice, and says so
     page = await openPage(browser, base, 375, 812, { at: '/hide/?day=2026-12-22&place=grassland&at=60', ready: () => !!document.querySelector('#open') });
-    await page.evaluate(() => { localStorage.setItem('lifelist.hide.notebook', JSON.stringify({ days: { '2026-12-20': { place: 'wetland', birds: ['heron'], tries: { heron: 1 } }, '2026-12-21': { place: 'coast', birds: ['mallard'], tries: { mallard: 4 } } } })); location.reload(); });
+    await page.evaluate(() => { localStorage.setItem('lifelist.hide.notebook', JSON.stringify({ edition: HideNotebook.EDITION, days: { '2026-12-20': { place: 'wetland', birds: ['heron'], tries: { heron: 1 } }, '2026-12-21': { place: 'coast', birds: ['mallard'], tries: { mallard: 4 } } } })); location.reload(); });
     await page.waitForSelector('#open');
     const first = await page.textContent('#open');
     await page.click('#open');
