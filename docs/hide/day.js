@@ -47,11 +47,15 @@
     creep: { lasts: 6, at: ['trunk'] },                                   // a treecreeper: creeping up and up, then flying down to the foot
     stare: { lasts: 5, at: ['tree', 'hole'] },                            // an owl: turns its face round to stare at you
     hang: { lasts: 3.5, at: ['tree', 'bush'] },                           // a tit or crossbill: upside down under a twig
-    flit: { lasts: 2.5, at: ['bush', 'tree'] },                           // a goldcrest: hovering at the tip of a twig
+    flit: { lasts: 2.5, at: ['bush', 'tree', 'stump'] },                           // a goldcrest: hovering at the tip of a twig
     toss: { lasts: 4, at: ['floor'] },                                    // a thrush, robin or lyrebird: flicking the leaves aside
     rock: { lasts: 6, at: ['floor'] },                                    // a woodcock: rocking to and fro as it walks
     bury: { lasts: 4, at: ['floor'] },                                    // a jay: pushing an acorn into the ground
     strut: { lasts: 6, at: ['floor'] },                                   // a turkey or capercaillie: strutting to and fro, tail fanned
+    // The jungle's
+    hop: { lasts: 3, at: ['tree', 'bush'] },                              // a toucan or manakin: a hop or two along the branch, and back
+    moonwalk: { lasts: 4, at: ['bush', 'tree'] },                         // a red-capped manakin: sliding backwards along its twig
+    swing: { lasts: 4, at: ['stump', 'tree'] },                           // a motmot: its long tail swinging like a clock's pendulum
   };
   const QUIET = 8, OFTEN = 0.6;                            // seconds of nobody's signature either side of one; the share of visits that have one
 
@@ -245,6 +249,12 @@
     if (kind === 'rock') return Object.assign(at, { x: at.x + Math.sin(t * Math.PI * 2.5) * 1.5 });
     if (kind === 'bury') return Object.assign(at, { pose: p > 0.15 && p < 0.85 ? 'feed' : 'stand', y: at.y + (Math.floor(t * 4) % 2 && p > 0.15 && p < 0.85 ? 0.8 : 0) });
     if (kind === 'strut') { const step = Math.sin(p * Math.PI * 2); return Object.assign(at, { x: at.x + step * 6, yaw: (Math.cos(p * Math.PI * 2) > 0 ? -1 : 1) * Math.PI / 2 * 0.7 }); }
+    if (kind === 'hop') return Object.assign(at, { x: at.x + v.away * 9 * arc, y: at.y + Math.abs(Math.sin(p * Math.PI * 3)) * 6 });
+    if (kind === 'moonwalk') {                                                                                 // facing one way, sliding the other in tiny steps, then a hop back
+      const facing = -Math.sign(at.yaw) || v.away, back = p < 0.75 ? Math.floor(p / 0.75 * 8) / 8 : 1 - (p - 0.75) / 0.25;
+      return Object.assign(at, { x: at.x - facing * 12 * back });
+    }
+    if (kind === 'swing') return p > 0.08 && p < 0.92 ? Object.assign(at, { pose: Math.floor(t * 2) % 2 ? 'swingL' : 'swingR', yaw: at.yaw * 0.6 }) : at;
     if (kind === 'wingsup') return Object.assign(at, { pose: p > 0.1 && p < 0.85 ? 'wingsup' : at.pose });
     if (kind === 'snatch') return Object.assign(at, { y: at.y * (1 - ease(arc) * 0.96), pose: p < 0.5 ? 'up' : flap });
     if (kind === 'dance') {                                                                                    // a bow, a jump, a bow, a jump

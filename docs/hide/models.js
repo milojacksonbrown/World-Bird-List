@@ -116,7 +116,8 @@
       const T = c.tail, v = P.createVolume(11, T + 26, 22), y0 = T + 5, dip = feed === true ? 3 : 0;
       v.fillBox(4, y0, 0, 4, y0, 3, c.legs).fillBox(6, y0, 0, 6, y0, 3, c.legs);
       egg(v, 5, y0, 7, 3.6, 5.2, 3.9, (x, y, z) => (z > 7 && Math.abs(x - 5) > 1 && c.wing && y < y0 + 2 ? c.wing(x, y - y0, z) : z > 7.5 ? tint(c.back, x, y, z) : tint(c.belly, x, y, z)));
-      for (let k = 0; k < T; k++) { const back = c.cocked ? 4 + (k >> 2) : 4 + k, up = c.cocked ? 8 + k : 6 - (k >> 3); v.fillBox(4, y0 - back, up, 6, y0 - back, up + 1, c.tailColour(k)); }       // (`cocked`: held straight up)
+      const lean = feed === 'swingL' ? -1 : feed === 'swingR' ? 1 : 0;                                // (a motmot's tail, swung up or down like a pendulum)
+      for (let k = 0; k < T; k++) { const back = c.cocked ? 4 + (k >> 2) : 4 + k, up = c.cocked ? 8 + k : 6 - (k >> 3), dz = Math.round(lean * k * 0.5); v.fillBox(4, y0 - back, Math.max(0, up + dz), 6, y0 - back, Math.max(0, up + dz) + 1, c.tailColour(k)); }       // (`cocked`: held straight up)
       egg(v, 5, y0 + 5, 12 - dip, 3, 3.2, 3, (x, y, z) => (z < 10.6 - dip && y > y0 + 4 ? c.throat : tint(c.head, x, y, z + dip)));
       for (let k = 0; k < c.bill; k++) v.set(5, y0 + 8 + k, 12 - dip - Math.round(k * k * (c.curve || 0)), c.billColour);
       if (c.moustache) v.fillBox(2, y0 + 6, 8 - dip, 2, y0 + 7, 12 - dip, c.moustache).fillBox(8, y0 + 6, 8 - dip, 8, y0 + 7, 12 - dip, c.moustache);
@@ -233,7 +234,7 @@
     /** A bird of the forest floor: plump on strong legs, with a long tail, a fan (`fan`: its colour from the middle, 0, to the
      *  edge, 1), or a lyre. Feeding, it pecks at the ground. */
     gamebird(c, feed) {
-      if (feed === 'display') c = Object.assign({}, c, { fan: c.fan || (r => (r > 0.55 ? [244, 242, 234] : r > 0.35 ? [232, 226, 212] : tint(c.belly, 0, 0, 0))) });   // all its white feathers turned out
+      if (feed === 'display') c = Object.assign({}, c, { fan: c.display || c.fan || (r => (r > 0.55 ? [244, 242, 234] : r > 0.35 ? [232, 226, 212] : tint(c.belly, 0, 0, 0))) });   // all its white feathers turned out
       const L = c.leg, T = c.tail, y0 = T + 9, v = P.createVolume(35, T + 34, L + 34), m = 17;
       v.fillBox(m - 2, y0, 0, m - 2, y0, L, c.legs).fillBox(m + 2, y0 + 1, 0, m + 2, y0 + 1, L, c.legs);
       egg(v, m, y0, L + 5, 5, 9, 5.2, (x, y, z) => (z > L + 4 ? tint(c.back, x, y, z - L) : tint(c.belly, x, y, z - L)));
@@ -277,7 +278,7 @@
 
   // ---------- The birds ----------
   /** The poses only some birds' signatures need (day.js HABITS), by signature. */
-  const SIGNS = { upend: ['upend'], stab: ['strike'], sky: ['sky'], flash: ['flash'], display: ['puff'], wings: ['leap', 'whirr'], wingsup: ['wingsup'], hang: ['hang', 'headdown'] }, signPoses = b => Object.keys(SIGNS).filter(k => SIGNS[k].includes(b.habit));
+  const SIGNS = { upend: ['upend'], stab: ['strike'], sky: ['sky'], flash: ['flash'], display: ['puff'], wings: ['leap', 'whirr'], wingsup: ['wingsup'], hang: ['hang', 'headdown'], swingL: ['swing'], swingR: ['swing'] }, signPoses = b => Object.keys(SIGNS).filter(k => SIGNS[k].includes(b.habit));
   /** A bird's model: 'stand', 'feed', on a 'perch' in a tree, or flying with its wings 'up', 'level' or 'down'. */
   /** A model turned upside down (hanging under a twig, or coming down a trunk head first). */
   function upsideDown(v) {
