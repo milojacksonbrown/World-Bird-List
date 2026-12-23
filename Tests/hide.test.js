@@ -323,3 +323,31 @@ test('one notebook for every habitat, so its cover has binoculars, not a habitat
   assert.match(book, /function binoculars\(u, v\)/);
   assert.doesNotMatch(book + read('hide/game.js'), /STAMP|stamp\(/);
 });
+
+test('every bird has its notebook picture, drawn by hand in pixels, that fits its square and uses only colours it names', () => {
+  const { SPRITES, INK } = require('../docs/hide/sprites.js');
+  for (const b of BIRDS) {
+    const s = SPRITES[b.id];
+    assert.ok(s, b.id + ' has no notebook picture');
+    const ink = Object.assign({}, INK, s.p);
+    assert.ok(s.r.length && s.r.length <= 16, b.id + ': at most 16 rows');
+    s.r.forEach((row, k) => {
+      assert.ok(row.length <= 16, b.id + ': row ' + k + ' is wider than 16');
+      for (const ch of row) assert.ok(ch === '.' || ink[ch], b.id + ': no colour for "' + ch + '"');
+    });
+  }
+  assert.deepEqual(Object.keys(SPRITES).filter(id => !BIRDS.some(b => b.id === id)), [], 'no picture for a bird the game doesn\'t have');
+  assert.match(read('hide/index.html'), /<script src="sprites.js"><\/script>/);
+  assert.match(read('hide/game.js'), /HidePixels\.sprite\(b\.id\)/, 'the notebook draws them');
+});
+
+test('a bird found, tapped in the notebook, opens the site\'s fact file for it, by a name the site knows', () => {
+  const game = read('hide/game.js');
+  assert.match(game, /data-bird="' \+ esc\(b\.names\[0\]\)/, 'found birds carry their name');
+  assert.match(game, /window\.open\('\.\.\/\?bird='/, 'in a tab of its own, so the watch carries on');
+  const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path'), ctx = vm.createContext({});
+  for (const f of ['LifeList.gs', 'NameFixesAssistant.gs', 'docs/js/dashboard-data.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx);
+  ctx.raw = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs/data/avilist.json'), 'utf8'));
+  ctx.names = BIRDS.map(b => [b.names[0], b.sci]);
+  assert.equal(vm.runInContext('var cl = loadChecklist_(raw); names.filter(([n, s]) => { const i = birdByName_(n, cl); return i < 0 || cl.species[i].sci !== s; }).map(x => x[0]).join(", ")', ctx), '', 'every name finds its own fact file');
+});

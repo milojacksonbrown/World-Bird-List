@@ -9,6 +9,8 @@
   // The full-size stickers' home, as in ../data/stickers.json (a test keeps them the same)
   const CDN = 'https://cdn.jsdelivr.net/gh/alchaincyf/huashu-bird-sticker@3b42ef839501b93166e578075c4ea97adb4c4fa5/stickers/';
   const file = b => b.sci.replace(' ', '_') + '.webp', small = b => '../stickers/' + file(b);
+  /** A bird as the notebook draws it: flat pixels, by hand (sprites.js), or its sticker if it has no sprite yet. */
+  const drawnBirds = new Map(), pix = b => { if (!drawnBirds.has(b.id)) { const c = HidePixels.sprite(b.id); drawnBirds.set(b.id, c ? c.toDataURL() : small(b)); } return drawnBirds.get(b.id); };
   const box = $('#view'), canvas = $('#scene'), pen = canvas.getContext('2d'), card = $('#card'), still = matchMedia('(prefers-reduced-motion: reduce)');
   const asked = new URLSearchParams(location.search), now = new Date(), two = n => String(n).padStart(2, '0');
   const today = /^\d{4}-\d\d-\d\d$/.test(asked.get('day') || '') ? asked.get('day') : now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate());
@@ -465,14 +467,14 @@
       const b = e.bird, s = e.seen, met = !!s || found.has(b.id), m = s && HideNotebook.medal(s.best), pin = here && today.has(b.id) && !found.has(b.id);
       const times = s && (s.times === 1 ? 'once' : s.times + ' times'), where = s && s.places[0];
       const words = met ? b.names[0] + (m ? ', ' + MEDAL[m][0].toLowerCase() + ', ' + MEDAL[m][1] : '') + (s ? ', seen ' + times + ', first on ' + when(s.first) + (where ? ', ' + at(where) : '') : ', found today') : 'Not found yet' + (pin ? ', about today' : '');
-      const tip = met ? [].concat(s ? ['SEEN ' + times.toUpperCase(), 'FIRST ' + when(s.first).toUpperCase()].concat(where ? [at(where).toUpperCase()] : []) : ['FOUND TODAY']) : pin ? ['ABOUT TODAY'] : [];
-      return '<li><button type="button" class="hide-tile ' + (found.has(b.id) ? 'today' : met ? 'met' : 'unknown') + (m ? ' ' + m : '') + (pin ? ' pinned' : '') + '" aria-label="' + esc(words) + '"' + (tip.length ? ' data-tip="' + esc(tip.join('|')) + '"' : '') + '>' +
-        '<span class="hide-frame"><img src="' + small(b) + '" alt="" width="96" height="96"></span><span class="hide-name"' + (met ? ' data-name="' + esc(b.names[0].toUpperCase()) + '"' : '') + '></span></button></li>';
+      const tip = met ? [].concat(s ? ['SEEN ' + times.toUpperCase(), 'FIRST ' + when(s.first).toUpperCase()].concat(where ? [at(where).toUpperCase()] : []) : ['FOUND TODAY'], [FACTS]) : pin ? ['ABOUT TODAY'] : [];
+      return '<li><button type="button" class="hide-tile ' + (found.has(b.id) ? 'today' : met ? 'met' : 'unknown') + (m ? ' ' + m : '') + (pin ? ' pinned' : '') + '" aria-label="' + esc(words + (met ? ', opens its fact file' : '')) + '"' + (met ? ' data-bird="' + esc(b.names[0]) + '"' : '') + (tip.length ? ' data-tip="' + esc(tip.join('|')) + '"' : '') + '>' +
+        '<span class="hide-frame"><img src="' + pix(b) + '" alt="" width="96" height="96"></span><span class="hide-name"' + (met ? ' data-name="' + esc(b.names[0].toUpperCase()) + '"' : '') + '></span></button></li>';
     };
     const mystery = (big, words) => '<li class="hide-mystery' + (big ? ' now' : '') + '"><span class="hide-frame" role="img" aria-label="' + words + '">?</span><span class="hide-name"></span></li>';
     const v = day.vagrant, mine = e => here && today.has(e.bird.id), rest = t.birds.filter(e => !(here && e.bird === now));
     // On today's page, today's birds come first (the one you're naming before them, and the vagrant after)
-    const items = (here && stray ? [mystery(true, 'The bird you\'ve spotted: not from here')] : here && now ? ['<li class="now"><span class="hide-frame"><img src="' + small(now) + '" alt="The bird you\'ve spotted" width="96" height="96"></span><span class="hide-name"></span></li>'] : [])
+    const items = (here && stray ? [mystery(true, 'The bird you\'ve spotted: not from here')] : here && now ? ['<li class="now"><span class="hide-frame"><img src="' + pix(now) + '" alt="The bird you\'ve spotted" width="96" height="96"></span><span class="hide-name"></span></li>'] : [])
       .concat(rest.filter(mine).map(tile), here && !stray ? [found.has(v.id) ? tile({ bird: v, seen: null }) : mystery(false, 'The vagrant, not found')] : [], rest.filter(e => !mine(e)).map(tile));
     const pages = Math.max(1, Math.ceil(items.length / PAGE)), p = Math.min(leaf, pages - 1), on = items.slice(p * PAGE, p * PAGE + PAGE);
     while (on.length < PAGE) on.push('<li class="hide-blank" aria-hidden="true"><span class="hide-frame"></span><span class="hide-name"></span></li>');   // (keeping its place, so every page is the same size)
@@ -528,6 +530,7 @@
         (same.disabled ? guide.querySelector('[data-leaf="' + -by + '"]') : same).focus({ preventScroll: true });
         return;
       }
+      if (b && b.dataset.bird && shown === b) { factFile(b.dataset.bird); return; }     // (its tag already up: by hover, focus or a first tap)
       if (b) { pinned = pinned === b ? null : b; tag(pinned); return; }
       if (e.target.closest('[data-shut]')) shutBook();
     };
@@ -538,11 +541,15 @@
     if (guide.isConnected && !guide.contains(document.activeElement)) guide.querySelector('[data-shut]').focus({ preventScroll: true });   // (the left-hand page was hidden till the cover landed)
   }
   // A tile's tag: shown while it's hovered or focused, or after a tap till another tap
-  let pinned = null;
+  let pinned = null, shown = null;
+  /** A found bird's fact file, on the site, in a tab of its own (so today's watch carries on here). */
+  const FACTS = matchMedia('(hover: hover)').matches ? 'CLICK FOR FACT FILE' : 'TAP AGAIN FOR FACT FILE';
+  const factFile = name => window.open('../?bird=' + encodeURIComponent(name.replace(/ /g, '-')), '_blank', 'noopener');
   function tag(b) {
     const tip = card.querySelector('.hide-tip');
     if (!tip) return;
-    if (!b || !b.dataset.tip) { tip.hidden = true; return; }
+    shown = b && b.dataset.tip ? b : null;
+    if (!shown) { tip.hidden = true; return; }
     const c = HidePixels.tag(b.dataset.tip.split('|'), 7), box = tip.parentElement.getBoundingClientRect(), r = b.getBoundingClientRect(), w = c.width * cell;
     c.style.width = w + 'px'; c.style.height = c.height * cell + 'px';
     tip.replaceChildren(c);
@@ -637,7 +644,7 @@
     ending = heading((practice ? 'Practice: ' : '') + birdsFound() + ' of ' + day.birds.length + ' found') + '<p>' + penned(why + (Object.keys(tries).length ? '' : ' No birds named this time.'), 1, 'ink') + '</p>' +
       '<div class="hide-row">' + day.birds.concat(v).map(b => { const m = tries[b.id] && HideNotebook.medal(tries[b.id]);
         if (!m && b === v) return '<span class="hide-frame missed hide-unknown-vagrant" role="img" aria-label="The vagrant, not found"><span aria-hidden="true" data-big="2" data-ink="soft" data-words="?"></span></span>';
-        return '<span class="hide-frame' + (m ? '' : ' missed') + '"' + (m ? ' data-medal="' + m + '"' : '') + '><img src="' + small(b) + '" alt="' + (m ? esc(b.names[0]) + ', ' + m : 'Not found') + '" width="96" height="96"></span>'; }).join('') + '</div>' +
+        return '<span class="hide-frame' + (m ? '' : ' missed') + '"' + (m ? ' data-medal="' + m + '"' : '') + '><img src="' + pix(b) + '" alt="' + (m ? esc(b.names[0]) + ', ' + m : 'Not found') + '" width="96" height="96"></span>'; }).join('') + '</div>' +
       '<p class="note">' + penned(found.has(v.id) ? 'And you caught the vagrant, the ' + v.names[0] + '.' : missed.length ? 'Some birds got away, and so did the vagrant.' : 'The vagrant got away.', 1, 'soft') + '</p>' +
       '<p class="note">' + penned(practice ? 'Only your first watch of the day counts' + (earlier ? ': it found ' + (earlier.birds || []).length + ' of ' + day.birds.length : '') + '. Practice isn\'t written down.' : 'Every bird you named is in your notebook.', 1, 'soft') + '</p>' +
       '<div class="hide-names"><button type="button" class="button primary hide-plank" data-again>' + penned('Watch again, for practice', 1, 'cream') + '</button><button type="button" class="button hide-plank" data-book>' + penned('Open your notebook', 1, 'ink') + '</button></div>';

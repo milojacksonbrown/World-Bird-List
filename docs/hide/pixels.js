@@ -67,5 +67,25 @@
     for (const x of [7, w - 11]) { pen.fillStyle = 'rgb(110, 34, 26)'; pen.fillRect(x + 1, 7, 4, 4); pen.fillStyle = 'rgb(178, 64, 48)'; pen.fillRect(x, 6, 4, 4); pen.fillStyle = 'rgb(236, 150, 128)'; pen.fillRect(x + 1, 7, 1, 1); }
     return c;
   }
-  window.HidePixels = { words, card, speck, cloud, paint, mix, times, write, sheet, tag };
+  /** A notebook bird (sprites.js) as an 18-pixel square: the bird at the bottom, a dark line round it. With `shape` (a colour), only
+   *  its outline, filled in that colour: a bird not found yet. Null if the bird has no sprite. */
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), LINE = [58, 46, 36];
+  function sprite(id, shape) {
+    const s = window.HideSprites && HideSprites.SPRITES[id];
+    if (!s) return null;
+    const ink = Object.assign({}, HideSprites.INK, s.p), xs = [], ys = [];
+    s.r.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') { xs.push(x); ys.push(y); } }));
+    const left = Math.min(...xs), top = Math.min(...ys);                                   // (in the middle of its square, whatever its shape)
+    const dx = Math.floor((18 - (Math.max(...xs) - left + 1)) / 2) - left, dy = Math.floor((18 - (Math.max(...ys) - top + 1)) / 2) - top;
+    const at = (x, y) => { const ch = (s.r[y - dy] || '')[x - dx]; return ch && ch !== '.' ? ch : null; };
+    const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 130;
+    const lost = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => { const c = at(x + a, y + b); return near(hex(ink.e), c && c !== 'e' ? hex(ink[c]) : LINE); }).length >= 3;
+    return paint(18, 18, (x, y) => {
+      const ch = at(x, y);
+      if (ch === 'e' && !shape && lost(x, y)) return [244, 240, 230];   // (an eye as dark as the face round it: a light one, so it's seen)
+      if (ch) return shape || hex(ink[ch]);
+      return at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1) ? (shape || LINE) : null;
+    });
+  }
+  window.HidePixels = { words, card, speck, cloud, paint, mix, times, write, sheet, tag, sprite };
 })();
