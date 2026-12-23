@@ -12,6 +12,8 @@
   const DIVE = 0.45;                                      // seconds to slip under the water, or come up
   // Birds that are hard to see for real are hard to see here: a scarce one comes on about one day in four, a rare one about one in
   // ten, and when they do they come only once or twice, and don't stay long. The rest are common, and come and go all watch.
+  // Every day has at least two scarce ones, though, so there's always something worth waiting for.
+  const SCARCE = 2;
   const RARITY = { scarce: { chance: 1 / 4, visits: 2, stay: 0.8 }, rare: { chance: 1 / 10, visits: 1, stay: 0.7 } };
   const odds = b => RARITY[b.rarity];
   // Each bird's signature (birds.js `habit`): what it does now and then, between its ordinary wandering and feeding. How long it
@@ -114,11 +116,14 @@
   /** Which of a habitat's scenes a day had there: by the habitats' taking turns, or, on a day picked for a habitat whose turn it
    *  wasn't (as the test page can), by the date alone, as plan() does. */
   const sceneOn = (date, habitat, habitats) => { const o = habitatOn(date, habitats); return habitat.SCENES[(o.habitat === habitat ? o.turn : dayNumber(date)) % habitat.SCENES.length]; };
-  /** The fifteen birds a place has on one of its turns: the scarce and rare ones whose day it is (each by its own chance), and
-   *  common ones for the rest, picked across the kinds of spot they use so each day has some of every sort. */
+  /** The fifteen birds a place has on one of its turns: the scarce and rare ones whose day it is (each by its own chance, and
+   *  more scarce ones if that left fewer than SCARCE), and common ones for the rest, picked across the kinds of spot they use so
+   *  each day has some of every sort. */
   function deal(number, place) {
     const pool = poolOf(place), luck = dice('the hide rarities ' + place.id + ' ' + number);
     const shy = pool.filter(b => odds(b) && luck() < odds(b).chance).slice(0, 4);
+    const more = shuffled(pool.filter(b => b.rarity === 'scarce' && !shy.includes(b)), luck);
+    while (shy.filter(b => b.rarity === 'scarce').length < SCARCE && more.length) shy.push(more.pop());
     const common = shuffled(pool.filter(b => !odds(b)), dice('the hide deals ' + place.id + ' ' + number)).sort((a, b) => (a.where[0] < b.where[0] ? -1 : a.where[0] > b.where[0] ? 1 : 0));
     const n = DAILY - shy.length, from = luck();                    // (spaced evenly, from a different place each day, so every one gets its turns)
     return shy.concat(Array.from({ length: n }, (_, k) => common[Math.floor((k + from) * common.length / n)]));

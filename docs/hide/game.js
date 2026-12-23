@@ -433,18 +433,19 @@
   $('#help').addEventListener('click', howTo);
 
   // ---------- The poster: the birds about today ----------
-  /** Today's fifteen, commons first, then scarce, then rare, and the vagrant last: the ones found today in their frames, the rest as
-   *  shapes with their seals (and the vagrant a question mark till it's found). It keeps the notebook for every bird, in order. */
+  /** Today's fifteen, in a muddle of the day's own (so where a bird is gives nothing away), and the vagrant last: the ones found
+   *  today in their frames with their seals, the rest as shapes, keeping how hard each is to see a surprise (and the vagrant a
+   *  question mark till it's found). It keeps the notebook for every bird, in order. */
   function aboutToday() {
     if (over || card.open) return;
-    const rank = b => ({ scarce: 1, rare: 2 })[b.rarity] || 0, tries = triesOf(), v = day.vagrant;
-    const birds = day.birds.slice().sort((a, b) => rank(a) - rank(b)), left = birds.filter(b => !found.has(b.id)).length;
+    const tries = triesOf(), v = day.vagrant, muddle = b => beat(b.id + ' ' + day.date);
+    const birds = day.birds.slice().sort((a, b) => muddle(a) - muddle(b)), left = birds.filter(b => !found.has(b.id)).length;
     card.classList.remove('reading');
     card.innerHTML = heading('Today\'s birds') + '<p>' + penned('Fifteen birds use this ' + habitat.name.toLowerCase() + ' today, and one that shouldn\'t be here.', 1, 'ink') + '</p>' +
       '<div class="hide-row hide-today">' + birds.concat(v).map(b => {
         const m = tries[b.id] && HideNotebook.medal(tries[b.id]);
         if (!m && b === v) return '<span class="hide-frame missed hide-unknown-vagrant" role="img" aria-label="The vagrant, not found yet"><span aria-hidden="true" data-big="2" data-ink="soft" data-words="?"></span></span>';
-        return '<span class="hide-frame' + (m ? '' : ' missed') + '"' + (m ? ' data-medal="' + m + '"' : '') + '><img src="' + pix(b) + '" alt="' + (m ? esc(b.names[0]) + ', found' : 'Not found yet') + ', ' + rarity(b) + '" width="96" height="96">' + (b === v ? '' : seal(b)) + '</span>';
+        return '<span class="hide-frame' + (m ? '' : ' missed') + '"' + (m ? ' data-medal="' + m + '"' : '') + '><img src="' + pix(b) + '" alt="' + (m ? esc(b.names[0]) + ', found, ' + rarity(b) : 'Not found yet') + '" width="96" height="96">' + (m && b !== v ? seal(b) : '') + '</span>';
       }).join('') + '</div>' +
       '<p class="note">' + penned(left ? left + ' still to find.' : 'You\'ve found all fifteen.', 1, 'soft') + '</p>' +
       '<div class="hide-names"><button type="button" class="button primary hide-plank" data-ok>' + penned('Back to the hide', 1, 'cream') + '</button></div>';
@@ -565,7 +566,8 @@
   function bookRight(now, tabs, t) {
     const here = t.id === habitat.id, stray = now === day.vagrant;
     const tile = e => {
-      const b = e.bird, s = e.seen, met = !!s || found.has(b.id), m = s && HideNotebook.medal(s.best);
+      const b = e.bird, s = e.seen, met = !!s || found.has(b.id), tries = [s && s.best, found.has(b.id) && triesOf()[b.id]].filter(Boolean);
+      const m = tries.length ? HideNotebook.medal(Math.min(...tries)) : null;                // (the best frame it's earned: on a watch that counted, or today's, practice or not)
       const times = s && (s.times === 1 ? 'once' : s.times + ' times'), where = s && s.places[0];
       const words = met ? b.names[0] + (m ? ', ' + MEDAL[m][0].toLowerCase() + ', ' + MEDAL[m][1] : '') + (s ? ', seen ' + times + ', first on ' + when(s.first) + (where ? ', ' + at(where) : '') : ', found today') : 'Not found yet';
       const tip = met ? s ? ['SEEN ' + times.toUpperCase(), 'FIRST ' + when(s.first).toUpperCase()].concat(where ? [at(where).toUpperCase()] : []) : ['FOUND TODAY'] : [];
@@ -799,7 +801,7 @@
   raise(false);
   settle();
   // (the buttons on the scene, in the hide's lettering too; drawn once the scene knows its pixel size)
-  $('#open').innerHTML = penned(practice ? 'Open the shutter, for practice' : 'Open the shutter', 1, 'cream', '', 'one');
+  $('#open').innerHTML = penned('Open the shutter', 1, 'cream', '', 'one') + (practice ? penned(', for practice', 1, 'cream', 'for practice', 'one') : '');   // (on two lines: one was too wide for a phone)
   $('#back').insertAdjacentHTML('beforeend', penned('Back inside', 1, 'ink', '', 'one'));
   new ResizeObserver(() => requestAnimationFrame(() => { document.querySelectorAll('#view .hide-penned').forEach(h => h.replaceChildren()); letter($('#view')); })).observe($('#view'));
   say((practice ? 'Practice: you\'ve had today\'s watch, so this one won\'t count. ' : '') + 'Fifteen birds use this ' + habitat.name.toLowerCase() + ' today, and one that shouldn\'t be here. You have until the sun sets, in five minutes.');

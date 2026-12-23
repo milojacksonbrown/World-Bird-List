@@ -49,7 +49,7 @@
 .hide-view .hide-back[hidden] { display: none; }
 .hide-back svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .hide-controls.idle, .hide-keys.idle { visibility: hidden; }
-.hide-open { position: absolute; z-index: 3; left: 50%; bottom: 24px; width: max-content; transform: translateX(-50%); }
+.hide-open { position: absolute; z-index: 3; left: 50%; bottom: 24px; display: flex; flex-direction: column; align-items: center; gap: 4px; width: max-content; transform: translateX(-50%); }
 .hide-meter { position: absolute; bottom: 8px; left: 8px; margin: 0; padding: 4px 8px; border-radius: var(--radius-small); background: var(--card); font-size: var(--text-tiny); }
 
 .hide-say { min-height: 40px; display: flex; align-items: center; justify-content: center; margin: 0; font-size: var(--text-small); line-height: 1.4; text-align: center; }

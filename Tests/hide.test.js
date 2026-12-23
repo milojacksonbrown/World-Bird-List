@@ -19,18 +19,20 @@ each('the same date gives everyone the same day, and another date another', plac
   assert.notEqual(steps('2026-12-25'), steps('2026-12-26'));
 });
 
-each('coming back brings a different fifteen, with all sorts each day; scarce birds come on about one day in four, rare ones about one in ten, and every bird comes in time', (place, POOL) => {
+each('coming back brings a different fifteen, with all sorts each day; at least two scarce birds every day, rare ones about one day in ten, and every bird comes in time', (place, POOL) => {
   const { RARITY } = require('../docs/hide/day.js'), kinds = Math.min(6, new Set(POOL.map(b => b.where[0])).size), days = {}, many = Array.from({ length: 600 }, (_, k) => new Date(Date.UTC(2026, 0, 1 + k)).toISOString().slice(0, 10));
   for (const d of DAYS) {
     const birds = plan(d, place).birds;
     assert.equal(new Set(birds).size, 15, d);
+    assert.ok(birds.filter(b => b.rarity === 'scarce').length >= 2, d + ' has fewer than two scarce birds');
     assert.ok(new Set(birds.map(b => b.where[0])).size >= kinds, d + ' has too few kinds of bird');
   }
   assert.ok(new Set(DAYS.map(d => plan(d, place).birds.map(b => b.id).sort().join())).size > 50, 'the days are shuffled, not the same few sets');
   for (const d of many) for (const b of plan(d, place).birds) days[b.id] = (days[b.id] || 0) + 1;
   for (const b of POOL) {
     assert.ok(days[b.id], b.id + ' never comes');
-    if (b.rarity) assert.ok(Math.abs(days[b.id] / many.length - RARITY[b.rarity].chance) < 0.06, b.id + ' (' + b.rarity + ') comes on ' + days[b.id] + ' of ' + many.length + ' days');
+    if (b.rarity === 'scarce') assert.ok(days[b.id] / many.length > RARITY.scarce.chance && days[b.id] / many.length < 0.65, b.id + ' (scarce) comes on ' + days[b.id] + ' of ' + many.length + ' days');
+    else if (b.rarity) assert.ok(Math.abs(days[b.id] / many.length - RARITY[b.rarity].chance) < 0.06, b.id + ' (' + b.rarity + ') comes on ' + days[b.id] + ' of ' + many.length + ' days');
     else assert.ok(days[b.id] / many.length > 0.3, b.id + ' (common) comes on only ' + days[b.id] + ' of ' + many.length + ' days');
   }
 });
@@ -384,12 +386,13 @@ test('the birds hard to see for real are scarce or rare, by habitat (4 and 2 in 
   assert.doesNotMatch(game + read('hide/day.js'), /rare bird/i, 'the vagrant is called the vagrant, so "rare" means one thing');
 });
 
-test('the poster on the wall shows the birds about today, commons first, then scarce, then rare, and the vagrant last; the notebook no longer pins them', () => {
+test('the poster on the wall shows the birds about today in a muddle of the day\'s own, the vagrant last, and a seal only on the ones found; the notebook no longer pins them', () => {
   const game = read('hide/game.js');
   assert.match(read('hide/index.html'), /data-prop="poster"/);
   assert.match(read('hide/shutter.js'), /name: 'poster'/, 'the hide says where the poster hangs');
   assert.match(game, /function aboutToday\(\)/);
-  assert.match(game, /day\.birds\.slice\(\)\.sort\(\(a, b\) => rank\(a\) - rank\(b\)\)/, 'in order of rarity');
+  assert.match(game, /day\.birds\.slice\(\)\.sort\(\(a, b\) => muddle\(a\) - muddle\(b\)\)/, 'in an order that gives nothing away');
+  assert.match(game, /\(m && b !== v \? seal\(b\) : ''\)/, 'a seal only once it is found');
   assert.doesNotMatch(game, /pinned' : ''\)|ABOUT TODAY'\] : \[\]/, 'no pins in the notebook');
 });
 

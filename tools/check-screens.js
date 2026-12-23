@@ -2503,16 +2503,16 @@ function choose(asked) {
     await page.click('[data-prop=book]');
     await page.waitForFunction(() => !document.querySelector('.hide-cover'), null, { timeout: 5000 });
     const plain = await page.evaluate(async HIDE_PAGES => { const c = document.querySelector('#card'), every = eval(HIDE_PAGES), pins = every(k => [...k.querySelectorAll('.hide-tile.pinned')]).length, today = (await Promise.all(every(k => [...k.querySelectorAll('.hide-tile.today img:not(.hide-seal)')]).map(i => i.decode().then(() => i.naturalWidth > 0, () => false)))).filter(Boolean).length;   // (each picture, once it's ready)
-      const cards = [...c.querySelectorAll('.hide-postcard img')];
-      return { ok: c.classList.contains('reading') && !c.querySelector('.now') && pins === 0 && !!c.querySelector('.hide-letters canvas') && cards.length === 1 && c.querySelectorAll('.hide-postcard.today').length === 1 && c.querySelectorAll('.hide-unvisited').length === 2, today, pins, cards: cards.map(i => i.naturalWidth) }; }, HIDE_PAGES);
+      const cards = [...c.querySelectorAll('.hide-postcard img')], framed = every(k => [...k.querySelectorAll('.hide-tile.today')]).filter(t => /\b(gold|silver|bronze|wood)\b/.test(t.className)).length;
+      return { framed, ok: c.classList.contains('reading') && !c.querySelector('.now') && pins === 0 && !!c.querySelector('.hide-letters canvas') && cards.length === 1 && c.querySelectorAll('.hide-postcard.today').length === 1 && c.querySelectorAll('.hide-unvisited').length === 2, today, pins, cards: cards.map(i => i.naturalWidth) }; }, HIDE_PAGES);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('#card').open, null, { timeout: 5000 });
-    // The poster: today's fifteen, commons first, then scarce, then rare, and the vagrant last; the two named in colour
+    // The poster: today's fifteen and the vagrant last; the two named in colour, and only they with seals (how hard the rest are to see stays a surprise)
     await page.click('[data-prop=poster]');
     await page.waitForSelector('#card[open] .hide-today', { timeout: 5000 });
-    const poster = await page.evaluate(() => { const frames = [...document.querySelectorAll('#card .hide-today > .hide-frame')], rank = { common: 0, scarce: 1, rare: 2 };
-      const kinds = frames.slice(0, -1).map(f => f.querySelector('img:not(.hide-seal)').alt.split(', ').pop());
-      return { n: frames.length, inOrder: kinds.every((k, i) => !i || rank[k] >= rank[kinds[i - 1]]), seals: document.querySelectorAll('#card .hide-today img.hide-seal').length, found: frames.filter(f => !f.classList.contains('missed')).length, last: frames[frames.length - 1].getAttribute('aria-label') }; });
+    const poster = await page.evaluate(() => { const frames = [...document.querySelectorAll('#card .hide-today > .hide-frame')];
+      const unseen = frames.slice(0, -1).filter(f => f.classList.contains('missed'));
+      return { n: frames.length, quiet: unseen.every(f => !f.querySelector('img.hide-seal') && !/common|scarce|rare/.test(f.querySelector('img').alt)), seals: document.querySelectorAll('#card .hide-today img.hide-seal').length, found: frames.filter(f => !f.classList.contains('missed')).length, last: frames[frames.length - 1].getAttribute('aria-label') }; });
     await page.click('#card [data-ok]');
     await page.waitForFunction(() => !document.querySelector('#card').open, null, { timeout: 5000 });
     // Back in for a cup of tea: Caffeinated for 20 seconds, once, with no more time; and the sandwich waits till it wears off
@@ -2567,12 +2567,12 @@ function choose(asked) {
     check('The Hide: the shutter is down until you open it', shut);
     check('The Hide: a thing on the shelf shows its tag only when pointed at', tags);
     check('The Hide: the notebook opens on its own too, with a postcard of only where you\'ve watched (today, pinned in red) and outlines for the other two, and Escape shuts it', plain.ok && plain.cards.every(w => w === 120), JSON.stringify(plain));
-    check('The Hide: the poster shows today\'s fifteen, commons first, then scarce, then rare, each with its seal, the two named in colour, and the vagrant last as a question mark', poster.n === 16 && poster.inOrder && poster.seals === 15 && poster.found === 2 && /vagrant, not found/.test(poster.last || ''), JSON.stringify(poster));
+    check('The Hide: the poster shows today\'s fifteen, the two named in colour with their seals, the rest with no seal or word of how hard they are to see, and the vagrant last as a question mark', poster.n === 16 && poster.quiet && poster.seals === 2 && poster.found === 2 && /vagrant, not found/.test(poster.last || ''), JSON.stringify(poster));
     check('The Hide: the tea makes you Caffeinated for 20 seconds, once, with no more time, and the sandwich waits till it wears off', tea.more <= 0 && tea.on >= 19 && tea.on <= 20 && tea.gone && tea.waits && /still Caffeinated/.test(tea.said), JSON.stringify(tea));
     check('The Hide: the close-up on the card is scene from edge to edge', filled);
     check('The Hide: Zoom in turns into Zoom out, which puts the binoculars down', /^\s*Zoom in\s*false$/.test(out), out);
     check('The Hide: the notebook, back inside, swings open on today\'s habitat: its birds as shapes, none pinned (that is the poster\'s job), the one spotted in colour without its name and first, nine to a page, and a tab for each place', book.ok, JSON.stringify(Object.assign({}, book, { text: undefined })).slice(0, 300));
-    check('The Hide: each bird named shows in the notebook in colour', plain.today === 2, JSON.stringify(plain));
+    check('The Hide: each bird named shows in the notebook in colour, in the frame its tries earned it, before the watch is over', plain.today === 2 && plain.framed === 2, JSON.stringify(plain));
     check('The Hide: nothing scrolls sideways, and no errors', page.errors.length === 0 && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), page.errors.slice(0, 2).join(' | '));
     await page.context().close();
 
