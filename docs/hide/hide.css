@@ -89,6 +89,9 @@
 .hide-key { display: none; margin-right: 8px; color: inherit; font-weight: 400; }
 @media (hover: hover) and (pointer: fine) { .hide-key { display: inline; } }
 .hide-names .button:disabled { cursor: default; text-decoration: line-through; }
+/* Crossed out by Food for thought: a pencil line through the name */
+.hide-names .button[data-crossed] { position: relative; }
+.hide-names .button[data-crossed]::after { content: ""; position: absolute; left: 10%; right: 10%; top: 50%; height: 3px; margin-top: -1px; background: #6b543c; pointer-events: none; }
 .hide-names[hidden], .hide-guide[hidden] { display: none; }
 .hide-book { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .hide-book svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }

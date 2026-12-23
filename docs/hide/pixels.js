@@ -34,19 +34,50 @@
     const q = mix(PAPER, [190, 158, 108], Math.round(cloud(x, y, 9, seed) * 4) / 4 * 0.45 + (edge < 2 ? 0.3 : 0));
     return x === w >> 1 || y === h >> 1 ? times(q, 0.9) : q;
   });
-  /** A paper luggage tag on a loop of string, with a line or two of lettering. */
+  /** A paper tag pointing up at its thing, with a line or two of lettering. */
   function tag(lines, seed) {
     const w = Math.max(...lines.map(l => l.length)) * 6 + 13, h = lines.length * 8 + 7, up = 7, c = paint(w, h + up, (x, Y) => {
       const y = Y - up, mid = w >> 1;
-      if (y < 3 && Math.abs(Math.hypot((x - mid) / 2.4, (Y - 4.5) / 4.6) - 1) < 0.3) return [206, 190, 150];                      // the string
+      const tip = pointer(x - mid, Y, up, 1);                                                                                   // pointing up at its thing
+      if (tip) return tip === 1 ? [120, 88, 56] : PAPER;
       if (y < 0) return null;
       if (Math.min(x, w - 1 - x) + y < 4) return null;                                                                          // its two cut corners
-      const edge = Math.min(x, w - 1 - x, y, h - 1 - y, Math.min(x, w - 1 - x) + y - 4);
+      const edge = Math.min(x, w - 1 - x, y < 1 && Math.abs(x - mid) < up - 1 ? 9 : y, h - 1 - y, Math.min(x, w - 1 - x) + y - 4);
       if (edge < 1) return [120, 88, 56];
       return mix(PAPER, [190, 158, 108], Math.round(cloud(x, y, 8, seed) * 4) / 4 * 0.4 + (edge < 2 && speck(x, y) > 0.4 ? 0.35 : 0));
     }), pen = c.getContext('2d');
     lines.forEach((l, k) => write(pen, l, Math.round((w - l.length * 6 + 1) / 2), up + 5 + k * 8, 1, k ? [150, 58, 40] : INK));
     return c;
+  }
+  /** The tag's pointed top, `up` tall, its tip at the top: 1 on its edge (`line` thick), 2 inside it, or 0 outside. `dx` from the
+   *  middle, `Y` down from the tip. */
+  function pointer(dx, Y, up, line) {
+    if (Y >= up) return 0;
+    const half = Y + 0.5, d = Math.abs(dx + 0.5);
+    return d > half ? 0 : d > half - line * 1.5 ? 1 : 2;
+  }
+  /** A tag like that with a heading and smaller lines under it: drawn at twice the detail (show it at half size), so the small
+   *  lines are half the height of the heading and still whole pixels. `heading` and `lines` are lists of lines. */
+  function fineTag(heading, lines, seed) {
+    const w = Math.max(...heading.map(l => l.length * 12), ...lines.map(l => l.length * 6)) + 22, top = heading.length * 14, h = 10 + top + 6 + lines.length * 8 + 10, up = 14, c = paint(w, h + up, (x, Y) => {
+      const y = Y - up, mid = w >> 1;
+      const tip = pointer(x - mid, Y, up, 2);                                                                                   // pointing up at its thing
+      if (tip) return tip === 1 ? [120, 88, 56] : PAPER;
+      if (y < 0) return null;
+      if (Math.min(x, w - 1 - x) + y < 8) return null;                                                                          // its two cut corners
+      const edge = Math.min(x, w - 1 - x, y < 2 && Math.abs(x - mid) < up - 2 ? 9 : y, h - 1 - y, Math.min(x, w - 1 - x) + y - 8);
+      if (edge < 2) return [120, 88, 56];
+      return mix(PAPER, [190, 158, 108], Math.round(cloud(x >> 1, y >> 1, 8, seed) * 4) / 4 * 0.4 + (edge < 4 && speck(x >> 1, y >> 1) > 0.4 ? 0.35 : 0));
+    }), pen = c.getContext('2d');
+    heading.forEach((l, k) => write(pen, l, Math.round((w - l.length * 12 + 2) / 2), up + 9 + k * 14, 2, INK));
+    lines.forEach((l, k) => write(pen, l, Math.round((w - l.length * 6 + 1) / 2), up + 11 + top + k * 8, 1, [150, 58, 40]));
+    return c;
+  }
+  /** Words broken into lines of at most `most` letters (a word longer than that gets a line to itself). */
+  function wrap(words, most) {
+    const out = [];
+    for (const word of words.split(' ')) { const last = out[out.length - 1]; if (last && (last + ' ' + word).length <= most) out[out.length - 1] = last + ' ' + word; else out.push(word); }
+    return out;
   }
   /** A line of lettering on its own, as a picture. */
   function words(line, big, colour) {
@@ -104,5 +135,5 @@
       return wax;
     });
   }
-  window.HidePixels = { words, card, speck, cloud, paint, mix, times, write, sheet, tag, sprite, seal };
+  window.HidePixels = { words, card, speck, cloud, paint, mix, times, write, sheet, tag, fineTag, wrap, sprite, seal };
 })();

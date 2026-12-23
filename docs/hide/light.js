@@ -1,5 +1,4 @@
-// The Hide's light: the afternoon goes as the watch does. `gone` is how much of the watch has passed, 0 to 1. A snack makes the
-// watch longer, so it puts the sun back up a little.
+// The Hide's light: the afternoon goes as the watch does. `gone` is how much of the watch has passed, 0 to 1.
 (function (root) {
   'use strict';
   const blend = (a, b, k) => a.map((v, n) => v + (b[n] - v) * k), clamp = v => Math.min(1, Math.max(0, v));

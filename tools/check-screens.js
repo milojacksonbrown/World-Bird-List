@@ -2486,10 +2486,13 @@ function choose(asked) {
       return { ok: c.classList.contains('reading') && !c.querySelector('.now') && pins === 13 && !!c.querySelector('.hide-letters canvas') && cards.length === 1 && c.querySelectorAll('.hide-postcard.today').length === 1 && c.querySelectorAll('.hide-unvisited').length === 2, today, pins, cards: cards.map(i => i.naturalWidth) }; }, HIDE_PAGES);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('#card').open, null, { timeout: 5000 });
-    // Back in for a cup of tea: 30 seconds more, once
+    // Back in for a cup of tea: Caffeinated for 20 seconds, once, with no more time; and the sandwich waits till it wears off
     const before = (await now()).left;
     await page.click('[data-prop=tea]');
-    const tea = { more: Math.round((await now()).left - before), gone: await page.getAttribute('[data-prop=tea]', 'aria-disabled') === 'true' };
+    const after = await now();
+    await page.click('[data-prop=sandwich]');
+    const tea = { more: Math.round(after.left - before), on: Math.round(after.powers.tea), gone: await page.getAttribute('[data-prop=tea]', 'aria-disabled') !== null,
+      waits: await page.getAttribute('[data-prop=sandwich]', 'aria-disabled') !== null && (await now()).powers.sandwich === 0, said: await page.textContent('#say') };
     // A whole day of every bird in the pool (three or four days deal them all), in each habitat with all of it in view: a bird comes and goes only out of sight (behind reeds or ferns, under water, far off)
     const blinks = await page.evaluate(() => {
       const bad = [];
@@ -2535,7 +2538,7 @@ function choose(asked) {
     check('The Hide: the shutter is down until you open it', shut);
     check('The Hide: a thing on the shelf shows its tag only when pointed at', tags);
     check('The Hide: the notebook opens on its own too, with a postcard of only where you\'ve watched (today, pinned in red) and outlines for the other two, and Escape shuts it', plain.ok && plain.cards.every(w => w === 120), JSON.stringify(plain));
-    check('The Hide: tea buys 30 seconds, once', tea.more >= 29 && tea.more <= 30 && tea.gone, JSON.stringify(tea));
+    check('The Hide: the tea makes you Caffeinated for 20 seconds, once, with no more time, and the sandwich waits till it wears off', tea.more <= 0 && tea.on >= 19 && tea.on <= 20 && tea.gone && tea.waits && /still Caffeinated/.test(tea.said), JSON.stringify(tea));
     check('The Hide: the close-up on the card is scene from edge to edge', filled);
     check('The Hide: Zoom in turns into Zoom out, which puts the binoculars down', /^\s*Zoom in\s*false$/.test(out), out);
     check('The Hide: the notebook, back inside, swings open on today\'s habitat: its birds as shapes, today\'s pinned, the one spotted in colour without its name and first, nine to a page, the vagrant as a question mark, and a tab for each place', book.ok, JSON.stringify(Object.assign({}, book, { text: undefined })).slice(0, 300));

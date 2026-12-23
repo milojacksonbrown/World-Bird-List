@@ -1,10 +1,10 @@
 // The Hide, a test of one habitat: from inside the hide, pick up the binoculars to look out, spot a bird while it's in
-// the clear, and name it. Come back in for your notebook, or a snack. Fifteen birds and a vagrant, five minutes, the same for everyone each day.
+// the clear, and name it. Come back in for your notebook, a cup of tea or your sandwich. Fifteen birds and a vagrant, five minutes, the same for everyone each day.
 // Nothing is sent; your notebook is kept on this device (notebook.js). For testing: ?day=2026-12-25 plays another day, ?place=forest a habitat, ?at=200 starts
 // that many seconds in, ?fps shows how smooth it is.
 (function () {
   'use strict';
-  const { WATCH, SNACKS, plan, habitatOn, whereIs, vagrantAt, offer } = HideDay, $ = s => document.querySelector(s);
+  const { WATCH, POWERS, plan, habitatOn, whereIs, vagrantAt, offer } = HideDay, $ = s => document.querySelector(s);
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // The full-size stickers' home, as in ../data/stickers.json (a test keeps them the same)
   const CDN = 'https://cdn.jsdelivr.net/gh/alchaincyf/huashu-bird-sticker@3b42ef839501b93166e578075c4ea97adb4c4fa5/stickers/';
@@ -24,7 +24,7 @@
   const HABITATS = [HideWetland, HideForest, HideJungle, HideCoast, HideGrassland], picked = HABITATS.find(h => h.id === asked.get('place')), { habitat, turn } = picked ? { habitat: picked } : habitatOn(today, HABITATS);
   const day = plan(today, habitat, turn), everyone = day.birds.concat(day.vagrant), view = createHideView(day.place, everyone), look = view.look;
 
-  // `inside`: in the hide, with the scene beyond the slot; `until`: when the watch ends, later if you've had a snack; `pending`: the
+  // `inside`: in the hide, with the scene beyond the slot; `until`: when the watch ends; `pending`: the
   // bird you've spotted and not yet named, with its close-up
   let hide = null, inside = true, going = false, until = WATCH, pending = null, open = false, over = false, clock = Math.min(WATCH - 5, +asked.get('at') || 0), last = 0, cell = 1, fine = 1, glasses = false, zoomTo = 1, speed = 0, held = 0, nudging = 0, pointer = null, flash = 0;
   const tried = new Map(), found = new Map(), frames = [];                   // each bird named: how it was named; and how long each frame took
@@ -52,6 +52,65 @@
   }
   const about = () => everyone.map(bird => ({ bird, at: whereIs(day, bird, clock) })).filter(b => b.at);
 
+  // ---------- The powers: the tea and the sandwich, once each, one at a time ----------
+  const used = {}, worn = new Set();                        // when each was had (the clock then), and which have worn off
+  const remaining = name => used[name] === undefined ? 0 : Math.max(0, used[name] + POWERS[name].seconds - clock);
+  /** The power on now, if any. */
+  const active = () => Object.keys(used).find(remaining);
+  const DOES = { tea: 'you hear the birds you haven\'t found calling, for twenty seconds', sandwich: 'two names to choose from instead of four, for a minute' };
+  const SMALL = { tea: 'BECOME CAFFEINATED|AND HEAR BIRDSONG', sandwich: 'GAIN FOOD FOR THOUGHT|AND PICK FROM TWO NAMES' };   // (| where the line breaks, given room)
+  const ENDS = { tea: 'The tea\'s worn off: the birds have gone quiet.', sandwich: 'Food for thought, all digested: four names again.' };
+  /** Says so once a power has worn off. */
+  function wearing() {
+    for (const name in used) if (!remaining(name) && !worn.has(name)) { worn.add(name); label(); if (!over) say(ENDS[name]); }
+  }
+  /** Caffeinated: a note over each bird you haven't found as it calls (every few seconds, each to its own rhythm), or at the edge
+   *  of the view, pointing the way, if it's out of sight along the slot. Hidden ones too: you hear what you can't see. */
+  const NOTE = ['..##.', '..#.#', '..#..', '..#..', '.##..', '###..', '.#...'];
+  function pixels(rows, x, y, ink) {
+    pen.fillStyle = ink;
+    rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === '#') pen.fillRect(x + i, y + j, 1, 1); });
+  }
+  function note(x, y, way) {
+    x = Math.round(x); y = Math.round(y);
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) pixels(NOTE, x + dx, y + dy, '#2a2118');       // (its outline, so it shows on sky or reeds)
+    pixels(NOTE, x, y, '#fbf8f1');
+    if (way) {                                             // (an arrow beside it, pointing along the slot)
+      const ax = way < 0 ? x - 4 : x + 7, rows = way < 0 ? ['..#', '.##', '###', '.##', '..#'] : ['#..', '##.', '###', '##.', '#..'];
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) pixels(rows, ax + dx, y + 1 + dy, '#2a2118');
+      pixels(rows, ax, y + 1, '#fbf8f1');
+    }
+  }
+  const beat = id => [...id].reduce((n, ch) => n * 31 + ch.charCodeAt(0) >>> 0, 7);
+  function songs(birds) {
+    if (!remaining('tea')) return;
+    const W = canvas.width, H = canvas.height, zoomed = look.zoom > 1.6, boxes = new Map(view.boxes().map(b => [b.bird.id, b.r]));
+    for (const { bird, at } of birds) {
+      if (found.has(bird.id)) continue;
+      const h = beat(bird.id), every = 2.6 + (h % 9) / 6, p = (clock + (h % 97) / 31) % every;
+      if (p > 1.3) continue;                               // (between calls)
+      const bob = -Math.round(Math.sin(p / 1.3 * Math.PI) * 3), r = boxes.get(bird.id), [sx, sy] = view.onScreen(at.x, at.y, at.z);
+      const x = r ? r.x + r.w / 2 - 2 : sx, y = r ? r.y - 9 + bob : sy - 12 + bob;
+      if (x >= 2 && x <= W - 8 && y >= 2 && y <= H - 8 && (!zoomed || inEyepiece(x, y, 0.95))) note(x, y, 0);
+      else {                                               // out of sight: at the edge on its side, at its height
+        const way = sx < W / 2 ? -1 : 1, ey = Math.max(4, Math.min(H - 12, y)), ex = zoomed ? W / 2 + way * (apart + radius * 0.8) : way < 0 ? 6 : W - 14;
+        note(Math.max(6, Math.min(W - 14, ex)), ey, way);
+      }
+    }
+  }
+  /** The power on, and how long it has left, at the foot of the view. */
+  const badges = new Map();
+  function badge() {
+    const name = active();
+    if (!name) return;
+    const words = POWERS[name].name.toUpperCase() + ' ' + Math.ceil(remaining(name));
+    if (!badges.has(words)) badges.set(words, HidePixels.words(words, 1, [251, 248, 241]));
+    const c = badges.get(words);
+    const x = Math.round((canvas.width - c.width) / 2), y = canvas.height - c.height - 5;   // (at the bottom, in the middle: Back inside is at the top)
+    pen.fillStyle = 'rgba(23, 21, 15, 0.72)'; pen.fillRect(x - 2, y - 2, c.width + 4, c.height + 4);
+    pen.drawImage(c, x, y);
+  }
+
   // ---------- Drawing ----------
   function fit() {
     const dpr = window.devicePixelRatio || 1, w = box.clientWidth, h = box.clientHeight; if (!w || !h) return;
@@ -78,7 +137,8 @@
   /** Is this point of the view inside either eyepiece (or `within` that much of one)? */
   const inEyepiece = (x, y, within) => Math.hypot(Math.max(0, Math.abs(x - canvas.width / 2) - apart), y - canvas.height / 2) < radius * within;
   function draw() {
-    view.draw(clock, about());
+    const birds = about();
+    view.draw(clock, birds);
     pen.imageSmoothingEnabled = false;
     pen.drawImage(view.buffer, 0, 0);
     const light = HideLight.tint(clock / until);
@@ -94,6 +154,7 @@
       pen.fillStyle = 'rgba(251, 248, 241, 0.85)';         // the corners to get a bird inside
       for (const a of [-1, 1]) for (const b of [-1, 1]) { pen.fillRect(x + a * g - (a > 0 ? 7 : 0), y + b * g * 0.8, 8, 1); pen.fillRect(x + a * g, y + b * g * 0.8 - (b > 0 ? 7 : 0), 1, 8); }
     }
+    songs(birds); badge();
     if (flash > 0 && !still.matches) { pen.fillStyle = 'rgba(255, 255, 255, ' + flash * 0.8 + ')'; pen.fillRect(0, 0, canvas.width, canvas.height); }
   }
   function frame(at) {
@@ -102,7 +163,7 @@
     if (!open) view.prepare(6);
     if (open && !over && !helping) {                       // (reading How to play, the sun waits)
       clock = Math.min(until, clock + s);
-      tell();
+      tell(); wearing();
       if (clock >= until) finish('The light has gone.'); else rare(s);
     }
     // Looking round with the arrows, held: gathering speed, so a tap is a small step
@@ -241,17 +302,21 @@
   /** Puts each thing's button over it, with its tag. */
   function label() {
     hide.props.forEach((p, k) => {
-      const b = prop(p.name), snack = SNACKS[p.name], had = b.dataset.had, next = hide.props.map(q => Math.abs(q.x - p.x)).filter(Boolean), W = box.clientWidth;
-      const words = p.name === 'book' ? ['NOTEBOOK'] : p.name === 'glasses' ? ['LOOK OUT'] : [p.name.toUpperCase(), had ? 'ALL GONE' : '+' + snack.seconds + ' SEC'];
-      const tag = HidePixels.tag(words, k + 3), w = tag.width * cell, wide = Math.min(120, ...next);
-      // Hung under the thing, but never off the edge of the picture
+      const b = prop(p.name), power = POWERS[p.name], gone = b.dataset.had, next = hide.props.map(q => Math.abs(q.x - p.x)).filter(Boolean), W = box.clientWidth;
+      // The tea and the sandwich: what to do, and under it, smaller, what it does for you. Every tag is centred under its thing:
+      // where there isn't room either side, the lines are broken shorter (and the tag is taller) instead
+      const room = 2 * Math.min(p.x, W - p.x) - 8, letters = Math.floor((room * 2 / cell - 22) / 6);
+      const small = power && (gone ? 'ALL GONE' : active() ? 'ONCE ' + POWERS[active()].name.toUpperCase() + ' HAS WORN OFF' : SMALL[p.name]);
+      const fit = (said, most) => { const one = said.split('|'); return one.every(l => l.length <= most) ? one : HidePixels.wrap(said.replace('|', ' '), most); };
+      const tag = power ? HidePixels.fineTag(fit(p.name === 'tea' ? 'DRINK TEA' : 'EAT SANDWICH', Math.floor(letters / 2)), fit(small, letters), k + 3) : HidePixels.tag(p.name === 'book' ? ['NOTEBOOK'] : ['LOOK OUT'], k + 3);
+      const half = power ? 2 : 1, w = tag.width * cell / half, wide = Math.min(120, ...next);
       tag.setAttribute('aria-hidden', 'true');
-      tag.style.cssText = 'width:' + w + 'px;height:' + tag.height * cell + 'px;left:' + (Math.max(4, Math.min(W - w - 4, p.x - w / 2)) - p.x + wide / 2) + 'px';
-      b.style.cssText = 'left:' + p.x + 'px;top:' + p.top + 'px;width:' + wide + 'px;height:' + (p.bottom - p.top + tag.height * cell) + 'px';
+      tag.style.cssText = 'width:' + w + 'px;height:' + tag.height * cell / half + 'px;left:' + (wide - w) / 2 + 'px';
+      b.style.cssText = 'left:' + p.x + 'px;top:' + p.top + 'px;width:' + wide + 'px;height:' + (p.bottom - p.top + tag.height * cell / half) + 'px';   // (its tag hanging just under the shelf, its tip pointing up at it)
       b.replaceChildren(tag);
-      if (!snack) return;
-      b.setAttribute('aria-label', (p.name === 'tea' ? 'Tea' : 'Sandwich') + (had ? ', all gone' : ': ' + snack.seconds + ' more seconds'));
-      if (had) b.setAttribute('aria-disabled', 'true');
+      if (!power) return;
+      b.setAttribute('aria-label', (p.name === 'tea' ? 'Tea' : 'Sandwich') + ', ' + power.name + (gone ? ', all gone' : active() ? ', not while another is working' : ': ' + DOES[p.name]));
+      b.toggleAttribute('aria-disabled', !!(gone || active()));
     });
   }
   /** Shows the controls for where you are: the shelf inside, the binoculars' buttons outside. */
@@ -268,7 +333,7 @@
     await hide.out();
     inside = going = false; settle();
     if (over) return;
-    say(HINT);
+    say(remaining('tea') ? 'Caffeinated: follow the notes to the birds you haven\'t found.' : HINT);
     canvas.focus({ preventScroll: true });
   }
   async function goIn() {
@@ -281,15 +346,14 @@
     say(pending ? 'Look your bird up in the notebook.' : INSIDE);
     prop(pending ? 'book' : 'glasses').focus({ preventScroll: true });
   }
-  const INSIDE = 'Pick up the binoculars to look out. A snack buys more time.';
-  /** Tea or the sandwich: more time. Once each. (Till they become powers, as they're to next.) */
-  function snack(name) {
-    const { seconds } = SNACKS[name];
-    until += seconds;
+  const INSIDE = 'Pick up the binoculars to look out. The tea and the sandwich each help once, one at a time.';
+  /** The tea or the sandwich: its power, from now. Once each. */
+  function power(name) {
+    used[name] = clock;
     prop(name).dataset.had = 'yes';
     hide.use(name);
     label(); tally();
-    say((name === 'tea' ? 'A hot cup of tea. ' : 'A cheese and tomato sandwich. ') + seconds + ' more seconds.');
+    say(name === 'tea' ? 'Caffeinated! For twenty seconds you can hear the birds you haven\'t found yet calling. Look out and follow the notes.' : 'Food for thought. For a minute, naming a bird, two of its four names are crossed out.');
     prop('glasses').focus({ preventScroll: true });
   }
   let byTouch = false;
@@ -300,10 +364,12 @@
     if (!b || !open || over || going) return;
     const name = b.dataset.prop, first = byTouch && !b.classList.contains('picked');
     shelf.querySelectorAll('.picked').forEach(p => p.classList.remove('picked'));
-    if (SNACKS[name] && b.dataset.had) return say('That\'s all gone.');
+    if (POWERS[name] && b.dataset.had) return say('That\'s all gone.');
+    const busy = POWERS[name] && active();                  // (one at a time)
+    if (busy) return say(busy === 'tea' ? 'You\'re still Caffeinated. Have the sandwich once Caffeinated has worn off.' : 'Still digesting. Have the tea once Food for thought has worn off.');
     // A finger can't hover, so its first tap on a snack says what it does and its second has it
-    if (SNACKS[name] && first) { b.classList.add('picked'); return say((name === 'tea' ? 'Tea: ' : 'A sandwich: ') + SNACKS[name].seconds + ' more seconds. Tap again to have it.'); }
-    if (name === 'glasses') goOut(); else if (name === 'book') openBook(); else snack(name);
+    if (POWERS[name] && first) { b.classList.add('picked'); return say(POWERS[name].name + ': ' + DOES[name] + '. Tap again to have it.'); }
+    if (name === 'glasses') goOut(); else if (name === 'book') openBook(); else power(name);
   });
   $('#back').addEventListener('click', goIn);
 
@@ -401,11 +467,16 @@
     pending = { bird, shot };
     card.classList.remove('reading');
     // Wrong names so far, and whether you've looked it up: remembered, as you may leave the card for the notebook, or altogether
-    const tries = tried.get(bird.id) || { wrong: new Set(), read: false }, fresh = !tries.wrong.size && !tries.read;
+    const tries = tried.get(bird.id) || { wrong: new Set(), crossed: new Set(), read: false }, fresh = !tries.wrong.size && !tries.read;
     tried.set(bird.id, tries);
     const names = bird.names.map(n => [Math.random(), n]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    // Food for thought: wrong names crossed out until two are left (always the same ones for a bird, so coming back changes nothing)
+    if (remaining('sandwich')) {
+      const left = names.filter(n => !tries.wrong.has(n)), wrong = left.filter(n => n !== bird.names[0]).sort((a, b) => beat(bird.id + a) - beat(bird.id + b));
+      wrong.slice(0, Math.max(0, left.length - 2)).forEach(n => tries.crossed.add(n));
+    }
     card.innerHTML = heading('What is it?') + '<p class="note" role="status">' + penned('The sun\'s still going down.' + (fresh ? ' Get it first try, without the notebook, for gold.' : ''), 1, 'soft') + '</p><div class="hide-names">' +
-      names.map((n, k) => '<button type="button" class="button hide-plank" data-name="' + esc(n) + '"' + (tries.wrong.has(n) ? ' disabled' : '') + '><span class="hide-key" aria-hidden="true" data-big="1" data-ink="soft" data-words="' + (k + 1) + '"></span>' + penned(n, 1, 'ink') + '</button>').join('') +
+      names.map((n, k) => '<button type="button" class="button hide-plank" data-name="' + esc(n) + '"' + (tries.wrong.has(n) || tries.crossed.has(n) ? ' disabled' : '') + (tries.crossed.has(n) ? ' data-crossed' : '') + '><span class="hide-key" aria-hidden="true" data-big="1" data-ink="soft" data-words="' + (k + 1) + '"></span>' + penned(n, 1, 'ink') + (tries.crossed.has(n) ? '<span class="visually-hidden">, crossed out</span>' : '') + '</button>').join('') +
       (tries.read ? '' : '<button type="button" class="button hide-book hide-plank" data-lookup>' + BOOK + penned(inside ? 'Look it up in the notebook' : 'Go in and look it up', 1, 'ink') + '</button>') + '</div>';
     shot.className = 'hide-close';
     shot.setAttribute('role', 'img'); shot.setAttribute('aria-label', 'The bird through your binoculars');
@@ -674,7 +745,7 @@
 
 
   /** For the screen checks, which play it as a person would: the clock, and each bird about now, with where to look for it. */
-  window.hideNow = () => ({ clock, inside: inside || going, left: until - clock, glasses: look.zoom === view.ZOOM, found: [...found.keys()], vagrant: day.vagrant.id, birds: view.seen().map(s => { const r = canvas.getBoundingClientRect(); return { id: s.bird.id, name: s.bird.names[0], part: s.part, flying: s.at.flying, x: r.left + s.x * cell, y: r.top + s.y * cell, inside: inEyepiece(s.x, s.y, 0.8) }; }) });
+  window.hideNow = () => ({ clock, inside: inside || going, left: until - clock, powers: { tea: remaining('tea'), sandwich: remaining('sandwich') }, glasses: look.zoom === view.ZOOM, found: [...found.keys()], vagrant: day.vagrant.id, birds: view.seen().map(s => { const r = canvas.getBoundingClientRect(); return { id: s.bird.id, name: s.bird.names[0], part: s.part, flying: s.at.flying, x: r.left + s.x * cell, y: r.top + s.y * cell, inside: inEyepiece(s.x, s.y, 0.8) }; }) });
 
   // Opened over the app, its cross asks the app to shut it; on a page of its own, it's a link to the app
   if (window.parent !== window) document.querySelector('.hide-home').addEventListener('click', e => { e.preventDefault(); window.parent.postMessage('leave the hide', location.origin); });

@@ -192,11 +192,15 @@ test('no points: how a bird was named shows as its medal, on the card, at the en
   assert.match(game, /\['gold', 'Gold: first try'\]/, 'How to play shows the gold frame and what it means');
 });
 
-each('snacks: extra time, once each, and the birds keep coming for all of it', place => {
-  const { SNACKS, LONGEST } = require('../docs/hide/day.js');
-  assert.equal(LONGEST, WATCH + Object.values(SNACKS).reduce((n, s) => n + s.seconds, 0));
-  for (const s of Object.values(SNACKS)) assert.ok(s.seconds > 0);
-  for (const d of DAYS.slice(0, 20)) { const day = plan(d, place); let quiet = 0; for (let t = WATCH; t < LONGEST; t++) if (!day.birds.some(b => whereIs(day, b, t))) quiet++; assert.ok(quiet <= 6, d + ': nothing about for ' + quiet + ' s'); }
+test('the powers: the tea makes you Caffeinated (birdsong) for 20 s, the sandwich is Food for thought (two names) for a minute; once each, one at a time, and no more time', () => {
+  const { POWERS, LONGEST } = require('../docs/hide/day.js'), game = read('hide/game.js');
+  assert.deepEqual(POWERS, { tea: { name: 'Caffeinated', seconds: 20 }, sandwich: { name: 'Food for thought', seconds: 60 } });
+  assert.ok(LONGEST > WATCH, 'the birds are planned past sunset');
+  assert.doesNotMatch(game, /until \+=/, 'nothing makes the watch longer: five minutes for everyone');
+  assert.match(game, /const busy = POWERS\[name\] && active\(\)/, 'one power at a time');
+  assert.match(game, /if \(found\.has\(bird\.id\)\) continue;/, 'only birds not found yet sing');
+  assert.match(game, /slice\(0, Math\.max\(0, left\.length - 2\)\)/, 'two names are left');
+  assert.match(game, /filter\(n => n !== bird\.names\[0\]\)/, 'never the right one crossed out');
 });
 
 each('the vagrant: still to come, here, then gone; and you are only asked to stay for it when it can still be seen', place => {
@@ -215,14 +219,12 @@ each('the vagrant: still to come, here, then gone; and you are only asked to sta
   assert.match(offer('gone'), /been and gone/); assert.doesNotMatch(offer('gone'), /Stay|Look/);
 });
 
-test('the light goes as the watch does: plain at first, darker by the end, never too dark to tell birds apart, and a snack gives some back', () => {
-  const { tint } = require('../docs/hide/light.js'), { SNACKS } = require('../docs/hide/day.js'), sum = c => c[0] + c[1] + c[2];
+test('the light goes as the watch does: plain at first, darker by the end, never too dark to tell birds apart', () => {
+  const { tint } = require('../docs/hide/light.js'), sum = c => c[0] + c[1] + c[2];
   assert.deepEqual(tint(0), [1, 1, 1]);
   let was = 3;
   for (let k = 0; k <= 100; k++) { const c = tint(k / 100); assert.ok(sum(c) <= was + 1e-9 && Math.min(...c) >= 0.69, 'at ' + k + '%: ' + c); was = sum(c); }
   assert.ok(sum(tint(1)) < 2.4, 'dusk is darker');
-  const t = WATCH * 0.9;
-  assert.ok(sum(tint(t / (WATCH + SNACKS.tea.seconds))) > sum(tint(t / WATCH)), 'tea puts the sun back up');
 });
 
 test('while it is being tested: one link, in Test yourself, that says so, and a way back; the app does not save it for offline, and search engines are asked not to list it', () => {

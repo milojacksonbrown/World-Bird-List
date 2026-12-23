@@ -4,8 +4,10 @@
   'use strict';
   const WATCH = 300;                                      // a watch lasts five minutes
   const DAILY = 15;                                       // birds in a place each day (and a vagrant)
-  const SNACKS = { tea: { seconds: 30 }, sandwich: { seconds: 60 } };   // more time: each once a day
-  const LONGEST = WATCH + SNACKS.tea.seconds + SNACKS.sandwich.seconds;                       // so the birds' day is planned this far
+  // The things on the shelf, each once a day and one at a time: the tea makes you Caffeinated (you hear the birds you haven't
+  // found calling), and the sandwich is Food for thought (naming a bird, two names to choose from instead of four).
+  const POWERS = { tea: { name: 'Caffeinated', seconds: 20 }, sandwich: { name: 'Food for thought', seconds: 60 } };
+  const LONGEST = WATCH + 90;                             // the birds' day is planned this far (past sunset, as when snacks bought time: less would reshuffle every day's birds)
   const FLY = 5;                                          // seconds to fly in or away
   const DIVE = 0.45;                                      // seconds to slip under the water, or come up
   // Birds that are hard to see for real are hard to see here: a scarce one comes on about one day in four, a rare one about one in
@@ -160,6 +162,6 @@
     return 'That\'s all fifteen. ' + (state === 'here' ? 'The vagrant is out there now. Look for it' : 'The vagrant is still to come. Stay for it') + ', or finish.';
   }
 
-  root.HideDay = { habitatOn, sceneOn, straysOf, settles, vagrantAt, offer, WATCH, LONGEST, SNACKS, DAILY, RARITY, plan, whereIs, dice };
+  root.HideDay = { habitatOn, sceneOn, straysOf, settles, vagrantAt, offer, WATCH, LONGEST, POWERS, DAILY, RARITY, plan, whereIs, dice };
   if (typeof module === 'object') module.exports = root.HideDay;
 })(typeof window === 'object' ? window : globalThis, typeof HideBirds === 'object' ? HideBirds : require('./birds.js'));

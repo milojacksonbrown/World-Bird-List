@@ -182,6 +182,8 @@
     }
     return {
       buffer, look, resize, draw, seen, onScreen, picture, ZOOM,
+      /** Where each bird was last drawn, cheaply (no counting of what shows): [{ bird, r }]. */
+      boxes: () => shown.filter(s => s.o.b).map(s => ({ bird: s.o.b.bird, r: s.r })),
       get F() { return F; },
       /** The direction a point of the picture is in: { yaw, pitch }. */
       aim: (x, y) => ({ yaw: look.yaw + (x - W / 2) / F / look.zoom, pitch: look.pitch + (y - H / 2) / look.zoom }),
