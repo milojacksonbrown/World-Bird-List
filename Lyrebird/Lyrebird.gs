@@ -47,7 +47,7 @@
 const LYREBIRD = {
   // Shown when the web address is opened, so you can tell which code is live.
   // Change it whenever you publish a new version.
-  VERSION: '2026-12-19a (shared with the Worker)',
+  VERSION: '2026-12-24a (shared with the Worker)',
   DAILY_CAP: 200,          // Gemini calls per day, for everyone together
   MAX_TEXT: 120,           // longest name accepted, in characters
   MAX_SHORTLIST: 20,       // most candidates accepted
@@ -922,7 +922,7 @@ function checkFixes_(f) {
 /**
  * The day's games you've finished, kept so your other devices show them done too (only ever read back with your
  * edit key): today's quiz record, and for Flyway, Field notes and GISS each finished day (the latest 7) and the
- * streak. A day is kept as the page saved it, within a size limit; anything else is dropped.
+ * streak; and The Hide's notebook. A day is kept as the page saved it, within a size limit; anything else is dropped.
  */
 function checkGames_(g) {
   if (!g || typeof g !== 'object' || Array.isArray(g)) return null;
@@ -945,6 +945,22 @@ function checkGames_(g) {
     const st = streak(x.streak);
     if (Object.keys(days).length || st) out[name] = Object.assign({ days }, st ? { streak: st } : {});
   });
+  // The Hide's notebook: each day since it opened (24 Dec 2026) with its habitat, the birds named and how many tries each took,
+  // up to 1,000 days; and your seat, which deals your birds, so every device of yours has the same ones
+  const h = g.hide;
+  if (h && typeof h === 'object' && !Array.isArray(h)) {
+    const ID = /^[a-z]{2,24}$/, book = {}, all = h.days && typeof h.days === 'object' && !Array.isArray(h.days) ? h.days : {};
+    Object.keys(all).filter(d => DAY.test(d) && d >= '2026-12-24').sort().slice(-1000).forEach(d => {
+      const r = all[d];
+      if (!r || typeof r !== 'object' || typeof r.place !== 'string' || !ID.test(r.place)) return;
+      const birds = (Array.isArray(r.birds) ? r.birds : []).filter((b, k, list) => typeof b === 'string' && ID.test(b) && list.indexOf(b) === k).slice(0, 20), tries = {};
+      const had = r.tries && typeof r.tries === 'object' && !Array.isArray(r.tries) ? r.tries : {};
+      birds.filter(b => Number.isInteger(had[b]) && had[b] >= 1 && had[b] <= 99).forEach(b => { tries[b] = had[b]; });
+      book[d] = { place: r.place, birds, tries };
+    });
+    const seat = typeof h.seat === 'string' && /^[a-z0-9]{4,16}$/.test(h.seat) ? h.seat : '';
+    if (Object.keys(book).length || seat) out.hide = Object.assign({ days: book }, seat ? { seat } : {});
+  }
   return Object.keys(out).length ? out : null;
 }
 

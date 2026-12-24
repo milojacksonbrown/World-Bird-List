@@ -1465,6 +1465,37 @@ function mergeGameDays_(here, there) {
   return { days, took, behind };
 }
 
+/**
+ * The Hide's notebook from two devices made one: every day either played, and for a day both played, the birds either named,
+ * each at its fewest tries. The seat (which deals your birds) is the one already kept, so all your devices come to share it.
+ * @param {{days: Object, seat: string}} here this device's notebook days and seat
+ * @param {{days: Object, seat: string}} there what your other devices kept
+ * @return {{days: Object, seat: string, took: string[], behind: boolean}} the days now, the seat, which days changed here, and
+ *   whether this device has something the other doesn't (so it should send its own)
+ */
+function mergeHideBook_(here, there) {
+  const mine = (here && here.days) || {}, theirs = (there && there.days) || {}, days = Object.assign({}, mine), took = [];
+  const same = (a, b) => !!a && !!b && a.place === b.place && JSON.stringify([...(a.birds || [])].sort()) === JSON.stringify([...(b.birds || [])].sort()) &&
+    JSON.stringify(Object.entries(a.tries || {}).sort()) === JSON.stringify(Object.entries(b.tries || {}).sort());
+  let behind = false;
+  Object.entries(theirs).forEach(([d, t]) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !t || !Array.isArray(t.birds)) return;
+    const h = mine[d];
+    let m = t;
+    if (h) {
+      const tries = Object.assign({}, t.tries, h.tries);
+      Object.keys(t.tries || {}).forEach(b => { if (h.tries && h.tries[b]) tries[b] = Math.min(h.tries[b], t.tries[b]); });
+      m = { place: h.place, birds: [...new Set((h.birds || []).concat(t.birds))], tries };
+    }
+    if (!same(m, h)) { days[d] = m; took.push(d); }
+    if (!same(m, t)) behind = true;
+  });
+  if (Object.keys(mine).some(d => !theirs[d])) behind = true;
+  const seat = (there && there.seat) || (here && here.seat) || '';
+  if (here && here.seat && !(there && there.seat)) behind = true;
+  return { days, seat, took, behind };
+}
+
 /** A device's finished days to send: the latest few, so what's kept stays small. */
 function finishedDays_(days, keep) {
   const out = {};

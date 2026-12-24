@@ -22,6 +22,7 @@
     hideBox.close();
     hideBox.replaceChildren();
     flyClockTick(); gameClocksTick();
+    gameFinished();                                                 // its notebook, to your other devices
     $('#hide-link').focus({ preventScroll: true });
   }
   window.addEventListener('popstate', shutHide);

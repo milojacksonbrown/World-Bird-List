@@ -402,6 +402,20 @@ test('mergeGameDays_: a day finished on another device is taken in; one finished
   assert.deepEqual(Object.keys(plain(run('finishedDays_(T)'))), ['2026-12-07', '2026-12-08']);
 });
 
+test('mergeHideBook_: The Hide\'s notebook from two devices: every day either played, a day both played combined at its best tries, and one seat for all', () => {
+  ctx.H = { days: { '2026-12-24': { place: 'forest', birds: ['robin', 'wren'], tries: { robin: 2, wren: 1 } }, '2026-12-26': { place: 'coast', birds: ['puffin'], tries: { puffin: 1 } } }, seat: 'phone123' };
+  ctx.T = { days: { '2026-12-24': { place: 'forest', birds: ['robin', 'jay'], tries: { robin: 1, jay: 3 } }, '2026-12-25': { place: 'jungle', birds: ['potoo'], tries: { potoo: 1 } } }, seat: 'laptop99' };
+  const m = plain(run('mergeHideBook_(H, T)'));
+  assert.deepEqual(Object.keys(m.days).sort(), ['2026-12-24', '2026-12-25', '2026-12-26']);
+  assert.deepEqual(m.days['2026-12-24'], { place: 'forest', birds: ['robin', 'wren', 'jay'], tries: { robin: 1, wren: 1, jay: 3 } });
+  assert.deepEqual([m.seat, m.took.sort(), m.behind], ['laptop99', ['2026-12-24', '2026-12-25'], true], 'the kept seat wins; this device has days to send');
+  ctx.M = m;
+  const again = plain(run('mergeHideBook_(M, M)'));
+  assert.deepEqual([again.took, again.behind], [[], false], 'in step: nothing to take or send');
+  const first = plain(run('mergeHideBook_({ days: {}, seat: "phone123" }, null)'));
+  assert.deepEqual([first.seat, first.behind], ['phone123', true], 'nothing kept yet: this seat is sent, for the others to take');
+});
+
 test('familyGaps_: a region counts for a family only where a tenth of its species breed (no "European" tyrant flycatchers)', () => {
   const R = ['Europe', 'S America'];
   const sp = (n, reg) => ['Genus sp' + n, 'Flycatcher ' + n, '', 0, 'LC', '', reg.reduce((b, r) => b | (1 << R.indexOf(r)), 0), 0];

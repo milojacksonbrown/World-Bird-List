@@ -280,6 +280,15 @@ test('one link, in Test yourself, with its pixel binoculars, and a way back; the
   assert.doesNotMatch(read('hide/index.html'), /noindex|\(a test\)/, 'search engines may list it now');
 });
 
+test('the notebook and seat travel to your other devices with the day\'s games, and closing The Hide sends them', () => {
+  const friends = read('js/app/75-friends.js'), hide = read('js/app/69-hide.js');
+  assert.match(friends, /HIDE_BOOK = 'lifelist\.hide\.notebook', HIDE_SEAT = 'lifelist\.hide\.seat'/, 'the same keys as the game\'s');
+  assert.equal(require('../docs/hide/notebook.js').KEY, 'lifelist.hide.notebook');
+  assert.match(friends, /gamesHere = \(\) => Object\.assign\(\{ quiz: readStore\(QUIZ_STORE, null\) \}, hideHere\(\)/);
+  assert.match(friends, /mergeHideBook_\(\{ days: hideBook\(\), seat \}, there\.hide\)/);
+  assert.match(hide.slice(hide.indexOf('function shutHide')), /gameFinished\(\)/);
+});
+
 test('the library is kept with its licence and where they came from', () => {
   for (const f of fs.readdirSync(path.join(DOCS, 'hide/lib'))) {
     const top = read('hide/lib/' + f).slice(0, 2000);

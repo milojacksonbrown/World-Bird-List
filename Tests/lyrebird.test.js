@@ -55,7 +55,7 @@ function setup({ geminiReply = [200, { choice: 1, reason: 'Hooded Crow is part o
 test('opening the web address shows it is running, without revealing the key', () => {
   const { run } = setup();
   const text = run('doGet')().text;
-  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-12-19a (shared with the Worker)', actions: ['nameFix', 'query', 'recent', 'story', 'hotspots', 'share', 'plan', 'species'], usedToday: 0, dailyCap: 200 });
+  assert.deepEqual(JSON.parse(text), { ok: true, service: 'Lyrebird (Life List AI middleman)', version: '2026-12-24a (shared with the Worker)', actions: ['nameFix', 'query', 'recent', 'story', 'hotspots', 'share', 'plan', 'species'], usedToday: 0, dailyCap: 200 });
   assert.ok(!text.includes(KEY));
 });
 

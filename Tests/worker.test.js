@@ -356,6 +356,14 @@ test('your friends and settings: kept with your code, read back only with your e
   assert.deepEqual(Object.keys(g.flyway.days), ['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09']);
   assert.equal(g.flyway.streak, undefined);                              // not a streak record: dropped
   assert.deepEqual([g.giss, g.chess], [undefined, undefined]);           // too big; not a game
+  // The Hide's notebook and seat: days since it opened, in their expected form only
+  const hide = { seat: 'k3j9x2ab', days: { '2026-12-20': { place: 'wetland', birds: ['heron'] }, '2026-12-24': { place: 'forest', birds: ['robin', '<b>', 'robin', 'wren'], tries: { robin: 2, wren: 'x', jay: 1 } },
+    '2026-12-25': { place: 'Jungle!', birds: [] } } };
+  await post({ action: 'share', op: 'keep', code: a.code, editKey: a.editKey, mine: Object.assign({}, mine, { games: { hide } }) });
+  assert.deepEqual((await post({ action: 'share', op: 'mine', code: a.code, editKey: a.editKey })).mine.games.hide,
+    { days: { '2026-12-24': { place: 'forest', birds: ['robin', 'wren'], tries: { robin: 2 } } }, seat: 'k3j9x2ab' });
+  await post({ action: 'share', op: 'keep', code: a.code, editKey: a.editKey, mine: Object.assign({}, mine, { games: { hide: { seat: 'NO SEAT' } } }) });
+  assert.equal((await post({ action: 'share', op: 'mine', code: a.code, editKey: a.editKey })).mine.games, undefined);
   // Your name fixes, for your other devices: in their expected form only
   const fixes = { at: 1765000000000, list: [['corvus cornix', 'Corvus cornix'], ['porphyrio melanotus', 'IGNORE'], ['bad', '<b>'], 'nope', ['corvus cornix', 'twice']] };
   await post({ action: 'share', op: 'keep', code: a.code, editKey: a.editKey, mine: Object.assign({}, mine, { fixes }) });

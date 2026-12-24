@@ -442,7 +442,12 @@
   // result, its finished board and your streak) on your laptop too, and the other way round.
   const GAME_STORES = { flyway: ['lifelist.flywayDays', 'lifelist.flywayStreak'], notes: ['lifelist.notesDays', 'lifelist.notesStreak'], giss: ['lifelist.gissDays', 'lifelist.gissStreak'] };
   const QUIZ_STORE = 'lifelist.dailyQuiz';
-  const gamesHere = () => Object.assign({ quiz: readStore(QUIZ_STORE, null) },
+  // The Hide (a page of its own, docs/hide/, on the same site) keeps its notebook and your seat here too, so they travel the same way
+  const HIDE_BOOK = 'lifelist.hide.notebook', HIDE_SEAT = 'lifelist.hide.seat', HIDE_EDITION = 1;
+  const hideBook = () => { const b = readStore(HIDE_BOOK, null); return b && b.edition === HIDE_EDITION && b.days ? b.days : {}; };
+  const hideSeat = () => { try { return localStorage.getItem(HIDE_SEAT) || ''; } catch (e) { return ''; } };
+  const hideHere = () => { const days = hideBook(), seat = hideSeat(); return Object.keys(days).length || seat ? { hide: Object.assign({ days }, seat ? { seat } : {}) } : {}; };
+  const gamesHere = () => Object.assign({ quiz: readStore(QUIZ_STORE, null) }, hideHere(),
     Object.fromEntries(Object.entries(GAME_STORES).map(([g, [daysKey, streakKey]]) => [g, { days: finishedDays_(readStore(daysKey, {}), 7), streak: readStore(streakKey, null) }])));
   /** Takes in your other devices' finished games; says what changed here, and whether this device has some they don't. */
   function takeGames(there) {
@@ -461,6 +466,10 @@
       if (!sameStreak(streak, streakHere)) { putStore(streakKey, streak); changed.add(g); }
       if (!sameStreak(streak, t.streak)) behind = true;
     });
+    const seat = hideSeat(), hide = mergeHideBook_({ days: hideBook(), seat }, there.hide);
+    if (hide.took.length) { putStore(HIDE_BOOK, { edition: HIDE_EDITION, days: hide.days }); changed.add('hide'); }
+    if (hide.seat && hide.seat !== seat) { try { localStorage.setItem(HIDE_SEAT, hide.seat); } catch (e) { /* not remembered */ } }
+    if (hide.behind) behind = true;
     return { changed, behind };
   }
   /** Games finished on another device have arrived: a game left unfinished here shows them finished, and so does Home. */

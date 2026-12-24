@@ -1137,8 +1137,8 @@ function choose(asked) {
       return soon === before && later === before + 1 && (await page.locator('#friend-board .friend-rank').count()) === 2;
     })(), manyCount);
     let fixesArrived = false, syncLine = '', gamesWhy = '';
-    check('games finished on your other device show as done here (Home and Test yourself), and this device\'s are sent back', await (async () => {
-      const games = ['lifelist.dailyQuiz', 'lifelist.gissDays', 'lifelist.gissStreak', 'lifelist.notesDays', 'lifelist.share', 'lifelist.fixes', 'lifelist.fixesAt'];
+    check('games finished on your other device show as done here (Home and Test yourself), The Hide\'s notebook and seat too, and this device\'s are sent back', await (async () => {
+      const games = ['lifelist.dailyQuiz', 'lifelist.gissDays', 'lifelist.gissStreak', 'lifelist.notesDays', 'lifelist.share', 'lifelist.fixes', 'lifelist.fixesAt', 'lifelist.hide.notebook', 'lifelist.hide.seat'];
       const had = await page.evaluate(keys => Object.fromEntries(keys.map(k => [k, localStorage.getItem(k)])), games);
       const today = await page.evaluate(() => isoDay_(new Date()));
       // This device: no games today, but yesterday's Field notes finished here (to send back)
@@ -1148,10 +1148,14 @@ function choose(asked) {
         const y = new Date(day + 'T12:00:00'); y.setDate(y.getDate() - 1);
         const notes = JSON.parse(localStorage.getItem('lifelist.notesDays') || '{}'); notes[isoDay_(y)] = { v: 3, i: 1, done: true, guesses: [], hints: 0, seconds: 60 };
         localStorage.setItem('lifelist.notesDays', JSON.stringify(notes));
+        // The Hide, watched here on Christmas Day, with this device's own seat
+        localStorage.setItem('lifelist.hide.notebook', JSON.stringify({ edition: 1, days: { '2026-12-25': { place: 'jungle', birds: ['potoo'], tries: { potoo: 1 } } } }));
+        localStorage.setItem('lifelist.hide.seat', 'phone123');
       }, [games, today]);
       // The other device: today's quiz (7 of 10) and today's GISS (21 of 30)
       otherGames = { quiz: { last: today, streak: 1, best: 1, scores: { [today]: 7 } },
-        giss: { days: { [today]: { k: 10, stage: 0, score: 21, got: [], done: true, seconds: 80 } }, streak: { last: today, streak: 1, best: 1, scores: { [today]: 1 } } } };
+        giss: { days: { [today]: { k: 10, stage: 0, score: 21, got: [], done: true, seconds: 80 } }, streak: { last: today, streak: 1, best: 1, scores: { [today]: 1 } } },
+        hide: { days: { '2026-12-24': { place: 'forest', birds: ['robin', 'wren'], tries: { robin: 1, wren: 2 } } }, seat: 'laptop99' } };
       keptSent = null;
       await page.evaluate(() => { const real = window.__realNow = Date.now; Date.now = () => real.call(Date) + 20 * 60000; });  // a while since the last look (the check before looked 16 minutes on)
       await goTo(page, 'home-plate');
@@ -1162,13 +1166,15 @@ function choose(asked) {
       for (let n = 0; n < 20 && !keptSent; n++) await page.waitForTimeout(200);
       const sentBack = !!(keptSent && keptSent.mine.games && keptSent.mine.games.notes && Object.keys(keptSent.mine.games.notes.days).length === 1);
       fixesArrived = await page.evaluate(() => /corvus cornix/.test(localStorage.getItem('lifelist.fixes') || ''));
+      const hide = await page.evaluate(() => { const b = JSON.parse(localStorage.getItem('lifelist.hide.notebook')); return { days: Object.keys(b.days).sort().join(), edition: b.edition, seat: localStorage.getItem('lifelist.hide.seat') }; });
+      const hideOk = hide.days === '2026-12-24,2026-12-25' && hide.edition === 1 && hide.seat === 'laptop99' && !!(keptSent && keptSent.mine.games.hide && keptSent.mine.games.hide.days['2026-12-25']);
       await goTo(page, 'friends-plate');
       syncLine = await page.textContent('#sync-state').catch(() => '');
       await page.evaluate(had => { Date.now = window.__realNow; Object.entries(had).forEach(([k, v]) => v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v)); }, had);
       otherGames = null;
       await goTo(page, 'friends-plate');
-      gamesWhy = JSON.stringify({ home, quiz: /Done today: 7 out of 10/.test(quizText), sentBack, kept: !!keptSent, today });
-      return home && /Done today: 7 out of 10/.test(quizText) && sentBack;
+      gamesWhy = JSON.stringify({ home, quiz: /Done today: 7 out of 10/.test(quizText), sentBack, kept: !!keptSent, today, hide });
+      return home && /Done today: 7 out of 10/.test(quizText) && sentBack && hideOk;
     })(), gamesWhy);
     check('name fixes made on your other device arrive here, and Friends says this device is in step', fixesArrived && /In step with your other devices/.test(syncLine), syncLine);
     check('what\'s new at their latest update is shown', /New on A test friend/.test(await page.textContent('#friend-compare')));
