@@ -20,7 +20,7 @@
 
 const WORKER = {
   // Shown when the address is opened, so you can tell which code is live
-  VERSION: '2026-12-24a (Cloudflare Worker)',
+  VERSION: '2026-12-24b (Cloudflare Worker)',
   // Web pages allowed to use it (a browser always says which page is asking). A request from no
   // page at all, such as a test from the command line, is allowed: the daily caps protect the quota.
   ORIGINS: ['https://milojacksonbrown.github.io', 'http://localhost:8765', 'http://127.0.0.1:8765'],
@@ -321,7 +321,14 @@ async function shareW_(req, env) {
     if (o.problem) return o.problem;
     if (!(await takeW_(env, 'SCORE_', LYREBIRD.QUIZ_CAP))) return { ok: false, error: 'limit', message: 'Please try again tomorrow.' };
     const now = Date.now();
-    if (req.game === 'giss') {
+    if (req.game === 'hide') {
+      // The Hide: that day's watch (a: named, b: the vagrant found or not, bird: scarce.rare) and the notebook so far (day '': a: different
+      // birds, b: watches, bird: scarce.rare.vagrants). Only numbers, never which birds. Each replaces the last (the watch is written as it goes)
+      const put = 'INSERT INTO scores (code, game, day, a, b, bird, at) VALUES (?1, \'hide\', ?2, ?3, ?4, ?5, ?6) ON CONFLICT (code, game, day) DO UPDATE SET a = excluded.a, b = excluded.b, bird = excluded.bird, at = excluded.at';
+      const t = req.today, k = req.book;
+      await env.DB.prepare(put).bind(req.code, req.day, t.named, t.vagrant, t.scarce + '.' + t.rare, now).run();
+      await env.DB.prepare(put).bind(req.code, '', k.species, k.watches, k.scarce + '.' + k.rare + '.' + k.vagrants, now).run();
+    } else if (req.game === 'giss') {
       // A day's GISS: points (a) and seconds (b); only the first finish counts
       await env.DB.prepare('INSERT OR IGNORE INTO scores (code, game, day, a, b, bird, at) VALUES (?1, \'giss\', ?2, ?3, ?4, \'\', ?5)').bind(req.code, req.day, req.points, req.seconds, now).run();
     } else if (req.game === 'notes') {
@@ -336,6 +343,18 @@ async function shareW_(req, env) {
       }
     }
     return { ok: true };
+  }
+  if (req.op === 'scores' && req.game === 'hide') {
+    // Each one's watch that day and their notebook (either may be missing)
+    const marks = req.codes.map((_, k) => '?' + (k + 2)).join(',');
+    const rows = (await env.DB.prepare('SELECT code, day, a, b, bird FROM scores WHERE game = \'hide\' AND day IN (?1, \'\') AND code IN (' + marks + ')').bind(req.day, ...req.codes).all()).results || [];
+    const by = {};
+    for (const r of rows) {
+      const n = String(r.bird).split('.').map(Number), one = by[r.code] || (by[r.code] = { code: r.code });
+      if (r.day) one.today = { named: r.a, scarce: n[0] || 0, rare: n[1] || 0, vagrant: r.b };
+      else one.book = { species: r.a, scarce: n[0] || 0, rare: n[1] || 0, vagrants: n[2] || 0, watches: r.b };
+    }
+    return { ok: true, game: 'hide', day: req.day, results: Object.values(by) };
   }
   if (req.op === 'scores') {
     const marks = req.codes.map((_, k) => '?' + (k + 3)).join(',');

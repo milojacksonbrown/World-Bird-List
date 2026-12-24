@@ -1398,7 +1398,7 @@ function runQuery_(q, data) {
 const LYREBIRD = {
   // Shown when the web address is opened, so you can tell which code is live.
   // Change it whenever you publish a new version.
-  VERSION: '2026-12-24a (shared with the Worker)',
+  VERSION: '2026-12-24b (shared with the Worker)',
   DAILY_CAP: 200,          // Gemini calls per day, for everyone together
   MAX_TEXT: 120,           // longest name accepted, in characters
   MAX_SHORTLIST: 20,       // most candidates accepted
@@ -1597,10 +1597,17 @@ function checkRequest_(b) {
     // score: your result in Field notes (a day's mystery bird: clues needed, and letters of its name shown after them; seconds) or Pecking Order (your best
     // streak, kept if it beats the last, and, with a day, your best that day); scores: your friends' results in one of them (Pecking Order: with a day,
     // that day's best streaks; without, the best ever)
-    const gameOk = b.game === 'notes' || b.game === 'sizes' || b.game === 'giss';
+    const gameOk = b.game === 'notes' || b.game === 'sizes' || b.game === 'giss' || b.game === 'hide';
     if (op === 'score') {
       if (!(codeOk && keyOk)) return { problem: 'A code and its edit key are needed.' };
       if (!gameOk) return { problem: 'That isn\'t a game Lyrebird keeps scores for.' };
+      // The Hide: only numbers, never which birds (so friends can't spoil what's still to find). today: how many named on that
+      // day's watch, how many of them scarce and rare, and whether its vagrant was found; book: the different birds in your
+      // notebook, how many of them scarce, rare and vagrants, and how many watches. Each replaces the last.
+      if (b.game === 'hide') {
+        const h = checkHideScore_(b);
+        return h.problem ? h : { problem: '', action: 'share', op, game: 'hide', code: b.code, editKey: b.editKey, day: b.day, today: h.today, book: h.book };
+      }
       if (b.game === 'notes') {
         if (!dayOk || !Number.isInteger(b.clues) || b.clues < 1 || b.clues > 40 || !Number.isInteger(b.seconds) || b.seconds < 1 || b.seconds > 86400 ||
           !(typeof b.bird === 'string' && /^[A-Z][a-z]+ [a-z-]+$/.test(b.bird))) return { problem: 'The Field notes result isn\'t in the expected form.' };
@@ -2270,6 +2277,17 @@ function checkFixes_(f) {
   return { at: Math.floor(f.at), list };
 }
 
+/** The Hide's score (see share's score): whole numbers in range, the parts no more than the whole, and a day since the Hide opened. */
+function checkHideScore_(b) {
+  const whole = (n, most) => Number.isInteger(n) && n >= 0 && n <= most;
+  const t = b.today, k = b.book;
+  if (!(typeof b.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.day) && b.day >= '2026-12-24')) return { problem: 'The Hide\'s day isn\'t in the expected form.' };
+  if (!(t && typeof t === 'object' && whole(t.named, 16) && whole(t.scarce, t.named) && whole(t.rare, t.named) && whole(t.vagrant, 1) && t.vagrant <= t.named &&
+    k && typeof k === 'object' && whole(k.species, 1000) && whole(k.scarce, k.species) && whole(k.rare, k.species) && whole(k.vagrants, k.species) && whole(k.watches, 10000) &&
+    k.species >= t.named && k.watches >= 1)) return { problem: 'The Hide\'s score isn\'t in the expected form.' };
+  return { problem: '', today: { named: t.named, scarce: t.scarce, rare: t.rare, vagrant: t.vagrant }, book: { species: k.species, scarce: k.scarce, rare: k.rare, vagrants: k.vagrants, watches: k.watches } };
+}
+
 /**
  * The day's games you've finished, kept so your other devices show them done too (only ever read back with your
  * edit key): today's quiz record, and for Flyway, Field notes and GISS each finished day (the latest 7) and the
@@ -2527,7 +2545,7 @@ function json_(obj) {
 
 const WORKER = {
   // Shown when the address is opened, so you can tell which code is live
-  VERSION: '2026-12-24a (Cloudflare Worker)',
+  VERSION: '2026-12-24b (Cloudflare Worker)',
   // Web pages allowed to use it (a browser always says which page is asking). A request from no
   // page at all, such as a test from the command line, is allowed: the daily caps protect the quota.
   ORIGINS: ['https://milojacksonbrown.github.io', 'http://localhost:8765', 'http://127.0.0.1:8765'],
@@ -2828,7 +2846,14 @@ async function shareW_(req, env) {
     if (o.problem) return o.problem;
     if (!(await takeW_(env, 'SCORE_', LYREBIRD.QUIZ_CAP))) return { ok: false, error: 'limit', message: 'Please try again tomorrow.' };
     const now = Date.now();
-    if (req.game === 'giss') {
+    if (req.game === 'hide') {
+      // The Hide: that day's watch (a: named, b: the vagrant found or not, bird: scarce.rare) and the notebook so far (day '': a: different
+      // birds, b: watches, bird: scarce.rare.vagrants). Only numbers, never which birds. Each replaces the last (the watch is written as it goes)
+      const put = 'INSERT INTO scores (code, game, day, a, b, bird, at) VALUES (?1, \'hide\', ?2, ?3, ?4, ?5, ?6) ON CONFLICT (code, game, day) DO UPDATE SET a = excluded.a, b = excluded.b, bird = excluded.bird, at = excluded.at';
+      const t = req.today, k = req.book;
+      await env.DB.prepare(put).bind(req.code, req.day, t.named, t.vagrant, t.scarce + '.' + t.rare, now).run();
+      await env.DB.prepare(put).bind(req.code, '', k.species, k.watches, k.scarce + '.' + k.rare + '.' + k.vagrants, now).run();
+    } else if (req.game === 'giss') {
       // A day's GISS: points (a) and seconds (b); only the first finish counts
       await env.DB.prepare('INSERT OR IGNORE INTO scores (code, game, day, a, b, bird, at) VALUES (?1, \'giss\', ?2, ?3, ?4, \'\', ?5)').bind(req.code, req.day, req.points, req.seconds, now).run();
     } else if (req.game === 'notes') {
@@ -2843,6 +2868,18 @@ async function shareW_(req, env) {
       }
     }
     return { ok: true };
+  }
+  if (req.op === 'scores' && req.game === 'hide') {
+    // Each one's watch that day and their notebook (either may be missing)
+    const marks = req.codes.map((_, k) => '?' + (k + 2)).join(',');
+    const rows = (await env.DB.prepare('SELECT code, day, a, b, bird FROM scores WHERE game = \'hide\' AND day IN (?1, \'\') AND code IN (' + marks + ')').bind(req.day, ...req.codes).all()).results || [];
+    const by = {};
+    for (const r of rows) {
+      const n = String(r.bird).split('.').map(Number), one = by[r.code] || (by[r.code] = { code: r.code });
+      if (r.day) one.today = { named: r.a, scarce: n[0] || 0, rare: n[1] || 0, vagrant: r.b };
+      else one.book = { species: r.a, scarce: n[0] || 0, rare: n[1] || 0, vagrants: n[2] || 0, watches: r.b };
+    }
+    return { ok: true, game: 'hide', day: req.day, results: Object.values(by) };
   }
   if (req.op === 'scores') {
     const marks = req.codes.map((_, k) => '?' + (k + 3)).join(',');

@@ -1,6 +1,7 @@
 // The Hide, a bird hide in a different habitat every day: from inside the hide, pick up the binoculars to look out, spot a bird while it's in
 // the clear, and name it. Come back in for your notebook, a cup of tea or your sandwich. Fifteen birds and a vagrant, five minutes, the same for everyone each day.
-// Nothing is sent; your notebook is kept on this device (notebook.js). For testing: ?day=2026-12-25 plays another day, ?place=forest a habitat, ?at=200 starts
+// Your notebook is kept on this device (notebook.js). With your list shared in Friends, a few numbers about it go to Lyrebird for the
+// friends' board (never which birds: see friendsNow). For testing: ?day=2026-12-25 plays another day, ?place=forest a habitat, ?at=200 starts
 // that many seconds in, ?fps shows how smooth it is.
 (function () {
   'use strict';
@@ -314,7 +315,7 @@
   const shelf = $('#shelf'), prop = name => shelf.querySelector('[data-prop="' + name + '"]');
   /** Puts each thing's button over it, with its tag. */
   function label() {
-    prop('poster').hidden = prop('note').hidden = true;     // (unless there's room on the wall for them)
+    prop('poster').hidden = prop('note').hidden = prop('friends').hidden = true;     // (unless there's room on the wall for them)
     hide.props.forEach((p, k) => {
       const b = prop(p.name), power = POWERS[p.name], gone = b.dataset.had, next = hide.props.map(q => Math.abs(q.x - p.x)).filter(Boolean), W = box.clientWidth;
       // The tea and the sandwich: what to do, and under it, smaller, what it does for you. Every tag is centred under its thing:
@@ -322,7 +323,7 @@
       const room = 2 * Math.min(p.x, W - p.x) - 8, letters = Math.floor((room * 2 / cell - 22) / 6);
       const small = power && (gone ? 'ALL GONE' : active() ? 'ONCE ' + POWERS[active()].name.toUpperCase() + ' HAS WORN OFF' : SMALL[p.name]);
       const fit = (said, most) => { const one = said.split('|'); return one.every(l => l.length <= most) ? one : HidePixels.wrap(said.replace('|', ' '), most); };
-      const tag = power ? HidePixels.fineTag(fit(p.name === 'tea' ? 'DRINK TEA' : 'EAT SANDWICH', Math.floor(letters / 2)), fit(small, letters), k + 3) : HidePixels.tag(fit(p.name === 'book' ? 'NOTEBOOK' : p.name === 'poster' ? 'TODAY\'S BIRDS' : p.name === 'note' ? 'HOW TO PLAY' : 'LOOK OUT', Math.floor((room / cell - 13) / 6)), k + 3, undefined, true);
+      const tag = power ? HidePixels.fineTag(fit(p.name === 'tea' ? 'DRINK TEA' : 'EAT SANDWICH', Math.floor(letters / 2)), fit(small, letters), k + 3) : HidePixels.tag(fit(p.name === 'book' ? 'NOTEBOOK' : p.name === 'poster' ? 'TODAY\'S BIRDS' : p.name === 'note' ? 'HOW TO PLAY' : p.name === 'friends' ? 'LEADERBOARD' : 'LOOK OUT', Math.floor((room / cell - 13) / 6)), k + 3, undefined, true);
       const half = power ? 2 : 1, w = tag.width * cell / half, wide = Math.min(120, ...next);
       tag.setAttribute('aria-hidden', 'true');
       tag.style.cssText = 'width:' + w + 'px;height:' + tag.height * cell / half + 'px;left:' + (wide - w) / 2 + 'px';
@@ -384,7 +385,7 @@
     if (busy) return say(busy === 'tea' ? 'You\'re still Caffeinated. Have the sandwich once Caffeinated has worn off.' : 'Still digesting. Have the tea once Food for thought has worn off.');
     // A finger can't hover, so its first tap on a snack says what it does and its second has it
     if (POWERS[name] && first) { b.classList.add('picked'); return say(POWERS[name].name + ': ' + DOES[name] + '. Tap again to have it.'); }
-    if (name === 'glasses') goOut(); else if (name === 'book') openBook(); else if (name === 'poster') aboutToday(); else if (name === 'note') howTo(); else power(name);
+    if (name === 'glasses') goOut(); else if (name === 'book') openBook(); else if (name === 'poster') aboutToday(); else if (name === 'note') howTo(); else if (name === 'friends') friendsBoard(); else power(name);
   });
   $('#back').addEventListener('click', goIn);
 
@@ -466,6 +467,66 @@
     card.onclick = e => { if (e.target.closest('[data-ok]')) card.close(); };
   }
 
+  // ---------- The friends' board: you and your friends, by the birds in your notebooks ----------
+  // Only numbers go to Lyrebird and come back: how many different birds are in each notebook, and how many of them are scarce, rare
+  // and vagrants (and, for the Leaderboard, how today's watch went). Never which birds, so nobody's finds are spoiled. Only with your
+  // list shared in Friends; and nothing is sent from the test page (?day= and the like), though it shows your friends.
+  const SCORE_KEY = 'lifelist.hide.score', SENT_KEY = 'lifelist.hide.sent';
+  const real = !['day', 'seat', 'place', 'time', 'at'].some(k => asked.has(k));
+  const stored = (key, none) => { try { return JSON.parse(store.getItem(key)) ?? none; } catch (e) { return none; } };
+  const mine = () => { const m = store && stored('lifelist.share', null); return m && m.code && m.editKey ? m : null; };
+  const friendList = () => { const f = store && stored('lifelist.friends', []); return Array.isArray(f) ? f.filter(x => x && x.code) : []; };
+  let others = [];                                                                            // friends' notebooks, as Lyrebird last said
+  /** A name as chalk can write it: its first word, in capitals. */
+  const chalkName = n => String(n || '').normalize('NFD').toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim().split(/\s+/)[0] || 'FRIEND';
+  /** Everyone on the board, in order: you (from your own notebook, so always up to date) and your friends. */
+  function boardRows() {
+    const rows = [{ you: true, book: HideNotebook.standing(notes, HideBirds, today).book }].concat(others);
+    return HideNotebook.rank(rows, 'book').map(r => ({ name: r.you ? 'YOU' : chalkName(r.name), you: !!r.you, birds: r.book.species, scarce: r.book.scarce, rare: r.book.rare, vagrants: r.book.vagrants }));
+  }
+  /** The board on the wall written up again. */
+  function chalkUp() { if (hide) { hide.friends = boardRows(); fit(); } }
+  /** Asks the fast Lyrebird (only it keeps friends' things). `leaving`: sent even as the page closes. */
+  async function askLyrebird(body, leaving) {
+    if (typeof LYREBIRD_FAST_URL !== 'string' || !LYREBIRD_FAST_URL) return null;
+    const res = await fetch(LYREBIRD_FAST_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), keepalive: !!leaving });
+    return res.ok ? res.json() : null;
+  }
+  /** Your friends' notebooks, from Lyrebird, onto the board. */
+  async function friendsNow() {
+    const m = mine(), list = friendList();
+    if (!m || !list.length) return;
+    try {
+      const reply = await askLyrebird({ action: 'share', op: 'scores', game: 'hide', day: today, codes: list.map(f => f.code).slice(0, 49) });
+      if (!reply || !reply.ok || !Array.isArray(reply.results)) return;
+      others = reply.results.filter(r => r.book && r.code !== m.code).map(r => ({ name: (list.find(f => f.code === r.code) || {}).name, book: r.book }));
+      chalkUp();
+    } catch (e) { /* the board shows just you, till next time */ }
+  }
+  /** Your numbers (and nothing else), kept for the Leaderboard on this device and sent to Lyrebird if they've changed since last time. */
+  function scoreNow(leaving) {
+    if (!real || !store) return;
+    const s = HideNotebook.standing(notes, HideBirds, today);
+    if (!s.today) return;                                                                    // (no watch today yet)
+    const said = JSON.stringify({ day: today, today: s.today, book: s.book }), m = mine();
+    try { store.setItem(SCORE_KEY, said); } catch (e) { return; }
+    if (!m || store.getItem(SENT_KEY) === said) return;
+    askLyrebird(Object.assign({ action: 'share', op: 'score', game: 'hide', code: m.code, editKey: m.editKey }, JSON.parse(said)), leaving)
+      .then(r => { if (r && r.ok) store.setItem(SENT_KEY, said); }).catch(() => { /* sent next time */ });
+  }
+  /** Everyone, full size, on a blackboard: tapping the board on the wall. */
+  function friendsBoard() {
+    if (over || card.open) return;
+    const big = hide.bigBoard(), by = Math.max(1, Math.floor(Math.min(card.clientWidth || 364, window.innerWidth - 88) / big.width));
+    card.classList.remove('reading'); card.classList.add('slate');
+    card.innerHTML = '<img class="hide-chalk" src="' + big.toDataURL() + '" width="' + big.width * by + '" height="' + big.height * by + '" alt="Your friends\' notebooks: how many different birds each has, and how many are scarce, rare and vagrants">' +
+      (others.length ? '' : '<p class="hide-chalk-note">' + penned(mine() ? 'Add friends in Life List to see them here.' : 'Share your list in Life List\'s Friends to see your friends here.', 1, 'cream') + '</p>') +
+      '<div class="hide-names"><button type="button" class="button primary hide-plank" data-ok>' + penned('Back to the hide', 1, 'cream') + '</button></div>';
+    card.showModal();
+    card.onclick = e => { if (e.target.closest('[data-ok]')) card.close(); };
+  }
+  card.addEventListener('close', () => card.classList.remove('slate'));
+
   // ---------- The cards, on the hide's own paper ----------
   /** A card's heading: read out as words, drawn in the hide's lettering (dress() draws it). */
   const heading = t => '<h2 id="card-title" class="hide-letters" tabindex="-1" autofocus aria-label="' + esc(t) + '" data-words="' + esc(t.toUpperCase()) + '"></h2>';
@@ -492,6 +553,7 @@
     if (!across) return;
     letter(card);
     if (card.classList.contains('reading')) { card.style.backgroundImage = paper = ''; return; }
+    if (card.classList.contains('slate')) { const size = 'slate ' + across + ' ' + down; if (paper !== size) { paper = size; card.style.backgroundImage = 'url(' + hide.slate(Math.round(across / cell), Math.round(down / cell), 4).toDataURL() + ')'; } return; }
     const size = across + ' ' + down;
     if (paper !== size) { paper = size; card.style.backgroundImage = 'url(' + HidePixels.card(Math.round(across / cell), Math.round(down / cell), 5).toDataURL() + ')'; }
   }
@@ -765,6 +827,8 @@
     if (!going) settle();
     keep();
     tally();
+    scoreNow();
+    chalkUp();
     // The day in medals: each bird in its frame, as in the notebook; the ones missed as shapes, unnamed, and a vagrant missed not even
     // that: a bird not found stays a mystery
     // (no tally of medals in words: each was shown as the bird was named, and the frames below say it again)
@@ -796,7 +860,7 @@
 
 
   /** For the screen checks, which play it as a person would: the clock, and each bird about now, with where to look for it. */
-  window.hideNow = () => ({ clock, wallClock: hide && hide.peek(), inside: inside || going, left: until - clock, powers: { tea: remaining('tea'), sandwich: remaining('sandwich') }, glasses: look.zoom === view.ZOOM, found: [...found.keys()], vagrant: day.vagrant.id, birds: view.seen().map(s => { const r = canvas.getBoundingClientRect(); return { id: s.bird.id, name: s.bird.names[0], part: s.part, flying: s.at.flying, x: r.left + s.x * cell, y: r.top + s.y * cell, inside: inEyepiece(s.x, s.y, 0.8) }; }) });
+  window.hideNow = () => ({ friends: boardRows(), wall: hide && hide.onTheWall, clock, wallClock: hide && hide.peek(), inside: inside || going, left: until - clock, powers: { tea: remaining('tea'), sandwich: remaining('sandwich') }, glasses: look.zoom === view.ZOOM, found: [...found.keys()], vagrant: day.vagrant.id, birds: view.seen().map(s => { const r = canvas.getBoundingClientRect(); return { id: s.bird.id, name: s.bird.names[0], part: s.part, flying: s.at.flying, x: r.left + s.x * cell, y: r.top + s.y * cell, inside: inEyepiece(s.x, s.y, 0.8) }; }) });
 
   // Opened over the app, its cross asks the app to shut it; on a page of its own, it's a link to the app
   if (window.parent !== window) document.querySelector('.hide-home').addEventListener('click', e => { e.preventDefault(); window.parent.postMessage('leave the hide', location.origin); });
@@ -808,7 +872,11 @@
   tally();
   hide = hideShutter($('#shutter'), view.picture, day.place.id);
   hide.time(clock, until);
+  hide.friends = boardRows();
   fit();
+  friendsNow();
+  scoreNow();                                                                                    // (anything not sent last time)
+  window.addEventListener('pagehide', () => scoreNow(true));
   new ResizeObserver(fit).observe(box);
   raise(false);
   settle();

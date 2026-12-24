@@ -783,6 +783,7 @@
     if (e.detail === 'notes') notesFriends();
     if (e.detail === 'sizes') sizesFriends();
     if (e.detail === 'giss') gissFriends();
+    if (e.detail === 'hide') hideFriends();
   });
 
   // Each game is drawn when its tab is chosen; the section's Reset button starts the one on screen again

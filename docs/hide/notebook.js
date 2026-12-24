@@ -62,6 +62,27 @@
       .concat({ id: 'vagrants', name: 'Vagrants', birds: birds.filter(away).map(entry).sort((p, q) => (p.seen.first < q.seen.first ? -1 : p.seen.first > q.seen.first ? 1 : 0)) });
   }
 
-  root.HideNotebook = { KEY, EDITION, load, save, watched, jot, medal, tally, summary, tabs };
+  /** What the friends' board shows of you (and all that's ever sent: numbers, never which birds). book: the different birds in
+   *  the notebook, how many of them are scarce and rare, how many were seen as vagrants, and how many watches; today: on
+   *  `date`'s watch, how many named, how many of them scarce and rare, and whether its vagrant was found (null if no watch). */
+  function standing(book, birds, date) {
+    const byId = new Map(birds.map(b => [b.id, b])), seen = tally(book), is = (id, kind) => (byId.get(id) || {}).rarity === kind;
+    const away = (id, place) => !((byId.get(id) || {}).habitats || []).includes(place);
+    const ids = [...seen.keys()].filter(id => byId.has(id)), day = book.days[date];
+    const dayIds = day ? (day.birds || []).filter(id => byId.has(id)) : [];
+    return {
+      book: { species: ids.length, scarce: ids.filter(id => is(id, 'scarce')).length, rare: ids.filter(id => is(id, 'rare')).length,
+        vagrants: ids.filter(id => seen.get(id).places.some(p => away(id, p))).length, watches: Object.keys(book.days).length },
+      today: day ? { named: dayIds.length, scarce: dayIds.filter(id => is(id, 'scarce')).length, rare: dayIds.filter(id => is(id, 'rare')).length,
+        vagrant: dayIds.some(id => away(id, day.place)) ? 1 : 0 } : null
+    };
+  }
+  /** The friends' board in order (rows with `book` or `today`, by `by`): most birds first, then the most rare, then scarce, then vagrants. */
+  function rank(rows, by) {
+    const n = r => r[by] || {}, key = r => [n(r).species ?? n(r).named ?? 0, n(r).rare || 0, n(r).scarce || 0, n(r).vagrants ?? n(r).vagrant ?? 0];
+    return rows.filter(r => r[by]).sort((p, q) => { const a = key(p), b = key(q); for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return b[k] - a[k]; return 0; });
+  }
+
+  root.HideNotebook = { KEY, EDITION, load, save, watched, jot, medal, tally, summary, tabs, standing, rank };
   if (typeof module === 'object') module.exports = root.HideNotebook;
 })(typeof window === 'object' ? window : globalThis);

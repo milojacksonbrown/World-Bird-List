@@ -432,6 +432,27 @@ test('GISS: a day\'s points and time, kept by their owner only, the first finish
   assert.equal((await post({ action: 'share', op: 'scores', game: 'giss', codes: [a.code] })).error, 'bad-request');   // a day is needed
 });
 
+test('The Hide: only numbers kept, never which birds; each replaces the last; a friend\'s watch that day and notebook read back', async () => {
+  const { post } = await setup();
+  const a = await post({ action: 'share', op: 'put', summary: { name: 'A', birds: [['eurrob1', '', 'GB']] } });
+  const b = await post({ action: 'share', op: 'put', summary: { name: 'B', birds: [['eurrob1', '', 'GB']] } });
+  const send = (who, x) => post(Object.assign({ action: 'share', op: 'score', game: 'hide', code: who.code, editKey: who.editKey, day: '2026-12-25' }, x));
+  const today = (named, scarce, rare, vagrant) => ({ named, scarce, rare, vagrant }), book = (species, scarce, rare, vagrants, watches) => ({ species, scarce, rare, vagrants, watches });
+  assert.equal((await send(a, { today: today(6, 1, 0, 0), book: book(20, 3, 1, 1, 2) })).ok, true);
+  assert.equal((await send(a, { today: today(12, 2, 1, 1), book: book(25, 4, 2, 2, 2), birds: ['robin'] })).ok, true);   // written as it goes: the latest stands (and no birds are kept)
+  await send(b, { today: today(9, 0, 0, 0), book: book(9, 0, 0, 0, 1), day: '2026-12-24' });                             // b played yesterday only
+  for (const bad of [{ today: today(17, 0, 0, 0), book: book(20, 0, 0, 0, 1) }, { today: today(5, 6, 0, 0), book: book(20, 0, 0, 0, 1) },
+    { today: today(5, 0, 0, 2), book: book(20, 0, 0, 0, 1) }, { today: today(5, 0, 0, 0), book: book(4, 0, 0, 0, 1) },
+    { today: today(5, 0, 0, 0), book: book(20, 21, 0, 0, 1) }, { today: today(5, 0, 0, 0), book: book(20, 0, 0, 0, 0) },
+    { today: today(5, 0, 0, 0), book: book(20, 0, 0, 0, 1), day: '2026-12-23' }, { today: today(5, 0, 0, 0) }]) assert.equal((await send(a, bad)).error, 'bad-request', JSON.stringify(bad));
+  assert.equal((await post({ action: 'share', op: 'score', game: 'hide', code: a.code, editKey: '0'.repeat(32), day: '2026-12-25', today: today(1, 0, 0, 0), book: book(1, 0, 0, 0, 1) })).error, 'not-allowed');
+  const got = await post({ action: 'share', op: 'scores', game: 'hide', day: '2026-12-25', codes: [a.code, b.code] });
+  const of = code => got.results.find(r => r.code === code);
+  assert.deepEqual(of(a.code), { code: a.code, today: today(12, 2, 1, 1), book: book(25, 4, 2, 2, 2) });
+  assert.deepEqual(of(b.code), { code: b.code, book: book(9, 0, 0, 0, 1) });                                             // no watch today, but a notebook
+  assert.ok(!JSON.stringify(got).includes('robin'));
+});
+
 test('Pecking Order: a best streak for each day as well as the best ever, both only going up, read back by day', async () => {
   const { post } = await setup();
   const a = await post({ action: 'share', op: 'put', summary: { name: 'A', birds: [['eurrob1', '', 'GB']] } });

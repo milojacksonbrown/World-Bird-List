@@ -78,6 +78,7 @@
   --board-disc: #c0782a;   --board-deep: #7a4510;   --board-wash: #f6e5cf;
   --hide-disc: #3e5242;    --hide-deep: #242628;    --hide-wash: #e3e9df;
   --hide-bridge: #2c3030;  --hide-lens: #789eac;    --hide-glint: #d6e8ee;    /* The Hide's pixel binoculars, in the colours of the pair on its shelf */
+  --hide-scarce: #4a8c52;  --hide-rare: #c4322a;                             /* The Hide's wax seals: scarce green and rare red, as in its notebook */
   --story-mid: #2f5d47; --story-end: #3c6e52; --story-night: #141e18; --story-sunset: #e0a37c; --story-sunset-text: #f4c9a8; --story-sage: #a9c2b2;
 }
 
@@ -2633,14 +2634,20 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
 
 /* ---------- Test yourself's Leaderboard: the quiz and each game, one board at a time ---------- */
 /* The same cards, colours and icons as the games above, a level down, so a little smaller */
-.sub-tabs.board-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; max-width: 720px; margin: 16px auto; padding-top: 16px; border-top: 1px solid var(--rule); }
+.sub-tabs.board-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; max-width: 720px; margin: 16px auto; padding-top: 16px; border-top: 1px solid var(--rule); }
 .sub-tabs.board-tiles [role="tab"] { padding: 8px 8px; row-gap: 2px; }
 .board-tiles .fbox-icon { width: 28px; height: 28px; }
 .board-tiles .fbox-icon svg { width: 17px; height: 17px; }
 .board-tiles strong { font-size: var(--text-small); }
 .board-tiles .fbox-desc { font-size: var(--text-tiny); }
 .games-board .flyway-friends > .ai-note:only-child { text-align: center; }
-@media (max-width: 760px) {                                    /* five across still: the icon over a small name, so the board itself stays in view */
+.board-tiles .fbox-icon .hide-binoculars { width: 18px; height: 18px; }
+/* The Hide's board: how many scarce, rare and vagrants, each after a dab of its seal's colour (only numbers: never which birds) */
+.hide-marks { display: inline-flex; gap: 8px; margin-left: 8px; font-weight: 600; color: var(--ink); }
+.hide-mark { display: inline-flex; align-items: center; gap: 4px; }
+.hide-mark::before { content: ""; width: 8px; height: 8px; border-radius: var(--radius-round); background: var(--mark); }
+.hide-mark.scarce { --mark: var(--hide-scarce); } .hide-mark.rare { --mark: var(--hide-rare); } .hide-mark.vagrant { --mark: var(--blue); }
+@media (max-width: 760px) {                                    /* six across still: the icon over a small name, so the board itself stays in view */
   .sub-tabs.board-tiles { gap: 4px; }
   .sub-tabs.board-tiles [role="tab"] { grid-column: auto; padding: 8px 2px; }
   .board-tiles strong { font-size: var(--text-tiny); }

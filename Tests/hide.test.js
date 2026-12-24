@@ -535,3 +535,23 @@ test('a heron at its signature stands still: frozen, leaning, then a stab', () =
   }
   assert.fail('no heron struck in sixty days');
 });
+
+test('the friends\' board: only numbers about your notebook (different birds; how many scarce, rare and vagrants; watches; today\'s watch), ranked most birds first', () => {
+  const N = require('../docs/hide/notebook.js'), lives = (b, h) => (b.habitats || []).includes(h), by = kind => BIRDS.find(b => b.rarity === kind && lives(b, 'forest'));
+  const common = BIRDS.filter(b => !b.rarity && lives(b, 'forest')), away = BIRDS.find(b => !b.rarity && lives(b, 'wetland') && !lives(b, 'forest'));
+  const book = { edition: N.EDITION, days: {
+    '2026-12-24': { place: 'forest', birds: [common[0].id, common[1].id, by('scarce').id], tries: {} },
+    '2026-12-25': { place: 'forest', birds: [common[0].id, by('rare').id, away.id], tries: {} } } };    // the robin again: still one bird
+  const s = N.standing(book, BIRDS, '2026-12-25');
+  assert.deepEqual(s.book, { species: 5, scarce: 1, rare: 1, vagrants: 1, watches: 2 });
+  assert.deepEqual(s.today, { named: 3, scarce: 0, rare: 1, vagrant: 1 });
+  assert.equal(N.standing(book, BIRDS, '2026-12-26').today, null);                                        // no watch that day
+  assert.ok(!JSON.stringify(s).includes(common[0].id), 'which birds never leave the notebook');
+  const rows = [{ code: 'A', book: { species: 9, rare: 0, scarce: 2, vagrants: 0 } }, { code: 'B', book: { species: 9, rare: 1, scarce: 0, vagrants: 0 } }, { code: 'C', book: { species: 12, rare: 0, scarce: 0, vagrants: 0 } }, { code: 'D' }];
+  assert.deepEqual(N.rank(rows, 'book').map(r => r.code), ['C', 'B', 'A']);                               // most birds; then the most rare; nobody without a notebook
+  // The Hide sends only these numbers, and only off the test page; the site sends what it couldn't
+  const game = read('hide/game.js'), site = read('js/app/69-hide.js');
+  assert.match(game, /op: 'score', game: 'hide'[\s\S]*JSON\.parse\(said\)/);
+  assert.match(game, /const real = !\['day', 'seat', 'place', 'time', 'at'\]/);
+  assert.match(site, /op: 'scores', game: 'hide'/);
+});

@@ -48,7 +48,7 @@
     el.setAttribute('role', 'img');
     el.setAttribute('aria-label', 'The inside of a wooden bird hide, its shutter closed. A notebook, binoculars, a packed lunch and a flask are on the shelf, and a poster of birds and a clock are on the wall');
     const flap = document.createElement('canvas'), still = matchMedia('(prefers-reduced-motion: reduce)');
-    let layers = [], W = 0, H = 0, slot = null, face = null, busy = false, raised = 0, size = 1, props = [], board = null, memo = null;
+    let layers = [], W = 0, H = 0, slot = null, face = null, busy = false, raised = 0, size = 1, props = [], board = null, memo = null, chalked = null, again = false;
     let dial = null, spent = 0, until = 300;                                                       // the wall clock: where it is, and the time it shows
     const eaten = {};
 
@@ -63,6 +63,64 @@
         const first = extent(shot(0.3)), p = extent(shot(Math.min(0.5, 0.3 * Math.min((wide - 1) / first.w, (tall - 2) / first.h))));
         pen.drawImage(p.img, p.x, p.y, p.w, p.h, Math.round(3 + wide * (k % cols + 0.5) - p.w / 2), Math.round(6 + tall * (Math.floor(k / cols) + 1) - 1 - p.h), p.w, p.h);
       }
+      return c;
+    }
+    // Chalk lettering for the friends' board, three pixels by five (smaller than the tags', to fit the wall)
+    const CHALK = { '0': '111101101101111', '1': '010110010010111', '2': '111001111100111', '3': '111001011001111', '4': '101101111001001', '5': '111100111001111', '6': '111100111101111', '7': '111001010010010', '8': '111101111101111', '9': '111101111001111', A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110', E: '111100110100111', F: '111100110100100', G: '011100101101011', H: '101101111101101', I: '111010010010111', J: '001001001101010', K: '101101110101101', L: '100100100100111', M: '101111111101101', N: '110101101101101', O: '010101101101010', P: '110101110100100', Q: '010101101110011', R: '110101110101101', S: '011100010001110', T: '111010010010010', U: '101101101101111', V: '101101101101010', W: '101101111111101', X: '101101010101101', Y: '101101010010010', Z: '111001010100111', '*': '010111010101000' };
+    const chalk = (pen, words, x, y, colour) => { pen.fillStyle = 'rgb(' + colour + ')'; [...words].forEach((l, n) => [...(CHALK[l] || '')].forEach((on, k) => { if (on === '1') pen.fillRect(x + n * 4 + k % 3, y + Math.floor(k / 3), 1, 1); })); };
+    // You and your friends, in order (game.js gives them, from Lyrebird): each one's name, the different birds in their notebook, and how
+    // many of those are scarce, rare and vagrants. Never which birds.
+    let friends = [];
+    const SLATE = [44, 56, 50], FRAME = [120, 84, 52], WHITE = [226, 224, 208], GOLD = [236, 196, 96], GREEN = [150, 210, 146], RED = [244, 132, 112], BLUE = [150, 192, 240];
+    /** A blackboard `w` by `h`, in its wooden frame (`rim` pixels), smudged where it's been wiped. */
+    const slate = (w, h, rim = 2) => paint(w, h, (x, y) => {
+      const edge = Math.min(x, y, w - 1 - x, h - 1 - y);
+      if (edge < rim) return times(FRAME, edge === 0 ? 0.62 : edge === rim - 1 ? 0.85 : 1);
+      return mix(SLATE, WHITE, cloud(x, y, 7, 4) * 0.12 + (speck(x, y + 7) > 0.97 ? 0.1 : 0));
+    });
+    const dab = (pen, x, y, col) => { pen.fillStyle = 'rgb(' + col + ')'; pen.fillRect(x - 1, y - 2, 3, 5); pen.fillRect(x - 2, y - 1, 5, 3); };   // a round dab of chalk, like a seal
+    /** Who's on the board on the wall: the top three; or, if you're further down, the top two and then you. */
+    function onTheWall() {
+      const at = friends.findIndex(f => f.you);
+      return at < 3 ? friends.slice(0, 3).map(f => ({ f })) : [{ f: friends[0] }, { f: friends[1] }, { f: friends[at], gap: true }];
+    }
+    /** The little chalkboard on the wall: each one's different birds, then (in green chalk, like the notebook's green seals)
+     *  how many are scarce and (in red, like its red ones) rare. Your own row in gold; after a dotted line if you're lower down. */
+    function chalkboard() {
+      const rows = onTheWall(), w = 54, h = 19 + rows.length * 7 + (rows.some(r => r.gap) ? 2 : 0), c = slate(w, h), pen = c.getContext('2d');
+      const right = (words, end, y, col) => chalk(pen, words, end - words.length * 4 + 1, y, col);          // figures lined up on the right
+      chalk(pen, 'FRIENDS', Math.round((w - 27) / 2), 4, WHITE);
+      pen.fillStyle = 'rgba(226, 224, 208, 0.5)'; pen.fillRect(4, 11, w - 8, 1);
+      dab(pen, 40, 14, GREEN); dab(pen, 49, 14, RED);
+      rows.forEach(({ f, gap }, k) => {
+        const y = 19 + k * 7 + (gap ? 2 : 0), col = f.you ? GOLD : WHITE;
+        if (gap) { pen.fillStyle = 'rgba(226, 224, 208, 0.45)'; for (let x = 4; x < w - 4; x += 2) pen.fillRect(x, y - 3, 1, 1); }   // (others between)
+        chalk(pen, f.name.slice(0, 4), 4, y, col);
+        right(String(f.birds), 33, y, col);                                              // (room for a hundred birds or more after a four-letter name)
+        right(String(f.scarce), 42, y, GREEN);
+        right(String(f.rare), 51, y, RED);
+      });
+      return c;
+    }
+    /** The full board, for the card: everyone, in the bigger lettering, with their places, and vagrants too (in blue); a key at the foot. */
+    function bigBoard() {
+      const w = 128, h = 30 + friends.length * 9 + 12, c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const pen = c.getContext('2d'), say = (words, x, y, col) => HidePixels.write(pen, words, x, y, 1, col), right = (words, end, y, col) => say(words, end - words.length * 6 + 2, y, col);
+      say('FRIENDS\' NOTEBOOKS', Math.round((w - 18 * 6 + 1) / 2), 2, WHITE);
+      pen.fillStyle = 'rgba(226, 224, 208, 0.5)'; pen.fillRect(0, 11, w, 1);
+      dab(pen, 88, 19, GREEN); dab(pen, 105, 19, RED); dab(pen, 122, 19, BLUE);
+      friends.forEach((f, k) => {
+        const y = 28 + k * 9, col = f.you ? GOLD : WHITE;
+        say(String(k + 1), 0, y, col);
+        say(f.name.slice(0, 7), 9, y, col);
+        right(String(f.birds), 73, y, col);
+        right(String(f.scarce), 90, y, GREEN);
+        right(String(f.rare), 107, y, RED);
+        right(String(f.vagrants), 124, y, BLUE);
+      });
+      const foot = h - 6;
+      [['SCARCE', GREEN], ['RARE', RED], ['VAGRANTS', BLUE]].reduce((x, [word, col]) => { dab(pen, x + 2, foot + 2, col); chalk(pen, word, x + 6, foot, WHITE); return x + 6 + word.length * 4 + 7; }, 6);
       return c;
     }
     /** The part of a picture that has anything in it. */
@@ -112,7 +170,7 @@
     }
 
     function fit(cell) {
-      if (busy) return;
+      if (busy) { again = true; return; }                                                  // (drawn again once it's still)
       size = cell;
       W = Math.ceil(el.clientWidth / cell); H = Math.ceil(el.clientHeight / cell);
       const tall = H > W, cx = W / 2, cy = H * 0.44, hw = W * (tall ? 0.455 : 0.39), up = cy - H * 0.09, down = H * 0.79 - cy;      // the end wall: its middle, and how far it reaches
@@ -135,16 +193,22 @@
       });
       // Pinned up in the gap above the slot: a poster of birds, and somebody's note
       const room = y0 - 15 - (cy - up), tallest = Math.floor(Math.min(room - 7, 46));
-      board = memo = dial = null;
+      board = memo = dial = chalked = null;
       if (tallest > 18) {
-        const w = Math.min(Math.round(tallest * 2.4), Math.round(hw * 0.98)), top = Math.round(cy - up + 3);
-        hang(wall, poster(w, tallest), Math.round(cx - hw * 0.88), top, 0.045);
-        board = { name: 'poster', x: (Math.round(cx - hw * 0.88) + w / 2) * cell, top: top * cell, bottom: (top + tallest + 3) * cell };   // (today's birds, when it's clicked: game.js)
-        const nw = Math.round(tallest * 0.62), nh = Math.round(tallest * 0.74);
-        hang(wall, note(nw, nh), Math.round(cx + hw * 0.46), top + 4, -0.07);
-        memo = { name: 'note', x: (Math.round(cx + hw * 0.46) + nw / 2) * cell, top: (top + 4) * cell, bottom: (top + 4 + nh + 1) * cell };   // (how to play, when it's clicked)
+        // Left to right: the poster, the friends' board, the clock and the note (pushed along to the corner, if that's what it takes)
+        const board_ = chalkboard(), nw = Math.round(tallest * 0.62), nh = Math.round(tallest * 0.74), L = Math.round(cx - hw * 0.9);
+        const most = Math.min(Math.round(tallest * 2.4), Math.round(hw * 0.98)), roomFor = at => at - L - board_.width - 4 - 4 - 17 - 4;
+        const noteAt = roomFor(Math.round(cx + hw * 0.46)) >= tallest * 1.4 ? Math.round(cx + hw * 0.46) : Math.round(cx + hw * 0.93) - nw;
+        const w = Math.min(most, roomFor(noteAt)), top = Math.round(cy - up + 3);
+        hang(wall, poster(w, tallest), L, top, 0.045);
+        const slateAt = L + w + 4;
+        hang(wall, board_, slateAt, top + 1, -0.02);
+        chalked = { name: 'friends', x: (slateAt + board_.width / 2) * cell, top: (top + 1) * cell, bottom: (top + board_.height + 2) * cell };   // (everyone's board, when it's clicked)
+        board = { name: 'poster', x: (L + w / 2) * cell, top: top * cell, bottom: (top + tallest + 3) * cell };   // (today's birds, when it's clicked: game.js)
+        hang(wall, note(nw, nh), noteAt, top + 4, -0.07);
+        memo = { name: 'note', x: (noteAt + nw / 2) * cell, top: (top + 4) * cell, bottom: (top + 4 + nh + 1) * cell };   // (how to play, when it's clicked)
         // and between them, a clock, on its own shadow
-        const from = Math.round(cx - hw * 0.88) + w + 4, to = Math.round(cx + hw * 0.46) - 4, r = Math.floor(Math.min((to - from) / 2 - 1, tallest * 0.36));
+        const from = slateAt + board_.width + 3, to = noteAt - 4, r = Math.floor(Math.min((to - from) / 2 - 1, tallest * 0.36));
         if (r >= 7) {
           const x = Math.round((from + to) / 2), y = top + r + 3, pen = wall.getContext('2d');
           pen.fillStyle = 'rgba(26, 14, 8, 0.45)';
@@ -260,7 +324,7 @@
       el.style.visibility = p === 1 ? 'hidden' : '';
     };
     /** Does something that moves, with no resizing or parallax meanwhile. */
-    const moving = async (took, steps, step) => { busy = true; if (still.matches) step(1); else await play(took, steps, step); busy = false; };
+    const moving = async (took, steps, step) => { busy = true; if (still.matches) step(1); else await play(took, steps, step); busy = false; if (again) { again = false; fit(size); } };
     const open = async () => { raised = 1; await moving(800, 16, p => swing(p * p * (3 - 2 * p))); el.setAttribute('aria-label', 'The inside of a wooden bird hide, looking out through the slot'); };
     const out = () => moving(550, 18, leanTo), back = () => moving(420, 14, p => leanTo(1 - p));
     let wallPaper = null;
@@ -281,6 +345,6 @@
       for (let k = 0; k < w.length; k += 4) { const orange = w[k] === LEFT[0] && w[k + 1] === LEFT[1] && w[k + 2] === LEFT[2], cream = w[k] === 240 && w[k + 1] === 230; if (orange || cream) { all++; if (orange) lit++; } }
       return { r: dial.r, rim: at(dial.x + dial.r + 0.5, dial.y + 0.5), face, left: all ? +(lit / all).toFixed(2) : 0 };
     };
-    return { fit, open, out, back, use, time, peek, get props() { return props.concat(board || [], memo || []); } };
+    return { fit, open, out, back, use, time, peek, get props() { return props.concat(board || [], chalked || [], memo || []); }, bigBoard, slate, set friends(list) { friends = list; }, get onTheWall() { return onTheWall().map(r => (r.gap ? '… ' : '') + r.f.name); } };
   };
 })();

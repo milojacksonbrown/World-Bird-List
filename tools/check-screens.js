@@ -989,6 +989,9 @@ function choose(asked) {
         ? [{ code: 'ROBIN-TEST-0001', games: 1, right: 10, asked: 10 }, { code: FRIEND.code, games: 5, right: 40, asked: 50 }]
         : [{ code: FRIEND.code, games: 12, total: 48, seconds: 3900, low: 1, high: 30, wins: 4 }]
           .concat(ask.game === 'sizes' && gameSent.sizes ? [{ code: gameSent.sizes.code, games: 1, total: gameSent.sizes.today || 0, seconds: 0, low: 0, high: gameSent.sizes.best, wins: 0 }] : []) }) });
+      // The Hide with friends: only numbers come back (the friend's watch today and their notebook)
+      if (ask.op === 'scores' && ask.game === 'hide') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, game: 'hide', day: ask.day,
+        results: [{ code: FRIEND.code, today: { named: 14, scarce: 2, rare: 1, vagrant: 1 }, book: { species: 41, scarce: 5, rare: 2, vagrants: 3, watches: 12 } }] }) });
       if (ask.op === 'scores' && ask.game === 'giss') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, game: 'giss', day: ask.day,
         results: [{ code: FRIEND.code, points: 30, seconds: 200 }].concat(gameSent.giss ? [{ code: gameSent.giss.code, points: gameSent.giss.points, seconds: gameSent.giss.seconds }] : []) }) });
       if (ask.op === 'scores') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, game: ask.game, results: ask.game === 'notes'
@@ -1061,6 +1064,7 @@ function choose(asked) {
   });
 
   part('Friends: the games\' boards', { wide: true, needs: ['Quiz', 'Field notes', 'Pecking Order', 'GISS', 'Friends: add one, and compare'] }, async () => {
+    let hideSeen = null;
     check('Field notes and Pecking Order with friends: your results are sent; fewest clues and longest streaks come first; the Leaderboard shows each game\'s board on its own tab', await (async () => {
       await page.evaluate(() => localStorage.setItem('lifelist.share', JSON.stringify({ code: 'ROBIN-TEST-0001', editKey: '0'.repeat(32), name: 'Me', species: 1, updated: Date.now() })));
       await goTo(page, 'quiz-plate');
@@ -1080,6 +1084,12 @@ function choose(asked) {
       const chNotes = await board('notes', '#friend-notes'), chSizes = await board('sizes', '#friend-sizes'), chFly = await board('flyway', '#friend-flyway'), chGiss = await board('giss', '#friend-giss');
       const gissRows = await page.$$eval('#friend-giss .fly-board-list li', l => l.map(x => x.textContent));
       const allNotes = await page.textContent('#friend-notes .all-time li'), allSizes = await page.textContent('#friend-sizes .all-time li');
+      // The Hide: your numbers as the Hide kept them (not sent yet, so sent from here), today's board and the notebooks
+      await page.evaluate(() => localStorage.setItem('lifelist.hide.score', JSON.stringify({ day: isoDay_(new Date()), today: { named: 9, scarce: 1, rare: 0, vagrant: 0 }, book: { species: 27, scarce: 3, rare: 1, vagrants: 1, watches: 4 } })));
+      await board('hide', '#friend-hide');
+      await page.locator('#friend-hide').screenshot({ path: path.join(SHOTS, 'hide-leaderboard.png') });
+      hideSeen = { sent: gameSent.hide, today: await page.$$eval('#friend-hide > .fly-board-list li', l => l.map(x => x.textContent)), books: await page.$$eval('#friend-hide .all-time li', l => l.map(x => x.textContent)),
+        marks: await page.locator('#friend-hide .all-time li .hide-mark').count(), sentStored: await page.evaluate(() => localStorage.getItem('lifelist.hide.sent') === localStorage.getItem('lifelist.hide.score')) };
       await page.click('#board-tab-quizzes');
       await page.waitForSelector('#friend-quiz-board .fly-legacy', { timeout: 5000 }); await page.waitForTimeout(500);
       const quizRows = await page.$$eval('#friend-quiz-board .fly-board-list li', l => l.map(x => x.textContent));
@@ -1096,6 +1106,10 @@ function choose(asked) {
         sizesBoards.length === 2 && /Today/.test(sizesBoards[0][0]) && /ever/.test(sizesBoards[1][0]) && /^1.*A test friend.*30 in a row/.test(sizesBoards[1][1][0]) &&
         (!s.best || (s.today >= 1 && s.day && sizesBoards[0][1].some(r => /You/.test(r)) && sizesBoards[1][1].some(r => /You/.test(r)) && sizesRows.length === 4));
     })(), JSON.stringify(gameSent));
+    check('The Hide on the Leaderboard: your numbers sent from here if the Hide couldn\'t; today\'s watches and the notebooks, most birds first, with scarce, rare and vagrants (never which birds)', !!hideSeen &&
+      !!hideSeen.sent && hideSeen.sent.book.species === 27 && !('birds' in hideSeen.sent) && hideSeen.sentStored &&
+      /^1.*A test friend.*13 \/ 15/.test(hideSeen.today[0] || '') && /^2.*You.*9 \/ 15/.test(hideSeen.today[1] || '') &&
+      /^1.*A test friend.*41 birds.*12 watches/.test(hideSeen.books[0] || '') && /^2.*You.*27 birds.*4 watches/.test(hideSeen.books[1] || '') && hideSeen.marks === 6, JSON.stringify(hideSeen));
   });
 
   part('Friends: Flyway\'s board', { wide: true, needs: ['Flyway', 'Friends: add one, and compare'] }, async () => {
@@ -2390,6 +2404,43 @@ function choose(asked) {
     check('The Hide in the grassland: it says so, and birds are about as you look out', /this grassland/.test(said) && about >= 1, JSON.stringify({ said, about }));
     await a11y(page, 'The Hide, in the grassland');
     check('The Hide in the grassland: no errors, and nothing scrolls sideways', page.errors.length === 0 && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), page.errors.slice(0, 2).join(' | '));
+    await page.context().close();
+  });
+
+  part('The Hide, its friends\' board', {}, async () => {
+    // On a phone, with a list shared and four friends (Lyrebird stood in for): the blackboard on the wall has the top two and then
+    // you, fourth; tapped, the whole board, everyone in order. Only numbers come from Lyrebird, and the test page sends nothing
+    page = await openPage(browser, base, 375, 812, { at: '/hide/?day=2026-12-22&place=forest&at=40', ready: () => !!document.querySelector('#open') });
+    const sent = [];
+    await page.route('https://lyrebird.lifelist.workers.dev/**', route => {
+      const ask = JSON.parse(route.request().postData() || '{}');
+      sent.push(ask.op);
+      const book = (code, species) => ({ code, book: { species, scarce: 2, rare: 1, vagrants: 1, watches: 5 } });
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify(ask.op === 'scores' ? { ok: true, game: 'hide', day: ask.day,
+        results: [book('AAAA-0000-0001', 40), book('AAAA-0000-0002', 30), book('AAAA-0000-0003', 20), book('AAAA-0000-0004', 1)] } : { ok: true }) });
+    });
+    await page.evaluate(() => {
+      localStorage.setItem('lifelist.share', JSON.stringify({ code: 'ROBIN-TEST-0001', editKey: 'k'.repeat(32) }));
+      localStorage.setItem('lifelist.friends', JSON.stringify(['Sam Smith', 'Priya', 'Alex', 'Jo'].map((name, k) => ({ code: 'AAAA-0000-000' + (k + 1), name }))));
+      localStorage.setItem('lifelist.hide.notebook', JSON.stringify({ edition: HideNotebook.EDITION, days: { '2026-12-20': { place: 'forest', birds: ['robin', 'wren'], tries: {} } } }));
+      location.reload();
+    });
+    await page.waitForSelector('#open');
+    await page.waitForFunction(() => hideNow().friends.length === 5, null, { timeout: 10000 }).catch(() => {});
+    const now = await page.evaluate(() => ({ friends: hideNow().friends.map(f => f.name + ' ' + f.birds), wall: hideNow().wall }));
+    check('The Hide\'s blackboard: you and your friends, most birds first; on the wall the top two and then you; only numbers asked for, nothing sent from the test page',
+      now.friends.join() === 'SAM 40,PRIYA 30,ALEX 20,YOU 2,JO 1' && now.wall.join() === 'SAM,PRIYA,… YOU' && sent.every(op => op === 'scores'), JSON.stringify({ now, sent }));
+    await page.click('#open');
+    await page.waitForSelector('#shelf:not([hidden])', { timeout: 20000 });
+    await page.click('[data-prop=friends]');
+    await page.waitForSelector('#card.slate[open] .hide-chalk');
+    const big = await page.evaluate(() => { const i = document.querySelector('#card .hide-chalk'); return { w: i.width, nat: i.naturalWidth, alt: i.alt, slate: !!document.querySelector('#card').style.backgroundImage }; });
+    await page.screenshot({ path: path.join(SHOTS, '375-hide-friends.png') });
+    await page.click('#card [data-ok]');
+    const shut = await page.waitForFunction(() => !document.querySelector('#card').open && !document.querySelector('#card').classList.contains('slate'), null, { timeout: 3000 }).then(() => true, () => false);
+    check('The Hide\'s blackboard, tapped: everyone on a big blackboard in whole pixels, said in words for a screen reader; Back to the hide puts it away',
+      big.nat > 0 && big.w % big.nat === 0 && big.w >= big.nat * 2 && /scarce, rare and vagrants/.test(big.alt) && big.slate && shut, JSON.stringify({ big, shut }));
+    check('The Hide\'s blackboard: no errors', page.errors.length === 0, page.errors.slice(0, 2).join(' | '));
     await page.context().close();
   });
 
