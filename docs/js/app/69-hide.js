@@ -67,8 +67,9 @@
       if (!reply || !reply.ok || !Array.isArray(reply.results)) throw new Error('no answer');
       rows = reply.results.filter(r => r.code !== mine.code);
       const me = reply.results.find(r => r.code === mine.code) || { code: mine.code };
-      // You, from this device if it knows better (just played, say)
-      rows.push(score ? Object.assign({}, me, { book: score.book }, score.day === day ? { today: score.today } : {}) : me);
+      // You: from this device if it knows better (just played, say), or from Lyrebird if your devices together know more
+      const more = (a, b, by) => (!a ? b : !b ? a : (b[by] > a[by] ? b : a));
+      rows.push(score ? Object.assign({}, me, { book: more(me.book, score.book, 'species') }, score.day === day && score.today ? { today: more(me.today, score.today, 'named') } : {}) : me);
     } catch (e) { rows = null; }
     if (typeof HideNotebook !== 'object') rows = null;                                     // (its page part couldn't be loaded)
     const placed = by => (rows ? HideNotebook.rank(rows, by).map((r, k) => Object.assign({ place: k + 1 }, r)) : null);

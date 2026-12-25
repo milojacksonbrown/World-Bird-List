@@ -1398,7 +1398,7 @@ function runQuery_(q, data) {
 const LYREBIRD = {
   // Shown when the web address is opened, so you can tell which code is live.
   // Change it whenever you publish a new version.
-  VERSION: '2026-12-24b (shared with the Worker)',
+  VERSION: '2026-12-24c (shared with the Worker)',
   DAILY_CAP: 200,          // Gemini calls per day, for everyone together
   MAX_TEXT: 120,           // longest name accepted, in characters
   MAX_SHORTLIST: 20,       // most candidates accepted
@@ -2280,12 +2280,12 @@ function checkFixes_(f) {
 /** The Hide's score (see share's score): whole numbers in range, the parts no more than the whole, and a day since the Hide opened. */
 function checkHideScore_(b) {
   const whole = (n, most) => Number.isInteger(n) && n >= 0 && n <= most;
-  const t = b.today, k = b.book;
+  const t = b.today == null ? null : b.today, k = b.book;                                         // (no watch yet that day: the notebook alone)
   if (!(typeof b.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.day) && b.day >= '2026-12-24')) return { problem: 'The Hide\'s day isn\'t in the expected form.' };
-  if (!(t && typeof t === 'object' && whole(t.named, 16) && whole(t.scarce, t.named) && whole(t.rare, t.named) && whole(t.vagrant, 1) && t.vagrant <= t.named &&
+  if (!((t === null || (typeof t === 'object' && whole(t.named, 16) && whole(t.scarce, t.named) && whole(t.rare, t.named) && whole(t.vagrant, 1) && t.vagrant <= t.named)) &&
     k && typeof k === 'object' && whole(k.species, 1000) && whole(k.scarce, k.species) && whole(k.rare, k.species) && whole(k.vagrants, k.species) && whole(k.watches, 10000) &&
-    k.species >= t.named && k.watches >= 1)) return { problem: 'The Hide\'s score isn\'t in the expected form.' };
-  return { problem: '', today: { named: t.named, scarce: t.scarce, rare: t.rare, vagrant: t.vagrant }, book: { species: k.species, scarce: k.scarce, rare: k.rare, vagrants: k.vagrants, watches: k.watches } };
+    k.species >= (t ? t.named : 0) && k.watches >= 1)) return { problem: 'The Hide\'s score isn\'t in the expected form.' };
+  return { problem: '', today: t && { named: t.named, scarce: t.scarce, rare: t.rare, vagrant: t.vagrant }, book: { species: k.species, scarce: k.scarce, rare: k.rare, vagrants: k.vagrants, watches: k.watches } };
 }
 
 /**
@@ -2522,6 +2522,113 @@ function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
+// ===== docs/hide/notebook.js =====
+// The notebook: every bird you've named in The Hide, and how many tries it took, kept on this device from one day to the next. Only a day's first watch goes
+// in it: once a day has an entry, any more watches that day are practice. A day's entry is written as it goes (when the shutter
+// opens, and after each bird named), so leaving part way still counts as that day's watch, with what you'd found by then.
+(function (root) {
+  'use strict';
+  const KEY = 'lifelist.hide.notebook';
+  // The notebook's edition: a book from before (the test of The Hide, before it opened on 24 Dec 2026) is started afresh, once
+  const EDITION = 1;
+
+  /** The notebook from `store` (localStorage, or anything like it): { days: { '2026-12-22': { place, birds: [ids], tries: { id: tries } } } } (older days may have points too, from before medals). */
+  function load(store) {
+    try {
+      const book = JSON.parse(store.getItem(KEY));
+      if (book && book.days && typeof book.days === 'object' && book.edition === EDITION) return book;
+    } catch (e) { /* none yet, no storage, or something else's mess */ }
+    return { edition: EDITION, days: {} };
+  }
+  function save(store, book) {
+    try { store.setItem(KEY, JSON.stringify(book)); return true; } catch (e) { return false; }
+  }
+  /** Has `date` had its watch? Then another watch that day is practice. */
+  const watched = (book, date) => Object.prototype.hasOwnProperty.call(book.days, date);
+  /** Writes down where things stand on `date`: in `place`, the birds named so far, and how many tries each took
+   *  (`tries`: { a bird's id: 1 for first time, 2 for second... }). */
+  function jot(book, date, place, birds, tries) {
+    book.days[date] = { place, birds: [...birds], tries: Object.assign({}, tries) };
+    return book;
+  }
+  /** The medal for naming a bird in so many tries: gold first time, silver second, bronze third, then a wooden one. */
+  const medal = tries => (!tries ? null : tries === 1 ? 'gold' : tries === 2 ? 'silver' : tries === 3 ? 'bronze' : 'wood');
+
+  /** What the notebook says about each bird: how often it's been seen, the first day, in which habitats, and its best try. */
+  function tally(book) {
+    const out = new Map();
+    for (const date of Object.keys(book.days).sort()) {
+      const { place, birds, tries } = book.days[date];
+      for (const id of birds || []) {
+        const t = out.get(id) || { times: 0, first: date, places: [], best: null };
+        t.times += 1;
+        if (place && !t.places.includes(place)) t.places.push(place);
+        const n = tries && tries[id];
+        if (n && (!t.best || n < t.best)) t.best = n;
+        out.set(id, t);
+      }
+    }
+    return out;
+  }
+  /** The watches so far, and the most birds found in one. */
+  function summary(book) {
+    const days = Object.values(book.days);
+    return { watches: days.length, best: days.reduce((m, d) => Math.max(m, (d.birds || []).length), 0) };
+  }
+  /** The book's tabs: one for each habitat (`habitats`, in order) with every bird that lives there, seen or not, commons first,
+   *  then scarce, then rare (so the red seals are the last pages to fill); then Vagrants,
+   *  the birds you've seen somewhere they don't live, in the order you first saw them. Each entry: { bird, seen } (`seen` as
+   *  tally gives it, or null). */
+  function tabs(book, birds, habitats) {
+    const seen = tally(book), entry = b => ({ bird: b, seen: seen.get(b.id) || null });
+    const rank = b => ({ scarce: 1, rare: 2 })[b.rarity] || 0;
+    const away = b => { const t = seen.get(b.id); return t && t.places.some(p => !(b.habitats || []).includes(p)); };
+    return habitats.map(h => ({ id: h.id, name: h.name, birds: birds.filter(b => (b.habitats || []).includes(h.id)).sort((p, q) => rank(p) - rank(q)).map(entry) }))
+      .concat({ id: 'vagrants', name: 'Vagrants', birds: birds.filter(away).map(entry).sort((p, q) => (p.seen.first < q.seen.first ? -1 : p.seen.first > q.seen.first ? 1 : 0)) });
+  }
+
+  /** What the friends' board shows of you (and all that's ever sent: numbers, never which birds). book: the different birds in
+   *  the notebook, how many of them are scarce and rare, how many were seen as vagrants, and how many watches; today: on
+   *  `date`'s watch, how many named, how many of them scarce and rare, and whether its vagrant was found (null if no watch). */
+  function standing(book, birds, date) {
+    const byId = new Map(birds.map(b => [b.id, b])), seen = tally(book), is = (id, kind) => (byId.get(id) || {}).rarity === kind;
+    const away = (id, place) => !((byId.get(id) || {}).habitats || []).includes(place);
+    const ids = [...seen.keys()].filter(id => byId.has(id)), day = book.days[date];
+    const dayIds = day ? (day.birds || []).filter(id => byId.has(id)) : [];
+    return {
+      book: { species: ids.length, scarce: ids.filter(id => is(id, 'scarce')).length, rare: ids.filter(id => is(id, 'rare')).length,
+        vagrants: ids.filter(id => seen.get(id).places.some(p => away(id, p))).length, watches: Object.keys(book.days).length },
+      today: day ? { named: dayIds.length, scarce: dayIds.filter(id => is(id, 'scarce')).length, rare: dayIds.filter(id => is(id, 'rare')).length,
+        vagrant: dayIds.some(id => away(id, day.place)) ? 1 : 0 } : null
+    };
+  }
+  /** Two copies of the notebook's days put together (one device's and another's): every day either has, and a day both have with
+   *  every bird either named, each at its fewest tries. Nothing is ever lost from either. */
+  function combine(a, b) {
+    const days = Object.assign({}, a || {});
+    Object.entries(b || {}).forEach(([d, t]) => {
+      const h = days[d];
+      if (!t || !Array.isArray(t.birds)) return;
+      if (!h || !Array.isArray(h.birds)) { days[d] = t; return; }
+      const tries = Object.assign({}, t.tries, h.tries);
+      Object.keys(t.tries || {}).forEach(id => { if (h.tries && h.tries[id]) tries[id] = Math.min(h.tries[id], t.tries[id]); });
+      days[d] = { place: h.place || t.place, birds: [...new Set(h.birds.concat(t.birds))], tries };
+    });
+    return days;
+  }
+  /** The friends' board in order (rows with `book` or `today`, by `by`): most birds first, then the most rare, then scarce, then vagrants. */
+  function rank(rows, by) {
+    const n = r => r[by] || {}, key = r => [n(r).species ?? n(r).named ?? 0, n(r).rare || 0, n(r).scarce || 0, n(r).vagrants ?? n(r).vagrant ?? 0];
+    return rows.filter(r => r[by]).sort((p, q) => { const a = key(p), b = key(q); for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return b[k] - a[k]; return 0; });
+  }
+
+  root.HideNotebook = { KEY, EDITION, load, save, watched, jot, medal, tally, summary, tabs, standing, rank, combine };
+  if (typeof module === 'object') module.exports = root.HideNotebook;
+})(typeof window === 'object' ? window : globalThis);
+
+// ===== docs/hide/birds.js (each bird's id, rarity and habitats) =====
+const HIDE_BIRDS_ = [{"id":"heron","habitats":["wetland"]},{"id":"bittern","habitats":["wetland"],"rarity":"rare"},{"id":"nightheron","habitats":["wetland"]},{"id":"egret","habitats":["wetland"]},{"id":"mallard","habitats":["wetland"]},{"id":"grebe","habitats":["wetland"]},{"id":"avocet","habitats":["wetland"]},{"id":"lapwing","habitats":["wetland"]},{"id":"kingfisher","habitats":["wetland"]},{"id":"harrier","habitats":["wetland","grassland"]},{"id":"reedling","habitats":["wetland"],"rarity":"scarce"},{"id":"greatblue","habitats":["wetland"]},{"id":"spoonbill","habitats":["wetland"]},{"id":"greenheron","habitats":["wetland"]},{"id":"woodduck","habitats":["wetland"]},{"id":"anhinga","habitats":["wetland"]},{"id":"gallinule","habitats":["wetland"],"rarity":"scarce"},{"id":"stilt","habitats":["wetland"]},{"id":"belted","habitats":["wetland"]},{"id":"snailkite","habitats":["wetland"],"rarity":"rare"},{"id":"redwing","habitats":["wetland"]},{"id":"saddlebill","habitats":["wetland"],"rarity":"scarce"},{"id":"flamingo","habitats":["wetland"]},{"id":"hamerkop","habitats":["wetland"]},{"id":"egyptiangoose","habitats":["wetland"]},{"id":"crownedcrane","habitats":["wetland"],"rarity":"scarce"},{"id":"jacana","habitats":["wetland"]},{"id":"blacksmith","habitats":["wetland"]},{"id":"malachite","habitats":["wetland"]},{"id":"fisheagle","habitats":["wetland"]},{"id":"littlebee","habitats":["wetland"]},{"id":"greatspotted","habitats":["forest"]},{"id":"greenwood","habitats":["forest"]},{"id":"pileated","habitats":["forest"]},{"id":"redheaded","habitats":["forest"]},{"id":"nuthatch","habitats":["forest"]},{"id":"tawnyowl","habitats":["forest"]},{"id":"hornedowl","habitats":["forest"]},{"id":"greatgreyowl","habitats":["forest"],"rarity":"rare"},{"id":"goshawk","habitats":["forest"],"rarity":"scarce"},{"id":"eurasianjay","habitats":["forest"]},{"id":"stellersjay","habitats":["forest"]},{"id":"oriole","habitats":["forest"],"rarity":"scarce"},{"id":"crossbill","habitats":["forest"]},{"id":"tanager","habitats":["forest"]},{"id":"bluetit","habitats":["forest"]},{"id":"goldcrest","habitats":["forest"]},{"id":"bullfinch","habitats":["forest"]},{"id":"waxwing","habitats":["forest"],"rarity":"scarce"},{"id":"chickadee","habitats":["forest"]},{"id":"fairywren","habitats":["forest"]},{"id":"longtailed","habitats":["forest"]},{"id":"robin","habitats":["forest"]},{"id":"wren","habitats":["forest"]},{"id":"redstart","habitats":["forest"]},{"id":"kookaburra","habitats":["forest"]},{"id":"pheasant","habitats":["forest","grassland"]},{"id":"goldenpheasant","habitats":["forest"],"rarity":"rare"},{"id":"turkey","habitats":["forest"]},{"id":"capercaillie","habitats":["forest"],"rarity":"rare"},{"id":"lyrebird","habitats":["forest"]},{"id":"woodcock","habitats":["forest"],"rarity":"scarce"},{"id":"blackbird","habitats":["forest"]},{"id":"variedthrush","habitats":["forest"]},{"id":"treecreeper","habitats":["forest"]},{"id":"hawfinch","habitats":["forest"],"rarity":"scarce"},{"id":"blackcap","habitats":["forest"]},{"id":"spottedfly","habitats":["forest"]},{"id":"piedfly","habitats":["forest"]},{"id":"songthrush","habitats":["forest"]},{"id":"ruffedgrouse","habitats":["forest"]},{"id":"scarletmacaw","habitats":["jungle"]},{"id":"bluemacaw","habitats":["jungle"]},{"id":"hyacinth","habitats":["jungle"],"rarity":"scarce"},{"id":"redlored","habitats":["jungle"]},{"id":"keelbill","habitats":["jungle"]},{"id":"toco","habitats":["jungle"]},{"id":"aracari","habitats":["jungle"]},{"id":"greathornbill","habitats":["jungle"]},{"id":"harpy","habitats":["jungle"],"rarity":"rare"},{"id":"quetzal","habitats":["jungle"],"rarity":"scarce"},{"id":"lineated","habitats":["jungle"]},{"id":"crimsoncrested","habitats":["jungle"]},{"id":"flameback","habitats":["jungle"]},{"id":"palebilled","habitats":["jungle"]},{"id":"ivorywc","habitats":["jungle"]},{"id":"plainbrown","habitats":["jungle"]},{"id":"paradise","habitats":["jungle"]},{"id":"greenhc","habitats":["jungle"]},{"id":"redleggedhc","habitats":["jungle"]},{"id":"redcapped","habitats":["jungle"]},{"id":"wiretailed","habitats":["jungle"]},{"id":"fairybluebird","habitats":["jungle"]},{"id":"hummer","habitats":["jungle"]},{"id":"goldenhooded","habitats":["jungle"]},{"id":"rufousmotmot","habitats":["jungle"]},{"id":"lessonsmotmot","habitats":["jungle"]},{"id":"potoo","habitats":["jungle"]},{"id":"jacamar","habitats":["jungle"]},{"id":"puffbird","habitats":["jungle"]},{"id":"bandedkf","habitats":["jungle"]},{"id":"slatytrogon","habitats":["jungle"]},{"id":"curassow","habitats":["jungle"],"rarity":"scarce"},{"id":"junglefowl","habitats":["jungle"]},{"id":"tinamou","habitats":["jungle"]},{"id":"peafowl","habitats":["jungle"]},{"id":"crownedpigeon","habitats":["jungle"]},{"id":"cassowary","habitats":["jungle"],"rarity":"rare"},{"id":"pitta","habitats":["jungle"],"rarity":"scarce"},{"id":"antthrush","habitats":["jungle"],"rarity":"scarce"},{"id":"woodrail","habitats":["jungle"]},{"id":"fireback","habitats":["jungle"],"rarity":"rare"},{"id":"razorbill","habitats":["coast"]},{"id":"murre","habitats":["coast"]},{"id":"blackguillemot","habitats":["coast"]},{"id":"tuftedpuffin","habitats":["coast"]},{"id":"kittiwake","habitats":["coast"]},{"id":"fulmar","habitats":["coast"]},{"id":"chough","habitats":["coast"],"rarity":"scarce"},{"id":"gannet","habitats":["coast"]},{"id":"manxshearwater","habitats":["coast"],"rarity":"scarce"},{"id":"albatross","habitats":["coast"],"rarity":"rare"},{"id":"skua","habitats":["coast"]},{"id":"stormpetrel","habitats":["coast"],"rarity":"rare"},{"id":"frigatebird","habitats":["coast"],"rarity":"rare"},{"id":"wteagle","habitats":["coast"],"rarity":"scarce"},{"id":"eider","habitats":["coast"]},{"id":"longtailedduck","habitats":["coast"]},{"id":"harlequin","habitats":["coast"],"rarity":"scarce"},{"id":"surfscoter","habitats":["coast"]},{"id":"loon","habitats":["coast"]},{"id":"oystercatcher","habitats":["coast"]},{"id":"peregrine","habitats":["coast"]},{"id":"turnstone","habitats":["coast"]},{"id":"purplesandpiper","habitats":["coast"],"rarity":"scarce"},{"id":"cormorant","habitats":["coast"]},{"id":"stonechat","habitats":["coast","grassland"]},{"id":"linnet","habitats":["coast","grassland"]},{"id":"yellowhammer","habitats":["coast","grassland"]},{"id":"jackdaw","habitats":["coast","grassland"]},{"id":"sanderling","habitats":["coast"]},{"id":"ringedplover","habitats":["coast"]},{"id":"curlew","habitats":["coast"]},{"id":"whimbrel","habitats":["coast"]},{"id":"godwit","habitats":["coast"]},{"id":"reddishegret","habitats":["coast"]},{"id":"herringgull","habitats":["coast"]},{"id":"gbbgull","habitats":["coast"]},{"id":"blackheadedgull","habitats":["coast"]},{"id":"sandwichtern","habitats":["coast"]},{"id":"incatern","habitats":["coast"]},{"id":"skylark","habitats":["grassland"]},{"id":"greypartridge","habitats":["grassland"]},{"id":"kestrel","habitats":["grassland"]},{"id":"greatbustard","habitats":["grassland"],"rarity":"rare"},{"id":"whitestork","habitats":["grassland"]},{"id":"meadowlark","habitats":["grassland"]},{"id":"bobolink","habitats":["grassland"]},{"id":"barnowl","habitats":["grassland"]},{"id":"lilacroller","habitats":["grassland"]},{"id":"secretarybird","habitats":["grassland"],"rarity":"scarce"},{"id":"groundhornbill","habitats":["grassland"],"rarity":"rare"},{"id":"scissortail","habitats":["grassland"]},{"id":"montagus","habitats":["grassland"],"rarity":"scarce"},{"id":"uplandsandpiper","habitats":["grassland"]},{"id":"whinchat","habitats":["grassland"]},{"id":"dickcissel","habitats":["grassland"]},{"id":"cornbunting","habitats":["grassland"]},{"id":"redbackedshrike","habitats":["grassland"]},{"id":"littleowl","habitats":["grassland"]},{"id":"cattleegret","habitats":["grassland"]},{"id":"shortearedowl","habitats":["grassland"],"rarity":"scarce"},{"id":"europeanroller","habitats":["grassland"]},{"id":"superbstarling","habitats":["grassland"]},{"id":"littlebustard","habitats":["grassland"],"rarity":"scarce"},{"id":"puffin","habitats":["coast"]},{"id":"hoopoe","habitats":[]},{"id":"beeeater","habitats":[]},{"id":"cardinal","habitats":[]}];
+
 // ===== worker/main.js =====
 // ===========================================================================
 //  Lyrebird on Cloudflare Workers: the same middleman as Lyrebird/Lyrebird.gs,
@@ -2545,7 +2652,7 @@ function json_(obj) {
 
 const WORKER = {
   // Shown when the address is opened, so you can tell which code is live
-  VERSION: '2026-12-24b (Cloudflare Worker)',
+  VERSION: '2026-12-24c (Cloudflare Worker)',
   // Web pages allowed to use it (a browser always says which page is asking). A request from no
   // page at all, such as a test from the command line, is allowed: the daily caps protect the quota.
   ORIGINS: ['https://milojacksonbrown.github.io', 'http://localhost:8765', 'http://127.0.0.1:8765'],
@@ -2789,8 +2896,17 @@ async function shareW_(req, env) {
     const o = await owned();
     if (o.problem) return o.problem;
     if (!(await takeW_(env, 'KEEP_', LYREBIRD.SHARE_CAP * 10))) return { ok: false, error: 'limit', message: 'Please try again tomorrow.' };
-    const now = Date.now();
-    await env.DB.prepare('INSERT INTO kept (code, data, updated) VALUES (?1, ?2, ?3) ON CONFLICT(code) DO UPDATE SET data = ?2, updated = ?3').bind(req.code, JSON.stringify(req.mine), now).run();
+    const now = Date.now(), mine = req.mine;
+    // The Hide's notebook is put together with what's kept, never replaced: two devices sending at once (one that read
+    // what was kept just before the other sent) would otherwise lose one's birds. Days and birds are only ever added
+    const had = await env.DB.prepare('SELECT data FROM kept WHERE code = ?1').bind(req.code).first();
+    const was = had && ((JSON.parse(had.data).games || {}).hide || null);
+    if (was && was.days) {
+      const now_ = (mine.games && mine.games.hide) || {}, days = HideNotebook.combine(was.days, now_.days || {});
+      const last = Object.keys(days).sort().slice(-1000), seat = now_.seat || was.seat;
+      mine.games = Object.assign({}, mine.games, { hide: Object.assign({ days: Object.fromEntries(last.map(d => [d, days[d]])) }, seat ? { seat } : {}) });
+    }
+    await env.DB.prepare('INSERT INTO kept (code, data, updated) VALUES (?1, ?2, ?3) ON CONFLICT(code) DO UPDATE SET data = ?2, updated = ?3').bind(req.code, JSON.stringify(mine), now).run();
     return { ok: true, updated: now };
   }
   if (req.op === 'file') {
@@ -2851,7 +2967,7 @@ async function shareW_(req, env) {
       // birds, b: watches, bird: scarce.rare.vagrants). Only numbers, never which birds. Each replaces the last (the watch is written as it goes)
       const put = 'INSERT INTO scores (code, game, day, a, b, bird, at) VALUES (?1, \'hide\', ?2, ?3, ?4, ?5, ?6) ON CONFLICT (code, game, day) DO UPDATE SET a = excluded.a, b = excluded.b, bird = excluded.bird, at = excluded.at';
       const t = req.today, k = req.book;
-      await env.DB.prepare(put).bind(req.code, req.day, t.named, t.vagrant, t.scarce + '.' + t.rare, now).run();
+      if (t) await env.DB.prepare(put).bind(req.code, req.day, t.named, t.vagrant, t.scarce + '.' + t.rare, now).run();      // (none on a day not yet watched)
       await env.DB.prepare(put).bind(req.code, '', k.species, k.watches, k.scarce + '.' + k.rare + '.' + k.vagrants, now).run();
     } else if (req.game === 'giss') {
       // A day's GISS: points (a) and seconds (b); only the first finish counts
@@ -2878,6 +2994,16 @@ async function shareW_(req, env) {
       const n = String(r.bird).split('.').map(Number), one = by[r.code] || (by[r.code] = { code: r.code });
       if (r.day) one.today = { named: r.a, scarce: n[0] || 0, rare: n[1] || 0, vagrant: r.b };
       else one.book = { species: r.a, scarce: n[0] || 0, rare: n[1] || 0, vagrants: n[2] || 0, watches: r.b };
+    }
+    // And from each one's notebook as their devices keep it here (only numbers leave it), for anyone whose Hide hasn't sent a
+    // score yet, or whose notebook has moved on since: so friends show up once Life List has synced, not only after opening the Hide
+    const kept = (await env.DB.prepare('SELECT code, data FROM kept WHERE code IN (' + marks.replace(/\?(\d+)/g, (_, n) => '?' + (n - 1)) + ')').bind(...req.codes).all()).results || [];
+    for (const r of kept) {
+      const days = ((JSON.parse(r.data).games || {}).hide || {}).days;
+      if (!days || !Object.keys(days).length) continue;
+      const s = HideNotebook.standing({ days }, HIDE_BIRDS_, req.day), one = by[r.code] || (by[r.code] = { code: r.code });
+      if (!one.book || s.book.species > one.book.species || (s.book.species === one.book.species && s.book.watches > one.book.watches)) one.book = s.book;
+      if (s.today && (!one.today || s.today.named > one.today.named)) one.today = s.today;
     }
     return { ok: true, game: 'hide', day: req.day, results: Object.values(by) };
   }

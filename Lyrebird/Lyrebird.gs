@@ -47,7 +47,7 @@
 const LYREBIRD = {
   // Shown when the web address is opened, so you can tell which code is live.
   // Change it whenever you publish a new version.
-  VERSION: '2026-12-24b (shared with the Worker)',
+  VERSION: '2026-12-24c (shared with the Worker)',
   DAILY_CAP: 200,          // Gemini calls per day, for everyone together
   MAX_TEXT: 120,           // longest name accepted, in characters
   MAX_SHORTLIST: 20,       // most candidates accepted
@@ -929,12 +929,12 @@ function checkFixes_(f) {
 /** The Hide's score (see share's score): whole numbers in range, the parts no more than the whole, and a day since the Hide opened. */
 function checkHideScore_(b) {
   const whole = (n, most) => Number.isInteger(n) && n >= 0 && n <= most;
-  const t = b.today, k = b.book;
+  const t = b.today == null ? null : b.today, k = b.book;                                         // (no watch yet that day: the notebook alone)
   if (!(typeof b.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.day) && b.day >= '2026-12-24')) return { problem: 'The Hide\'s day isn\'t in the expected form.' };
-  if (!(t && typeof t === 'object' && whole(t.named, 16) && whole(t.scarce, t.named) && whole(t.rare, t.named) && whole(t.vagrant, 1) && t.vagrant <= t.named &&
+  if (!((t === null || (typeof t === 'object' && whole(t.named, 16) && whole(t.scarce, t.named) && whole(t.rare, t.named) && whole(t.vagrant, 1) && t.vagrant <= t.named)) &&
     k && typeof k === 'object' && whole(k.species, 1000) && whole(k.scarce, k.species) && whole(k.rare, k.species) && whole(k.vagrants, k.species) && whole(k.watches, 10000) &&
-    k.species >= t.named && k.watches >= 1)) return { problem: 'The Hide\'s score isn\'t in the expected form.' };
-  return { problem: '', today: { named: t.named, scarce: t.scarce, rare: t.rare, vagrant: t.vagrant }, book: { species: k.species, scarce: k.scarce, rare: k.rare, vagrants: k.vagrants, watches: k.watches } };
+    k.species >= (t ? t.named : 0) && k.watches >= 1)) return { problem: 'The Hide\'s score isn\'t in the expected form.' };
+  return { problem: '', today: t && { named: t.named, scarce: t.scarce, rare: t.rare, vagrant: t.vagrant }, book: { species: k.species, scarce: k.scarce, rare: k.rare, vagrants: k.vagrants, watches: k.watches } };
 }
 
 /**

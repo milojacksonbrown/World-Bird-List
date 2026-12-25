@@ -507,8 +507,8 @@
   function scoreNow(leaving) {
     if (!real || !store) return;
     const s = HideNotebook.standing(notes, HideBirds, today);
-    if (!s.today) return;                                                                    // (no watch today yet)
-    const said = JSON.stringify({ day: today, today: s.today, book: s.book }), m = mine();
+    if (!s.book.watches) return;                                                             // (nothing in the notebook yet)
+    const said = JSON.stringify(Object.assign({ day: today, book: s.book }, s.today ? { today: s.today } : {})), m = mine();   // (on a day not yet watched, the notebook alone)
     try { store.setItem(SCORE_KEY, said); } catch (e) { return; }
     if (!m || store.getItem(SENT_KEY) === said) return;
     askLyrebird(Object.assign({ action: 'share', op: 'score', game: 'hide', code: m.code, editKey: m.editKey }, JSON.parse(said)), leaving)

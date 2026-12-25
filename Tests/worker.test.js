@@ -362,8 +362,15 @@ test('your friends and settings: kept with your code, read back only with your e
   await post({ action: 'share', op: 'keep', code: a.code, editKey: a.editKey, mine: Object.assign({}, mine, { games: { hide } }) });
   assert.deepEqual((await post({ action: 'share', op: 'mine', code: a.code, editKey: a.editKey })).mine.games.hide,
     { days: { '2026-12-24': { place: 'forest', birds: ['robin', 'wren'], tries: { robin: 2 } } }, seat: 'k3j9x2ab' });
+  // Something not in the expected form is dropped, but the notebook kept before stays: a notebook is only ever added to
   await post({ action: 'share', op: 'keep', code: a.code, editKey: a.editKey, mine: Object.assign({}, mine, { games: { hide: { seat: 'NO SEAT' } } }) });
-  assert.equal((await post({ action: 'share', op: 'mine', code: a.code, editKey: a.editKey })).mine.games, undefined);
+  assert.deepEqual((await post({ action: 'share', op: 'mine', code: a.code, editKey: a.editKey })).mine.games.hide,
+    { days: { '2026-12-24': { place: 'forest', birds: ['robin', 'wren'], tries: { robin: 2 } } }, seat: 'k3j9x2ab' });
+  // Two devices sending at once: the phone read what was kept before the laptop's watch arrived, and sends its own empty day
+  // after it. Both are kept: the laptop's birds aren't lost
+  await post({ action: 'share', op: 'keep', code: a.code, editKey: a.editKey, mine: Object.assign({}, mine, { games: { hide: { seat: 'k3j9x2ab', days: { '2026-12-24': { place: 'forest', birds: ['jay'], tries: { jay: 1, robin: 1 } }, '2026-12-25': { place: 'jungle', birds: [] } } } } }) });
+  assert.deepEqual((await post({ action: 'share', op: 'mine', code: a.code, editKey: a.editKey })).mine.games.hide,
+    { days: { '2026-12-24': { place: 'forest', birds: ['robin', 'wren', 'jay'], tries: { robin: 2, jay: 1 } }, '2026-12-25': { place: 'jungle', birds: [], tries: {} } }, seat: 'k3j9x2ab' });
   // Your name fixes, for your other devices: in their expected form only
   const fixes = { at: 1765000000000, list: [['corvus cornix', 'Corvus cornix'], ['porphyrio melanotus', 'IGNORE'], ['bad', '<b>'], 'nope', ['corvus cornix', 'twice']] };
   await post({ action: 'share', op: 'keep', code: a.code, editKey: a.editKey, mine: Object.assign({}, mine, { fixes }) });
@@ -451,6 +458,19 @@ test('The Hide: only numbers kept, never which birds; each replaces the last; a 
   assert.deepEqual(of(a.code), { code: a.code, today: today(12, 2, 1, 1), book: book(25, 4, 2, 2, 2) });
   assert.deepEqual(of(b.code), { code: b.code, book: book(9, 0, 0, 0, 1) });                                             // no watch today, but a notebook
   assert.ok(!JSON.stringify(got).includes('robin'));
+  // A day not yet watched: the notebook alone (no watch that day)
+  assert.equal((await send(b, { book: book(10, 0, 0, 0, 2), day: '2026-12-26' })).ok, true);
+  assert.deepEqual((await post({ action: 'share', op: 'scores', game: 'hide', day: '2026-12-26', codes: [b.code] })).results, [{ code: b.code, book: book(10, 0, 0, 0, 2) }]);
+  // A friend whose Hide never sent a score, but whose devices keep their notebook here: counted from it, as the game counts
+  // (different birds; how many scarce, rare and seen away from home), only numbers coming back
+  const c = await post({ action: 'share', op: 'put', summary: { name: 'C', birds: [['eurrob1', '', 'GB']] } });
+  const BIRDS = require('../docs/hide/birds.js'), lives = (x, h) => (x.habitats || []).includes(h);
+  const scarce = BIRDS.find(x => x.rarity === 'scarce' && lives(x, 'forest')), plain = BIRDS.filter(x => !x.rarity && lives(x, 'forest')), away = BIRDS.find(x => !x.rarity && lives(x, 'coast') && !lives(x, 'forest'));
+  const days = { '2026-12-24': { place: 'forest', birds: [plain[0].id, scarce.id], tries: {} }, '2026-12-25': { place: 'forest', birds: [plain[0].id, plain[1].id, away.id], tries: {} } };
+  await post({ action: 'share', op: 'keep', code: c.code, editKey: c.editKey, mine: { friends: [], settings: {}, changed: 1, games: { hide: { days } } } });
+  const fromKept = (await post({ action: 'share', op: 'scores', game: 'hide', day: '2026-12-25', codes: [c.code] })).results;
+  assert.deepEqual(fromKept, [{ code: c.code, book: book(4, 1, 0, 1, 2), today: today(3, 0, 0, 1) }]);
+  assert.ok(!JSON.stringify(fromKept).includes(plain[0].id));
 });
 
 test('Pecking Order: a best streak for each day as well as the best ever, both only going up, read back by day', async () => {

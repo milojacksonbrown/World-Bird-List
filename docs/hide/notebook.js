@@ -77,12 +77,26 @@
         vagrant: dayIds.some(id => away(id, day.place)) ? 1 : 0 } : null
     };
   }
+  /** Two copies of the notebook's days put together (one device's and another's): every day either has, and a day both have with
+   *  every bird either named, each at its fewest tries. Nothing is ever lost from either. */
+  function combine(a, b) {
+    const days = Object.assign({}, a || {});
+    Object.entries(b || {}).forEach(([d, t]) => {
+      const h = days[d];
+      if (!t || !Array.isArray(t.birds)) return;
+      if (!h || !Array.isArray(h.birds)) { days[d] = t; return; }
+      const tries = Object.assign({}, t.tries, h.tries);
+      Object.keys(t.tries || {}).forEach(id => { if (h.tries && h.tries[id]) tries[id] = Math.min(h.tries[id], t.tries[id]); });
+      days[d] = { place: h.place || t.place, birds: [...new Set(h.birds.concat(t.birds))], tries };
+    });
+    return days;
+  }
   /** The friends' board in order (rows with `book` or `today`, by `by`): most birds first, then the most rare, then scarce, then vagrants. */
   function rank(rows, by) {
     const n = r => r[by] || {}, key = r => [n(r).species ?? n(r).named ?? 0, n(r).rare || 0, n(r).scarce || 0, n(r).vagrants ?? n(r).vagrant ?? 0];
     return rows.filter(r => r[by]).sort((p, q) => { const a = key(p), b = key(q); for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return b[k] - a[k]; return 0; });
   }
 
-  root.HideNotebook = { KEY, EDITION, load, save, watched, jot, medal, tally, summary, tabs, standing, rank };
+  root.HideNotebook = { KEY, EDITION, load, save, watched, jot, medal, tally, summary, tabs, standing, rank, combine };
   if (typeof module === 'object') module.exports = root.HideNotebook;
 })(typeof window === 'object' ? window : globalThis);

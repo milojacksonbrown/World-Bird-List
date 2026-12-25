@@ -555,3 +555,11 @@ test('the friends\' board: only numbers about your notebook (different birds; ho
   assert.match(game, /const real = !\['day', 'seat', 'place', 'time', 'at'\]/);
   assert.match(site, /op: 'scores', game: 'hide'/);
 });
+
+test('two copies of the notebook put together lose nothing: every day, every bird, each at its fewest tries', () => {
+  const N = require('../docs/hide/notebook.js');
+  const laptop = { '2026-12-24': { place: 'forest', birds: ['robin', 'wren'], tries: { robin: 2, wren: 1 } } };
+  const phone = { '2026-12-24': { place: 'forest', birds: [], tries: {} }, '2026-12-25': { place: 'jungle', birds: ['potoo'], tries: { potoo: 3 } } };
+  assert.deepEqual(N.combine(phone, laptop), { '2026-12-24': { place: 'forest', birds: ['robin', 'wren'], tries: { robin: 2, wren: 1 } }, '2026-12-25': phone['2026-12-25'] });
+  assert.deepEqual(N.combine(laptop, { '2026-12-24': { place: 'forest', birds: ['robin'], tries: { robin: 1 } } })['2026-12-24'].tries, { robin: 1, wren: 1 });
+});

@@ -20,7 +20,7 @@
 
 const WORKER = {
   // Shown when the address is opened, so you can tell which code is live
-  VERSION: '2026-12-24b (Cloudflare Worker)',
+  VERSION: '2026-12-24c (Cloudflare Worker)',
   // Web pages allowed to use it (a browser always says which page is asking). A request from no
   // page at all, such as a test from the command line, is allowed: the daily caps protect the quota.
   ORIGINS: ['https://milojacksonbrown.github.io', 'http://localhost:8765', 'http://127.0.0.1:8765'],
@@ -264,8 +264,17 @@ async function shareW_(req, env) {
     const o = await owned();
     if (o.problem) return o.problem;
     if (!(await takeW_(env, 'KEEP_', LYREBIRD.SHARE_CAP * 10))) return { ok: false, error: 'limit', message: 'Please try again tomorrow.' };
-    const now = Date.now();
-    await env.DB.prepare('INSERT INTO kept (code, data, updated) VALUES (?1, ?2, ?3) ON CONFLICT(code) DO UPDATE SET data = ?2, updated = ?3').bind(req.code, JSON.stringify(req.mine), now).run();
+    const now = Date.now(), mine = req.mine;
+    // The Hide's notebook is put together with what's kept, never replaced: two devices sending at once (one that read
+    // what was kept just before the other sent) would otherwise lose one's birds. Days and birds are only ever added
+    const had = await env.DB.prepare('SELECT data FROM kept WHERE code = ?1').bind(req.code).first();
+    const was = had && ((JSON.parse(had.data).games || {}).hide || null);
+    if (was && was.days) {
+      const now_ = (mine.games && mine.games.hide) || {}, days = HideNotebook.combine(was.days, now_.days || {});
+      const last = Object.keys(days).sort().slice(-1000), seat = now_.seat || was.seat;
+      mine.games = Object.assign({}, mine.games, { hide: Object.assign({ days: Object.fromEntries(last.map(d => [d, days[d]])) }, seat ? { seat } : {}) });
+    }
+    await env.DB.prepare('INSERT INTO kept (code, data, updated) VALUES (?1, ?2, ?3) ON CONFLICT(code) DO UPDATE SET data = ?2, updated = ?3').bind(req.code, JSON.stringify(mine), now).run();
     return { ok: true, updated: now };
   }
   if (req.op === 'file') {
@@ -326,7 +335,7 @@ async function shareW_(req, env) {
       // birds, b: watches, bird: scarce.rare.vagrants). Only numbers, never which birds. Each replaces the last (the watch is written as it goes)
       const put = 'INSERT INTO scores (code, game, day, a, b, bird, at) VALUES (?1, \'hide\', ?2, ?3, ?4, ?5, ?6) ON CONFLICT (code, game, day) DO UPDATE SET a = excluded.a, b = excluded.b, bird = excluded.bird, at = excluded.at';
       const t = req.today, k = req.book;
-      await env.DB.prepare(put).bind(req.code, req.day, t.named, t.vagrant, t.scarce + '.' + t.rare, now).run();
+      if (t) await env.DB.prepare(put).bind(req.code, req.day, t.named, t.vagrant, t.scarce + '.' + t.rare, now).run();      // (none on a day not yet watched)
       await env.DB.prepare(put).bind(req.code, '', k.species, k.watches, k.scarce + '.' + k.rare + '.' + k.vagrants, now).run();
     } else if (req.game === 'giss') {
       // A day's GISS: points (a) and seconds (b); only the first finish counts
@@ -353,6 +362,16 @@ async function shareW_(req, env) {
       const n = String(r.bird).split('.').map(Number), one = by[r.code] || (by[r.code] = { code: r.code });
       if (r.day) one.today = { named: r.a, scarce: n[0] || 0, rare: n[1] || 0, vagrant: r.b };
       else one.book = { species: r.a, scarce: n[0] || 0, rare: n[1] || 0, vagrants: n[2] || 0, watches: r.b };
+    }
+    // And from each one's notebook as their devices keep it here (only numbers leave it), for anyone whose Hide hasn't sent a
+    // score yet, or whose notebook has moved on since: so friends show up once Life List has synced, not only after opening the Hide
+    const kept = (await env.DB.prepare('SELECT code, data FROM kept WHERE code IN (' + marks.replace(/\?(\d+)/g, (_, n) => '?' + (n - 1)) + ')').bind(...req.codes).all()).results || [];
+    for (const r of kept) {
+      const days = ((JSON.parse(r.data).games || {}).hide || {}).days;
+      if (!days || !Object.keys(days).length) continue;
+      const s = HideNotebook.standing({ days }, HIDE_BIRDS_, req.day), one = by[r.code] || (by[r.code] = { code: r.code });
+      if (!one.book || s.book.species > one.book.species || (s.book.species === one.book.species && s.book.watches > one.book.watches)) one.book = s.book;
+      if (s.today && (!one.today || s.today.named > one.today.named)) one.today = s.today;
     }
     return { ok: true, game: 'hide', day: req.day, results: Object.values(by) };
   }

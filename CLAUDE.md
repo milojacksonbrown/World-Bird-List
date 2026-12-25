@@ -25,7 +25,7 @@ Some files are generated. Edit the source, rebuild, and keep both in the same co
 |---|---|---|
 | `docs/js/app/*.js` | `node tools/build-app.js` | `docs/js/app.js` |
 | `LifeList.gs`, `NameFixesAssistant.gs`, `AskYourList.gs` | `node tools/build-site.js` | `docs/lib/` |
-| `NameFixesAssistant.gs`, `AskYourList.gs`, `Lyrebird/Lyrebird.gs`, `worker/main.js` | `node tools/build-worker.js` | `worker/dist/lyrebird.js` |
+| `NameFixesAssistant.gs`, `AskYourList.gs`, `Lyrebird/Lyrebird.gs`, `worker/main.js`, `docs/hide/birds.js`, `docs/hide/notebook.js` | `node tools/build-worker.js` | `worker/dist/lyrebird.js` |
 
 `npm run build` runs the first and last, but not `build-site.js`.
 
